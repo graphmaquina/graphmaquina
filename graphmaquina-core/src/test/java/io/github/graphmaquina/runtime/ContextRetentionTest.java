@@ -9,9 +9,12 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GarbageCollection.assumeCollectingJvm;
+import static io.github.graphmaquina.runtime.GarbageCollection.collected;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.FlowContext;
@@ -22,7 +25,6 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.StaleContextException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -42,27 +44,11 @@ import org.junit.jupiter.api.Test;
 class ContextRetentionTest {
 
     private static final FlowKey<Object> LARGE = FlowKey.of("large", Object.class);
+    /** What a callback that hands out nothing of its context gives to keep. */
+    private static final String NOTHING = "nothing";
 
     /** What a call left the test: what its guard and its action handed out, and a weak reference to its large value. */
     private record Kept(List<Object> kept, WeakReference<Object> large) { }
-
-    /** Whether the referent of {@code weak} is collected within a few full collections. */
-    private static boolean collected(WeakReference<Object> weak) throws InterruptedException {
-        for (int attempt = 0; attempt < 20; attempt++) {
-            System.gc();
-            if (weak.get() == null) {
-                return true;
-            }
-            Thread.sleep(20);
-        }
-        return false;
-    }
-
-    /** Skips the test on a JVM whose System.gc() does not collect an unreachable value. */
-    private static void assumeCollectingJvm() throws InterruptedException {
-        WeakReference<Object> control = new WeakReference<>(new byte[8_000_000]);
-        assumeTrue(collected(control), "this JVM does not collect an unreachable value on System.gc()");
-    }
 
     /**
      * Runs one SUBMIT whose guard keeps what {@code fromGuard} returns and whose action keeps what {@code fromAction}
@@ -72,15 +58,13 @@ class ContextRetentionTest {
                                       Function<TransitionContext<Doc, DocStatus, DocTransition>, Object> fromAction) {
         List<Object> kept = new ArrayList<>();
         List<WeakReference<Object>> written = new ArrayList<>();
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .guard("Keep", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                         kept.add(fromGuard.apply(ctx));
                         return GuardResult.pass();
                     })
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         kept.add(fromAction.apply(ctx));
                         Object large = new byte[8_000_000];
                         written.add(new WeakReference<>(large));
@@ -99,7 +83,7 @@ class ContextRetentionTest {
     @Test
     void anActionContextKeptAfterItsCallLetsTheCallsValuesBeCollected() throws InterruptedException {
         assumeCollectingJvm();
-        Kept call = submitKeeping((GuardContext<Doc, DocStatus, DocTransition> ctx) -> "nothing",
+        Kept call = submitKeeping((GuardContext<Doc, DocStatus, DocTransition> ctx) -> NOTHING,
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx);
         @SuppressWarnings("unchecked")
         TransitionContext<Doc, DocStatus, DocTransition> context =
@@ -111,7 +95,7 @@ class ContextRetentionTest {
     @Test
     void aFlowKeptAfterItsCallLetsTheCallsValuesBeCollected() throws InterruptedException {
         assumeCollectingJvm();
-        Kept call = submitKeeping((GuardContext<Doc, DocStatus, DocTransition> ctx) -> "nothing",
+        Kept call = submitKeeping((GuardContext<Doc, DocStatus, DocTransition> ctx) -> NOTHING,
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.flow());
         FlowContext flow = (FlowContext) call.kept().get(1);
         assertThrows(StaleContextException.class, () -> flow.get(LARGE));
@@ -121,7 +105,7 @@ class ContextRetentionTest {
     @Test
     void aPeerViewKeptAfterItsCallLetsTheCallsValuesBeCollected() throws InterruptedException {
         assumeCollectingJvm();
-        Kept call = submitKeeping((GuardContext<Doc, DocStatus, DocTransition> ctx) -> "nothing",
+        Kept call = submitKeeping((GuardContext<Doc, DocStatus, DocTransition> ctx) -> NOTHING,
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.peer(DOCS));
         @SuppressWarnings("unchecked")
         PeerView<Doc, DocStatus, DocTransition> peers = (PeerView<Doc, DocStatus, DocTransition>) call.kept().get(1);
@@ -134,7 +118,7 @@ class ContextRetentionTest {
         assumeCollectingJvm();
         Kept call = submitKeeping(
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> List.of(ctx, ctx.flow(), ctx.peer(DOCS)),
-                (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> "nothing");
+                (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> NOTHING);
         List<?> fromGuard = (List<?>) call.kept().get(0);
         @SuppressWarnings("unchecked")
         GuardContext<Doc, DocStatus, DocTransition> context =

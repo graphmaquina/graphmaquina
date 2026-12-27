@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.AccountTransition.ACTIVATE_PREMIUM
 import static io.github.graphmaquina.fixtures.AccountTransition.COMPLETE_ADDRESS;
 import static io.github.graphmaquina.fixtures.AccountTransition.COMPLETE_INFO;
 import static io.github.graphmaquina.fixtures.AccountTransition.FLAG;
+import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -63,6 +64,12 @@ import org.junit.jupiter.api.Test;
  * shows what a graph declares; a lane machine, whose guards are probes, counts what runs.
  */
 class AdvanceTest {
+
+    /** Why the guard of a lane that is closed rejects, as a test gives it. */
+    static final String FAST_LANE_CLOSED = "the fast lane is closed";
+    static final String SLOW_LANE_CLOSED = "the slow lane is closed";
+    /** The name of the thread that an executor of these tests starts. */
+    private static final String ADVANCER = "advancer";
 
     /** States of a lane: it waits, then is made ready and leaves fast or slow, or is parked while it waits. */
     enum LaneStatus { WAITING, READY, FAST, SLOW, PARKED }
@@ -224,7 +231,7 @@ class AdvanceTest {
     /** The guard of a rejected candidate runs once, and so does the guard of the admitted one, never again. */
     @Test
     void aRejectedCandidateRunsItsGuardOnce() {
-        GuardProbe<Lane, LaneStatus, LaneTransition> fast = rejecting("the fast lane is closed");
+        GuardProbe<Lane, LaneStatus, LaneTransition> fast = rejecting(FAST_LANE_CLOSED);
         GuardProbe<Lane, LaneStatus, LaneTransition> slow = new GuardProbe<>();
         Outcome<Lane, LaneStatus, LaneTransition> outcome = lanes(fast, slow).advance(new Lane("l1", LaneStatus.READY));
         assertEquals(Optional.of(LaneTransition.GO_SLOW), outcome.requestedTransition());
@@ -241,7 +248,7 @@ class AdvanceTest {
             seen.add(ctx.entity() + " " + ctx.from() + " -" + ctx.transition() + "-> " + ctx.to() + " " + ctx.input());
             return GuardResult.pass();
         };
-        StateMachine<Lane, LaneStatus, LaneTransition> machine = lanes(rejecting("the fast lane is closed"), slow);
+        StateMachine<Lane, LaneStatus, LaneTransition> machine = lanes(rejecting(FAST_LANE_CLOSED), slow);
         machine.advance(new Lane("l1", LaneStatus.READY));
         machine.execute(new Lane("l2", LaneStatus.READY), LaneTransition.GO_SLOW);
         assertEquals(List.of("Lane#l1 READY -GO_SLOW-> SLOW Optional.empty",
@@ -297,12 +304,12 @@ class AdvanceTest {
         assertEquals(List.of(INFO_SET, 0), List.of(account.status(), verifier.calls));
 
         Lane lane = new Lane("l1", LaneStatus.READY);
-        Outcome.Ignored<Lane, LaneStatus, LaneTransition> both = lanes(rejecting("the fast lane is closed"),
-                rejecting("the slow lane is closed")).advance(lane).asIgnored().orElseThrow();
+        Outcome.Ignored<Lane, LaneStatus, LaneTransition> both = lanes(rejecting(FAST_LANE_CLOSED),
+                rejecting(SLOW_LANE_CLOSED)).advance(lane).asIgnored().orElseThrow();
         assertEquals(List.of(
-                new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_FAST, "the fast lane is closed",
+                new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_FAST, FAST_LANE_CLOSED,
                         RejectionKind.GUARD, Optional.of(new GuardName("fast"))),
-                new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_SLOW, "the slow lane is closed",
+                new Eligibility.Ineligible<>(lane, LaneStatus.READY, LaneTransition.GO_SLOW, SLOW_LANE_CLOSED,
                         RejectionKind.GUARD, Optional.of(new GuardName("slow")))), both.rejections());
         assertEquals(Optional.of("no candidate was admitted: GO_FAST (GUARD fast): the fast lane is closed;"
                 + " GO_SLOW (GUARD slow): the slow lane is closed"), both.explanation());
@@ -362,7 +369,7 @@ class AdvanceTest {
     @Test
     void aRoutedFailureIsReturnedAsFailed() {
         verifier.behaviour = (Account target) ->
-                ActionOutcome.failed(AddressFailures.Unverifiable.class, "address cannot be verified");
+                ActionOutcome.failed(AddressFailures.Unverifiable.class, ADDRESS_UNVERIFIABLE);
         Account account = complete(account(INFO_SET));
         Outcome.Failed<Account, AccountStatus, AccountTransition> failed =
                 accounts.advance(account).asFailed().orElseThrow();
@@ -527,7 +534,7 @@ class AdvanceTest {
         other.setInfoComplete(true);
         Lane waiting = new Lane("l2", LaneStatus.READY);
         GuardProbe<Lane, LaneStatus, LaneTransition> slow = new GuardProbe<>();
-        StateMachine<Lane, LaneStatus, LaneTransition> machine = lanes(rejecting("the fast lane is closed"), slow);
+        StateMachine<Lane, LaneStatus, LaneTransition> machine = lanes(rejecting(FAST_LANE_CLOSED), slow);
         slow.verdict = (GuardContext<Lane, LaneStatus, LaneTransition> ctx) -> {
             refusals.add("guard advance " + refusal(() -> machine.advance(waiting)));
             refusals.add("guard reevaluate " + refusal(() -> machine.reevaluate(waiting)));
@@ -560,7 +567,7 @@ class AdvanceTest {
     private StateMachine<Account, AccountStatus, AccountTransition> onAdvancer() {
         return StateMachines.from(onboarding(verifier))
                 .state(Account::status, Account::setStatus).identity(Account::id)
-                .asyncExecutor((Runnable task) -> new Thread(task, "advancer").start())
+                .asyncExecutor((Runnable task) -> new Thread(task, ADVANCER).start())
                 .build();
     }
 
@@ -581,7 +588,7 @@ class AdvanceTest {
         Outcome<Account, AccountStatus, AccountTransition> outcome = machine.async().advance(account).join();
         assertEquals(Optional.of(COMPLETE_ADDRESS), outcome.requestedTransition());
         assertEquals(ADDRESS_SET, outcome.recordedState());
-        assertEquals(List.of("advancer"), threads);
+        assertEquals(List.of(ADVANCER), threads);
         assertEquals(List.of("Done APPLIED ACTIVATE ACTIVE"), StepTexts.described(outcome.automaticSteps()));
         assertEquals(ACTIVE, account.status());
     }
@@ -600,7 +607,7 @@ class AdvanceTest {
         assertEquals(Optional.of(COMPLETE_INFO), outcome.requestedTransition());
         assertEquals(List.of("Done APPLIED COMPLETE_ADDRESS ADDRESS_SET", "Done APPLIED ACTIVATE ACTIVE"),
                 StepTexts.described(outcome.automaticSteps()));
-        assertEquals(List.of("advancer"), threads);
+        assertEquals(List.of(ADVANCER), threads);
         assertEquals(ACTIVE, account.status());
     }
 
@@ -627,8 +634,8 @@ class AdvanceTest {
     void aHeldLaneWhoseCandidatesRejectStaysAndSoDoesItsHolder() {
         Lane lane = new Lane("l1", LaneStatus.READY);
         Holder holder = new Holder("h1", HolderStatus.HOLDING, lane);
-        try (MachineRegistry registry = held(holder, lanes(rejecting("the fast lane is closed"),
-                rejecting("the slow lane is closed"), new GuardProbe<>(), false))) {
+        try (MachineRegistry registry = held(holder, lanes(rejecting(FAST_LANE_CLOSED),
+                rejecting(SLOW_LANE_CLOSED), new GuardProbe<>(), false))) {
             Outcome<Lane, LaneStatus, LaneTransition> outcome = registry.of(LANES).advance(lane);
             assertEquals(IgnoreReason.NO_CANDIDATE_ADMITTED, outcome.asIgnored().orElseThrow().reason());
             assertEquals(LaneStatus.READY, lane.status());

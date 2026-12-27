@@ -11,6 +11,13 @@ import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.DISCARD_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_CONTENT;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -48,7 +55,6 @@ import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GatewayException;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -98,6 +104,10 @@ class SingleMachineTest {
         }
     }
 
+    private static final GuardName G1 = new GuardName("G1");
+    private static final GuardName G2 = new GuardName("G2");
+    private static final GuardName ARCHIVE_GUARD = new GuardName("ArchiveGuard");
+
     final Probe submit = new Probe();
     final Probe publish = new Probe();
     final Probe discard = new Probe();
@@ -109,11 +119,13 @@ class SingleMachineTest {
             .statePolicy(DRAFT, "a draft can only be sent to review or discarded")
             .statePolicy(REVIEW, "in review it can only be published or sent back")
             .statePolicy(PUBLISHED, "published can only be archived")
-            .transition(SUBMIT, DRAFT, REVIEW).action("Submit", submit).guard("G1", g1).guard("G2", g2)
+            .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION.value(), submit)
+                .guard(G1.value(), g1).guard(G2.value(), g2)
                 .onFailure(DISCARD).failsOn(GatewayException.class).endTransition()
-            .transition(DISCARD, DRAFT, ARCHIVED).action("Discard", discard).guard("ArchiveGuard", archiveGuard)
+            .transition(DISCARD, DRAFT, ARCHIVED)
+                .action(DISCARD_ACTION.value(), discard).guard(ARCHIVE_GUARD.value(), archiveGuard)
                 .endTransition()
-            .transition(PUBLISH, REVIEW, PUBLISHED).action("Publish", publish).endTransition()
+            .transition(PUBLISH, REVIEW, PUBLISHED).action(PUBLISH_ACTION.value(), publish).endTransition()
             .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
             .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
             .build();
@@ -121,11 +133,16 @@ class SingleMachineTest {
             StateMachines.from(graph).state(Doc::status, Doc::setStatus).build();
     final List<String> writes = new ArrayList<>();
 
-    /** The same machine with a setter that records every write, and that throws for one identity when asked to. */
-    private StateMachine<Doc, DocStatus, DocTransition> recordingWrites(String throwingId) {
+    /** The same machine with a setter that records every write. */
+    private StateMachine<Doc, DocStatus, DocTransition> recordingWrites() {
+        return recordingWrites(Optional.empty());
+    }
+
+    /** The same machine with a setter that records every write, and that throws for {@code throwing}, if any. */
+    private StateMachine<Doc, DocStatus, DocTransition> recordingWrites(Optional<Doc> throwing) {
         return StateMachines.from(graph).state(Doc::status, (Doc doc, DocStatus status) -> {
             writes.add(doc.id() + ":" + status);
-            if (doc.id().equals(throwingId)) {
+            if (throwing.isPresent() && doc == throwing.get()) {
                 throw new IllegalStateException("the store rejected " + doc.id());
             }
             doc.setStatus(status);
@@ -196,7 +213,7 @@ class SingleMachineTest {
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) outcome;
         assertEquals(RejectionKind.GUARD, rejected.kind());
-        assertEquals(Optional.of(new GuardName("G1")), rejected.guard());
+        assertEquals(Optional.of(G1), rejected.guard());
         assertEquals("no title", rejected.reason());
         assertEquals(1, g1.calls);
         assertEquals(0, g2.calls);
@@ -208,7 +225,7 @@ class SingleMachineTest {
         assertInstanceOf(Outcome.Rejected.class, secondOutcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> second =
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) secondOutcome;
-        assertEquals(Optional.of(new GuardName("G2")), second.guard());
+        assertEquals(Optional.of(G2), second.guard());
         assertEquals(DRAFT, doc.status());
     }
 
@@ -221,13 +238,13 @@ class SingleMachineTest {
                 (Outcome.Applied<Doc, DocStatus, DocTransition>) outcome;
         assertEquals(List.of("DRAFT-SUBMIT>REVIEW@0"), submit.calls);
         assertEquals(REVIEW, doc.status());
-        assertEquals(Optional.of(new ActionName("Submit")), applied.records().get(0).action());
+        assertEquals(Optional.of(SUBMIT_ACTION), applied.records().get(0).action());
         assertEquals(TransitionKind.ACTION, applied.records().get(0).kind());
     }
 
     @Test
     void failedOutcomeTakesTheFailureRouteWithoutItsGuards() {
-        submit.behaviour = () -> ActionOutcome.failed("no content");
+        submit.behaviour = () -> ActionOutcome.failed(NO_CONTENT);
         archiveGuard.verdict = () -> GuardResult.reject("should not be evaluated");
         Doc doc = new Doc("1", DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
@@ -244,7 +261,7 @@ class SingleMachineTest {
         assertEquals(List.of("DRAFT-DISCARD>ARCHIVED@0"), discard.calls);
         assertEquals(0, archiveGuard.calls);
         assertEquals(1, failed.records().size());
-        assertEquals(Optional.of(new ActionName("Discard")), failed.records().get(0).action());
+        assertEquals(Optional.of(DISCARD_ACTION), failed.records().get(0).action());
     }
 
     @Test
@@ -273,7 +290,7 @@ class SingleMachineTest {
 
     @Test
     void unlistedExceptionAbortsWithJournal() {
-        IllegalStateException boom = new IllegalStateException("boom");
+        IllegalStateException boom = new IllegalStateException(BOOM);
         submit.behaviour = () -> { throw boom; };
         Doc doc = new Doc("1", DRAFT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -281,12 +298,12 @@ class SingleMachineTest {
         assertSame(boom, error.getCause());
         assertEquals(DRAFT, doc.status());
         assertEquals(List.of(), discard.calls);
-        assertEquals(Optional.of(new ActionName("Submit")), error.action());
+        assertEquals(Optional.of(SUBMIT_ACTION), error.action());
         assertEquals(Optional.of(SUBMIT), error.transition());
         assertEquals(Optional.of(REVIEW), error.to());
         assertEquals(1, error.journal().size());
         ActionRecord record = error.journal().get(0);
-        assertEquals(new ActionName("Submit"), record.action());
+        assertEquals(SUBMIT_ACTION, record.action());
         assertEquals(SUBMIT, record.transition());
         assertEquals(ActionStatus.THREW, record.status());
         assertEquals(List.of(new CascadeStep(DOCS,
@@ -305,7 +322,7 @@ class SingleMachineTest {
 
     @Test
     void failureInsideTheFailureRouteAbortsWithOriginalState() {
-        submit.behaviour = () -> ActionOutcome.failed("no content");
+        submit.behaviour = () -> ActionOutcome.failed(NO_CONTENT);
         discard.behaviour = () -> ActionOutcome.failed("could not discard");
         Doc doc = new Doc("1", DRAFT);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -325,7 +342,7 @@ class SingleMachineTest {
         assertInstanceOf(Outcome.Rejected.class, outcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) outcome;
-        assertEquals(Optional.of(new GuardName("ArchiveGuard")), rejected.guard());
+        assertEquals(Optional.of(ARCHIVE_GUARD), rejected.guard());
         assertEquals(List.of(), discard.calls);
     }
 
@@ -348,7 +365,7 @@ class SingleMachineTest {
     @Test
     void aPreReadThatFailsLeavesEverySetterUncalled() {
         Doc peer = new Doc("2", REVIEW);
-        StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites("");
+        StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites();
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             ctx.cascade(DOCS, peer, PUBLISH);
             peer.setStatus(ARCHIVED);
@@ -370,7 +387,7 @@ class SingleMachineTest {
     @Test
     void aSetterThatThrowsReportsExactlyWhatWasAppliedAndWhatWasNot() {
         Doc peer = new Doc("2", REVIEW);
-        StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites("2");
+        StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites(Optional.of(peer));
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.cascade(DOCS, peer, PUBLISH);
         Doc doc = new Doc("1", DRAFT);
         CommitFailedException error = assertThrows(CommitFailedException.class, () -> recording.execute(doc, SUBMIT));
@@ -389,7 +406,7 @@ class SingleMachineTest {
     @Test
     void everyEntityIsWrittenOnceWithTheStateOfItsLastHop() {
         Doc peer = new Doc("2", REVIEW);
-        StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites("");
+        StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites();
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
             ctx.cascade(DOCS, peer, PUBLISH);
             ctx.cascade(DOCS, peer, ARCHIVE);
@@ -410,7 +427,7 @@ class SingleMachineTest {
     @Test
     void aFailureRouteCommitsWithoutTheHopsItDiscarded() {
         Doc peer = new Doc("2", REVIEW);
-        StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites("");
+        StateMachine<Doc, DocStatus, DocTransition> recording = recordingWrites();
         submit.onCall = (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.cascade(DOCS, peer, PUBLISH);
         submit.behaviour = () -> { throw new GatewayException("timeout"); };
         Doc doc = new Doc("1", DRAFT);
@@ -468,7 +485,7 @@ class SingleMachineTest {
                         })
                         .action("Keep", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             action.set(ctx);
-                            return ActionOutcome.failed("no reviewer");
+                            return ActionOutcome.failed(NO_REVIEWER);
                         }).onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> toArchive) -> toArchive
                         .action("Recover", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -575,11 +592,7 @@ class SingleMachineTest {
     @Test
     void anExplicitSelfLoopIsAppliedAndWritesItsState() {
         Probe retouch = new Probe();
-        GraphDefinition<Doc, DocStatus, DocTransition> looping = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "in review it is retouched or published")
-                .statePolicy(PUBLISHED, "published only archives")
+        GraphDefinition<Doc, DocStatus, DocTransition> looping = docStates().allowsCycle(REVIEW)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).action("Retouch", retouch).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()

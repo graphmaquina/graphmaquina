@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -212,7 +213,7 @@ class PendingStateIndexTest {
         uow.push(a, hop(a, S.A, S.B).spec());
         uow.appendJournal(new ActionRecord(FIRST, instance, S.A, T.GO, S.B, new ActionName("act"), 0,
                 ActionStatus.RUNNING));
-        uow.poison(new StateMachineException("boom"));
+        uow.poison(new StateMachineException(BOOM));
         int mark = uow.savepoint();
         uow.append(hop(a, S.A, S.B));
         uow.rollbackTo(mark);

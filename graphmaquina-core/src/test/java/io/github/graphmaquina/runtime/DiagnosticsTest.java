@@ -6,6 +6,9 @@ import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.KEEPS_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.READS_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -103,7 +106,7 @@ class DiagnosticsTest {
         List<String> messages = new ArrayList<>();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         self.set(standalone(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("Reads", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(READS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     if (ctx.entity() == root) {
                         self.get().eligibility(new Doc("2", DRAFT), SUBMIT);
                     } else {
@@ -140,7 +143,7 @@ class DiagnosticsTest {
                     }
                     return GuardResult.pass();
                 }), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                .action("keeps", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(KEEPS_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     kept.set(ctx);
                     ctx.cascade(DOCS, step, SUBMIT);
                     return ActionOutcome.ok();
@@ -161,7 +164,7 @@ class DiagnosticsTest {
         CountDownLatch release = new CountDownLatch(1);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             inside.countDown();
                             try {
                                 release.await(10, TimeUnit.SECONDS);
@@ -193,7 +196,7 @@ class DiagnosticsTest {
         IllegalStateException anonymous = new IllegalStateException() { };
         StateMachine<Doc, DocStatus, DocTransition> routed = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw anonymous;
                         })
                         .failsOn(IllegalStateException.class).onFailure(DISCARD)));
@@ -203,7 +206,7 @@ class DiagnosticsTest {
 
         StateMachine<Doc, DocStatus, DocTransition> unrouted = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw anonymous;
                         })
                         .failsOn(IllegalStateException.class)));

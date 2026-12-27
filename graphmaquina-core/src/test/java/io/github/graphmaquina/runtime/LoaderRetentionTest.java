@@ -9,8 +9,10 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GarbageCollection.assumeCollectingJvm;
+import static io.github.graphmaquina.runtime.GarbageCollection.collected;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
@@ -19,7 +21,6 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.WatchCondition;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -53,9 +54,7 @@ class LoaderRetentionTest {
 
         @Override
         public void run() {
-            GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
-                    .terminal(ARCHIVED).statePolicy(DRAFT, "a draft is submitted or discarded")
-                    .statePolicy(REVIEW, "a review is published").statePolicy(PUBLISHED, "a publication is archived")
+            GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                     .transition(SUBMIT, DRAFT, REVIEW)
                         .guard("Aa", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
                         .guard("BB", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
@@ -74,18 +73,6 @@ class LoaderRetentionTest {
                     .add(StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id))
                     .build().close();
         }
-    }
-
-    /** Whether {@code weak} is cleared within twenty collections. */
-    private static boolean collected(WeakReference<?> weak) throws InterruptedException {
-        for (int attempt = 0; attempt < 20; attempt++) {
-            System.gc();
-            if (weak.get() == null) {
-                return true;
-            }
-            Thread.sleep(20);
-        }
-        return false;
     }
 
     /**
@@ -107,8 +94,7 @@ class LoaderRetentionTest {
 
     @Test
     void aThreadThatClosedARegistryKeepsNothingThatHoldsTheLibrarysClassLoader() throws Exception {
-        WeakReference<Object> control = new WeakReference<>(new byte[8_000_000]);
-        assumeTrue(collected(control), "this JVM does not collect an unreachable value on System.gc()");
+        assumeCollectingJvm();
         AtomicReference<Runnable> task = new AtomicReference<>();
         CountDownLatch closed = new CountDownLatch(1);
         CountDownLatch checked = new CountDownLatch(1);

@@ -6,6 +6,11 @@ import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.FlowKeys.HIDDEN_NOTE;
+import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
+import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.UNPRINTABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -14,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CallFailure;
 import io.github.graphmaquina.api.FlowEntry;
-import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineObserver;
@@ -52,8 +56,6 @@ import org.junit.jupiter.api.Test;
  */
 class CheckedBackendFailureTest {
 
-    private static final FlowKey<String> NOTE = FlowKey.of("note", String.class);
-
     @SuppressWarnings("unchecked")
     private static <X extends Throwable> void sneaky(Throwable thrown) throws X {
         throw (X) thrown;
@@ -71,7 +73,7 @@ class CheckedBackendFailureTest {
         @Override
         public void publish(LogRecord record) {
             if (record.getMessage().contains(target)) {
-                throwUndeclared(new IOException("disk full"));
+                throwUndeclared(new IOException(DISK_FULL));
             }
         }
 
@@ -95,19 +97,19 @@ class CheckedBackendFailureTest {
         @Override
         public boolean isLoggable(Level level) {
             if (checking) {
-                throwUndeclared(new IOException("disk full"));
+                throwUndeclared(new IOException(DISK_FULL));
             }
             return true;
         }
 
         @Override
         public void log(Level level, ResourceBundle bundle, String message, Throwable thrown) {
-            throwUndeclared(new IOException("disk full"));
+            throwUndeclared(new IOException(DISK_FULL));
         }
 
         @Override
         public void log(Level level, ResourceBundle bundle, String format, Object... params) {
-            throwUndeclared(new IOException("disk full"));
+            throwUndeclared(new IOException(DISK_FULL));
         }
     }
 
@@ -135,9 +137,9 @@ class CheckedBackendFailureTest {
     void aFlowLineWhoseBackendThrowsACheckedExceptionNeitherAbortsNorRoutesTheStep() {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(NOTE, "written");
+                            ctx.flow().put(HIDDEN_NOTE, "written");
                             return ActionOutcome.ok();
                         }).failsOn(IOException.class).onFailure(DISCARD));
         FailingHandler handler = new FailingHandler("flow-put");
@@ -148,7 +150,7 @@ class CheckedBackendFailureTest {
                 Outcome<Doc, DocStatus, DocTransition> outcome = StateMachines.from(graph)
                         .state(Doc::status, Doc::setStatus).build().execute(doc, SUBMIT);
                 assertEquals(OutcomeCode.APPLIED, outcome.code());
-                assertEquals(Optional.of("written"), outcome.flow().get(NOTE));
+                assertEquals(Optional.of("written"), outcome.flow().get(HIDDEN_NOTE));
                 assertEquals(false, log.records().isEmpty());
             } finally {
                 logger.removeHandler(handler);
@@ -196,7 +198,7 @@ class CheckedBackendFailureTest {
         Object unprintable = new Object() {
             @Override
             public String toString() {
-                throwUndeclared(new IOException("unprintable"));
+                throwUndeclared(new IOException(UNPRINTABLE));
                 return "never";
             }
         };
@@ -210,7 +212,7 @@ class CheckedBackendFailureTest {
         MachineObserver failing = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
-                throw new IllegalStateException("metrics down");
+                throw new IllegalStateException(METRICS_DOWN);
             }
         };
         FailingHandler handler = new FailingHandler("threw in");
@@ -263,7 +265,7 @@ class CheckedBackendFailureTest {
             return Instant.EPOCH;
         };
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalArgumentException("the action failed");
                         }));

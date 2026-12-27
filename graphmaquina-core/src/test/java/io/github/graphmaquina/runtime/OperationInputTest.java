@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
+import static io.github.graphmaquina.runtime.GivenReasons.DECLINED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -19,8 +21,11 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
+import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -61,12 +66,21 @@ class OperationInputTest {
 
     static final MachineKey<Entity, S, T> KEY = MachineKey.of(Entity.class, S.class, T.class);
 
+    private static final ActionName WORK_ACTION = new ActionName("work");
+    private static final GuardName ELIGIBLE_GUARD = new GuardName("eligible");
+
+    /** The states of the entity machine, with no edge yet. */
+    private static GraphBuilder<Entity, S, T> states() {
+        return StateGraph.define(KEY).initial(S.OPEN).terminal(S.DONE).terminal(S.FAILED)
+                .statePolicy(S.OPEN, "closed");
+    }
+
     private StateMachine<Entity, S, T> machine(TransitionGuard<Entity, S, T> guard,
                                                TransitionAction<Entity, S, T> action,
                                                TransitionAction<Entity, S, T> recovery) {
-        GraphDefinition<Entity, S, T> graph = StateGraph.define(KEY).initial(S.OPEN).terminal(S.DONE).terminal(S.FAILED)
-                .statePolicy(S.OPEN, "closed")
-                .transition(T.WORK, S.OPEN, S.DONE).action("work", action).guard("eligible", guard)
+        GraphDefinition<Entity, S, T> graph = states()
+                .transition(T.WORK, S.OPEN, S.DONE)
+                    .action(WORK_ACTION.value(), action).guard(ELIGIBLE_GUARD.value(), guard)
                     .onFailure(T.RECOVER).failsOn(IllegalStateException.class).endTransition()
                 .transition(T.RECOVER, S.OPEN, S.FAILED).action("recover", recovery).endTransition()
                 .build();
@@ -129,7 +143,7 @@ class OperationInputTest {
                         if (throwsFailure) {
                             throw new IllegalStateException("service failed");
                         }
-                        return ActionOutcome.failed("declined");
+                        return ActionOutcome.failed(DECLINED);
                     },
                     (TransitionContext<Entity, S, T> ctx) -> {
                         recovered.set(ctx.input().orElseThrow());
@@ -145,7 +159,7 @@ class OperationInputTest {
     @Test void directCallToTheRecoveringEdgeDoesNotInheritAPastFailuresInput() {
         AtomicReference<Object> seen = new AtomicReference<>();
         StateMachine<Entity, S, T> m = machine((GuardContext<Entity, S, T> ctx) -> GuardResult.pass(),
-                (TransitionContext<Entity, S, T> ctx) -> ActionOutcome.failed("declined"),
+                (TransitionContext<Entity, S, T> ctx) -> ActionOutcome.failed(DECLINED),
                 (TransitionContext<Entity, S, T> ctx) -> {
                     seen.set(ctx.input().orElse(null));
                     return ActionOutcome.ok();
@@ -207,11 +221,9 @@ class OperationInputTest {
         Entity peer = new Entity();
         Verdict callers = new Verdict(true);
         List<Optional<?>> seen = new ArrayList<>();
-        GraphDefinition<Entity, S, T> watched = StateGraph.define(KEY).initial(S.OPEN).terminal(S.DONE)
-                .terminal(S.FAILED)
-                .statePolicy(S.OPEN, "closed")
+        GraphDefinition<Entity, S, T> watched = states()
                 .transition(T.WORK, S.OPEN, S.DONE)
-                    .action("work", (TransitionContext<Entity, S, T> ctx) -> {
+                    .action(WORK_ACTION.value(), (TransitionContext<Entity, S, T> ctx) -> {
                         seen.add(ctx.input());
                         return ActionOutcome.ok();
                     })
@@ -224,7 +236,7 @@ class OperationInputTest {
                     .endTransition()
                 .watch(S.OPEN, KEY, (Entity e) -> List.of(peer),
                         (Entity moved) -> moved == peer ? Optional.of(owner) : Optional.<Entity>empty())
-                    .when("always", (Entity e, Collection<? extends Entity> peers,
+                    .when(ALWAYS.value(), (Entity e, Collection<? extends Entity> peers,
                             PeerView<Entity, S, T> view) -> true).execute(T.WATCH_IT)
                     .endWatch()
                 .build();
@@ -265,14 +277,13 @@ class OperationInputTest {
         Map<Entity, Verdict> expected = Map.of(first, a, second, b);
         CountDownLatch bothEntered = new CountDownLatch(2);
         CompletableFuture<Void> release = new CompletableFuture<>();
-        GraphDefinition<Entity, S, T> graph = StateGraph.define(KEY).initial(S.OPEN).terminal(S.DONE).terminal(S.FAILED)
-                .statePolicy(S.OPEN, "closed")
+        GraphDefinition<Entity, S, T> graph = states()
                 .transition(T.WORK, S.OPEN, S.DONE)
-                    .asyncAction("work", (TransitionContext<Entity, S, T> ctx) -> {
+                    .asyncAction(WORK_ACTION.value(), (TransitionContext<Entity, S, T> ctx) -> {
                         assertSame(expected.get(ctx.entity()), ctx.input(Verdict.class).orElseThrow());
                         return CompletableFuture.completedFuture(ActionOutcome.ok());
                     })
-                    .asyncGuard("eligible", (GuardContext<Entity, S, T> ctx) -> {
+                    .asyncGuard(ELIGIBLE_GUARD.value(), (GuardContext<Entity, S, T> ctx) -> {
                         Verdict value = ctx.input(Verdict.class).orElseThrow();
                         assertSame(expected.get(ctx.entity()), value);
                         bothEntered.countDown();

@@ -10,6 +10,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.REVIEW_POLICY;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,7 +27,6 @@ import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocMachines;
@@ -43,18 +44,16 @@ import org.junit.jupiter.api.Test;
  */
 class GateEdgeTest {
 
-    private static final String REVIEW_POLICY = "a review is published";
+    /** The doc that the guard of the gate rejects. */
+    private static final String LOCKED_ID = "locked";
 
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, REVIEW_POLICY)
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).gate()
                 .guard("unlocked", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
-                        "locked".equals(ctx.entity().id())
+                        LOCKED_ID.equals(ctx.entity().id())
                                 ? GuardResult.reject("the doc is locked") : GuardResult.pass())
                 .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -79,7 +78,7 @@ class GateEdgeTest {
 
         assertTrue(machine.eligibility(new Doc("1", REVIEW), RETOUCH).isEligible());
         Eligibility.Ineligible<Doc, DocStatus, DocTransition> locked =
-                machine.eligibility(new Doc("locked", REVIEW), RETOUCH).asIneligible().orElseThrow();
+                machine.eligibility(new Doc(LOCKED_ID, REVIEW), RETOUCH).asIneligible().orElseThrow();
         assertEquals(RejectionKind.GUARD, locked.kind());
         assertEquals("the doc is locked", locked.reason());
         Eligibility.Ineligible<Doc, DocStatus, DocTransition> draft =
@@ -121,11 +120,7 @@ class GateEdgeTest {
     @Test
     void aCascadeToAGateIsNoTransition() {
         Doc peer = new Doc("2", REVIEW);
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, REVIEW_POLICY)
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                 .action("retouchPeer", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascade(DOCS, peer, RETOUCH);

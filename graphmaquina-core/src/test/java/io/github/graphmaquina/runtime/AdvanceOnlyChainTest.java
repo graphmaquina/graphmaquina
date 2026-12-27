@@ -18,6 +18,7 @@ import static io.github.graphmaquina.fixtures.AccountTransition.SET_PASSWORD;
 import static io.github.graphmaquina.fixtures.AccountTransition.TOUCH;
 import static io.github.graphmaquina.fixtures.Keys.ACCOUNTS;
 import static io.github.graphmaquina.fixtures.StepTexts.described;
+import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -394,7 +395,7 @@ class AdvanceOnlyChainTest {
     private static AddressVerifier unverifiable() {
         AddressVerifier verifier = new AddressVerifier();
         verifier.behaviour = (Account target) ->
-                ActionOutcome.failed(AddressFailures.Unverifiable.class, "address cannot be verified");
+                ActionOutcome.failed(AddressFailures.Unverifiable.class, ADDRESS_UNVERIFIABLE);
         return verifier;
     }
 

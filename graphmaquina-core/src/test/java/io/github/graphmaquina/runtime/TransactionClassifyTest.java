@@ -8,6 +8,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -20,7 +22,6 @@ import io.github.graphmaquina.api.CallRequest;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AbortDetails;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.TransitionAbortedException;
@@ -66,13 +67,10 @@ class TransactionClassifyTest {
      * action fails, and its failure route is ARCHIVE.
      */
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
-        return StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                 .action("refuse", (TransitionContext<Doc, DocStatus, DocTransition> context) ->
-                        ActionOutcome.failed("refused"))
+                        ActionOutcome.failed(REFUSAL))
                 .onFailure(ARCHIVE).endTransition()
                 .transition(ARCHIVE, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()

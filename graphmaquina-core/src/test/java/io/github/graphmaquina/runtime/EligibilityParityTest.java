@@ -12,6 +12,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.Eligibility;
@@ -21,7 +23,6 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionGuard;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocMachines;
@@ -29,6 +30,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
 import io.github.graphmaquina.fixtures.Refusal;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +53,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 class EligibilityParityTest {
 
     private static final Duration ASYNC_TIMEOUT = Duration.ofSeconds(10);
+
+    private static final GuardName A = new GuardName("a");
+    private static final GuardName B = new GuardName("b");
+    private static final GuardName C = new GuardName("c");
+    private static final GuardName D = new GuardName("d");
+
+    /** What the guard c rejects with. */
+    private static final String NO_C = "no c";
 
     /**
      * One question to {@code machine}: the identifier {@code id} for a doc in {@code state}, with {@code input} when
@@ -97,10 +107,7 @@ class EligibilityParityTest {
 
     /** A review that refuses SUBMIT for a reason of its own and every other identifier for the default one. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> reasoned() {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return docStates()
                 .reject(REVIEW, SUBMIT, "it is in review already")
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -126,14 +133,14 @@ class EligibilityParityTest {
             TransitionGuard<Doc, DocStatus, DocTransition> second,
             TransitionGuard<Doc, DocStatus, DocTransition> third) {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("a", first).guard("b", second).guard("c", third);
+                .guard(A.value(), first).guard(B.value(), second).guard(C.value(), third);
     }
 
     /** SUBMIT with a guard that passes and an asynchronous one, remote, that rejects. */
     private static UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> remoteRejects() {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .guard("local", passing())
-                .asyncGuard("remote", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .asyncGuard(REMOTE_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         CompletableFuture.completedFuture(GuardResult.reject("remote said no")));
     }
 
@@ -162,20 +169,20 @@ class EligibilityParityTest {
 
     static Stream<Case> guardCases() {
         StateMachine<Doc, DocStatus, DocTransition> first = registered(docs(
-                three(rejecting("no a"), passing(), rejecting("no c"))));
+                three(rejecting("no a"), passing(), rejecting(NO_C))));
         StateMachine<Doc, DocStatus, DocTransition> last = registered(docs(
-                three(passing(), passing(), rejecting("no c"))));
+                three(passing(), passing(), rejecting(NO_C))));
         StateMachine<Doc, DocStatus, DocTransition> allPass = registered(docs(
                 three(passing(), passing(), passing())));
         StateMachine<Doc, DocStatus, DocTransition> note = registered(docs(needsNote()));
         return Stream.of(
                 question("first synchronous guard rejects", first, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, "a", "no a")),
+                        Refusal.byGuard(DRAFT, SUBMIT, A.value(), "no a")),
                 question("last synchronous guard rejects", last, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, "c", "no c")),
+                        Refusal.byGuard(DRAFT, SUBMIT, C.value(), NO_C)),
                 question("every guard passes", allPass, DRAFT, SUBMIT, Optional.empty()),
                 question("asynchronous guard rejects", registered(docs(remoteRejects())), DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, "remote", "remote said no")),
+                        Refusal.byGuard(DRAFT, SUBMIT, REMOTE_GUARD.value(), "remote said no")),
                 questionWith("input present", note, "urgent", Optional.empty()),
                 question("input absent", note, DRAFT, SUBMIT, Refusal.byGuard(DRAFT, SUBMIT, "needsNote",
                         "a note is required")));
@@ -190,7 +197,7 @@ class EligibilityParityTest {
                 question("standalone terminal state with no policy", bare, ARCHIVED, SUBMIT,
                         Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, "terminal state ARCHIVED accepts no transitions")),
                 question("standalone guard rejects", rejecting, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, "b", "no b")));
+                        Refusal.byGuard(DRAFT, SUBMIT, B.value(), "no b")));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -206,44 +213,46 @@ class EligibilityParityTest {
     }
 
     /** A guard that notes its name in {@code seen} and rejects when {@code rejecting} is its name. */
-    private static GuardProbe<Doc, DocStatus, DocTransition> noting(String name, List<String> seen,
-                                                                    Optional<String> rejecting) {
+    private static GuardProbe<Doc, DocStatus, DocTransition> noting(GuardName name, List<GuardName> seen,
+                                                                    Optional<GuardName> rejecting) {
         GuardProbe<Doc, DocStatus, DocTransition> probe = new GuardProbe<>();
         probe.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
             seen.add(name);
-            return rejecting.filter(name::equals).map(GuardResult::reject).orElseGet(GuardResult::pass);
+            return rejecting.filter(name::equals).map(GuardName::value).map(GuardResult::reject)
+                    .orElseGet(GuardResult::pass);
         };
         return probe;
     }
 
     /** SUBMIT with the guards a, b (asynchronous), c and d, which note their names in {@code seen}. */
-    private static StateMachine<Doc, DocStatus, DocTransition> noters(List<String> seen, Optional<String> rejecting) {
-        GuardProbe<Doc, DocStatus, DocTransition> b = noting("b", seen, rejecting);
+    private static StateMachine<Doc, DocStatus, DocTransition> noters(List<GuardName> seen,
+                                                                       Optional<GuardName> rejecting) {
+        GuardProbe<Doc, DocStatus, DocTransition> b = noting(B, seen, rejecting);
         return registered(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("a", noting("a", seen, rejecting))
-                .asyncGuard("b", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .guard(A.value(), noting(A, seen, rejecting))
+                .asyncGuard(B.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         CompletableFuture.completedFuture(b.test(ctx)))
-                .guard("c", noting("c", seen, rejecting))
-                .guard("d", noting("d", seen, rejecting))));
+                .guard(C.value(), noting(C, seen, rejecting))
+                .guard(D.value(), noting(D, seen, rejecting))));
     }
 
     static Stream<Arguments> rejectingGuards() {
         return Stream.of(
-                Arguments.of(Optional.empty(), List.of("a", "b", "c", "d")),
-                Arguments.of(Optional.of("a"), List.of("a")),
-                Arguments.of(Optional.of("b"), List.of("a", "b")),
-                Arguments.of(Optional.of("c"), List.of("a", "b", "c")),
-                Arguments.of(Optional.of("d"), List.of("a", "b", "c", "d")));
+                Arguments.of(Optional.empty(), List.of(A, B, C, D)),
+                Arguments.of(Optional.of(A), List.of(A)),
+                Arguments.of(Optional.of(B), List.of(A, B)),
+                Arguments.of(Optional.of(C), List.of(A, B, C)),
+                Arguments.of(Optional.of(D), List.of(A, B, C, D)));
     }
 
     /** The guards run in declaration order and the first that rejects stops the rest, in the check and in execute. */
     @ParameterizedTest
     @MethodSource("rejectingGuards")
-    void guardOrderMatchesExecute(Optional<String> rejecting, List<String> expected) {
-        List<String> seen = new ArrayList<>();
+    void guardOrderMatchesExecute(Optional<GuardName> rejecting, List<GuardName> expected) {
+        List<GuardName> seen = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = noters(seen, rejecting);
         machine.eligibility(new Doc("1", DRAFT), SUBMIT);
-        List<String> checked = List.copyOf(seen);
+        List<GuardName> checked = List.copyOf(seen);
         seen.clear();
         machine.execute(new Doc("2", DRAFT), SUBMIT);
         assertEquals(expected, checked);

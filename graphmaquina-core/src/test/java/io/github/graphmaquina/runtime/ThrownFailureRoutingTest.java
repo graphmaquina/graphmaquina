@@ -1,5 +1,17 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
+import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.OTHER_CALL_FAILED;
+import static io.github.graphmaquina.runtime.GivenReasons.UPLOAD_FAILED;
+import static io.github.graphmaquina.runtime.Publications.CONNECTION_RESET;
+import static io.github.graphmaquina.runtime.Publications.CONTENT_REFUSED;
+import static io.github.graphmaquina.runtime.Publications.GARBLED_BODY;
+import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
+import static io.github.graphmaquina.runtime.Publications.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.Publications.READ_TIMED_OUT;
+import static io.github.graphmaquina.runtime.Publications.kindOf;
+import static io.github.graphmaquina.runtime.Publications.overIllegalState;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -82,7 +94,7 @@ class ThrownFailureRoutingTest {
             TransitionAction<Ticket, TicketState, TicketChange> action,
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> rules) {
         return RecoveryFixtures.graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                rules.apply(publish.action("publish", action)));
+                rules.apply(publish.action(PUBLISH_ACTION.value(), action)));
     }
 
     /** A PUBLISH action that throws {@code failure} every time, whatever its type, checked ones included. */
@@ -106,7 +118,7 @@ class ThrownFailureRoutingTest {
         try {
             Outcome.Failed<Ticket, TicketState, TicketChange> failed = publishFails(machine, ticket);
             end = failed.failureTransition() + ", kind "
-                    + failed.failureKind().map(Class::getSimpleName).orElse("none") + ", cause "
+                    + kindOf(failed) + ", cause "
                     + (failed.cause().orElseThrow() == failure ? "the exception" : failed.cause());
         } catch (TransitionAbortedException aborted) {
             end = "aborted by " + (aborted.getCause() == failure ? "the exception" : aborted.getCause());
@@ -118,9 +130,9 @@ class ThrownFailureRoutingTest {
     @Test
     void theExampleRoutesEachDeclaredExceptionAndAbortsOnAnyOther() {
         Map<String, Throwable> failures = new LinkedHashMap<>();
-        failures.put("unavailable", new ServiceUnavailableException("provider down"));
-        failures.put("rejected", new ProviderRejectedException("content refused"));
-        failures.put("invalid", new InvalidResponseException("garbled body"));
+        failures.put("unavailable", new ServiceUnavailableException(PROVIDER_DOWN));
+        failures.put("rejected", new ProviderRejectedException(CONTENT_REFUSED));
+        failures.put("invalid", new InvalidResponseException(GARBLED_BODY));
         failures.put("undeclared", new IllegalStateException("adapter bug"));
         List<String> ends = new ArrayList<>();
         for (Map.Entry<String, Throwable> failure : failures.entrySet()) {
@@ -137,7 +149,7 @@ class ThrownFailureRoutingTest {
 
     @Test
     void aRuleAdmitsTheTypesItListsWithoutAnyFailsOn() {
-        ServiceUnavailableException down = new ServiceUnavailableException("provider down");
+        ServiceUnavailableException down = new ServiceUnavailableException(PROVIDER_DOWN);
         GraphDefinition<Ticket, TicketState, TicketChange> graph = publishing(throwing(down),
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.recover(
                         PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
@@ -157,7 +169,7 @@ class ThrownFailureRoutingTest {
     /** A checked exception a synchronous action throws without declaring it is routed as an unchecked one is. */
     @Test
     void aCheckedExceptionThrownByASynchronousActionIsRoutedByARule() {
-        IOException upload = new IOException("upload failed");
+        IOException upload = new IOException(UPLOAD_FAILED);
         GraphDefinition<Ticket, TicketState, TicketChange> graph = publishing(throwing(upload),
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish.recover(
                         PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY, IOException.class));
@@ -174,8 +186,8 @@ class ThrownFailureRoutingTest {
     void betweenRulesTheSubclassWinsInEitherDeclarationOrder() {
         List<String> ends = new ArrayList<>();
         for (boolean subclassFirst : List.of(false, true)) {
-            for (IOException failure : List.of(new SocketTimeoutException("read timed out"),
-                    new IOException("connection reset"))) {
+            for (IOException failure : List.of(new SocketTimeoutException(READ_TIMED_OUT),
+                    new IOException(CONNECTION_RESET))) {
                 StateMachine<Ticket, TicketState, TicketChange> machine =
                         RecoveryFixtures.machine(publishing(throwing(failure), twoRules(subclassFirst)));
                 ends.add((subclassFirst ? "subclass first, " : "subclass last, ")
@@ -228,8 +240,8 @@ class ThrownFailureRoutingTest {
         List<String> ends = new ArrayList<>();
         for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> edge
                 : edges.entrySet()) {
-            for (IOException failure : List.of(new SocketTimeoutException("read timed out"),
-                    new IOException("connection reset"))) {
+            for (IOException failure : List.of(new SocketTimeoutException(READ_TIMED_OUT),
+                    new IOException(CONNECTION_RESET))) {
                 StateMachine<Ticket, TicketState, TicketChange> machine =
                         RecoveryFixtures.machine(publishing(throwing(failure), edge.getValue()));
                 ends.add(edge.getKey() + ", " + failure.getClass().getSimpleName() + ": "
@@ -271,7 +283,7 @@ class ThrownFailureRoutingTest {
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 ServiceUnavailableException.class)
                         .failsOn(InvalidResponseException.class);
-        InvalidResponseException garbled = new InvalidResponseException("garbled body");
+        InvalidResponseException garbled = new InvalidResponseException(GARBLED_BODY);
         Ticket unhandled = new Ticket("T-1");
         UnhandledFailureException error = assertThrows(UnhandledFailureException.class,
                 () -> RecoveryFixtures.machine(publishing(throwing(garbled), rules))
@@ -280,7 +292,7 @@ class ThrownFailureRoutingTest {
         assertSame(garbled, error.getCause());
         assertEquals(TicketState.READY, unhandled.state);
 
-        ServiceUnavailableException down = new ServiceUnavailableException("provider down");
+        ServiceUnavailableException down = new ServiceUnavailableException(PROVIDER_DOWN);
         Ticket routed = new Ticket("T-2");
         Outcome.Failed<Ticket, TicketState, TicketChange> failed =
                 publishFails(RecoveryFixtures.machine(publishing(throwing(down), rules)), routed);
@@ -312,17 +324,9 @@ class ThrownFailureRoutingTest {
      */
     @Test
     void aCancellationExceptionIsNeverRoutedByATypeThatAcceptsIt() {
-        Map<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> edges =
-                new LinkedHashMap<>();
-        edges.put("rule", (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
-                        IllegalStateException.class)
-                .onFailure(TicketChange.MARK_INTEGRATION_FAILED));
-        edges.put("failsOn", (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                .failsOn(IllegalStateException.class).onFailure(TicketChange.MARK_INTEGRATION_FAILED));
         List<String> ends = new ArrayList<>();
         for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> edge
-                : edges.entrySet()) {
+                : overIllegalState().entrySet()) {
             CancellationException cancelled = new CancellationException("cancelled by the provider");
             StateMachine<Ticket, TicketState, TicketChange> machine =
                     RecoveryFixtures.machine(publishing(throwing(cancelled), edge.getValue()));
@@ -335,7 +339,7 @@ class ThrownFailureRoutingTest {
     /** An Error the action throws propagates as itself, whatever the edge declares. */
     @Test
     void anErrorThrownByTheActionPropagatesUnchanged() {
-        AssertionError broken = new AssertionError("invariant broken");
+        AssertionError broken = new AssertionError(INVARIANT_BROKEN);
         Ticket ticket = new Ticket("T-1");
         StateMachine<Ticket, TicketState, TicketChange> machine =
                 RecoveryFixtures.machine(RecoveryFixtures.exampleGraph(throwing(broken)));
@@ -382,7 +386,7 @@ class ThrownFailureRoutingTest {
     /** A machine whose PUBLISH action throws, and whose asynchronous calls run on {@code workers}. */
     private static StateMachine<Ticket, TicketState, TicketChange> failingMachineRunningOn(ExecutorService workers) {
         return StateMachines.from(
-                        publishing(throwing(new IllegalStateException("the other call failed")),
+                        publishing(throwing(new IllegalStateException(OTHER_CALL_FAILED)),
                                 UnaryOperator.identity()))
                 .state((Ticket ticket) -> ticket.state, (Ticket ticket, TicketState state) -> {
                     ticket.state = state;
@@ -440,7 +444,7 @@ class ThrownFailureRoutingTest {
         GraphDefinition<Ticket, TicketState, TicketChange> listing = new ListingRuntimeException(publishing(
                 (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                     if (ctx.entity() == peer) {
-                        throw Sneaky.raise(new IOException("ledger down"));
+                        throw Sneaky.raise(new IOException(LEDGER_DOWN));
                     }
                     try {
                         ctx.cascade(RecoveryFixtures.KEY, peer, TicketChange.PUBLISH);
@@ -474,7 +478,7 @@ class ThrownFailureRoutingTest {
         GraphDefinition<Ticket, TicketState, TicketChange> graph = publishing(
                 (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                     if (ctx.entity() == peer) {
-                        throw Sneaky.raise(new IOException("ledger down"));
+                        throw Sneaky.raise(new IOException(LEDGER_DOWN));
                     }
                     try {
                         ctx.cascade(RecoveryFixtures.KEY, peer, TicketChange.PUBLISH);
@@ -504,7 +508,7 @@ class ThrownFailureRoutingTest {
      */
     @Test
     void guardSetterAndHookExceptionsAreNeverClassifiedEvenWhenARuleListsTheirType() {
-        ServiceUnavailableException down = new ServiceUnavailableException("provider down");
+        ServiceUnavailableException down = new ServiceUnavailableException(PROVIDER_DOWN);
         TransitionAction<Ticket, TicketState, TicketChange> publishes =
                 (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> ActionOutcome.ok();
         UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> rules =
@@ -515,7 +519,7 @@ class ThrownFailureRoutingTest {
 
         GraphDefinition<Ticket, TicketState, TicketChange> guarded = RecoveryFixtures.graph(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> rules.apply(publish
-                        .action("publish", publishes)
+                        .action(PUBLISH_ACTION.value(), publishes)
                         .guard("reachable", (GuardContext<Ticket, TicketState, TicketChange> ctx) -> {
                             throw down;
                         })));
@@ -540,7 +544,7 @@ class ThrownFailureRoutingTest {
 
         GraphDefinition<Ticket, TicketState, TicketChange> notifying = RecoveryFixtures.graph(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> rules.apply(publish
-                        .action("publish", publishes)
+                        .action(PUBLISH_ACTION.value(), publishes)
                         .afterCommit("notify", (Ticket ticket) -> {
                             throw down;
                         })));

@@ -8,6 +8,13 @@ import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.REVIEW_ACTION;
+import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
+import static io.github.graphmaquina.runtime.GivenReasons.HANDLER_INVARIANT;
+import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
+import static io.github.graphmaquina.runtime.GivenReasons.REVIEWER_UNAVAILABLE;
+import static io.github.graphmaquina.runtime.GivenReasons.UNREADABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -37,6 +44,8 @@ import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -54,7 +63,7 @@ class RuntimeLogBackendFailureTest {
         Handler failing = new Handler() {
             @Override
             public void publish(LogRecord record) {
-                throw new IllegalStateException("disk full");
+                throw new IllegalStateException(DISK_FULL);
             }
 
             @Override
@@ -79,7 +88,7 @@ class RuntimeLogBackendFailureTest {
     @Test
     void aBackendErrorPropagates() {
         Doc doc = new Doc("1", DRAFT);
-        Fatal broken = new Fatal("handler invariant");
+        Fatal broken = new Fatal(HANDLER_INVARIANT);
         Handler failing = new Handler() {
             @Override
             public void publish(LogRecord record) {
@@ -112,7 +121,7 @@ class RuntimeLogBackendFailureTest {
      */
     @Test
     void anErrorOfTheBackendOnTheStartLineReachesTheObservers() {
-        Fatal broken = new Fatal("handler invariant");
+        Fatal broken = new Fatal(HANDLER_INVARIANT);
         Handler failing = new Handler() {
             @Override
             public void publish(LogRecord record) {
@@ -169,36 +178,36 @@ class RuntimeLogBackendFailureTest {
     @Test
     void anErrorOfTheBackendOnALaterLineReachesTheObservers() {
         GraphDefinition<Doc, DocStatus, DocTransition> rejecting = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("Ready",
-                        (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject("not ready")));
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
+                        (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NOT_READY)));
         GraphDefinition<Doc, DocStatus, DocTransition> throwing = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new IllegalStateException("reviewer unavailable");
+                            throw new IllegalStateException(REVIEWER_UNAVAILABLE);
                         }));
         Doc committed = new Doc("1", DRAFT);
-        assertEquals(List.of("failed with the backend's Error in HOOK, ALL"), terminalEvents(" committed ",
+        assertEquals(List.of("failed with the backend's Error in HOOK, ALL"), terminalEvents(LateLine.COMMITTED,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(committed, SUBMIT)));
         assertEquals(REVIEW, committed.status());
         Doc applied = new Doc("2", DRAFT);
-        assertEquals(List.of("failed with the backend's Error in REACTIONS, ALL"), terminalEvents(" end code=",
+        assertEquals(List.of("failed with the backend's Error in REACTIONS, ALL"), terminalEvents(LateLine.END,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(applied, SUBMIT)));
         assertEquals(REVIEW, applied.status());
-        assertEquals(List.of("failed with the backend's Error in GUARD, NONE"), terminalEvents(" end code=",
+        assertEquals(List.of("failed with the backend's Error in GUARD, NONE"), terminalEvents(LateLine.END,
                 readable(rejecting), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(new Doc("3", DRAFT), SUBMIT)));
-        assertEquals(List.of("failed with the backend's Error in RESOLVE, NONE"), terminalEvents(" end code=",
+        assertEquals(List.of("failed with the backend's Error in RESOLVE, NONE"), terminalEvents(LateLine.END,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.reevaluate(new Doc("4", DRAFT))));
-        assertEquals(List.of("failed with the backend's Error in ACTION, NONE"), terminalEvents(" failed phase=",
+        assertEquals(List.of("failed with the backend's Error in ACTION, NONE"), terminalEvents(LateLine.FAILED,
                 readable(throwing), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(new Doc("5", DRAFT), SUBMIT)));
-        assertEquals(List.of("failed with the backend's Error in RESOLVE, NONE"), terminalEvents(" failed phase=",
+        assertEquals(List.of("failed with the backend's Error in RESOLVE, NONE"), terminalEvents(LateLine.FAILED,
                 StateMachines.from(plain())
                         .state((Doc doc) -> {
-                            throw new IllegalStateException("unreadable");
+                            throw new IllegalStateException(UNREADABLE);
                         }, Doc::setStatus)
                         .identity(Doc::id),
                 (StateMachine<Doc, DocStatus, DocTransition> machine) -> machine.reevaluate(new Doc("6", DRAFT))));
@@ -212,14 +221,26 @@ class RuntimeLogBackendFailureTest {
     @Test
     void theEndLineOfACommittedCallFailsInTheLastPhaseItEntered() {
         Doc plainDoc = new Doc("1", DRAFT);
-        assertEquals(List.of("failed with the backend's Error in REACTIONS, ALL"), terminalEvents(" end code=",
+        assertEquals(List.of("failed with the backend's Error in REACTIONS, ALL"), terminalEvents(LateLine.END,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(plainDoc, SUBMIT)));
         Doc automaticDoc = new Doc("2", DRAFT);
-        assertEquals(List.of("failed with the backend's Error in AUTOMATIC_STEPS, ALL"), terminalEvents(" end code=",
+        assertEquals(List.of("failed with the backend's Error in AUTOMATIC_STEPS, ALL"), terminalEvents(LateLine.END,
                 readable(docs(TransitionBuilder::automatic)), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(automaticDoc, SUBMIT)));
         assertEquals(List.of(REVIEW, REVIEW), List.of(plainDoc.status(), automaticDoc.status()));
+    }
+
+    /** A line that a call logs once it ran, by the text that tells it from the others. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum LateLine {
+        COMMITTED(" committed "), END(" end code="), FAILED(" failed phase=");
+
+        private final String text;
+
+        boolean isIn(LogRecord line) {
+            return line.getMessage().contains(text);
+        }
     }
 
     /** A new builder of the documents machine over {@code graph}, which reads and writes the status. */
@@ -230,17 +251,17 @@ class RuntimeLogBackendFailureTest {
 
     /**
      * Runs {@code call} on {@code machine}, in a registry with an observer, while the backend throws an Error on every
-     * line that contains {@code event}; asserts that the call throws that Error, and returns the end events the
+     * {@code event} line; asserts that the call throws that Error, and returns the end events the
      * observer heard.
      */
-    private static List<String> terminalEvents(String event,
+    private static List<String> terminalEvents(LateLine event,
                                                StateMachines.Builder<Doc, DocStatus, DocTransition> machine,
                                                Function<StateMachine<Doc, DocStatus, DocTransition>, Object> call) {
-        Fatal broken = new Fatal("handler invariant");
+        Fatal broken = new Fatal(HANDLER_INVARIANT);
         Handler failing = new Handler() {
             @Override
             public void publish(LogRecord record) {
-                if (record.getMessage().contains(event)) {
+                if (event.isIn(record)) {
                     throw broken;
                 }
             }
@@ -274,7 +295,7 @@ class RuntimeLogBackendFailureTest {
                 runtime.removeHandler(failing);
             }
             List<LogRecord> records = log.records();
-            assertTrue(records.get(records.size() - 1).getMessage().contains(event), records.toString());
+            assertTrue(event.isIn(records.get(records.size() - 1)), records.toString());
         }
         return heard;
     }

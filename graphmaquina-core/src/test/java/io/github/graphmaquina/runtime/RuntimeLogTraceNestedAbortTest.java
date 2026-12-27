@@ -11,6 +11,12 @@ import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.runtime.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -20,7 +26,6 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
@@ -75,8 +80,9 @@ class RuntimeLogTraceNestedAbortTest {
                 "FINER call=A depth=1 poison error=<the abort: the action Publish returned null>",
                 "FINER call=A depth=0 action Submit THREW error=" + abort + " elapsed=<us>",
                 "FINE call=A failed phase=ACTION written=NONE entity=Doc/DocStatus#1 error=<the abort> elapsed=<us>"),
-                nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action("Publish",
-                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null), "returned null"));
+                nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(
+                        PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null),
+                        "returned null"));
         assertEquals(List.of(
                 "FINE call=A start Doc/DocStatus SUBMIT",
                 "FINER call=A depth=0 resolved Doc/DocStatus#1 DRAFT -SUBMIT-> REVIEW kind=ACTION",
@@ -88,8 +94,9 @@ class RuntimeLogTraceNestedAbortTest {
                 "FINER call=A depth=1 poison error=<the abort: the action Publish returned a null stage>",
                 "FINER call=A depth=0 action Submit THREW error=" + abort + " elapsed=<us>",
                 "FINE call=A failed phase=ACTION written=NONE entity=Doc/DocStatus#1 error=<the abort> elapsed=<us>"),
-                nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.asyncAction("Publish",
-                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null), "returned a null stage"));
+                nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.asyncAction(
+                        PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> null),
+                        "returned a null stage"));
     }
 
     private static void assertTheWaitsThatEndedAreTraced() throws Exception {
@@ -109,17 +116,18 @@ class RuntimeLogTraceNestedAbortTest {
         assertEquals(waited.stream().map((String line) -> line.formatted("waiting for the action Publish timed out"))
                         .toList(),
                 nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish
-                        .asyncAction("Publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncAction(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 new CompletableFuture<ActionOutcome>())
                         .timeout(Duration.ofMillis(20)), "timed out"));
         try {
             assertEquals(waited.stream().map((String line) -> line.formatted(
                             "interrupted while waiting for the action Publish")).toList(),
                     nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish
-                            .asyncAction("Publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                                Thread.currentThread().interrupt();
-                                return new CompletableFuture<ActionOutcome>();
-                            }), "interrupted"));
+                            .asyncAction(PUBLISH_ACTION.value(),
+                                    (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                                        Thread.currentThread().interrupt();
+                                        return new CompletableFuture<ActionOutcome>();
+                                    }), "interrupted"));
         } finally {
             Thread.interrupted();
         }
@@ -127,7 +135,8 @@ class RuntimeLogTraceNestedAbortTest {
             assertEquals(waited.stream().map((String line) -> line.formatted(
                             "waiting for the action Publish was refused by the thread's ForkJoinPool")).toList(),
                     nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish
-                            .asyncAction("Publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> late()),
+                            .asyncAction(PUBLISH_ACTION.value(),
+                                    (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> late()),
                             UnaryOperator.identity(), Duration.ofSeconds(5), Optional.of(pool), "was refused"));
         }
     }
@@ -150,8 +159,8 @@ class RuntimeLogTraceNestedAbortTest {
                 "FINER call=A depth=0 action Submit THREW error=" + abort + " elapsed=<us>",
                 "FINE call=A failed phase=ACTION written=NONE entity=Doc/DocStatus#1 error=<the abort> elapsed=<us>"),
                 nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish
-                        .action("Publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new GatewayException("down");
+                        .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            throw new GatewayException(DOWN);
                         })
                         .failsOn(GatewayException.class).onFailure(SEND_BACK), "SendBack returned null"));
     }
@@ -176,14 +185,14 @@ class RuntimeLogTraceNestedAbortTest {
         assertEquals(guarded.stream().map((String line) -> line.formatted("waiting for the guard Ready timed out"))
                         .toList(),
                 nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish
-                                .asyncGuard("Ready",
+                                .asyncGuard(READY_GUARD.value(),
                                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> lateVerdict()),
                         UnaryOperator.identity(), Duration.ofMillis(20), Optional.empty(), "timed out"));
         try {
             assertEquals(guarded.stream().map((String line) -> line.formatted(
                             "interrupted while waiting for the guard Ready")).toList(),
                     nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish
-                            .asyncGuard("Ready", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            .asyncGuard(READY_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                                 Thread.currentThread().interrupt();
                                 return lateVerdict();
                             }), "interrupted"));
@@ -194,7 +203,7 @@ class RuntimeLogTraceNestedAbortTest {
             assertEquals(guarded.stream().map((String line) -> line.formatted(
                             "waiting for the guard Ready was refused by the thread's ForkJoinPool")).toList(),
                     nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish
-                                    .asyncGuard("Ready",
+                                    .asyncGuard(READY_GUARD.value(),
                                             (GuardContext<Doc, DocStatus, DocTransition> ctx) -> lateVerdict()),
                             UnaryOperator.identity(), Duration.ofSeconds(5), Optional.of(pool), "was refused"));
         }
@@ -212,7 +221,7 @@ class RuntimeLogTraceNestedAbortTest {
         String lost = "REVIEW -PUBLISH-> PUBLISHED: the action caught an Error that ended one of its cascades: the call"
                 + " cannot commit";
         UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> overflowing =
-                (TransitionBuilder<Doc, DocStatus, DocTransition> archive) -> archive.action("Archive",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> archive) -> archive.action(ARCHIVE_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new StackOverflowError();
                         });
@@ -230,15 +239,15 @@ class RuntimeLogTraceNestedAbortTest {
                 "FINER call=A depth=0 action Submit THREW error=" + abort + " elapsed=<us>",
                 "FINE call=A failed phase=ACTION written=NONE entity=Doc/DocStatus#1 error=<the abort> elapsed=<us>");
         assertEquals(gaveUp.stream().map((String line) -> line.formatted("sync")).toList(),
-                nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action("Publish",
-                                (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(
+                                PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                                     caughtFromCascade(ctx);
                                     return null;
                                 }),
                         overflowing, Duration.ofSeconds(5), Optional.empty(), lost));
         assertEquals(gaveUp.stream().map((String line) -> line.formatted("async")).toList(),
                 nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.asyncAction(
-                                "Publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                                PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                                     caughtFromCascade(ctx);
                                     return null;
                                 }),
@@ -288,14 +297,10 @@ class RuntimeLogTraceNestedAbortTest {
                                             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> archive,
                                             Duration asyncTimeout, Optional<ForkJoinPool> pool, String expected)
             throws Exception {
-        GraphBuilder<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED).allowsCycle(DRAFT)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published or sent back")
-                .statePolicy(PUBLISHED, "a publication is archived");
+        GraphBuilder<Doc, DocStatus, DocTransition> graph = docStates().allowsCycle(DRAFT);
         graph = archive.apply(graph.transition(ARCHIVE, PUBLISHED, ARCHIVED)).endTransition()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, new Doc("p", REVIEW), PUBLISH);
                         return ActionOutcome.ok();
                     })

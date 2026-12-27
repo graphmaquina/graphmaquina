@@ -10,6 +10,12 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
+import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
+import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -30,7 +36,6 @@ import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.EligibilityCheckException;
 import io.github.graphmaquina.error.StaleContextException;
@@ -45,6 +50,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -72,6 +78,13 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class EligibilityCheckTest {
 
+    private static final GuardName A = new GuardName("a");
+    private static final GuardName B = new GuardName("b");
+    private static final GuardName C = new GuardName("c");
+
+    /** What a call runs and a check does not. */
+    private enum Effect { SETTER, ACTION, HOOK, WATCH, OBSERVER }
+
     /** The doc machine of a registry of its own, whose SUBMIT edge {@code submit} shapes. */
     private static StateMachine<Doc, DocStatus, DocTransition> machine(
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> submit) {
@@ -84,9 +97,9 @@ class EligibilityCheckTest {
     }
 
     /** The answer a GUARD refusal of SUBMIT from DRAFT gives for {@code doc}. */
-    private static Eligibility<Doc, DocStatus, DocTransition> refusedBy(Doc doc, String guard, String reason) {
+    private static Eligibility<Doc, DocStatus, DocTransition> refusedBy(Doc doc, GuardName guard, String reason) {
         return new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, reason, RejectionKind.GUARD,
-                Optional.of(new GuardName(guard)));
+                Optional.of(guard));
     }
 
     @ParameterizedTest
@@ -102,11 +115,7 @@ class EligibilityCheckTest {
 
     @Test
     void perIdentifierRejectionReasonWins() {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .reject(REVIEW, SUBMIT, "it is in review already")
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -127,7 +136,7 @@ class EligibilityCheckTest {
         StateMachine<Doc, DocStatus, DocTransition> m = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action("refuse", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
-                                ActionOutcome.failed("refused"))
+                                ActionOutcome.failed(REFUSAL))
                         .onFailure(DISCARD));
         Doc doc = new Doc("1", DRAFT);
         assertEquals(new Eligibility.Eligible<>(doc, DRAFT, DISCARD), m.eligibility(doc, DISCARD));
@@ -140,16 +149,12 @@ class EligibilityCheckTest {
      */
     @Test
     void anIdentifierThatAWatchTakesIsAnsweredByItsEdge() {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(REVIEW, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.<Doc>empty())
-                    .when("always", (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(PUBLISH)
                     .endWatch()
                 .build();
@@ -168,9 +173,9 @@ class EligibilityCheckTest {
         Doc doc = new Doc("1", DRAFT);
         Eligibility<Doc, DocStatus, DocTransition> answer = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("a", a).guard("b", b).guard("c", c))
+                        .guard(A.value(), a).guard(B.value(), b).guard(C.value(), c))
                 .eligibility(doc, SUBMIT);
-        assertEquals(refusedBy(doc, "b", "missing document"), answer);
+        assertEquals(refusedBy(doc, B, "missing document"), answer);
         assertEquals(List.of(1, 1, 0), List.of(a.calls, b.calls, c.calls));
     }
 
@@ -180,7 +185,8 @@ class EligibilityCheckTest {
         GuardProbe<Doc, DocStatus, DocTransition> b = new GuardProbe<>();
         Doc doc = new Doc("1", DRAFT);
         Eligibility<Doc, DocStatus, DocTransition> answer = machine(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("a", a).guard("b", b))
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(A.value(), a).guard(B.value(),
+                        b))
                 .eligibility(doc, SUBMIT);
         assertEquals(new Eligibility.Eligible<>(doc, DRAFT, SUBMIT), answer);
         assertEquals(List.of(1, 1), List.of(a.calls, b.calls));
@@ -206,11 +212,11 @@ class EligibilityCheckTest {
     void asyncGuardIsAwaited() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncGuard("remote", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncGuard(REMOTE_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.supplyAsync(() -> GuardResult.reject("later"),
                                         CompletableFuture.delayedExecutor(20, TimeUnit.MILLISECONDS))));
         Doc doc = new Doc("1", DRAFT);
-        assertEquals(refusedBy(doc, "remote", "later"),
+        assertEquals(refusedBy(doc, REMOTE_GUARD, "later"),
                 DocMachines.registry(graph, Duration.ofSeconds(10)).of(DOCS).eligibility(doc, SUBMIT));
     }
 
@@ -221,7 +227,7 @@ class EligibilityCheckTest {
     @ParameterizedTest
     @MethodSource("verdicts")
     void noEngineEffects(GuardResult verdict, boolean eligible) {
-        List<String> effects = new ArrayList<>();
+        List<Effect> effects = new ArrayList<>();
         Doc doc = new Doc("1", DRAFT);
         Eligibility<Doc, DocStatus, DocTransition> answer = instrumented(effects, verdict).eligibility(doc, SUBMIT);
         assertEquals(eligible, answer.isEligible());
@@ -232,7 +238,7 @@ class EligibilityCheckTest {
     static Stream<Arguments> technicalFailures() {
         TransitionGuard<Doc, DocStatus, DocTransition> throwing =
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                    throw new IllegalStateException("boom");
+                    throw new IllegalStateException(BOOM);
                 };
         TransitionGuard<Doc, DocStatus, DocTransition> silent =
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null;
@@ -251,7 +257,7 @@ class EligibilityCheckTest {
     @MethodSource("technicalFailures")
     void noEngineEffectsOnAFailure(TransitionGuard<Doc, DocStatus, DocTransition> guard,
                                    Function<Doc, DocStatus> getter) {
-        List<String> effects = new ArrayList<>();
+        List<Effect> effects = new ArrayList<>();
         Doc doc = new Doc("1", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> m = instrumented(effects, guard, getter);
         assertThrows(EligibilityCheckException.class, () -> m.eligibility(doc, SUBMIT));
@@ -297,7 +303,7 @@ class EligibilityCheckTest {
         AtomicInteger reads = new AtomicInteger();
         StateMachine<Doc, DocStatus, DocTransition> m = trailed(counting(reads),
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                    throw new IllegalStateException("boom");
+                    throw new IllegalStateException(BOOM);
                 });
         assertThrows(EligibilityCheckException.class, () -> m.eligibility(new Doc("1", DRAFT), SUBMIT));
         assertEquals(0, reads.get());
@@ -306,15 +312,15 @@ class EligibilityCheckTest {
     /** The control of {@link #noEngineEffects}: an execute of the same machine shows every effect it counts. */
     @Test
     void anExecuteShowsEveryEffectTheCheckLacks() {
-        List<String> effects = new ArrayList<>();
+        List<Effect> effects = new ArrayList<>();
         Doc doc = new Doc("1", DRAFT);
         instrumented(effects, GuardResult.pass()).execute(doc, SUBMIT);
-        assertEquals(Set.of("setter", "action", "hook", "watch", "observer"), Set.copyOf(effects));
+        assertEquals(EnumSet.allOf(Effect.class), Set.copyOf(effects));
         assertEquals(REVIEW, doc.status());
     }
 
     /** {@link #instrumented(List, TransitionGuard, Function)} with a guard that answers {@code verdict}. */
-    private static StateMachine<Doc, DocStatus, DocTransition> instrumented(List<String> effects,
+    private static StateMachine<Doc, DocStatus, DocTransition> instrumented(List<Effect> effects,
                                                                             GuardResult verdict) {
         return instrumented(effects, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> verdict,
                 (Doc doc) -> doc.status());
@@ -326,35 +332,31 @@ class EligibilityCheckTest {
      * that moves. Each of them, and the state setter, notes its run in {@code effects}.
      */
     private static StateMachine<Doc, DocStatus, DocTransition> instrumented(
-            List<String> effects,
+            List<Effect> effects,
             TransitionGuard<Doc, DocStatus, DocTransition> guard,
             Function<Doc, DocStatus> getter) {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .guard("verdict", guard)
-                    .action("submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                        effects.add("action");
+                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        effects.add(Effect.ACTION);
                         return ActionOutcome.ok();
                     })
-                    .afterCommit("submitted", (Doc doc) -> effects.add("hook"))
+                    .afterCommit("submitted", (Doc doc) -> effects.add(Effect.HOOK))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(REVIEW, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> {
-                    effects.add("watch");
+                    effects.add(Effect.WATCH);
                     return Optional.<Doc>empty();
                 })
-                    .when("always", (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(PUBLISH)
                     .endWatch()
                 .build();
         return MachineRegistry.builder()
                 .add(StateMachines.from(graph).state(getter, (Doc doc, DocStatus status) -> {
-                    effects.add("setter");
+                    effects.add(Effect.SETTER);
                     doc.setStatus(status);
                 }).identity(Doc::id))
                 .observer(new Noting(effects))
@@ -362,22 +364,22 @@ class EligibilityCheckTest {
                 .of(DOCS);
     }
 
-    /** An observer that notes {@code observer} in its list for every event it hears. */
-    private record Noting(List<String> effects) implements MachineObserver {
+    /** An observer that notes itself in its list for every event it hears. */
+    private record Noting(List<Effect> effects) implements MachineObserver {
 
         @Override
         public void onStarted(MachineCall call) {
-            effects.add("observer");
+            effects.add(Effect.OBSERVER);
         }
 
         @Override
         public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-            effects.add("observer");
+            effects.add(Effect.OBSERVER);
         }
 
         @Override
         public void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
-            effects.add("observer");
+            effects.add(Effect.OBSERVER);
         }
     }
 

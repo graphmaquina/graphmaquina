@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -577,7 +578,7 @@ class SubmachineBindingTest {
     @Test
     void aParentOfThatThrowsAbortsWithWhatItThrew() {
         Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
-        IllegalStateException failure = new IllegalStateException("the ledger is down");
+        IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         billing.bookingOf = (Payment payment) -> {
             throw new CompletionException(failure);
         };
@@ -627,7 +628,7 @@ class SubmachineBindingTest {
     void aChildOfThatThrowsDuringTheCheckAborts() {
         Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
         new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
-        IllegalStateException failure = new IllegalStateException("the ledger is down");
+        IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         billing.depositOf = (Booking booking) -> {
             throw failure;
         };
@@ -736,7 +737,7 @@ class SubmachineBindingTest {
     void aFailedCheckInsideACascadePoisonsTheTransaction() {
         Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
         Booking booking = new Booking("b1", BookingStatus.REQUESTED);
-        IllegalStateException failure = new IllegalStateException("the ledger is down");
+        IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         billing.bookingOf = (Payment payment) -> {
             throw failure;
         };
@@ -769,7 +770,7 @@ class SubmachineBindingTest {
         Billing risky = Billing.withRiskCheck();
         Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
         new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
-        IllegalStateException failure = new IllegalStateException("the ledger is down");
+        IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         risky.bookingOf = (Payment payment) -> {
             throw failure;
         };
@@ -892,7 +893,7 @@ class SubmachineBindingTest {
     void aParentOfThatThrowsInsideCollectIsCollected() {
         Payment deposit = new Payment("d1", PaymentStatus.AUTHORIZING);
         new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit);
-        IllegalStateException failure = new IllegalStateException("the ledger is down");
+        IllegalStateException failure = new IllegalStateException(LEDGER_DOWN);
         billing.bookingOf = (Payment payment) -> {
             if (payment == deposit) {
                 throw failure;

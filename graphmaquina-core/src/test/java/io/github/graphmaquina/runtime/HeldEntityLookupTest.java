@@ -1,12 +1,13 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.DocParts.CASCADES_ACTION;
+import static io.github.graphmaquina.runtime.Role.PARENT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CascadePolicy;
-import io.github.graphmaquina.api.Eligibility;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
@@ -16,7 +17,6 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CallFailedException;
-import io.github.graphmaquina.error.ReentrantTransitionException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -135,10 +135,10 @@ class HeldEntityLookupTest {
         Outcome<Parent, ParentStatus, ParentStep> outcome = fixture.run();
         assertInstanceOf(Outcome.Applied.class, outcome);
         assertEquals(List.of(
-                "c0 peer=Eligible next=Eligible",
-                "c1 peer=Eligible previous=HELD_CHECK next=Eligible",
-                "c2 peer=Eligible previous=HELD_CHECK next=Eligible",
-                "c3 peer=Eligible previous=HELD_CHECK"), seen);
+                "c0 peer=ELIGIBLE next=ELIGIBLE",
+                "c1 peer=ELIGIBLE previous=HELD next=ELIGIBLE",
+                "c2 peer=ELIGIBLE previous=HELD next=ELIGIBLE",
+                "c3 peer=ELIGIBLE previous=HELD"), seen);
         assertEquals(List.of(EQUALS_COMMIT, HASH_COMMIT, 0, PEER_HASH),
                 List.of(childCalls.equals, childCalls.hashCode, peerCalls.equals, peerCalls.hashCode));
     }
@@ -148,10 +148,10 @@ class HeldEntityLookupTest {
         Fixture fixture = new Fixture(4, CascadePolicy.COLLECT, 1);
         assertThrows(CallFailedException.class, fixture::run);
         assertEquals(List.of(
-                "c0 peer=Eligible next=Eligible",
-                "c1 peer=Eligible previous=HELD_CHECK next=Eligible",
-                "c2 peer=Eligible previous=Eligible next=Eligible",
-                "c3 peer=Eligible previous=HELD_CHECK"), seen);
+                "c0 peer=ELIGIBLE next=ELIGIBLE",
+                "c1 peer=ELIGIBLE previous=HELD next=ELIGIBLE",
+                "c2 peer=ELIGIBLE previous=ELIGIBLE next=ELIGIBLE",
+                "c3 peer=ELIGIBLE previous=HELD"), seen);
         assertEquals(List.of(EQUALS_COLLECT, HASH_COLLECT, 0, PEER_HASH),
                 List.of(childCalls.equals, childCalls.hashCode, peerCalls.equals, peerCalls.hashCode));
     }
@@ -183,12 +183,12 @@ class HeldEntityLookupTest {
     private static List<String> expectedLines(int size, int rolledBack) {
         List<String> lines = new ArrayList<>();
         for (int at = 0; at < size; at++) {
-            StringBuilder line = new StringBuilder("c" + at + " peer=Eligible");
+            StringBuilder line = new StringBuilder("c" + at + " peer=ELIGIBLE");
             if (at > 0) {
-                line.append(" previous=").append(at - 1 == rolledBack ? "Eligible" : "HELD_CHECK");
+                line.append(" previous=").append(at - 1 == rolledBack ? CheckAnswer.ELIGIBLE : CheckAnswer.HELD);
             }
             if (at < size - 1) {
-                line.append(" next=Eligible");
+                line.append(" next=ELIGIBLE");
             }
             lines.add(line.toString());
         }
@@ -214,7 +214,7 @@ class HeldEntityLookupTest {
                     .initial(ParentStatus.OPEN).terminal(ParentStatus.DONE)
                     .statePolicy(ParentStatus.OPEN, "a parent only completes")
                     .transition(ParentStep.COMPLETE, ParentStatus.OPEN, ParentStatus.DONE)
-                    .action("cascades", (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
+                    .action(CASCADES_ACTION.value(), (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
                         ctx.cascadeAll(CHILDREN, List.copyOf(ctx.entity().children.stream()
                                 .map((Node node) -> (Child) node).toList()), Step.GO, policy);
                         return ActionOutcome.ok();
@@ -228,7 +228,7 @@ class HeldEntityLookupTest {
                             .identity((PeerNode p) -> p.id))
                     .add(StateMachines.from(parentGraph)
                             .state((Parent p) -> p.status, (Parent p, ParentStatus s) -> p.status = s)
-                            .identity((Parent p) -> "parent"))
+                            .identity((Parent p) -> PARENT.id()))
                     .build());
             parents = registry.get().of(PARENTS);
         }
@@ -267,25 +267,19 @@ class HeldEntityLookupTest {
         private String checks(MachineRegistry registry, Child child) {
             int at = child.id.value;
             StringBuilder line = new StringBuilder("c" + at);
-            line.append(" peer=").append(answer(registry.of(PEERS), peer));
+            line.append(" peer=").append(CheckAnswer.of(registry.of(PEERS), peer, Step.GO));
             if (at > 0) {
-                line.append(" previous=").append(answer(registry.of(CHILDREN), (Child) parent.children.get(at - 1)));
+                line.append(" previous=").append(checkOf(registry, at - 1));
             }
             if (at < parent.children.size() - 1) {
-                line.append(" next=").append(answer(registry.of(CHILDREN), (Child) parent.children.get(at + 1)));
+                line.append(" next=").append(checkOf(registry, at + 1));
             }
             return line.toString();
         }
-    }
 
-    /** The simple answer of a check of {@code entity}: the eligibility's kind, or the refusal that stopped it. */
-    private static <E> String answer(StateMachine<E, Status, Step> machine, E entity) {
-        try {
-            Eligibility<E, Status, Step> eligibility = machine.eligibility(entity, Step.GO);
-            return eligibility.getClass().getSimpleName();
-        } catch (ReentrantTransitionException refused) {
-            return refused.getMessage().contains("of an entity that an enclosing call or check holds")
-                    ? "HELD_CHECK" : refused.getMessage();
+        /** What the check of the child at {@code at} answers. */
+        private CheckAnswer checkOf(MachineRegistry registry, int at) {
+            return CheckAnswer.of(registry.of(CHILDREN), (Child) parent.children.get(at), Step.GO);
         }
     }
 }

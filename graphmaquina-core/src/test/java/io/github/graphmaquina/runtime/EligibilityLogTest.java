@@ -12,6 +12,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.runtime.DocParts.ASKS_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -35,6 +37,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,8 +48,11 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.converter.ConvertWith;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
@@ -58,7 +64,31 @@ import org.junit.jupiter.params.provider.CsvSource;
  */
 class EligibilityLogTest {
 
+    static final GuardName HAS_TITLE = new GuardName("hasTitle");
     static final String NEEDS_TITLE = "a draft needs a title";
+    static final String NO_TITLE_LIST = "no title list";
+
+    /** The docs whose SUBMIT the guard {@link #HAS_TITLE} is asked about, each named by its id. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    enum TitledDoc {
+        /** It has a title, and the guard passes it. */
+        D1("d1"),
+        /** It has none, and the guard rejects it. */
+        D2("d2"),
+        /** The guard cannot tell whether it has one, and throws. */
+        D3("d3");
+
+        private final String id;
+
+        /** A new draft with this id. */
+        Doc draft() {
+            return new Doc(id, DRAFT);
+        }
+
+        private boolean is(Doc doc) {
+            return doc.id().equals(id);
+        }
+    }
 
     /** States of the tickets the logs page shows. */
     enum TicketState { OPEN, REVIEW, FAILED }
@@ -91,26 +121,25 @@ class EligibilityLogTest {
     }
 
     /**
-     * The guard {@code hasTitle} of SUBMIT: it rejects the doc d2, throws for d3 and passes any other.
+     * The guard {@link #HAS_TITLE} of SUBMIT: it rejects the doc d2, throws for d3 and passes any other.
      */
     private static GuardResult hasTitle(GuardContext<Doc, DocStatus, DocTransition> ctx) {
-        String id = ctx.entity().id();
-        if (id.equals("d3")) {
-            throw new IllegalStateException("no title list");
+        if (TitledDoc.D3.is(ctx.entity())) {
+            throw new IllegalStateException(NO_TITLE_LIST);
         }
-        return id.equals("d2") ? GuardResult.reject(NEEDS_TITLE) : GuardResult.pass();
+        return TitledDoc.D2.is(ctx.entity()) ? GuardResult.reject(NEEDS_TITLE) : GuardResult.pass();
     }
 
-    /** The doc graph whose SUBMIT edge has the guard {@code hasTitle}. */
+    /** The doc graph whose SUBMIT edge has the guard {@link #HAS_TITLE}. */
     static GraphDefinition<Doc, DocStatus, DocTransition> titled() {
         return docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                submit.guard("hasTitle", EligibilityLogTest::hasTitle));
+                submit.guard(HAS_TITLE.value(), EligibilityLogTest::hasTitle));
     }
 
-    /** What one check of {@code id} for the doc {@code docId} logs at {@code level}, as {@link #lines} reads it. */
-    private static List<String> logged(Level level, String docId, DocTransition id) {
+    /** What one check of {@code id} for {@code doc} logs at {@code level}, as {@link #lines} reads it. */
+    private static List<String> logged(Level level, TitledDoc doc, DocTransition id) {
         try (MachineRegistry registry = registry(titled()); LibraryLog log = LibraryLog.runtime(level)) {
-            registry.of(DOCS).eligibility(new Doc(docId, DRAFT), id);
+            registry.of(DOCS).eligibility(doc.draft(), id);
             return lines(log);
         }
     }
@@ -120,7 +149,7 @@ class EligibilityLogTest {
         assertEquals(List.of(
                 "FINE check=A start Doc/DocStatus SUBMIT",
                 "FINE check=A end verdict=ELIGIBLE transition=SUBMIT state=DRAFT entity=Doc/DocStatus#d1 elapsed=<us>"),
-                logged(Level.FINE, "d1", SUBMIT));
+                logged(Level.FINE, TitledDoc.D1, SUBMIT));
     }
 
     @Test
@@ -129,7 +158,7 @@ class EligibilityLogTest {
                 "FINE check=A start Doc/DocStatus SUBMIT",
                 "FINE check=A end verdict=INELIGIBLE transition=SUBMIT kind=GUARD guard=hasTitle state=DRAFT"
                         + " entity=Doc/DocStatus#d2 reason=\"a draft needs a title\" elapsed=<us>"),
-                logged(Level.FINE, "d2", SUBMIT));
+                logged(Level.FINE, TitledDoc.D2, SUBMIT));
     }
 
     @Test
@@ -138,13 +167,13 @@ class EligibilityLogTest {
                 "FINE check=A start Doc/DocStatus PUBLISH",
                 "FINE check=A end verdict=INELIGIBLE transition=PUBLISH kind=NO_TRANSITION state=DRAFT"
                         + " entity=Doc/DocStatus#d1 reason=\"a draft is submitted or discarded\" elapsed=<us>"),
-                logged(Level.FINE, "d1", PUBLISH));
+                logged(Level.FINE, TitledDoc.D1, PUBLISH));
     }
 
     @ParameterizedTest
     @CsvSource({"d1, SUBMIT", "d2, SUBMIT", "d1, PUBLISH"})
-    void traceLinesUseTheCheckPrefix(String docId, DocTransition id) {
-        List<String> trace = logged(Level.FINER, docId, id).stream()
+    void traceLinesUseTheCheckPrefix(@ConvertWith(EnumArgument.class) TitledDoc doc, DocTransition id) {
+        List<String> trace = logged(Level.FINER, doc, id).stream()
                 .filter((String line) -> line.startsWith("FINER ")).toList();
         assertFalse(trace.isEmpty());
         assertTrue(trace.stream().allMatch((String line) -> line.startsWith("FINER check=A depth=0 ")),
@@ -158,14 +187,14 @@ class EligibilityLogTest {
                 "FINER check=A depth=0 resolved Doc/DocStatus#d1 DRAFT -SUBMIT-> REVIEW kind=MOVE",
                 "FINER check=A depth=0 guard hasTitle PASS elapsed=<us>",
                 "FINE check=A end verdict=ELIGIBLE transition=SUBMIT state=DRAFT entity=Doc/DocStatus#d1 elapsed=<us>"),
-                logged(Level.FINER, "d1", SUBMIT));
+                logged(Level.FINER, TitledDoc.D1, SUBMIT));
         assertEquals(List.of(
                 "FINE check=A start Doc/DocStatus SUBMIT",
                 "FINER check=A depth=0 resolved Doc/DocStatus#d2 DRAFT -SUBMIT-> REVIEW kind=MOVE",
                 "FINER check=A depth=0 guard hasTitle REJECT reason=\"a draft needs a title\" elapsed=<us>",
                 "FINE check=A end verdict=INELIGIBLE transition=SUBMIT kind=GUARD guard=hasTitle state=DRAFT"
                         + " entity=Doc/DocStatus#d2 reason=\"a draft needs a title\" elapsed=<us>"),
-                logged(Level.FINER, "d2", SUBMIT));
+                logged(Level.FINER, TitledDoc.D2, SUBMIT));
     }
 
     /**
@@ -175,12 +204,12 @@ class EligibilityLogTest {
     @Test
     void traceLinesNameAnAsynchronousGuardThatPasses() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard("remote",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(REMOTE_GUARD.value(),
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> CompletableFuture.supplyAsync(
                                 GuardResult::pass, CompletableFuture.delayedExecutor(20, TimeUnit.MILLISECONDS))));
         try (MachineRegistry registry = registry(graph, Duration.ofSeconds(10));
              LibraryLog log = LibraryLog.runtime(Level.FINER)) {
-            registry.of(DOCS).eligibility(new Doc("d1", DRAFT), SUBMIT);
+            registry.of(DOCS).eligibility(TitledDoc.D1.draft(), SUBMIT);
             assertEquals(List.of(
                     "FINE check=A start Doc/DocStatus SUBMIT",
                     "FINER check=A depth=0 resolved Doc/DocStatus#d1 DRAFT -SUBMIT-> REVIEW kind=MOVE",
@@ -198,7 +227,7 @@ class EligibilityLogTest {
                 "FINER check=A depth=0 no-edge Doc/DocStatus#d1 DRAFT PUBLISH",
                 "FINE check=A end verdict=INELIGIBLE transition=PUBLISH kind=NO_TRANSITION state=DRAFT"
                         + " entity=Doc/DocStatus#d1 reason=\"a draft is submitted or discarded\" elapsed=<us>"),
-                logged(Level.FINER, "d1", PUBLISH));
+                logged(Level.FINER, TitledDoc.D1, PUBLISH));
     }
 
     /** The lines of one check of CAPTURE for the payment p1, whose booking b1 is in {@code parent}. */
@@ -242,10 +271,10 @@ class EligibilityLogTest {
     void noCallLineIsEverLogged() {
         try (MachineRegistry registry = registry(titled()); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = registry.of(DOCS);
-            machine.eligibility(new Doc("d1", DRAFT), SUBMIT);
-            machine.eligibility(new Doc("d2", DRAFT), SUBMIT);
-            machine.eligibility(new Doc("d1", DRAFT), PUBLISH);
-            assertThrows(EligibilityCheckException.class, () -> machine.eligibility(new Doc("d3", DRAFT), SUBMIT));
+            machine.eligibility(TitledDoc.D1.draft(), SUBMIT);
+            machine.eligibility(TitledDoc.D2.draft(), SUBMIT);
+            machine.eligibility(TitledDoc.D1.draft(), PUBLISH);
+            assertThrows(EligibilityCheckException.class, () -> machine.eligibility(TitledDoc.D3.draft(), SUBMIT));
             List<String> lines = lines(log);
             assertEquals(14, lines.size(), lines::toString);
             assertNoLineContains(lines, "call=");
@@ -258,7 +287,7 @@ class EligibilityLogTest {
     void failedCheckLogsFailed() {
         try (MachineRegistry registry = registry(titled()); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             EligibilityCheckException error = assertThrows(EligibilityCheckException.class,
-                    () -> registry.of(DOCS).eligibility(new Doc("d3", DRAFT), SUBMIT));
+                    () -> registry.of(DOCS).eligibility(TitledDoc.D3.draft(), SUBMIT));
             assertEquals(List.of(
                     "FINE check=A start Doc/DocStatus SUBMIT",
                     "FINE check=A failed error=" + error + " elapsed=<us>"), lines(log));
@@ -281,8 +310,8 @@ class EligibilityLogTest {
     @Test
     void checksAndCallsShareOneCounter() {
         try (MachineRegistry registry = registry(titled()); LibraryLog log = LibraryLog.runtime(Level.FINE)) {
-            registry.of(DOCS).execute(new Doc("d1", DRAFT), SUBMIT);
-            registry.of(DOCS).eligibility(new Doc("d1", DRAFT), SUBMIT);
+            registry.of(DOCS).execute(TitledDoc.D1.draft(), SUBMIT);
+            registry.of(DOCS).eligibility(TitledDoc.D1.draft(), SUBMIT);
             assertEquals(List.of(
                     "FINE call=A start Doc/DocStatus SUBMIT",
                     "FINE call=A committed Doc/DocStatus#d1 DRAFT -SUBMIT-> REVIEW depth=0",
@@ -301,8 +330,8 @@ class EligibilityLogTest {
     @Test
     void aCheckThatFindsBothLevelsOffLogsNothing() {
         try (MachineRegistry registry = registry(titled()); LibraryLog log = LibraryLog.runtime(Level.INFO)) {
-            registry.of(DOCS).eligibility(new Doc("d1", DRAFT), SUBMIT);
-            registry.of(DOCS).eligibility(new Doc("d2", DRAFT), SUBMIT);
+            registry.of(DOCS).eligibility(TitledDoc.D1.draft(), SUBMIT);
+            registry.of(DOCS).eligibility(TitledDoc.D2.draft(), SUBMIT);
             assertEquals(List.of(), log.records());
         }
     }
@@ -319,14 +348,14 @@ class EligibilityLogTest {
     void aCheckRefusedAsReentrantLogsNothing() {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> machine = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> asking = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("asks",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(ASKS_GUARD.value(),
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             machine.get().eligibility(ctx.entity(), PUBLISH);
                             return GuardResult.pass();
                         }));
         try (MachineRegistry registry = registry(asking); LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             machine.set(registry.of(DOCS));
-            assertThrows(TransitionAbortedException.class, () -> machine.get().execute(new Doc("d1", DRAFT), SUBMIT));
+            assertThrows(TransitionAbortedException.class, () -> machine.get().execute(TitledDoc.D1.draft(), SUBMIT));
             assertFalse(log.records().isEmpty());
             assertFalse(log.records().stream().anyMatch((LogRecord record) -> record.getMessage().contains("check=")));
         }
@@ -338,7 +367,7 @@ class EligibilityLogTest {
                 .initial(TicketState.OPEN).terminal(TicketState.REVIEW).terminal(TicketState.FAILED)
                 .statePolicy(TicketState.OPEN, "a ticket is submitted or declined")
                 .transition(TicketTransition.SUBMIT, TicketState.OPEN, TicketState.REVIEW)
-                    .guard("hasTitle", (GuardContext<Ticket, TicketState, TicketTransition> ctx) ->
+                    .guard(HAS_TITLE.value(), (GuardContext<Ticket, TicketState, TicketTransition> ctx) ->
                             ctx.entity().title().isEmpty()
                                     ? GuardResult.reject("a ticket needs a title") : GuardResult.pass())
                     .action("register", (TransitionContext<Ticket, TicketState, TicketTransition> ctx) ->

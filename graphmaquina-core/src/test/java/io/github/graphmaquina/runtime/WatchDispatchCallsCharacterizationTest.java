@@ -80,9 +80,9 @@ class WatchDispatchCallsCharacterizationTest {
     @Test
     void everyIdentityCallOfAWatchDispatchKeepsItsOrder() {
         StringBuilder log = new StringBuilder();
-        Owner owner = new Owner("owner", log);
-        Child first = child("first", owner, log);
-        Child second = child("second", owner, log);
+        Owner owner = new Owner(Role.OWNER.id(), log);
+        Child first = child(Role.FIRST.id(), owner, log);
+        Child second = child(Role.SECOND.id(), owner, log);
         MachineRegistry registry = registry(log);
         Child orphan = new Child("orphan", log);
         log.setLength(0);

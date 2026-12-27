@@ -8,6 +8,10 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.ThrownNames.withCause;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.ActionOutcome;
@@ -17,7 +21,6 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -79,11 +82,9 @@ class HugeTimeoutTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> docs(
             TransitionAction<Doc, DocStatus, DocTransition> submit,
             AsyncTransitionAction<Doc, DocStatus, DocTransition> publish, Optional<Duration> timeout) {
-        TransitionBuilder<Doc, DocStatus, DocTransition> publishing = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).action("Submit", submit).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction("Publish", publish);
+        TransitionBuilder<Doc, DocStatus, DocTransition> publishing = docStates()
+                .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION.value(), submit).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction(PUBLISH_ACTION.value(), publish);
         if (timeout.isPresent()) {
             publishing = publishing.timeout(timeout.get());
         }
@@ -120,8 +121,7 @@ class HugeTimeoutTest {
             try {
                 how = call.get().status().name();
             } catch (RuntimeException e) {
-                how = e.getClass().getSimpleName()
-                        + (e.getCause() == null ? "" : " caused by " + e.getCause().getClass().getSimpleName());
+                how = withCause(e);
             }
             return new End(how, (System.nanoTime() - start) / 1_000_000L);
         }).get();

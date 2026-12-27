@@ -8,6 +8,12 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GivenReasons.UNPRINTABLE;
+import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.ROOT;
+import static io.github.graphmaquina.runtime.Role.SECOND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -16,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AmbiguousIdentityException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
@@ -53,7 +58,7 @@ class EntityRefTextTest {
     @Test
     void anIdWhoseToStringThrowsPrintsAMarkerAfterTheMachineKey() {
         EntityRef ref = refOf(() -> {
-            throw new IllegalStateException("unprintable");
+            throw new IllegalStateException(UNPRINTABLE);
         });
         assertEquals("Doc/DocStatus#<toString threw java.lang.IllegalStateException>", ref.toString());
     }
@@ -61,7 +66,7 @@ class EntityRefTextTest {
     @Test
     void anIdWhoseToStringThrowsACheckedExceptionPrintsAMarkerToo() {
         EntityRef ref = refOf(() -> {
-            EntityRefTextTest.<RuntimeException>sneaky(new IOException("unprintable"));
+            EntityRefTextTest.<RuntimeException>sneaky(new IOException(UNPRINTABLE));
             return "never";
         });
         assertEquals("Doc/DocStatus#<toString threw java.io.IOException>", ref.toString());
@@ -83,17 +88,15 @@ class EntityRefTextTest {
 
     @Test
     void anAmbiguousIdentityThatCannotBePrintedStillReachesTheAbortAsItsCause() {
-        Doc root = new Doc("root", DRAFT);
-        Doc first = new Doc("first", REVIEW);
-        Doc second = new Doc("second", REVIEW);
+        Doc root = ROOT.doc(DRAFT);
+        Doc first = FIRST.doc(REVIEW);
+        Doc second = SECOND.doc(REVIEW);
         Id shared = new Id(() -> {
-            throw new IllegalStateException("unprintable");
+            throw new IllegalStateException(UNPRINTABLE);
         });
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ctx.cascade(DOCS, first, PUBLISH);
                         ctx.cascade(DOCS, second, PUBLISH);
                         return ActionOutcome.ok();

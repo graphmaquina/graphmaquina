@@ -1,6 +1,6 @@
 package io.github.graphmaquina.runtime;
 
-import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -31,9 +30,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class RuntimeNullBoundariesTest {
 
-    private static final GraphDefinition<Doc, DocStatus, DocTransition> GRAPH = StateGraph.define(DOCS)
-            .initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
-            .statePolicy(DocStatus.DRAFT, "x").statePolicy(DocStatus.REVIEW, "x").statePolicy(DocStatus.PUBLISHED, "x")
+    private static final GraphDefinition<Doc, DocStatus, DocTransition> GRAPH = docStates()
             .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition()
             .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
             .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).endTransition()

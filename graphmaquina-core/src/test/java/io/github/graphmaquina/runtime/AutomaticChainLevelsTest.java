@@ -48,14 +48,26 @@ class AutomaticChainLevelsTest {
     enum Height { H0, H1, H2, H3, H4, H5, H6, H7, H8 }
 
     /** UP_n and PUSH_n lead from the height below to Hn: UP_n is automatic and pushes the partners, PUSH_n not. */
-    enum Bounce { UP_1, UP_2, UP_3, UP_4, UP_5, UP_6, UP_7, UP_8, PUSH_1, PUSH_2, PUSH_3, PUSH_4, PUSH_5, PUSH_6,
-        PUSH_7, PUSH_8 }
+    enum Bounce {
+        UP_1, UP_2, UP_3, UP_4, UP_5, UP_6, UP_7, UP_8,
+        PUSH_1, PUSH_2, PUSH_3, PUSH_4, PUSH_5, PUSH_6, PUSH_7, PUSH_8;
+
+        static Bounce up(int step) { return values()[UP_1.ordinal() + step - 1]; }
+
+        static Bounce push(int step) { return values()[PUSH_1.ordinal() + step - 1]; }
+    }
 
     /** The levels of a relay, from L0 to L8. */
     enum Level { L0, L1, L2, L3, L4, L5, L6, L7, L8 }
 
     /** ANSWER_n leads from L2n to L2n+1, and BOUNCE_n, automatic, on to L2n+2. */
-    enum Hop { ANSWER_0, ANSWER_1, ANSWER_2, ANSWER_3, BOUNCE_0, BOUNCE_1, BOUNCE_2, BOUNCE_3 }
+    enum Hop {
+        ANSWER_0, ANSWER_1, ANSWER_2, ANSWER_3, BOUNCE_0, BOUNCE_1, BOUNCE_2, BOUNCE_3;
+
+        static Hop answer(int round) { return values()[ANSWER_0.ordinal() + round]; }
+
+        static Hop bounce(int round) { return values()[BOUNCE_0.ordinal() + round]; }
+    }
 
     static final MachineKey<Ball, Height, Bounce> BALLS = MachineKey.of(Ball.class, Height.class, Bounce.class);
 
@@ -97,9 +109,9 @@ class AutomaticChainLevelsTest {
         for (int step = 1; step < Height.values().length; step++) {
             Height from = Height.values()[step - 1];
             Height to = Height.values()[step];
-            Bounce push = Bounce.valueOf("PUSH_" + step);
+            Bounce push = Bounce.push(step);
             graph = graph.statePolicy(from, "a ball goes up")
-                    .transition(Bounce.valueOf("UP_" + step), from, to).automatic()
+                    .transition(Bounce.up(step), from, to).automatic()
                         .action("up", (TransitionContext<Ball, Height, Bounce> ctx) -> {
                             for (Ball partner : ctx.entity().partners()) {
                                 ctx.cascade(BALLS, partner, push);
@@ -124,10 +136,10 @@ class AutomaticChainLevelsTest {
         for (int round = 0; round < 4; round++) {
             Level waiting = Level.values()[2 * round];
             Level answered = Level.values()[2 * round + 1];
-            Hop answer = Hop.valueOf("ANSWER_" + round);
+            Hop answer = Hop.answer(round);
             graph = graph.statePolicy(waiting, "a relay answers").statePolicy(answered, "a relay bounces")
                     .transition(answer, waiting, answered).endTransition()
-                    .transition(Hop.valueOf("BOUNCE_" + round), answered, Level.values()[2 * round + 2]).automatic()
+                    .transition(Hop.bounce(round), answered, Level.values()[2 * round + 2]).automatic()
                         .endTransition()
                     .watch(waiting, RELAYS, (Relay owner) -> owner.partner().stream().toList(), Relay::partner)
                         .when("partnerBounced", (Relay owner, Collection<? extends Relay> peers,

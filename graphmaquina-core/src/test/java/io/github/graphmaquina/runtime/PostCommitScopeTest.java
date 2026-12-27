@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.CellChains;
 import io.github.graphmaquina.fixtures.Doc;
@@ -82,11 +82,7 @@ class PostCommitScopeTest {
      */
     private static StateMachine<Doc, DocStatus, DocTransition> docsWatchedBy(
             List<Boolean> seen, boolean withAutomaticEdge) {
-        GraphBuilder<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DocStatus.DRAFT)
-                .terminal(DocStatus.ARCHIVED)
-                .statePolicy(DocStatus.DRAFT, "a draft is submitted")
-                .statePolicy(DocStatus.REVIEW, "a review is published")
-                .statePolicy(DocStatus.PUBLISHED, "a publication is archived")
+        GraphBuilder<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW)
                     .afterCommit("seen", (Doc doc) -> seen.add(PostCommitScope.anyOpen())).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition();

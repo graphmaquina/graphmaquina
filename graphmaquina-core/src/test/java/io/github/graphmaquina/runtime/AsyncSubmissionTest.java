@@ -7,7 +7,10 @@ import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
-import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
+import static io.github.graphmaquina.runtime.Role.FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -21,7 +24,6 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -73,6 +75,9 @@ import org.junit.jupiter.api.Test;
  */
 class AsyncSubmissionTest {
 
+    /** What a call that did not end in time is told to have done. */
+    private static final String NO_END = "no end after 10 s";
+
     /**
      * Starts one task fewer than the common pool's parallelism, each waiting until closed, so that a pool of that
      * many workers has a single one free, and a task queued on that worker no idle worker to steal it. A task waits
@@ -121,10 +126,9 @@ class AsyncSubmissionTest {
      */
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph(
             TransitionAction<Doc, DocStatus, DocTransition> submit, Consumer<Doc> followUp) {
-        return StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).action("Submit", submit).afterCommit("FollowUp", followUp)
+        return docStates()
+                .transition(SUBMIT, DRAFT, REVIEW)
+                    .action(SUBMIT_ACTION.value(), submit).afterCommit("FollowUp", followUp)
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -156,7 +160,7 @@ class AsyncSubmissionTest {
         } catch (ExecutionException e) {
             return e.getCause().getClass().getSimpleName();
         } catch (TimeoutException e) {
-            return "no end after 10 s";
+            return NO_END;
         }
     }
 
@@ -164,7 +168,7 @@ class AsyncSubmissionTest {
     private static final class UnreadableFailure extends RuntimeException {
         @Override
         public String getMessage() {
-            throw new IllegalStateException("the message cannot be read");
+            throw new IllegalStateException(MESSAGE_UNREADABLE);
         }
     }
 
@@ -172,7 +176,7 @@ class AsyncSubmissionTest {
     private static final class UnreadableError extends Error {
         @Override
         public String getMessage() {
-            throw new IllegalStateException("the message cannot be read");
+            throw new IllegalStateException(MESSAGE_UNREADABLE);
         }
     }
 
@@ -225,6 +229,7 @@ class AsyncSubmissionTest {
      */
     @Test
     void aCallQueuedBehindACallThatBlocksInJoinRunsOnItsOwn() throws Exception {
+        Doc first = FIRST.doc(DRAFT);
         Doc queued = new Doc("queued", DRAFT);
         Doc blocking = new Doc("blocking", DRAFT);
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
@@ -237,7 +242,7 @@ class AsyncSubmissionTest {
                     return ActionOutcome.ok();
                 },
                 (Doc doc) -> {
-                    if (doc.id().equals("first")) {
+                    if (doc == first) {
                         followUps.add(self.get().async().execute(queued, SUBMIT));
                         followUps.add(self.get().async().execute(blocking, SUBMIT));
                     }
@@ -246,7 +251,7 @@ class AsyncSubmissionTest {
         List<String> ends = new ArrayList<>();
         OneFreeWorker pool = new OneFreeWorker(false);
         try {
-            ends.add(endOf(machine.async().execute(new Doc("first", DRAFT), SUBMIT)));
+            ends.add(endOf(machine.async().execute(first, SUBMIT)));
             for (CompletableFuture<Outcome<Doc, DocStatus, DocTransition>> followUp : followUps) {
                 ends.add(endOf(followUp));
             }
@@ -267,12 +272,13 @@ class AsyncSubmissionTest {
      */
     @Test
     void aCallAnActionSubmitsAndJoinsRunsOnAnotherThread() throws Exception {
+        Doc outer = new Doc("outer", DRAFT);
         Doc inner = new Doc("inner", DRAFT);
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         AtomicReference<String> innerEnd = new AtomicReference<>("not submitted");
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(graph(
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                    if (ctx.entity().id().equals("outer")) {
+                    if (ctx.entity() == outer) {
                         Thread action = Thread.currentThread();
                         innerEnd.set(self.get().supplyAsync(() ->
                                 (Thread.currentThread() == action ? "on the action's thread " : "on another thread ")
@@ -285,7 +291,7 @@ class AsyncSubmissionTest {
         String outerEnd;
         OneFreeWorker pool = new OneFreeWorker(true);
         try {
-            outerEnd = endOf(machine.async().execute(new Doc("outer", DRAFT), SUBMIT));
+            outerEnd = endOf(machine.async().execute(outer, SUBMIT));
         } finally {
             pool.close();
         }
@@ -500,7 +506,7 @@ class AsyncSubmissionTest {
     @Test
     void aCommonPoolOfFewerThanTwoThreadsRunsEachCallOnANewThread() throws Exception {
         List<String> ends = new ArrayList<>();
-        for (String parallelism : List.of("0", "1")) {
+        for (int parallelism : List.of(0, 1)) {
             ends.add("parallelism " + parallelism + ": " + commonPoolCalls(parallelism));
         }
         assertEquals(List.of("parallelism 0: execute APPLIED off the pool, supplyAsync off the pool",
@@ -511,7 +517,7 @@ class AsyncSubmissionTest {
      * What {@link CommonPoolCalls} prints in a JVM whose common pool has {@code parallelism}, followed by its exit
      * code when that is not 0.
      */
-    private static String commonPoolCalls(String parallelism) throws IOException, InterruptedException {
+    private static String commonPoolCalls(int parallelism) throws IOException, InterruptedException {
         Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-Djava.util.concurrent.ForkJoinPool.common.parallelism=" + parallelism,
                 "-cp", System.getProperty("java.class.path"), CommonPoolCalls.class.getName())
@@ -547,14 +553,14 @@ class AsyncSubmissionTest {
                 executed = machine.async().execute(new Doc("a", DRAFT), SUBMIT).get(10, TimeUnit.SECONDS).status()
                         .name() + " " + where(actionRanOn.get() instanceof ForkJoinWorkerThread);
             } catch (TimeoutException e) {
-                executed = "no end after 10 s";
+                executed = NO_END;
             }
             String supplied;
             try {
                 supplied = where(machine.supplyAsync(() -> Thread.currentThread() instanceof ForkJoinWorkerThread)
                         .get(10, TimeUnit.SECONDS));
             } catch (TimeoutException e) {
-                supplied = "no end after 10 s";
+                supplied = NO_END;
             }
             System.out.println("execute " + executed + ", supplyAsync " + supplied);
         }

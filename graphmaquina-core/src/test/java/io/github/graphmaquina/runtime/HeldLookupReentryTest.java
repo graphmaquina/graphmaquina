@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.DocParts.CASCADES_ACTION;
+import static io.github.graphmaquina.runtime.Role.PARENT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.ActionOutcome;
@@ -9,11 +11,13 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.CallFailedException;
-import io.github.graphmaquina.error.ReentrantTransitionException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -85,17 +89,17 @@ class HeldLookupReentryTest {
     static final MachineKey<Parent, ParentStatus, ParentStep> PARENTS =
             MachineKey.of(Parent.class, ParentStatus.class, ParentStep.class);
     /** What the rolled-back scenario records, as measured on the release before the held index. */
-    private static final List<String> EXPECTED_ROLLED_BACK = List.of("z checks y: Eligible",
-            "cascade threw CascadeException", "guarded checks x: Eligible", "call threw CascadeException", "x=A");
+    private static final List<String> EXPECTED_ROLLED_BACK = List.of("z checks y: ELIGIBLE",
+            "cascade threw CascadeException", "guarded checks x: ELIGIBLE", "call threw CascadeException", "x=A");
 
     @Test
     void anEntityThatItsIdentityCascadesDuringAShortLookupIsHeld() {
-        assertEquals(List.of("HELD_CHECK", "x=B", "APPLIED"), run(4));
+        assertEquals(List.of(CheckAnswer.HELD, Status.B, OutcomeStatus.APPLIED), run(4));
     }
 
     @Test
     void anEntityThatItsIdentityCascadesDuringALongLookupIsHeld() {
-        assertEquals(List.of("HELD_CHECK", "x=B", "APPLIED"), run(40));
+        assertEquals(List.of(CheckAnswer.HELD, Status.B, OutcomeStatus.APPLIED), run(40));
     }
 
     /**
@@ -108,58 +112,50 @@ class HeldLookupReentryTest {
         assertEquals(EXPECTED_ROLLED_BACK, runRolledBack(40));
     }
 
+    /** The edge GO of the nodes, from A to B, with the guard {@code checks}. */
+    private static TransitionBuilder<Node, Status, Step> going(TransitionGuard<Node, Status, Step> checks) {
+        return StateGraph.define(NODES).initial(Status.A)
+                .terminal(Status.B).statePolicy(Status.A, "a node only goes")
+                .transition(Step.GO, Status.A, Status.B)
+                .guard("checks", checks);
+    }
+
+    /** A guard that passes, and that adds to {@code seen} what {@code guarded}'s check of {@code x} answers. */
+    private static TransitionGuard<Node, Status, Step> asking(Node guarded, Node x,
+            AtomicReference<StateMachine<Node, Status, Step>> nodes, List<? super CheckAnswer> seen) {
+        return (GuardContext<Node, Status, Step> ctx) -> {
+            if (ctx.entity() == guarded) {
+                seen.add(CheckAnswer.of(nodes.get(), x, Step.GO));
+            }
+            return GuardResult.pass();
+        };
+    }
+
     /**
      * The call of a parent of {@code size} nodes: its action keeps its context, cascades GO to each node, then to the
      * guarded node, whose guard checks the node {@code x}; {@code x}'s identity, compared with the fifth node's,
      * cascades {@code x} through the kept context. What the check answered, {@code x}'s state, the outcome's status.
      */
-    private static List<String> run(int size) {
+    private static List<Object> run(int size) {
         Parent parent = new Parent();
         for (int value = 0; value < size; value++) {
             parent.nodes.add(new Node(value));
         }
         Node guarded = new Node(1000);
         Node x = new Node(2000);
-        List<String> seen = new ArrayList<>();
+        List<Object> seen = new ArrayList<>();
         AtomicReference<TransitionContext<Parent, ParentStatus, ParentStep>> kept = new AtomicReference<>();
         AtomicReference<StateMachine<Node, Status, Step>> nodes = new AtomicReference<>();
         x.id.trigger = Optional.of(parent.nodes.get(3).id);
         x.id.onCompare = Optional.of(() -> kept.get().cascade(NODES, x, Step.GO));
-        GraphDefinition<Node, Status, Step> nodeGraph = StateGraph.define(NODES).initial(Status.A)
-                .terminal(Status.B).statePolicy(Status.A, "a node only goes")
-                .transition(Step.GO, Status.A, Status.B)
-                .guard("checks", (GuardContext<Node, Status, Step> ctx) -> {
-                    if (ctx.entity() == guarded) {
-                        seen.add(answer(nodes.get(), x));
-                    }
-                    return GuardResult.pass();
-                })
+        GraphDefinition<Node, Status, Step> nodeGraph = going(asking(guarded, x, nodes, seen))
                 .endTransition().build();
-        GraphDefinition<Parent, ParentStatus, ParentStep> parentGraph = StateGraph.define(PARENTS)
-                .initial(ParentStatus.OPEN).terminal(ParentStatus.DONE)
-                .statePolicy(ParentStatus.OPEN, "a parent only completes")
-                .transition(ParentStep.COMPLETE, ParentStatus.OPEN, ParentStatus.DONE)
-                .action("cascades", (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
-                    kept.set(ctx);
-                    for (Node node : ctx.entity().nodes) {
-                        ctx.cascade(NODES, node, Step.GO);
-                    }
-                    ctx.cascade(NODES, guarded, Step.GO);
-                    return ActionOutcome.ok();
-                })
-                .endTransition().build();
-        try (MachineRegistry registry = MachineRegistry.builder()
-                .add(StateMachines.from(nodeGraph).state((Node n) -> n.status, (Node n, Status s) -> n.status = s)
-                        .identity((Node n) -> n.id))
-                .add(StateMachines.from(parentGraph)
-                        .state((Parent p) -> p.status, (Parent p, ParentStatus s) -> p.status = s)
-                        .identity((Parent p) -> "parent"))
-                .build()) {
+        try (MachineRegistry registry = registry(nodeGraph, guarded, kept)) {
             nodes.set(registry.of(NODES));
             Outcome<Parent, ParentStatus, ParentStep> outcome = registry.of(PARENTS).execute(parent,
                     ParentStep.COMPLETE);
-            seen.add("x=" + x.status);
-            seen.add(outcome.status().name());
+            seen.add(x.status);
+            seen.add(outcome.status());
         }
         return seen;
     }
@@ -222,14 +218,11 @@ class HeldLookupReentryTest {
             AtomicReference<StateMachine<Node, Status, Step>> nodes, List<String> seen) {
         Node z = new Node(3000);
         Node y = new Node(4000);
-        return StateGraph.define(NODES).initial(Status.A)
-                .terminal(Status.B).statePolicy(Status.A, "a node only goes")
-                .transition(Step.GO, Status.A, Status.B)
-                .guard("checks", (GuardContext<Node, Status, Step> ctx) -> {
+        return going((GuardContext<Node, Status, Step> ctx) -> {
                     if (ctx.entity() == guarded) {
-                        seen.add("guarded checks x: " + answer(nodes.get(), x));
+                        seen.add("guarded checks x: " + CheckAnswer.of(nodes.get(), x, Step.GO));
                     } else if (ctx.entity() == z) {
-                        seen.add("z checks y: " + answer(nodes.get(), y));
+                        seen.add("z checks y: " + CheckAnswer.of(nodes.get(), y, Step.GO));
                     }
                     return GuardResult.pass();
                 })
@@ -250,8 +243,8 @@ class HeldLookupReentryTest {
     @Test
     void aCascadeAtTheFirstEntryOfALongLogIsComparedByTheRestOfTheLookup() {
         Node x = new Node(2000);
-        assertEquals("HELD_CHECK", runFromANode(x, x));
-        assertEquals("Eligible", runFromANode(new Node(2000), new Node(5000)));
+        assertEquals(CheckAnswer.HELD, runFromANode(x, x));
+        assertEquals(CheckAnswer.ELIGIBLE, runFromANode(new Node(2000), new Node(5000)));
     }
 
     /**
@@ -259,25 +252,17 @@ class HeldLookupReentryTest {
      * nodes, then to the guarded one. {@code x}'s identity is compared with the root's twice, in flight and then as the
      * first entry of the log, and that second time cascades {@code cascaded} through the kept context.
      */
-    private static String runFromANode(Node x, Node cascaded) {
+    private static CheckAnswer runFromANode(Node x, Node cascaded) {
         Node root = new Node(1);
         Node guarded = new Node(1000);
-        List<String> seen = new ArrayList<>();
+        List<CheckAnswer> seen = new ArrayList<>();
         AtomicReference<TransitionContext<Node, Status, Step>> kept = new AtomicReference<>();
         AtomicReference<StateMachine<Node, Status, Step>> nodes = new AtomicReference<>();
         x.id.trigger = Optional.of(root.id);
         x.id.onCompare = Optional.of(() ->
                 x.id.onCompare = Optional.of(() -> kept.get().cascade(NODES, cascaded, Step.GO)));
-        GraphDefinition<Node, Status, Step> graph = StateGraph.define(NODES).initial(Status.A)
-                .terminal(Status.B).statePolicy(Status.A, "a node only goes")
-                .transition(Step.GO, Status.A, Status.B)
-                .guard("checks", (GuardContext<Node, Status, Step> ctx) -> {
-                    if (ctx.entity() == guarded) {
-                        seen.add(answer(nodes.get(), x));
-                    }
-                    return GuardResult.pass();
-                })
-                .action("cascades", (TransitionContext<Node, Status, Step> ctx) -> {
+        GraphDefinition<Node, Status, Step> graph = going(asking(guarded, x, nodes, seen))
+                .action(CASCADES_ACTION.value(), (TransitionContext<Node, Status, Step> ctx) -> {
                     if (ctx.entity() == root) {
                         kept.set(ctx);
                         for (int value = 100; value < 140; value++) {
@@ -290,7 +275,7 @@ class HeldLookupReentryTest {
                 .endTransition().build();
         nodes.set(StateMachines.from(graph).state((Node n) -> n.status, (Node n, Status s) -> n.status = s)
                 .identity((Node n) -> n.id).build());
-        assertEquals("APPLIED", nodes.get().execute(root, Step.GO).status().name());
+        assertEquals(OutcomeStatus.APPLIED, nodes.get().execute(root, Step.GO).status());
         assertEquals(Status.B, cascaded.status);
         assertEquals(1, seen.size());
         return seen.get(0);
@@ -303,7 +288,7 @@ class HeldLookupReentryTest {
                 .initial(ParentStatus.OPEN).terminal(ParentStatus.DONE)
                 .statePolicy(ParentStatus.OPEN, "a parent only completes")
                 .transition(ParentStep.COMPLETE, ParentStatus.OPEN, ParentStatus.DONE)
-                .action("cascades", (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
+                .action(CASCADES_ACTION.value(), (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
                     kept.set(ctx);
                     for (Node node : ctx.entity().nodes) {
                         ctx.cascade(NODES, node, Step.GO);
@@ -317,17 +302,7 @@ class HeldLookupReentryTest {
                         .identity((Node n) -> n.id))
                 .add(StateMachines.from(parentGraph)
                         .state((Parent p) -> p.status, (Parent p, ParentStatus s) -> p.status = s)
-                        .identity((Parent p) -> "parent"))
+                        .identity((Parent p) -> PARENT.id()))
                 .build();
-    }
-
-    /** The simple answer of a check of {@code node}: the eligibility's kind, or HELD_CHECK when it was refused so. */
-    private static String answer(StateMachine<Node, Status, Step> machine, Node node) {
-        try {
-            return machine.eligibility(node, Step.GO).getClass().getSimpleName();
-        } catch (ReentrantTransitionException refused) {
-            return refused.getMessage().contains("of an entity that an enclosing call or check holds")
-                    ? "HELD_CHECK" : refused.getMessage();
-        }
     }
 }

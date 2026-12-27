@@ -1,5 +1,12 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
+import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
+import static io.github.graphmaquina.runtime.Publications.CONNECTION_RESET;
+import static io.github.graphmaquina.runtime.Publications.GARBLED_BODY;
+import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
+import static io.github.graphmaquina.runtime.Publications.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.Publications.READ_TIMED_OUT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -17,7 +24,6 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.ServiceUnavailableExcept
 import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
-import io.github.graphmaquina.name.ActionName;
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
@@ -38,7 +44,7 @@ class RecoverySelectorTest {
     record Postponed() implements FailureKind { }
 
     private static final ActionRef<Ticket, TicketState,
-            TicketChange> PUBLISH = new ActionRef.Sync<>(new ActionName("publish"),
+            TicketChange> PUBLISH = new ActionRef.Sync<>(PUBLISH_ACTION,
             (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> ActionOutcome.ok());
 
     private static final RecoveryRule<TicketChange> RETRY_WHEN_UNAVAILABLE =
@@ -137,7 +143,7 @@ class RecoverySelectorTest {
                 RecoverySelector.returned(edge, kind(PublicationFailures.Unavailable.class)));
         assertEquals(new RecoverySelector.Route<>(Optional.of(TicketChange.SCHEDULE_RETRY),
                 kind(PublicationFailures.Unavailable.class), true),
-                RecoverySelector.thrown(edge, new ServiceUnavailableException("provider down")));
+                RecoverySelector.thrown(edge, new ServiceUnavailableException(PROVIDER_DOWN)));
     }
 
     @Test
@@ -145,7 +151,7 @@ class RecoverySelectorTest {
         TransitionSpec<Ticket, TicketState, TicketChange> edge = publishWithOnFailure(true,
                 List.of(RETRY_WHEN_UNAVAILABLE));
         assertFalse(RecoverySelector.returned(edge, kind(PublicationFailures.Unavailable.class)).continueChain());
-        assertFalse(RecoverySelector.thrown(edge, new ServiceUnavailableException("provider down")).continueChain());
+        assertFalse(RecoverySelector.thrown(edge, new ServiceUnavailableException(PROVIDER_DOWN)).continueChain());
     }
 
     @Test
@@ -155,7 +161,7 @@ class RecoverySelectorTest {
                     publishWithOnFailure(continues, List.of(RETRY_WHEN_UNAVAILABLE));
             assertEquals(continues, RecoverySelector.returned(edge, Optional.empty()).continueChain());
             assertEquals(continues,
-                    RecoverySelector.thrown(edge, new InvalidResponseException("garbled body")).continueChain());
+                    RecoverySelector.thrown(edge, new InvalidResponseException(GARBLED_BODY)).continueChain());
         }
     }
 
@@ -178,8 +184,8 @@ class RecoverySelectorTest {
         TransitionSpec<Ticket, TicketState, TicketChange> edge =
                 publish(Optional.of(TicketChange.MARK_INTEGRATION_FAILED), List.of(InvalidResponseException.class),
                         List.of(RETRY_WHEN_UNAVAILABLE));
-        assertTrue(RecoverySelector.admits(edge, new ServiceUnavailableException("provider down")));
-        assertTrue(RecoverySelector.admits(edge, new InvalidResponseException("garbled body")));
+        assertTrue(RecoverySelector.admits(edge, new ServiceUnavailableException(PROVIDER_DOWN)));
+        assertTrue(RecoverySelector.admits(edge, new InvalidResponseException(GARBLED_BODY)));
         assertFalse(RecoverySelector.admits(edge, new IllegalStateException("adapter bug")));
     }
 
@@ -194,11 +200,11 @@ class RecoverySelectorTest {
                 publish(Optional.of(TicketChange.MARK_INTEGRATION_FAILED), List.of(Throwable.class),
                         List.of(new RecoveryRule<>(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 List.of(IllegalStateException.class), false)));
-        assertFalse(RecoverySelector.admits(edge, new AssertionError("invariant broken")));
+        assertFalse(RecoverySelector.admits(edge, new AssertionError(INVARIANT_BROKEN)));
         assertFalse(RecoverySelector.admits(edge, new CancellationException("cancelled")));
         assertFalse(RecoverySelector.admits(edge, new StateMachineException("the ledger refused the entry")));
-        assertTrue(RecoverySelector.admits(edge, new IllegalStateException("not ready")));
-        assertTrue(RecoverySelector.admits(edge, new IOException("connection reset")));
+        assertTrue(RecoverySelector.admits(edge, new IllegalStateException(NOT_READY)));
+        assertTrue(RecoverySelector.admits(edge, new IOException(CONNECTION_RESET)));
     }
 
     @Test
@@ -210,9 +216,9 @@ class RecoverySelectorTest {
         for (List<RecoveryRule<TicketChange>> rules : List.of(List.of(broad, narrow), List.of(narrow, broad))) {
             TransitionSpec<Ticket, TicketState, TicketChange> edge = publish(Optional.empty(), List.of(), rules);
             assertEquals(route(TicketChange.RECORD_REJECTION, PublicationFailures.Rejected.class),
-                    RecoverySelector.thrown(edge, new SocketTimeoutException("read timed out")));
+                    RecoverySelector.thrown(edge, new SocketTimeoutException(READ_TIMED_OUT)));
             assertEquals(route(TicketChange.SCHEDULE_RETRY, PublicationFailures.Unavailable.class),
-                    RecoverySelector.thrown(edge, new IOException("connection reset")));
+                    RecoverySelector.thrown(edge, new IOException(CONNECTION_RESET)));
         }
     }
 
@@ -227,18 +233,18 @@ class RecoverySelectorTest {
                 List.of(new RecoveryRule<>(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                         List.of(IOException.class), false)));
         assertEquals(fallback(Optional.of(TicketChange.MARK_INTEGRATION_FAILED)),
-                RecoverySelector.thrown(failsOnSubtype, new SocketTimeoutException("read timed out")));
+                RecoverySelector.thrown(failsOnSubtype, new SocketTimeoutException(READ_TIMED_OUT)));
         assertEquals(route(TicketChange.SCHEDULE_RETRY, PublicationFailures.Unavailable.class),
-                RecoverySelector.thrown(failsOnSubtype, new IOException("connection reset")));
+                RecoverySelector.thrown(failsOnSubtype, new IOException(CONNECTION_RESET)));
 
         TransitionSpec<Ticket, TicketState, TicketChange> ruleSubtype = publish(
                 Optional.of(TicketChange.MARK_INTEGRATION_FAILED), List.of(IOException.class),
                 List.of(new RecoveryRule<>(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                         List.of(SocketTimeoutException.class), false)));
         assertEquals(route(TicketChange.SCHEDULE_RETRY, PublicationFailures.Unavailable.class),
-                RecoverySelector.thrown(ruleSubtype, new SocketTimeoutException("read timed out")));
+                RecoverySelector.thrown(ruleSubtype, new SocketTimeoutException(READ_TIMED_OUT)));
         assertEquals(fallback(Optional.of(TicketChange.MARK_INTEGRATION_FAILED)),
-                RecoverySelector.thrown(ruleSubtype, new IOException("connection reset")));
+                RecoverySelector.thrown(ruleSubtype, new IOException(CONNECTION_RESET)));
     }
 
     /** A failsOn type that wins routes to onFailure, repeated or not, and to nothing when there is no onFailure. */
@@ -249,13 +255,13 @@ class RecoverySelectorTest {
                 List.of(InvalidResponseException.class, InvalidResponseException.class),
                 List.of(RETRY_WHEN_UNAVAILABLE));
         assertEquals(fallback(Optional.of(TicketChange.MARK_INTEGRATION_FAILED)),
-                RecoverySelector.thrown(repeated, new InvalidResponseException("garbled body")));
+                RecoverySelector.thrown(repeated, new InvalidResponseException(GARBLED_BODY)));
         TransitionSpec<Ticket, TicketState, TicketChange> unrouted =
                 publish(Optional.empty(), List.of(InvalidResponseException.class), List.of(RETRY_WHEN_UNAVAILABLE));
         assertEquals(fallback(Optional.empty()),
-                RecoverySelector.thrown(unrouted, new InvalidResponseException("garbled body")));
+                RecoverySelector.thrown(unrouted, new InvalidResponseException(GARBLED_BODY)));
         assertEquals(route(TicketChange.SCHEDULE_RETRY, PublicationFailures.Unavailable.class),
-                RecoverySelector.thrown(unrouted, new ServiceUnavailableException("provider down")));
+                RecoverySelector.thrown(unrouted, new ServiceUnavailableException(PROVIDER_DOWN)));
     }
 
     /**
@@ -272,7 +278,7 @@ class RecoverySelectorTest {
             TransitionSpec<Ticket, TicketState, TicketChange> edge =
                     publish(Optional.of(TicketChange.MARK_INTEGRATION_FAILED), failsOn, List.of(between));
             assertEquals(fallback(Optional.of(TicketChange.MARK_INTEGRATION_FAILED)),
-                    RecoverySelector.thrown(edge, new SocketTimeoutException("read timed out")));
+                    RecoverySelector.thrown(edge, new SocketTimeoutException(READ_TIMED_OUT)));
             assertEquals(route(TicketChange.SCHEDULE_RETRY, PublicationFailures.Unavailable.class),
                     RecoverySelector.thrown(edge, new InterruptedIOException("read interrupted")));
         }

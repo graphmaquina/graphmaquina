@@ -13,6 +13,18 @@ import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
+import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
+import static io.github.graphmaquina.runtime.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.BROKEN;
+import static io.github.graphmaquina.runtime.DocParts.CAN_SUBMIT_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.NOTIFY_HOOK;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
+import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
+import static io.github.graphmaquina.runtime.Role.OBSERVER;
+import static io.github.graphmaquina.runtime.Role.WATCHED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -36,7 +48,6 @@ import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.AbortDetails;
 import io.github.graphmaquina.error.ReentrantTransitionException;
@@ -190,7 +201,7 @@ class ObserverTest {
         Recorder recorder = new Recorder();
         AtomicReference<MachineRegistry> self = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             self.get().of(DOCS).execute(new Doc("2", DRAFT), DISCARD);
                             return ActionOutcome.ok();
@@ -238,18 +249,18 @@ class ObserverTest {
 
     @Test
     void onFailedReceivesTheVeryFailureWithItsPhaseAndTheStatesWritten() {
-        IllegalStateException boom = new IllegalStateException("boom");
+        IllegalStateException boom = new IllegalStateException(BOOM);
         Map<String, Scenario> scenarios = new LinkedHashMap<>();
         scenarios.put("guard", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("CanSubmit", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(CAN_SUBMIT_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw boom;
                 })), Doc::setStatus));
         scenarios.put("action", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw boom;
                 })), Doc::setStatus));
         scenarios.put("pre-check", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.entity().setStatus(PUBLISHED);
                     return ActionOutcome.ok();
                 })), Doc::setStatus));
@@ -257,7 +268,7 @@ class ObserverTest {
             throw boom;
         }));
         scenarios.put("hook", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .afterCommit("Notify", (Doc doc) -> {
+                .afterCommit(NOTIFY_HOOK.value(), (Doc doc) -> {
                     throw boom;
                 })), Doc::setStatus));
         List<String> ends = new ArrayList<>();
@@ -284,14 +295,14 @@ class ObserverTest {
         AssertionError broken = new AssertionError("broken");
         Map<String, Scenario> scenarios = new LinkedHashMap<>();
         scenarios.put("action", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw broken;
                 })), Doc::setStatus));
         scenarios.put("setter", new Scenario(plain(), (Doc doc, DocStatus status) -> {
             throw broken;
         }));
         scenarios.put("hook", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .afterCommit("Notify", (Doc doc) -> {
+                .afterCommit(NOTIFY_HOOK.value(), (Doc doc) -> {
                     throw broken;
                 })), Doc::setStatus));
         List<String> ends = new ArrayList<>();
@@ -315,16 +326,15 @@ class ObserverTest {
     @Test
     void anErrorFromAReactionEndsTheReactionAndTheCallThatTriggeredIt() {
         AssertionError broken = new AssertionError("condition broken");
-        Doc observer = new Doc("observer", PUBLISHED);
-        Doc watched = new Doc("watched", DRAFT);
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        Doc observer = OBSERVER.doc(PUBLISHED);
+        Doc watched = WATCHED.doc(DRAFT);
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(watched),
                         (Doc moved) -> moved == watched ? Optional.of(observer) : Optional.<Doc>empty())
-                    .when("broken", (Doc doc, Collection<? extends Doc> peers,
+                    .when(BROKEN.value(), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> {
                         throw broken;
                     }).execute(ARCHIVE)
@@ -346,19 +356,17 @@ class ObserverTest {
     /** The reaction that went over maxWatchChain ends in RESOLVE with the very abort its Reaction.Aborted carries. */
     @Test
     void aReactionOverTheWatchChainLimitFailsWithTheAbortItsReactionCarries() {
-        GraphDefinition<Doc, DocStatus, DocTransition> pingPong = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        GraphDefinition<Doc, DocStatus, DocTransition> pingPong = docStates().allowsCycle(REVIEW)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .watch(DRAFT, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.of(moved))
-                    .when("always", (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SUBMIT)
                     .endWatch()
                 .watch(REVIEW, DOCS, (Doc doc) -> List.of(doc), (Doc moved) -> Optional.of(moved))
-                    .when("always", (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(SEND_BACK)
                     .endWatch()
                 .build();
@@ -388,20 +396,19 @@ class ObserverTest {
     @Test
     void aReactionWhoseActionThrowsFailsInActionWithTheAbortItsReactionCarries() {
         IllegalStateException boom = new IllegalStateException("archive down");
-        Doc observer = new Doc("observer", PUBLISHED);
-        Doc watched = new Doc("watched", DRAFT);
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        Doc observer = OBSERVER.doc(PUBLISHED);
+        Doc watched = WATCHED.doc(DRAFT);
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED)
-                    .action("Archive", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(ARCHIVE_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         throw boom;
                     })
                     .endTransition()
                 .watch(PUBLISHED, DOCS, (Doc doc) -> List.of(watched),
                         (Doc moved) -> moved == watched ? Optional.of(observer) : Optional.<Doc>empty())
-                    .when("always", (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(ARCHIVE)
                     .endWatch()
                 .build();
@@ -424,7 +431,7 @@ class ObserverTest {
 
     @Test
     void anExceptionFromAnObserverChangesNeitherTheCallNorTheOtherObservers() {
-        IllegalStateException boom = new IllegalStateException("metrics down");
+        IllegalStateException boom = new IllegalStateException(METRICS_DOWN);
         MachineObserver failing = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
@@ -450,18 +457,18 @@ class ObserverTest {
 
     @Test
     void anObserverWhoseOnStartedThrewStillReceivesItsEndEvent() {
-        List<String> seen = new ArrayList<>();
-        IllegalStateException notReady = new IllegalStateException("not ready");
+        List<CallEvent> seen = new ArrayList<>();
+        IllegalStateException notReady = new IllegalStateException(NOT_READY);
         MachineObserver observer = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
-                seen.add("started");
+                seen.add(CallEvent.STARTED);
                 throw notReady;
             }
 
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                seen.add("completed");
+                seen.add(CallEvent.COMPLETED);
             }
         };
         try (LibraryLog log = LibraryLog.capture();
@@ -469,21 +476,21 @@ class ObserverTest {
             registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
             assertEquals(List.of(warning(observer, "onStarted", notReady)), logged(log));
         }
-        assertEquals(List.of("started", "completed"), seen);
+        assertEquals(List.of(CallEvent.STARTED, CallEvent.COMPLETED), seen);
     }
 
     @Test
     void anErrorFromAnObserverPropagatesAfterTheCommitAndFreesTheThread() {
         AssertionError broken = new AssertionError("observer invariant");
+        Doc doc = new Doc("1", DRAFT);
         MachineObserver observer = new MachineObserver() {
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                if (((Doc) call.entity()).id().equals("1")) {
+                if (call.entity() == doc) {
                     throw broken;
                 }
             }
         };
-        Doc doc = new Doc("1", DRAFT);
         try (MachineRegistry registry = registry(plain(), Doc::setStatus, observer)) {
             assertSame(broken, assertThrows(AssertionError.class, () -> registry.of(DOCS).execute(doc, SUBMIT)));
             assertEquals(REVIEW, doc.status());
@@ -561,7 +568,7 @@ class ObserverTest {
     void elapsedCoversTheWholeCall() {
         long[] inside = new long[1];
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             long start = System.nanoTime();
                             LockSupport.parkNanos(Duration.ofMillis(20).toNanos());
@@ -595,7 +602,7 @@ class ObserverTest {
     void concurrentCallsAreObservedEachOnItsOwnThread() throws Exception {
         CountDownLatch bothInside = new CountDownLatch(2);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             bothInside.countDown();
                             try {

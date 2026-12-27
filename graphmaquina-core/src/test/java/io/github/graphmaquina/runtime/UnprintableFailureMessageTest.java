@@ -11,6 +11,13 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
+import static io.github.graphmaquina.runtime.GivenReasons.ROUTE_IT;
+import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.Role.ROOT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -28,7 +35,6 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.CommitFailedException;
@@ -67,7 +73,7 @@ class UnprintableFailureMessageTest {
     static final class UnreadableMessage extends RuntimeException {
         @Override
         public String getMessage() {
-            throw new IllegalStateException("the message cannot be read");
+            throw new IllegalStateException(MESSAGE_UNREADABLE);
         }
     }
 
@@ -110,9 +116,7 @@ class UnprintableFailureMessageTest {
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> submit,
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> discard,
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> publish) {
-        GraphBuilder<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived");
+        GraphBuilder<Doc, DocStatus, DocTransition> graph = docStates();
         graph = submit.apply(graph.transition(SUBMIT, DRAFT, REVIEW)).endTransition();
         graph = discard.apply(graph.transition(DISCARD, DRAFT, ARCHIVED)).endTransition();
         graph = publish.apply(graph.transition(PUBLISH, REVIEW, PUBLISHED)).endTransition();
@@ -152,7 +156,7 @@ class UnprintableFailureMessageTest {
     void anActionsUnreadableFailureIsTheCauseOfItsAbort() {
         UnreadableMessage failure = new UnreadableMessage();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw failure;
                         }),
@@ -168,7 +172,7 @@ class UnprintableFailureMessageTest {
     void aDeclaredFailureWhoseMessageCannotBeReadStillTakesItsRoute() {
         UnreadableMessage failure = new UnreadableMessage();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw failure;
                         }).failsOn(UnreadableMessage.class).onFailure(DISCARD),
@@ -187,7 +191,7 @@ class UnprintableFailureMessageTest {
     void aGuardsUnreadableFailureIsTheCauseOfItsAbort() {
         UnreadableMessage failure = new UnreadableMessage();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("Ready",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD.value(),
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw failure;
                         }),
@@ -228,12 +232,12 @@ class UnprintableFailureMessageTest {
 
     @Test
     void aSetterWithAnUnreadableFailureEndsInACommitFailureTheObserversHear() {
-        Doc root = new Doc("root", DRAFT);
-        Doc peer = new Doc("peer", REVIEW);
+        Doc root = ROOT.doc(DRAFT);
+        Doc peer = PEER.doc(REVIEW);
         UnreadableMessage failure = new UnreadableMessage();
         List<String> events = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             return ActionOutcome.ok();
@@ -257,11 +261,11 @@ class UnprintableFailureMessageTest {
 
     @Test
     void anUnreadableFailureOfTheCommitsCheckEndsInACommitFailure() {
-        Doc root = new Doc("root", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
         UnreadableMessage failure = new UnreadableMessage();
         boolean[] acted = {false};
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             acted[0] = true;
                             return ActionOutcome.ok();
@@ -281,19 +285,19 @@ class UnprintableFailureMessageTest {
 
     @Test
     void anUnreadableFailureTheEngineLetsThroughIsTheCauseOfItsAbort() {
-        Doc root = new Doc("root", DRAFT);
-        Doc peer = new Doc("peer", REVIEW);
-        ArmedId peerId = new ArmedId("peer");
+        Doc root = ROOT.doc(DRAFT);
+        Doc peer = PEER.doc(REVIEW);
+        ArmedId peerId = new ArmedId(peer.id());
         UnreadableMessage failure = new UnreadableMessage();
         List<String> events = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             peerId.onHash = () -> {
                                 throw failure;
                             };
-                            return ActionOutcome.failed("route it");
+                            return ActionOutcome.failed(ROUTE_IT);
                         }).onFailure(DISCARD),
                 UnaryOperator.identity(), UnaryOperator.identity());
         try (MachineRegistry registry = MachineRegistry.builder().observer(recording(events))
@@ -310,19 +314,19 @@ class UnprintableFailureMessageTest {
 
     @Test
     void aFailureTheEngineLetsThroughWhoseMessageThrowsAnErrorEndsTheCallWithThatErrorForTheObservers() {
-        Doc root = new Doc("root", DRAFT);
-        Doc peer = new Doc("peer", REVIEW);
-        ArmedId peerId = new ArmedId("peer");
+        Doc root = ROOT.doc(DRAFT);
+        Doc peer = PEER.doc(REVIEW);
+        ArmedId peerId = new ArmedId(peer.id());
         AssertionError fatal = new AssertionError("the message read failed");
         List<String> events = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             peerId.onHash = () -> {
                                 throw new FatalMessage(fatal);
                             };
-                            return ActionOutcome.failed("route it");
+                            return ActionOutcome.failed(ROUTE_IT);
                         }).onFailure(DISCARD),
                 UnaryOperator.identity(), UnaryOperator.identity());
         try (MachineRegistry registry = MachineRegistry.builder().observer(recording(events))

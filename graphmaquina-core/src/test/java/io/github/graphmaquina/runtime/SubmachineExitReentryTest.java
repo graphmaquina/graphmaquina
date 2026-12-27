@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.runtime.SubmachineAsyncDescendantTest.WAIT_FOR_THE_CHILD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -782,6 +783,7 @@ class SubmachineExitReentryTest {
 
     /** Two states on the same entity, visible to both concurrent root calls. */
     static final class Racing {
+        private final String id = "one";
         private volatile RacingParentState parent = RacingParentState.BOUND;
         private volatile RacingChildState child = RacingChildState.PENDING;
     }
@@ -824,7 +826,7 @@ class SubmachineExitReentryTest {
             GraphDefinition<Racing, RacingChildState, RacingChildId> childGraph, RacingRuns runs) {
         return StateGraph.define(parents)
                 .initial(RacingParentState.BOUND).terminal(RacingParentState.DONE)
-                .statePolicy(RacingParentState.BOUND, "wait for the child")
+                .statePolicy(RacingParentState.BOUND, WAIT_FOR_THE_CHILD)
                 .statePolicy(RacingParentState.NEXT, "wait for the restarted child")
                 .transition(RacingParentId.INTERRUPT, RacingParentState.BOUND, RacingParentState.NEXT)
                     .afterCommitWith("InterruptionAudit",
@@ -864,12 +866,12 @@ class SubmachineExitReentryTest {
                         (Racing value, RacingParentState state) -> {
                             runs.parentWrites.incrementAndGet();
                             value.parent = state;
-                        }).identity((Racing value) -> "one"))
+                        }).identity((Racing value) -> value.id))
                 .add(StateMachines.from(childGraph).state((Racing value) -> value.child,
                         (Racing value, RacingChildState state) -> {
                             runs.childWrites.incrementAndGet();
                             value.child = state;
-                        }).identity((Racing value) -> "one").asyncTimeout(Duration.ofSeconds(10))).build();
+                        }).identity((Racing value) -> value.id).asyncTimeout(Duration.ofSeconds(10))).build();
     }
 
     /** A delayed child completion retains its original binding's source and conflicts before any stale writes. */

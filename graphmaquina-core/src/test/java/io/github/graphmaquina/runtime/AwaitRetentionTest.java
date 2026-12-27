@@ -7,22 +7,25 @@ import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
-import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GarbageCollection.assumeCollectingJvm;
+import static io.github.graphmaquina.runtime.GarbageCollection.collected;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
@@ -66,6 +69,8 @@ import org.junit.jupiter.api.Test;
 class AwaitRetentionTest {
 
     private static final int CALLS = 2_000;
+    /** What a stage of the table\'s own tests completes with. */
+    private static final String VALUE = "value";
 
     /** A failure whose message must never be read; every read is counted and throws. */
     private static final class UnreadableFailure extends RuntimeException {
@@ -136,10 +141,8 @@ class AwaitRetentionTest {
     private static StateMachine<Doc, DocStatus, DocTransition> acting(
             Function<TransitionContext<Doc, DocStatus, DocTransition>, CompletionStage<ActionOutcome>> action,
             Optional<Duration> edgeTimeout, Duration asyncTimeout) {
-        TransitionBuilder<Doc, DocStatus, DocTransition> submitting = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction("Submit", action::apply);
+        TransitionBuilder<Doc, DocStatus, DocTransition> submitting = docStates()
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SUBMIT_ACTION.value(), action::apply);
         if (edgeTimeout.isPresent()) {
             submitting = submitting.timeout(edgeTimeout.orElseThrow());
         }
@@ -157,11 +160,10 @@ class AwaitRetentionTest {
 
     /** DRAFT -SUBMIT-> REVIEW guarded by a guard that returns {@code stage}; each call may wait one nanosecond. */
     private static StateMachine<Doc, DocStatus, DocTransition> guarded(CompletionStage<GuardResult> stage) {
-        return StateMachines.from(StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
+        return StateMachines.from(docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .asyncGuard("Ready", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> stage).endTransition()
+                    .asyncGuard(READY_GUARD.value(),
+                            (GuardContext<Doc, DocStatus, DocTransition> ctx) -> stage).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build()).state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofNanos(1)).build();
@@ -183,6 +185,11 @@ class AwaitRetentionTest {
         assertEquals(REVIEW, doc.status());
     }
 
+    /** Runs SUBMIT on a new draft, whose wait must time out. */
+    private static void timesOut(StateMachine<Doc, DocStatus, DocTransition> machine) {
+        aborted(machine, "timed out");
+    }
+
     /** Waits on {@code stage} through {@code pending} with a deadline already passed; the wait must time out. */
     private static void timesOut(Await.Pending pending, CompletionStage<?> stage) {
         assertThrows(Await.Timeout.class, () -> Await.await(pending, stage, System.nanoTime()));
@@ -195,18 +202,6 @@ class AwaitRetentionTest {
     private static ForkJoinPool capped() {
         return new ForkJoinPool(1, ForkJoinPool.defaultForkJoinWorkerThreadFactory, null, false, 0, 1, 1, null, 60,
                 TimeUnit.SECONDS);
-    }
-
-    /** Whether {@code weak} is cleared within twenty collections. */
-    private static boolean collected(WeakReference<?> weak) throws InterruptedException {
-        for (int attempt = 0; attempt < 20; attempt++) {
-            System.gc();
-            if (weak.get() == null) {
-                return true;
-            }
-            Thread.sleep(20);
-        }
-        return false;
     }
 
     @Test
@@ -283,7 +278,7 @@ class AwaitRetentionTest {
         CompletableFuture<ActionOutcome> shared = new CompletableFuture<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = acting(shared);
         for (int call = 0; call < 10; call++) {
-            aborted(machine, "timed out");
+            timesOut(machine);
         }
         UnreadableFailure failure = new UnreadableFailure();
         shared.completeExceptionally(failure);
@@ -311,7 +306,7 @@ class AwaitRetentionTest {
         }
         assertEquals(Thread.State.TIMED_WAITING, later.getState(), "the later call waits for the stage");
         assertEquals(1, shared.registrations, "the later wait blocks on the remembered bridge");
-        aborted(acting(shared), "timed out");
+        timesOut(acting(shared));
         assertEquals(Thread.State.TIMED_WAITING, later.getState(), "each wait on the bridge keeps its own deadline");
         assertEquals(1, shared.registrations);
         shared.complete(ActionOutcome.ok());
@@ -330,7 +325,7 @@ class AwaitRetentionTest {
         for (int thread = 0; thread < threads; thread++) {
             Thread caller = new Thread(() -> {
                 for (int call = 0; call < 300; call++) {
-                    aborted(machine, "timed out");
+                    timesOut(machine);
                 }
             });
             caller.setUncaughtExceptionHandler((Thread t, Throwable e) -> {
@@ -358,7 +353,7 @@ class AwaitRetentionTest {
         CountingFuture<ActionOutcome> shared = new CountingFuture<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = acting(shared);
         for (int call = 0; call < CALLS; call++) {
-            aborted(machine, "timed out");
+            timesOut(machine);
         }
         assertEquals(1, shared.registrations);
         shared.complete(ActionOutcome.ok());
@@ -377,7 +372,7 @@ class AwaitRetentionTest {
         };
         StateMachine<Doc, DocStatus, DocTransition> machine = acting(shared);
         for (int call = 0; call < CALLS; call++) {
-            aborted(machine, "timed out");
+            timesOut(machine);
         }
         assertEquals(1, shared.registrations);
     }
@@ -387,7 +382,7 @@ class AwaitRetentionTest {
         OpaqueStage<ActionOutcome> opaque = new OpaqueStage<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = acting(opaque.stage());
         for (int call = 0; call < CALLS; call++) {
-            aborted(machine, "timed out");
+            timesOut(machine);
         }
         assertEquals(1, opaque.registrations);
         assertEquals(1, opaque.delegate.getNumberOfDependents());
@@ -402,8 +397,8 @@ class AwaitRetentionTest {
         StateMachine<Doc, DocStatus, DocTransition> first = acting(shared);
         StateMachine<Doc, DocStatus, DocTransition> second = acting(shared);
         for (int call = 0; call < CALLS; call++) {
-            aborted(first, "timed out");
-            aborted(second, "timed out");
+            timesOut(first);
+            timesOut(second);
         }
         assertEquals(1, shared.getNumberOfDependents());
         shared.complete(ActionOutcome.ok());
@@ -432,10 +427,10 @@ class AwaitRetentionTest {
         pending.remember(done, late);
         assertTrue(pending.find(done).isEmpty(), "a bridge whose stage completed is not remembered");
 
-        stage.complete("value");
+        stage.complete(VALUE);
         assertTrue(pending.find(stage).isEmpty());
         assertEquals(0, pending.size());
-        assertEquals(List.of("value", "value"), List.of(first.owned.resultNow(), second.owned.resultNow()));
+        assertEquals(List.of(VALUE, VALUE), List.of(first.owned.resultNow(), second.owned.resultNow()));
     }
 
     /**
@@ -501,15 +496,14 @@ class AwaitRetentionTest {
             timesOut(pending, minimal);
         }
         assertEquals(1, pending.size());
-        source.complete("value");
+        source.complete(VALUE);
         assertEquals(0, pending.size());
-        assertEquals("value", Await.await(pending, minimal, Long.MAX_VALUE));
+        assertEquals(VALUE, Await.await(pending, minimal, Long.MAX_VALUE));
     }
 
     @Test
     void aDroppedPendingStageIsCollectedAndItsEntryDropped() throws Exception {
-        WeakReference<Object> control = new WeakReference<>(new byte[8_000_000]);
-        assumeTrue(collected(control), "this JVM does not collect an unreachable value on System.gc()");
+        assumeCollectingJvm();
         Await.Pending pending = new Await.Pending();
         WeakReference<Object> dropped = rememberedThenDropped(pending);
         assertTrue(collected(dropped), "the table must not keep a stage the application dropped");
@@ -578,7 +572,7 @@ class AwaitRetentionTest {
     void aCallInADependentOfARememberedStageTakesItsValue() {
         CompletableFuture<ActionOutcome> shared = new CompletableFuture<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = acting(shared);
-        aborted(machine, "timed out");
+        timesOut(machine);
         Doc doc = new Doc("dependent", DRAFT);
         CompletableFuture<Outcome<Doc, DocStatus, DocTransition>> called =
                 shared.thenApply((ActionOutcome ok) -> machine.execute(doc, SUBMIT));
@@ -589,23 +583,25 @@ class AwaitRetentionTest {
 
     /**
      * How a call ends whose action returns {@code stage}, made in a dependent of {@code stage} as {@code completion}
-     * completes it, after an earlier wait on it timed out; {@code machine} lets the call wait two seconds.
+     * completes it, after an earlier wait on it timed out: its status, or the cause of its abort; {@code machine} lets
+     * the call wait two seconds.
      */
-    private static String endInADependent(CompletableFuture<ActionOutcome> stage, Runnable completion) {
-        aborted(acting(stage), "timed out");
+    private static CompletableFuture<OutcomeStatus> endInADependent(CompletableFuture<ActionOutcome> stage,
+                                                                    Runnable completion) {
+        timesOut(acting(stage));
         StateMachine<Doc, DocStatus, DocTransition> machine = acting(
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> stage, Optional.empty(),
                 Duration.ofSeconds(2));
-        AtomicReference<String> end = new AtomicReference<>();
+        CompletableFuture<OutcomeStatus> end = new CompletableFuture<>();
         stage.whenComplete((ActionOutcome ok, Throwable error) -> {
             try {
-                end.set(machine.execute(new Doc("dependent", DRAFT), SUBMIT).status().name());
+                end.complete(machine.execute(new Doc("dependent", DRAFT), SUBMIT).status());
             } catch (TransitionAbortedException abort) {
-                end.set("aborted by " + abort.getCause());
+                end.completeExceptionally(abort.getCause());
             }
         });
         completion.run();
-        return end.get();
+        return end;
     }
 
     /** The same call takes a remembered stage's failure at once too: the stage is complete when the wait begins. */
@@ -613,14 +609,14 @@ class AwaitRetentionTest {
     void aCallInADependentOfARememberedStageTakesItsFailure() {
         CompletableFuture<ActionOutcome> shared = new CompletableFuture<>();
         IllegalStateException failure = new IllegalStateException("the load failed");
-        assertEquals("aborted by " + failure,
-                endInADependent(shared, () -> shared.completeExceptionally(failure)));
+        assertSame(failure, endInADependent(shared, () -> shared.completeExceptionally(failure)).exceptionNow());
     }
 
     /** So it does the value of a subclass of CompletableFuture, which it asks only whether it is complete. */
     @Test
     void aCallInADependentOfARememberedSubclassStageTakesItsValue() {
         CountingFuture<ActionOutcome> shared = new CountingFuture<>();
-        assertEquals("APPLIED", endInADependent(shared, () -> shared.complete(ActionOutcome.ok())));
+        assertEquals(OutcomeStatus.APPLIED,
+                endInADependent(shared, () -> shared.complete(ActionOutcome.ok())).resultNow());
     }
 }

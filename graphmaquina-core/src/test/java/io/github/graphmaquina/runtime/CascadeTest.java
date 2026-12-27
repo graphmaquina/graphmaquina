@@ -115,6 +115,10 @@ class CascadeTest {
         assertEquals(ItemStatus.PENDING, i1.status());
     }
 
+    private static void assertRejectedInsideACascade(Throwable failure) {
+        assertTrue(failure.getMessage().contains("rejected inside a cascade"));
+    }
+
     @Test
     void anAbsentEdgeInsideACascadeAbortsEverything() {
         cancelCascades(CascadePolicy.FAIL_FAST);
@@ -124,7 +128,7 @@ class CascadeTest {
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> orders.execute(order, OrderTransition.CANCEL));
-        assertTrue(error.getMessage().contains("rejected inside a cascade"));
+        assertRejectedInsideACascade(error);
         assertTrue(error.getMessage().contains("terminal state PACKED accepts no transitions"));
         assertEquals(OrderStatus.NEW, order.status());
         assertEquals(ItemStatus.PACKED, packed.status());
@@ -148,7 +152,7 @@ class CascadeTest {
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
         TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                 () -> orders.execute(order, OrderTransition.CANCEL));
-        assertTrue(error.getMessage().contains("rejected inside a cascade"));
+        assertRejectedInsideACascade(error);
         assertEquals(OrderStatus.NEW, order.status());
     }
 
@@ -212,19 +216,19 @@ class CascadeTest {
 
     @Test
     void depthIsBoundedByTheRootMachineSetting() {
+        Order order = new Order("o1", OrderStatus.PAID);
+        Item first = new Item("i1", ItemStatus.PACKING, Optional.of(order));
+        Item second = new Item("i2", ItemStatus.PACKING, Optional.of(order));
         shipOrder.behaviour = (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
             ctx.cascade(ITEMS, ctx.entity().items().get(0), ItemTransition.PACK);
             return ActionOutcome.ok();
         };
         packItem.behaviour = (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
-            if (ctx.entity().id().equals("i1")) {
-                ctx.cascade(ITEMS, ctx.entity().order().orElseThrow().items().get(1), ItemTransition.PACK);
+            if (ctx.entity() == first) {
+                ctx.cascade(ITEMS, second, ItemTransition.PACK);
             }
             return ActionOutcome.ok();
         };
-        Order order = new Order("o1", OrderStatus.PAID);
-        new Item("i1", ItemStatus.PACKING, Optional.of(order));
-        new Item("i2", ItemStatus.PACKING, Optional.of(order));
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(1).of(ORDERS);
         CascadeDepthExceededException error = assertThrows(CascadeDepthExceededException.class,
                 () -> orders.execute(order, OrderTransition.SHIP));
@@ -314,7 +318,7 @@ class CascadeTest {
         StateMachine<Order, OrderStatus, OrderTransition> orders = registry(10).of(ORDERS);
         assertThrows(TransitionAbortedException.class, () -> orders.execute(order, OrderTransition.CANCEL));
         PoisonedUnitOfWorkException poisoned = assertInstanceOf(PoisonedUnitOfWorkException.class, later.get());
-        assertTrue(poisoned.original().getMessage().contains("rejected inside a cascade"));
+        assertRejectedInsideACascade(poisoned.original());
     }
 
     @Test
@@ -377,14 +381,13 @@ class CascadeTest {
             return ActionOutcome.ok();
         };
         packItem.behaviour = (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
-            switch (ctx.entity().id()) {
-                case "a" -> ctx.cascade(ITEMS, shared, ItemTransition.START_PACKING);
-                case "b" -> {
-                    ctx.cascade(ITEMS, shared, ItemTransition.PACK);
-                    ctx.cascade(ITEMS, shared, ItemTransition.PACK);
-                }
-                case "c" -> seen.set(ctx.peer(ITEMS).stateOf(shared));
-                default -> { }
+            if (ctx.entity() == a) {
+                ctx.cascade(ITEMS, shared, ItemTransition.START_PACKING);
+            } else if (ctx.entity() == b) {
+                ctx.cascade(ITEMS, shared, ItemTransition.PACK);
+                ctx.cascade(ITEMS, shared, ItemTransition.PACK);
+            } else if (ctx.entity() == c) {
+                seen.set(ctx.peer(ITEMS).stateOf(shared));
             }
             return ActionOutcome.ok();
         };

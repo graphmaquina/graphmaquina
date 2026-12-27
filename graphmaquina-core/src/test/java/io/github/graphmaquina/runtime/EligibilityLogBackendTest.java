@@ -5,6 +5,13 @@ import static io.github.graphmaquina.fixtures.DocMachines.registry;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.WAITS_GUARD;
+import static io.github.graphmaquina.runtime.EligibilityLogTest.HAS_TITLE;
+import static io.github.graphmaquina.runtime.EligibilityLogTest.NEEDS_TITLE;
+import static io.github.graphmaquina.runtime.EligibilityLogTest.NO_TITLE_LIST;
+import static io.github.graphmaquina.runtime.EligibilityLogTest.titled;
+import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
+import static io.github.graphmaquina.runtime.GivenReasons.HANDLER_INVARIANT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -24,7 +31,7 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Fatal;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.Sneaky;
-import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.runtime.EligibilityLogTest.TitledDoc;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
@@ -39,6 +46,7 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.converter.ConvertWith;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
@@ -77,27 +85,27 @@ class EligibilityLogBackendTest {
     }
 
     /**
-     * {@link #run(MachineRegistry, Handler, String, Consumer)} on a registry of the doc machine whose SUBMIT edge has
-     * the guard {@code hasTitle}.
+     * {@link #run(MachineRegistry, Handler, TitledDoc, Consumer)} on a registry of the doc machine whose SUBMIT edge
+     * has the guard {@code hasTitle}.
      */
-    private static List<LogRecord> run(Handler failing, String docId, Consumer<Scene> check) {
-        try (MachineRegistry registry = registry(EligibilityLogTest.titled())) {
-            return run(registry, failing, docId, check);
+    private static List<LogRecord> run(Handler failing, TitledDoc doc, Consumer<Scene> check) {
+        try (MachineRegistry registry = registry(titled())) {
+            return run(registry, failing, doc, check);
         }
     }
 
     /**
-     * Runs {@code check} for the doc {@code docId} on {@code registry} while {@code failing} is a handler of the
+     * Runs {@code check} for {@code doc} on {@code registry} while {@code failing} is a handler of the
      * runtime logger, after the capture's own, so the capture sees every line the backend throws on. Returns the
      * records of that run.
      */
-    private static List<LogRecord> run(MachineRegistry registry, Handler failing, String docId,
+    private static List<LogRecord> run(MachineRegistry registry, Handler failing, TitledDoc doc,
                                        Consumer<Scene> check) {
         Logger runtime = Logger.getLogger(CallLog.class.getPackageName());
         try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             runtime.addHandler(failing);
             try {
-                check.accept(new Scene(registry, new Doc(docId, DRAFT)));
+                check.accept(new Scene(registry, doc.draft()));
             } finally {
                 runtime.removeHandler(failing);
             }
@@ -108,30 +116,30 @@ class EligibilityLogBackendTest {
     /** A handler that throws a RuntimeException for every record. */
     private static Handler diskFull() {
         return handler((LogRecord record) -> {
-            throw new IllegalStateException("disk full");
+            throw new IllegalStateException(DISK_FULL);
         });
     }
 
     @Test
     void aBackendThatThrowsARuntimeExceptionNeverChangesTheVerdict() {
-        List<LogRecord> records = run(diskFull(), "d1", (Scene scene) ->
+        List<LogRecord> records = run(diskFull(), TitledDoc.D1, (Scene scene) ->
                 assertEquals(new Eligibility.Eligible<>(scene.doc(), DRAFT, SUBMIT), scene.check()));
         assertEquals(4, records.size());
     }
 
     @Test
     void aBackendThatThrowsARuntimeExceptionNeverChangesARejection() {
-        run(diskFull(), "d2", (Scene scene) ->
-                assertEquals(new Eligibility.Ineligible<>(scene.doc(), DRAFT, SUBMIT, EligibilityLogTest.NEEDS_TITLE,
-                        RejectionKind.GUARD, Optional.of(new GuardName("hasTitle"))), scene.check()));
+        run(diskFull(), TitledDoc.D2, (Scene scene) ->
+                assertEquals(new Eligibility.Ineligible<>(scene.doc(), DRAFT, SUBMIT, NEEDS_TITLE,
+                        RejectionKind.GUARD, Optional.of(HAS_TITLE)), scene.check()));
     }
 
     @Test
     void aBackendThatThrowsARuntimeExceptionNeverChangesAFailure() {
-        run(diskFull(), "d3", (Scene scene) -> {
+        run(diskFull(), TitledDoc.D3, (Scene scene) -> {
             EligibilityCheckException error = assertThrows(EligibilityCheckException.class, scene::check);
-            assertEquals(Optional.of(new GuardName("hasTitle")), error.guard());
-            assertEquals("no title list", error.getCause().getMessage());
+            assertEquals(Optional.of(HAS_TITLE), error.guard());
+            assertEquals(NO_TITLE_LIST, error.getCause().getMessage());
         });
     }
 
@@ -146,23 +154,23 @@ class EligibilityLogBackendTest {
 
     @Test
     void aBackendThatThrowsACheckedExceptionNeverChangesTheVerdict() {
-        List<LogRecord> records = run(sneaking(new IOException("disk full"), "check="), "d1", (Scene scene) ->
+        List<LogRecord> records = run(sneaking(new IOException(DISK_FULL), "check="), TitledDoc.D1, (Scene scene) ->
                 assertEquals(new Eligibility.Eligible<>(scene.doc(), DRAFT, SUBMIT), scene.check()));
         assertEquals(4, records.size());
     }
 
     @Test
     void aBackendThatThrowsACheckedExceptionNeverChangesAFailure() {
-        run(sneaking(new IOException("disk full"), "check="), "d3", (Scene scene) -> {
+        run(sneaking(new IOException(DISK_FULL), "check="), TitledDoc.D3, (Scene scene) -> {
             EligibilityCheckException error = assertThrows(EligibilityCheckException.class, scene::check);
-            assertEquals(Optional.of(new GuardName("hasTitle")), error.guard());
-            assertEquals("no title list", error.getCause().getMessage());
+            assertEquals(Optional.of(HAS_TITLE), error.guard());
+            assertEquals(NO_TITLE_LIST, error.getCause().getMessage());
         });
     }
 
     /** A doc graph whose SUBMIT edge has the asynchronous guard {@code waits}, which never completes its stage. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> waiting() {
-        return docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard("waits",
+        return docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(WAITS_GUARD.value(),
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> new CompletableFuture<GuardResult>()));
     }
 
@@ -174,7 +182,7 @@ class EligibilityLogBackendTest {
     @Test
     void anInterruptedExceptionOfTheBackendInterruptsTheThreadAgain() {
         try (MachineRegistry registry = registry(waiting(), Duration.ofSeconds(10))) {
-            run(registry, sneaking(new InterruptedException("stop"), " start "), "d1", (Scene scene) -> {
+            run(registry, sneaking(new InterruptedException("stop"), " start "), TitledDoc.D1, (Scene scene) -> {
                 EligibilityCheckException error;
                 boolean interrupted;
                 try {
@@ -184,7 +192,7 @@ class EligibilityLogBackendTest {
                 }
                 assertTrue(interrupted);
                 assertInstanceOf(InterruptedException.class, error.getCause());
-                assertEquals(Optional.of(new GuardName("waits")), error.guard());
+                assertEquals(Optional.of(WAITS_GUARD), error.guard());
             });
         }
     }
@@ -215,7 +223,7 @@ class EligibilityLogBackendTest {
 
         private Object attempt() {
             try {
-                return registry.of(DOCS).eligibility(new Doc("d1", DRAFT), SUBMIT);
+                return registry.of(DOCS).eligibility(TitledDoc.D1.draft(), SUBMIT);
             } catch (RuntimeException refused) {
                 return refused;
             }
@@ -229,9 +237,9 @@ class EligibilityLogBackendTest {
     /** The verdict line comes after the marker is released: a check asked for from it is not refused as reentrant. */
     @Test
     void theVerdictLineIsLoggedOnceTheMarkerIsReleased() {
-        try (MachineRegistry registry = registry(EligibilityLogTest.titled())) {
+        try (MachineRegistry registry = registry(titled())) {
             Reentering reentering = new Reentering(registry, " end verdict=");
-            run(registry, reentering.handler(), "d1", Scene::check);
+            run(registry, reentering.handler(), TitledDoc.D1, Scene::check);
             assertInstanceOf(Eligibility.Eligible.class, reentering.result());
         }
     }
@@ -239,9 +247,9 @@ class EligibilityLogBackendTest {
     /** The failed line comes after the marker is released, as the verdict line does. */
     @Test
     void theFailedLineIsLoggedOnceTheMarkerIsReleased() {
-        try (MachineRegistry registry = registry(EligibilityLogTest.titled())) {
+        try (MachineRegistry registry = registry(titled())) {
             Reentering reentering = new Reentering(registry, " failed error=");
-            run(registry, reentering.handler(), "d3", (Scene scene) ->
+            run(registry, reentering.handler(), TitledDoc.D3, (Scene scene) ->
                     assertThrows(EligibilityCheckException.class, scene::check));
             assertInstanceOf(Eligibility.Eligible.class, reentering.result());
         }
@@ -254,14 +262,14 @@ class EligibilityLogBackendTest {
      */
     @ParameterizedTest
     @CsvSource({"start, d1, 1", "guard, d1, 3", "end, d1, 4", "failed, d3, 3"})
-    void aBackendErrorPropagatesAsItself(String line, String docId, int logged) {
-        Fatal broken = new Fatal("handler invariant");
+    void aBackendErrorPropagatesAsItself(String line, @ConvertWith(EnumArgument.class) TitledDoc doc, int logged) {
+        Fatal broken = new Fatal(HANDLER_INVARIANT);
         Handler failing = handler((LogRecord record) -> {
             if (record.getMessage().contains(" " + line + " ")) {
                 throw broken;
             }
         });
-        List<LogRecord> records = run(failing, docId, (Scene scene) ->
+        List<LogRecord> records = run(failing, doc, (Scene scene) ->
                 assertSame(broken, assertThrows(Fatal.class, scene::check)));
         assertEquals(logged, records.size());
     }

@@ -2,6 +2,7 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -100,7 +101,7 @@ class HandWrittenGraphTest {
     @Test
     void aStepOfAMachineWithBindingsThatCannotTakeItsRouteAbortsNamingTheEdgeItSelected() {
         billing.bookingActions.behaviour = (TransitionContext<Booking, BookingStatus, BookingTransition> ctx) ->
-                ActionOutcome.failed("the card was declined");
+                ActionOutcome.failed(CARD_DECLINED);
         StateMachine<Booking, BookingStatus, BookingTransition> bookings = bookings(
                 new HandWrittenGraph<>(billing.bookings) {
                     @Override

@@ -1,5 +1,8 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.FlowKeys.BATCH;
+import static io.github.graphmaquina.runtime.FlowKeys.COUNT;
+import static io.github.graphmaquina.runtime.FlowKeys.NOTE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -27,15 +30,14 @@ import org.junit.jupiter.api.Test;
  */
 class CallFlowTest {
 
+    /** The value of a write that a rollback after it leaves in the flow. */
+    private static final String KEPT = "kept";
+
     /** States of the fixture machine. */
     enum S { A, B }
 
     /** Transition identifiers of the fixture machine. */
     enum T { GO }
-
-    private static final FlowKey<String> BATCH = FlowKey.of("batch", String.class);
-    private static final FlowKey<Integer> COUNT = FlowKey.of("count", Integer.class);
-    private static final FlowKey<String> NOTE = FlowKey.visible("note", String.class);
 
     private static EntityRef ref(Object id) {
         return new EntityRef(MachineKey.of(Object.class, S.class, T.class), id, new Object());
@@ -59,12 +61,12 @@ class CallFlowTest {
         assertEquals(Optional.empty(), flow.get(BATCH));
         flow.put(BATCH, "b-1", 0);
         flow.put(COUNT, 1, 0);
-        flow.put(FlowKey.visible("batch", String.class), "b-2", 1);
+        flow.put(FlowKey.visible(BATCH.name(), String.class), "b-2", 1);
         assertEquals(Optional.of("b-2"), flow.get(BATCH));
         assertEquals(Optional.of(1), flow.get(COUNT));
         flow.remove(BATCH, 1);
         assertEquals(Optional.empty(), flow.get(BATCH));
-        assertEquals(Optional.empty(), flow.get(FlowKey.of("batch", CharSequence.class)));
+        assertEquals(Optional.empty(), flow.get(FlowKey.of(BATCH.name(), CharSequence.class)));
     }
 
     @Test
@@ -102,7 +104,7 @@ class CallFlowTest {
     void theListedKeyIsTheOneOfTheLatestWrite() {
         CallFlow flow = new CallFlow(new Object());
         flow.put(BATCH, "b-1", 0);
-        flow.put(FlowKey.visible("batch", String.class), "b-2", 0);
+        flow.put(FlowKey.visible(BATCH.name(), String.class), "b-2", 0);
         assertTrue(flow.keys().iterator().next().visible());
         assertTrue(flow.values().keySet().iterator().next().visible());
     }
@@ -228,28 +230,32 @@ class CallFlowTest {
     void aFlowThatHoldsMoreThanAFewWritesReadsThemThroughItsIndex() {
         CallFlow flow = new CallFlow(new Object());
         for (int index = 0; index < CallFlow.SCANNED; index++) {
-            flow.put(FlowKey.of("item-" + index, String.class), "kept-" + index, 1);
+            flow.put(item(index), "kept-" + index, 1);
         }
         assertFalse(flow.indexed());
-        flow.put(FlowKey.of("item-0", String.class), "replaced", 2);
+        flow.put(item(0), "replaced", 2);
         assertTrue(flow.indexed());
         for (int index = 0; index < 100_000; index++) {
-            flow.put(FlowKey.of("item-" + index, String.class), "written-" + index, 3);
+            flow.put(item(index), "written-" + index, 3);
         }
         assertEquals(100_000 + CallFlow.SCANNED + 1, flow.writeCount());
-        assertEquals(Optional.of("written-99999"), flow.get(FlowKey.of("item-99999", String.class)));
+        assertEquals(Optional.of("written-99999"), flow.get(item(99999)));
         assertEquals(100_000, flow.keys().size());
         flow.rollbackTo(2);
         assertTrue(flow.indexed());
-        assertEquals(Optional.of("replaced"), flow.get(FlowKey.of("item-0", String.class)));
-        assertEquals(Optional.of("kept-1"), flow.get(FlowKey.of("item-1", String.class)));
-        assertEquals(Optional.empty(), flow.get(FlowKey.of("item-99999", String.class)));
+        assertEquals(Optional.of("replaced"), flow.get(item(0)));
+        assertEquals(Optional.of("kept-1"), flow.get(item(1)));
+        assertEquals(Optional.empty(), flow.get(item(99999)));
         assertEquals(List.of("item-1", "item-2", "item-3", "item-4", "item-5", "item-6", "item-7", "item-0"),
                 names(flow.keys()));
         flow.rollbackTo(1);
-        assertEquals(Optional.of("kept-0"), flow.get(FlowKey.of("item-0", String.class)));
+        assertEquals(Optional.of("kept-0"), flow.get(item(0)));
         assertEquals(List.of("item-0", "item-1", "item-2", "item-3", "item-4", "item-5", "item-6", "item-7"),
                 names(flow.keys()));
+    }
+
+    private static FlowKey<String> item(int index) {
+        return FlowKey.of("item-" + index, String.class);
     }
 
     private static List<String> names(Set<FlowKey<?>> keys) {
@@ -298,13 +304,13 @@ class CallFlowTest {
         UnitOfWork uow = new UnitOfWork(100, Long.MAX_VALUE);
         CallFlow flow = uow.flow(new Object());
         uow.append(hop(ref(1)));
-        flow.put(BATCH, "kept", uow.savepoint());
+        flow.put(BATCH, KEPT, uow.savepoint());
         int savepoint = uow.savepoint();
         uow.append(hop(ref(2)));
         flow.put(COUNT, 1, uow.savepoint());
         uow.rollbackTo(savepoint);
         assertEquals(1, uow.savepoint());
-        assertEquals(Optional.of("kept"), flow.get(BATCH));
+        assertEquals(Optional.of(KEPT), flow.get(BATCH));
         assertEquals(Optional.empty(), flow.get(COUNT));
     }
 
@@ -316,13 +322,13 @@ class CallFlowTest {
         EntityRef first = ref(1);
         uow.append(hop(first));
         assertEquals(Optional.of(S.B), uow.pendingState(first));
-        flow.put(BATCH, "kept", uow.savepoint());
+        flow.put(BATCH, KEPT, uow.savepoint());
         int savepoint = uow.savepoint();
         uow.append(hop(ref(2)));
         flow.put(COUNT, 1, uow.savepoint());
         uow.rollbackTo(savepoint);
         assertEquals(1, uow.savepoint());
-        assertEquals(Optional.of("kept"), flow.get(BATCH));
+        assertEquals(Optional.of(KEPT), flow.get(BATCH));
         assertEquals(Optional.empty(), flow.get(COUNT));
         uow.rollbackTo(0);
         assertEquals(List.of(), List.copyOf(flow.keys()));
