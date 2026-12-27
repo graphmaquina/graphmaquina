@@ -137,7 +137,7 @@ final class RuntimeNameCheck {
             diagnostics.error(DiagnosticCode.SG603, "the generated runtimes " + twin + " of "
                     + runtimeOrigins.get(twin).getQualifiedName() + " and " + name + " of "
                     + type.getQualifiedName() + " differ only in case"
-                    + CaseFolding.describeBlindVolume(volume.get(), "files"), type);
+                    + CaseFolding.describeBlindVolume(volume.get()), type);
             refused.add(declared);
             return false;
         }

@@ -43,10 +43,19 @@ record CompanionFactory(String signatureText, String companionText, String taken
         }
     }
 
-    /** Refuses a method that the facade or the set declares itself, and that {@code memberText} names the kind of. */
-    String describeClash(String memberText) {
+    /** Refuses a method that the facade or the set declares itself. */
+    String describeMethodClash() {
+        return describeClash() + ": give the method another name";
+    }
+
+    /** Refuses an accessor that the set declares itself. */
+    String describeAccessorClash() {
+        return describeClash() + ": give the accessor another name";
+    }
+
+    private String describeClash() {
         return signatureText + " is the static " + signatureText + " " + companionText + " declares, which takes "
-                + takenDescription + ": give the " + memberText + " another name";
+                + takenDescription;
     }
 
     /** Refuses {@code clashing}, a method that {@code type}, a facade or a set, inherits. */

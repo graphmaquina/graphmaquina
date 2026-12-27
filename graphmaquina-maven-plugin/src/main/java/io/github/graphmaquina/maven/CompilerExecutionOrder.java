@@ -127,31 +127,34 @@ final class CompilerExecutionOrder {
                     + " graphmaquina-maven-plugin in the <plugins> of the build.";
             for (Step preparation : preparations) {
                 if (javac.comparable(preparation) && javac.runsBefore(preparation)) {
-                    throw outOfOrder(javac, "before", preparation, "prepares", ", so the preparation would retire"
-                        + " what javac compiled, and the completion would find nothing to publish. " + remedy);
+                    throw outOfOrder(javac, preparation, ", so the preparation would retire what javac"
+                        + " compiled, and the completion would find nothing to publish. " + remedy);
                 }
             }
             for (Step completion : completions) {
                 if (javac.comparable(completion) && completion.runsBefore(javac)) {
-                    throw outOfOrder(javac, "after", completion, "completes", ", so the completion would find nothing"
-                        + " javac compiled," + RETIRED_OUTPUTS_CONSEQUENCE + " " + remedy);
+                    throw outOfOrder(javac, completion, ", so the completion would find nothing javac"
+                        + " compiled," + RETIRED_OUTPUTS_CONSEQUENCE + " " + remedy);
                 }
             }
         }
     }
 
-    /** The refusal of a javac that runs {@code relationText} {@code step}, which {@code roleText} this compilation. */
-    private static MojoExecutionException outOfOrder(Step javac, String relationText, Step step, String roleText,
-            String consequence) {
+    /**
+     * The refusal of a javac that runs on the wrong side of {@code step}: before the preparation of this compilation,
+     * or after its completion.
+     */
+    private static MojoExecutionException outOfOrder(Step javac, Step step, String consequence) {
+        boolean early = javac.runsBefore(step);
         String reason = javac.phase().equals(step.phase())
             ? ": within one phase, Maven runs the executions a POM adds in the order their plugins are declared, after"
                 + " those the lifecycle of the packaging binds"
-            : ": Maven runs the phase " + (javac.runsBefore(step) ? javac.phase() + " before " + step.phase()
+            : ": Maven runs the phase " + (early ? javac.phase() + " before " + step.phase()
                 : step.phase() + " before " + javac.phase());
         return new MojoExecutionException("the " + javac.id() + " execution of maven-compiler-plugin, bound to "
-            + javac.phase() + ", runs " + relationText + " the " + step.id()
-            + " execution of graphmaquina-maven-plugin, bound to " + step.phase() + ", which " + roleText
-            + " this compilation" + reason + consequence);
+            + javac.phase() + ", runs " + (early ? "before" : "after") + " the " + step.id()
+            + " execution of graphmaquina-maven-plugin, bound to " + step.phase() + ", which "
+            + (early ? "prepares" : "completes") + " this compilation" + reason + consequence);
     }
 
     /**

@@ -1,8 +1,8 @@
 package io.github.graphmaquina.runtime;
 
 /**
- * The labels of the fields that several classes of the engine write in the lines of the call log, each declared once, so
- * that a field reads the same in every line that has it. A quoted value is closed by the line that writes it. Each
+ * The labels of the fields that several classes of the engine write in the lines of the call log, each declared once,
+ * so that a field reads the same in every line that has it. A quoted value is closed by the line that writes it. Each
  * constant is a constant expression, so a class that uses one does not load this one.
  */
 final class LogLabels {

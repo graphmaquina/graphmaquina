@@ -28,10 +28,15 @@ public final class CaseFolding {
 
     /**
      * Ends the refusal of two names that differ only in case: the volume of {@code outputText}, which names an output
-     * and its directory, does not tell the {@code filesText} of the two apart.
+     * and its directory, does not tell the files of the two apart.
      */
-    public static String describeBlindVolume(@NonNull String outputText, @NonNull String filesText) {
-        return ", and the volume of " + outputText + " does not tell their " + filesText + " apart";
+    public static String describeBlindVolume(@NonNull String outputText) {
+        return ", and the volume of " + outputText + " does not tell their files apart";
+    }
+
+    /** The same for two types whose class files javac writes into {@code classesOutput}. */
+    static String describeBlindClassOutput(Path classesOutput) {
+        return ", and the volume of " + CLASS_OUTPUT_PREFIX + classesOutput + " does not tell their class files apart";
     }
 
     /**

@@ -49,14 +49,20 @@ final class Refusals {
         return " declares its entity as " + types.entity() + ", a parameterized type";
     }
 
-    /**
-     * Refuses {@code inherited}, an abstract method that {@code type}, a facade or a set, inherits and its companion
-     * would not implement; {@code declarationText} says what {@code type} declares itself instead.
-     */
-    static String describeUnimplemented(TypeElement type, ExecutableElement inherited, String declarationText) {
+    /** Refuses {@code inherited}, an abstract method that {@code facade} inherits and its companion would lack. */
+    static String describeUnimplementedByFacade(TypeElement facade, ExecutableElement inherited) {
+        return describeUnimplemented(facade, inherited) + "operation, check and choice on " + facade.getSimpleName()
+                + " itself";
+    }
+
+    /** Refuses {@code inherited}, an abstract method that {@code set} inherits and its companion would lack. */
+    static String describeUnimplementedBySet(TypeElement set, ExecutableElement inherited) {
+        return describeUnimplemented(set, inherited) + "accessor on " + set.getSimpleName() + " itself";
+    }
+
+    private static String describeUnimplemented(TypeElement type, ExecutableElement inherited) {
         return type.getSimpleName() + " inherits the abstract method " + inherited.getSimpleName() + " from "
                 + ((TypeElement) inherited.getEnclosingElement()).getQualifiedName()
-                + ", which the generated companion would not implement: declare every " + declarationText + " on "
-                + type.getSimpleName() + " itself";
+                + ", which the generated companion would not implement: declare every ";
     }
 }

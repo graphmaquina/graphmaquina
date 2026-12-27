@@ -68,7 +68,8 @@ record MachineVariables(Set<VariableName> reserved, VariableName machine, Variab
         declared.addAll(parameters.values());
         return new MachineVariables(Set.copyOf(reserved), machine, state, call, definitions, parameters,
                 receiverExpressions, entityParameter(model, declared), rethrow, builder,
-                partName("graphPart", methods, parts), partName("structurePart", methods, parts));
+                partName(new MemberName("graphPart"), methods, parts),
+                partName(new MemberName("structurePart"), methods, parts));
     }
 
     /**
@@ -84,16 +85,16 @@ record MachineVariables(Set<VariableName> reserved, VariableName machine, Variab
 
     /**
      * The name the private methods that declare part of the graph are named by, each followed by its number from
-     * {@code 1} to {@code parts}: {@code prefix}, {@code graphPart} for {@code graph(...)} and {@code structurePart}
+     * {@code 1} to {@code parts}: {@code stem}, {@code graphPart} for {@code graph(...)} and {@code structurePart}
      * for {@code structure()}, with as many underscores after it as it takes for none of those names to be one of
      * {@code methods}, the ones the facade declares or inherits and the one that throws on what a lambda caught. Empty
      * when {@code parts} is zero.
      */
-    private static Optional<MemberName> partName(String prefix, Set<MemberName> methods, int parts) {
+    private static Optional<MemberName> partName(MemberName stem, Set<MemberName> methods, int parts) {
         if (parts == 0) {
             return Optional.empty();
         }
-        MemberName part = new MemberName(prefix);
+        MemberName part = stem;
         boolean free = false;
         while (!free) {
             free = true;

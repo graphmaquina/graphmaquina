@@ -53,10 +53,19 @@ final class Accessibility {
     }
 
     /**
-     * Refuses {@code inaccessible}, types that code in {@code packageName} cannot access, where {@code companionText},
-     * the companion that would name them, is generated; it ends with what makes them accessible.
+     * Refuses {@code inaccessible}, types that code in {@code packageName} cannot access, where the companion that
+     * would name them, which the refusal has already named, is generated; it ends with what makes them accessible.
      */
-    static String describeInaccessible(Set<TypeName> inaccessible, PackageName packageName, String companionText) {
+    static String describeInaccessible(Set<TypeName> inaccessible, PackageName packageName) {
+        return describe(inaccessible, packageName, "that companion");
+    }
+
+    /** The same for the companion of {@code facade}, which the refusal has not named yet. */
+    static String describeInaccessible(Set<TypeName> inaccessible, PackageName packageName, TypeElement facade) {
+        return describe(inaccessible, packageName, "the companion of " + facade.getSimpleName());
+    }
+
+    private static String describe(Set<TypeName> inaccessible, PackageName packageName, String companionText) {
         return inaccessible.stream().map(TypeName::value).collect(Collectors.joining(" and ")) + ", which "
                 + packageName.describe() + ", where " + companionText + " is generated, cannot access: make "
                 + (inaccessible.size() == 1 ? "it" : "them") + " public";

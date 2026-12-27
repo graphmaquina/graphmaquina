@@ -154,7 +154,7 @@ final class SymbolResolver {
         }
         anchor.report(diagnostics, DiagnosticCode.SG505, descriptor.qualifiedName() + " makes the companion of "
                 + machine.facade().getSimpleName() + " name "
-                + Accessibility.describeInaccessible(inaccessible, packageName, "that companion"));
+                + Accessibility.describeInaccessible(inaccessible, packageName));
         return false;
     }
 

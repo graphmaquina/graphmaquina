@@ -190,7 +190,7 @@ final class StructuralChecks {
                 continue;
             }
             diagnostics.error(DiagnosticCode.SG504,
-                    Refusals.describeUnimplemented(facade, method, "operation, check and choice"), facade);
+                    Refusals.describeUnimplementedByFacade(facade, method), facade);
         }
     }
 
@@ -460,7 +460,7 @@ final class StructuralChecks {
         CompanionFactory factory = CompanionFactory.of(model.facadeName(), name, parameters, takenDescription);
         for (ExecutableElement method : clashing) {
             if (method.getEnclosingElement().equals(facade)) {
-                diagnostics.error(DiagnosticCode.SG504, factory.describeClash("method"), method);
+                diagnostics.error(DiagnosticCode.SG504, factory.describeMethodClash(), method);
                 return;
             }
         }

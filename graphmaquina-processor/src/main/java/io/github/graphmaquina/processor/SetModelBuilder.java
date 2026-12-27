@@ -210,8 +210,7 @@ final class SetModelBuilder {
         boolean any = false;
         for (ExecutableElement inherited : signatures.inheritedAbstract(type, BUILT_IN)) {
             any = true;
-            diagnostics.error(DiagnosticCode.SG510, Refusals.describeUnimplemented(type, inherited, "accessor"), type,
-                    set);
+            diagnostics.error(DiagnosticCode.SG510, Refusals.describeUnimplementedBySet(type, inherited), type, set);
             if (inherited.getReturnType() instanceof DeclaredType returned && isMachine(returned.asElement())) {
                 // The machine it returns is named by the set all the same: a watch of it is not missing too.
                 seen.add(ElementNames.type((TypeElement) returned.asElement()));
@@ -297,7 +296,7 @@ final class SetModelBuilder {
         diagnostics.error(DiagnosticCode.SG510,
                 method.getSimpleName() + " holds " + machine.types().facade().getQualifiedName()
                 + ", which the companion of " + set.getSimpleName() + " builds with "
-                + Accessibility.describeInaccessible(inaccessible, packageName, "that companion")
+                + Accessibility.describeInaccessible(inaccessible, packageName)
                 + ", or declare the set in the package of "
                 + machine.facadeName(), method);
         return false;
@@ -345,7 +344,7 @@ final class SetModelBuilder {
         for (ExecutableElement method : clashing) {
             if (method.getEnclosingElement().equals(type)) {
                 diagnostics.error(DiagnosticCode.SG510,
-                        builder.describeClash(method.isDefault() ? "method" : "accessor"), method);
+                        method.isDefault() ? builder.describeMethodClash() : builder.describeAccessorClash(), method);
                 return;
             }
         }

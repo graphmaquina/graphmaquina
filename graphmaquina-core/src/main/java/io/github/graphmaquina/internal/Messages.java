@@ -36,9 +36,6 @@ public final class Messages {
     /** Comes, in a refusal of a thread, between what was used and what its own thread is running. */
     public static final String WRONG_THREAD_TEXT = " can only be used from the thread running ";
 
-    /** Names a context of a callback, before the machine it belongs to. */
-    public static final String CONTEXT_PREFIX = "the context of ";
-
     /** Ends the refusal of a callback or an accessor that answered null, after what names it. */
     public static final String NULL_RESULT_SUFFIX = " returned null";
 

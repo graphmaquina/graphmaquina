@@ -159,7 +159,7 @@ final class DefaultTransitionContext<E, S extends Enum<S>, T extends Enum<T>>
             throw new StaleContextException(machine.key(), entity);
         }
         if (Thread.currentThread() != owner) {
-            throw new WrongThreadException(Messages.CONTEXT_PREFIX + machine.key()
+            throw new WrongThreadException("the context of " + machine.key()
                     + Messages.WRONG_THREAD_TEXT + "process(): " + owner.getName());
         }
     }

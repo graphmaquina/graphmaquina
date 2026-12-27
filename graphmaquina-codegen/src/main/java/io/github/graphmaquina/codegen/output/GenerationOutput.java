@@ -75,8 +75,6 @@ public final class GenerationOutput {
 
     private static final RelativePath PENDING = new RelativePath("annotation-manifest.pending.json");
     private static final RelativePath STAGING = new RelativePath("generated-staging");
-    /** The files of a generated type in the class output, as a refusal names them. */
-    private static final String CLASS_FILES_TEXT = "class files";
 
     private GenerationOutput() {
     }
@@ -401,7 +399,7 @@ public final class GenerationOutput {
             throw new CodegenException(DiagnosticCode.SG603,
                 "the generated type " + qualifiedName + " differs only in case"
                 + " from " + declared.type() + ", which the original source " + declared.origin() + " declares"
-                + CaseFolding.describeBlindVolume(CaseFolding.CLASS_OUTPUT_PREFIX + classesOutput, CLASS_FILES_TEXT));
+                + CaseFolding.describeBlindClassOutput(classesOutput));
         }
     }
 
@@ -444,7 +442,7 @@ public final class GenerationOutput {
                 if (CaseFolding.folds(volume.getValue())) {
                     throw new CodegenException(DiagnosticCode.SG603, "the generated types " + previous + " and "
                         + source.qualifiedName() + " differ only in case"
-                        + CaseFolding.describeBlindVolume(volume.getKey() + volume.getValue(), "files"));
+                        + CaseFolding.describeBlindVolume(volume.getKey() + volume.getValue()));
                 }
             }
         }
@@ -456,8 +454,7 @@ public final class GenerationOutput {
                 throw new CodegenException(DiagnosticCode.SG603,
                     "the generated symbols " + previous.qualifiedName() + ", of "
                     + member(previous) + ", and " + symbol.qualifiedName() + ", of " + member(symbol)
-                    + ", differ only in case" + CaseFolding.describeBlindVolume(
-                        CaseFolding.CLASS_OUTPUT_PREFIX + request.classesOutput(), CLASS_FILES_TEXT),
+                    + ", differ only in case" + CaseFolding.describeBlindClassOutput(request.classesOutput()),
                     symbol.origin());
             }
         }
