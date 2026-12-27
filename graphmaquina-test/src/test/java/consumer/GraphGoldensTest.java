@@ -121,7 +121,7 @@ class GraphGoldensTest {
                 + "[onFailure RECOVER]<br align=\"left\"/></font>>"), rendered);
         assertTrue(rendered.contains("label=<<b>RECOVER</b>>"), rendered);
         assertTrue(rendered.contains("label=<<b>FINISH</b>>"), rendered);
-        assertFalse(rendered.contains("ABANDON"), rendered);
+        assertFalse(rendered.contains(Id.ABANDON.name()), rendered);
     }
 
     /**

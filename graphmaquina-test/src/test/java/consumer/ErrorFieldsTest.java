@@ -160,8 +160,8 @@ class ErrorFieldsTest {
                 () -> OutcomeAssert.assertThat(outcome).isApplied().movedTo(State.DONE));
         assertEquals(FixedProperty.MOVED_TO, error.property());
         assertNotEquals(FixedProperty.TARGET, error.property());
-        assertEquals(new ViewContext("applied outcome"), error.context());
-        assertNotEquals(new ViewContext("outcome"), error.context());
+        assertEquals(new ViewContext(Context.APPLIED_OUTCOME.text()), error.context());
+        assertNotEquals(new ViewContext(Context.OUTCOME.text()), error.context());
     }
 
     /** A helper names a property of its own by its label, whatever the type prints, and gives the view any name. */

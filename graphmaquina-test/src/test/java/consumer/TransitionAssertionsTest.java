@@ -110,7 +110,7 @@ class TransitionAssertionsTest {
                 .hasActionNamed(PREPARE_ACTION)
                 .hasAsyncAction()
                 .hasGuardsExactly(new GuardExpectation(FIRST_GUARD, false),
-                new GuardExpectation(SECOND_GUARD, false))
+                        new GuardExpectation(SECOND_GUARD, false))
                 .hasFailureTransition(Id.RECOVER)
                 .failsOnExactly(IOException.class)
                 .hasTimeout(TIMEOUT)
@@ -235,9 +235,9 @@ class TransitionAssertionsTest {
                                 new GuardExpectation(FIRST_GUARD, false)));
         assertFailure(error, PREPARE, Property.GUARDS,
                 List.of(new GuardExpectation(SECOND_GUARD, false),
-                new GuardExpectation(FIRST_GUARD, false)),
+                        new GuardExpectation(FIRST_GUARD, false)),
                 List.of(new GuardExpectation(FIRST_GUARD, false),
-                new GuardExpectation(SECOND_GUARD, false)));
+                        new GuardExpectation(SECOND_GUARD, false)));
     }
 
     /** The guards of one edge have distinct names, so an expectation that repeats one is not collapsed into a match. */
@@ -250,10 +250,10 @@ class TransitionAssertionsTest {
                                 new GuardExpectation(FIRST_GUARD, false)));
         assertFailure(error, PREPARE, Property.GUARDS,
                 List.of(new GuardExpectation(FIRST_GUARD, false),
-                new GuardExpectation(SECOND_GUARD, false),
+                        new GuardExpectation(SECOND_GUARD, false),
                         new GuardExpectation(FIRST_GUARD, false)),
                 List.of(new GuardExpectation(FIRST_GUARD, false),
-                new GuardExpectation(SECOND_GUARD, false)));
+                        new GuardExpectation(SECOND_GUARD, false)));
     }
 
     @Test
@@ -273,7 +273,7 @@ class TransitionAssertionsTest {
                         .transition(State.NEW, Id.PREPARE).hasNoGuards());
         assertFailure(error, PREPARE, Property.GUARDS, List.of(),
                 List.of(new GuardExpectation(FIRST_GUARD, false),
-                new GuardExpectation(SECOND_GUARD, false)));
+                        new GuardExpectation(SECOND_GUARD, false)));
     }
 
     @Test

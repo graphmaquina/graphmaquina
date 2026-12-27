@@ -342,7 +342,7 @@ class GraphSnapshotTest {
     @Test
     void theKindOfARuleIsOneChange() {
         assertEquals(List.of(change(path(PUBLISH + "/recoveries/0/kind"),
-                PublicationFailures.Unavailable.class.getName(),
+                        PublicationFailures.Unavailable.class.getName(),
                         PublicationFailures.Throttled.class.getName())),
                 diff(SnapshotGraphs.publication().build(), firstRule(new RecoveryRule<>(
                         PublicationFailures.Throttled.class, TicketChange.SCHEDULE_RETRY,
@@ -371,7 +371,7 @@ class GraphSnapshotTest {
                 List.of(TimeoutException.class), false));
         assertEquals(render(before), render(replaced), "a rule's throwable type must not be drawn");
         assertEquals(List.of(change(path(PUBLISH + "/recoveries/0/failsOn/0"),
-                ServiceUnavailableException.class.getName(),
+                        ServiceUnavailableException.class.getName(),
                         TimeoutException.class.getName())),
                 diff(before, replaced));
         assertEquals(List.of(added(path(PUBLISH + "/recoveries/0/failsOn/1"), TimeoutException.class.getName()),
@@ -380,7 +380,7 @@ class GraphSnapshotTest {
                         TicketChange.SCHEDULE_RETRY,
                         List.of(ServiceUnavailableException.class, TimeoutException.class), false))));
         assertEquals(List.of(removed(path(PUBLISH + "/recoveries/0/failsOn/0"),
-                ServiceUnavailableException.class.getName()),
+                                ServiceUnavailableException.class.getName()),
                         change(path(PUBLISH + "/recoveries/0/failsOn/count"), "1", "0")),
                 diff(before, firstRule(new RecoveryRule<>(PublicationFailures.Unavailable.class,
                         TicketChange.SCHEDULE_RETRY, List.of(), false))));
