@@ -5,10 +5,7 @@ import org.gradle.testkit.runner.BuildResult;
 import java.util.EnumMap;
 import java.util.Map;
 
-/**
- * What the build script of a fixture prints for a test to read. {@link #FILE_ARGUMENTS_READ} stands alone on its line;
- * every other is the key of a line {@code KEY=value}.
- */
+/** The keys of the lines {@code KEY=value} that the build script of a fixture prints for a test to read. */
 enum PrintedMark {
 
     /** Printed by {@link FixtureTask#PRINT_GENERATOR_LAUNCHER}. */
@@ -25,10 +22,7 @@ enum PrintedMark {
 
     /** Printed by {@link FixtureTask#PRINT_GENERATOR_CLASSPATHS}. */
     EXTRA_CLASSPATH,
-    MAIN_CLASSPATH,
-
-    /** Printed by an argument provider of the main compilation whenever it runs. */
-    FILE_ARGUMENTS_READ;
+    MAIN_CLASSPATH;
 
     /** The values {@code result} printed, by their keys; any other line is passed over. */
     static Map<PrintedMark, String> valuesIn(BuildResult result) {

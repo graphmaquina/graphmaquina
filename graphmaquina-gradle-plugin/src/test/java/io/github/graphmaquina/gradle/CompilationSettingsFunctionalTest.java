@@ -825,7 +825,7 @@ class CompilationSettingsFunctionalTest {
         BuildResult result = fixture.run(GENERATE);
 
         assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
-        assertFalse(result.getOutput().contains(PrintedMark.FILE_ARGUMENTS_READ.name()), result::getOutput);
+        assertFalse(result.getOutput().contains("FILE_ARGUMENTS_READ"), result::getOutput);
     }
 
     /**
@@ -841,7 +841,7 @@ class CompilationSettingsFunctionalTest {
 
         assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
         assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
-        assertTrue(result.getOutput().contains(PrintedMark.FILE_ARGUMENTS_READ.name()), result::getOutput);
+        assertTrue(result.getOutput().contains("FILE_ARGUMENTS_READ"), result::getOutput);
         assertTrue(fixture.inventoryIsSealed(MAIN));
     }
 
