@@ -84,7 +84,6 @@ import java.util.function.UnaryOperator;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
-import java.util.logging.Logger;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
@@ -168,14 +167,14 @@ class InterruptedContainmentTest {
         }
     }
 
-    /** A java.util.logging handler that blocks on the records that contain its target. */
+    /** A java.util.logging handler that blocks on the record that carries {@code warned}. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class BlockingHandler extends Handler {
-        private final String target;
+        private final Throwable warned;
 
         @Override
         public void publish(LogRecord record) {
-            if (String.valueOf(record.getMessage()).contains(target)) {
+            if (record.getThrown() == warned) {
                 block();
             }
         }
@@ -281,25 +280,25 @@ class InterruptedContainmentTest {
     @Test
     void anObserversWarningBackendThatIsInterruptedKeepsTheInterruptOfTheCall() {
         Doc doc = new Doc("1", DRAFT);
+        IllegalStateException down = new IllegalStateException(METRICS_DOWN);
         MachineObserver failing = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
-                throw new IllegalStateException(METRICS_DOWN);
+                throw down;
             }
         };
-        BlockingHandler handler = new BlockingHandler("threw in");
-        Logger logger = LibraryLog.logger();
+        BlockingHandler handler = new BlockingHandler(down);
         try (LibraryLog log = LibraryLog.capture();
              MachineRegistry registry = MachineRegistry.builder().observer(failing).add(StateMachines.from(
                      docs(UnaryOperator.identity())).state(Doc::status, Doc::setStatus).identity(Doc::id)).build()) {
-            logger.addHandler(handler);
+            LibraryLog.logger().addHandler(handler);
             try {
                 Interrupted<Outcome<Doc, DocStatus, DocTransition>> called =
                         onInterruptedThread(() -> registry.of(DOCS).execute(doc, SUBMIT));
                 assertEquals(OutcomeCode.APPLIED, called.result().code());
                 assertTrue(called.interrupted(), INTERRUPT_LOST);
             } finally {
-                logger.removeHandler(handler);
+                LibraryLog.logger().removeHandler(handler);
             }
             assertEquals(1, log.records().size());
         }
@@ -743,6 +742,32 @@ class InterruptedContainmentTest {
         return withCause(failure);
     }
 
+    /** A place where the engine contains what application code threw, and a call that is interrupted there. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum Place {
+        ROOT_IDENTITY("the root's identity function", InterruptedContainmentTest::rootIdentity),
+        ROOT_GETTER("the root's state getter", InterruptedContainmentTest::rootGetter),
+        COMMIT_CHECK_GETTER("the getter in the commit's check", InterruptedContainmentTest::commitCheckGetter),
+        SETTER("a state setter", InterruptedContainmentTest::setter),
+        HOOK("an after-commit hook", InterruptedContainmentTest::hook),
+        TRAIL_CLOCK("the trail's clock", InterruptedContainmentTest::trailClock),
+        CASCADED_PEER_GETTER("a cascaded peer's state getter", InterruptedContainmentTest::cascadedPeerGetter),
+        REEVALUATED_GETTER("a reevaluated entity's state getter", InterruptedContainmentTest::reevaluatedGetter),
+        WATCH_CONDITION("a watch condition", InterruptedContainmentTest::watchCondition),
+        PARENT_OF("a parentOf", InterruptedContainmentTest::parentOf),
+        CHILD_OF_IN_THE_BINDING_CHECK("a childOf in the binding check",
+                InterruptedContainmentTest::childOfInTheBindingCheck),
+        PARENT_GETTER_IN_THE_BINDING_CHECK("a parent's state getter in the binding check",
+                InterruptedContainmentTest::parentGetterInTheBindingCheck),
+        CHILD_OF_AT_THE_ENTRY("a childOf at a sub-machine's entry", InterruptedContainmentTest::childOfAtTheEntry),
+        CHILD_GETTER_AT_THE_ENTRY("a child's state getter at a sub-machine's entry",
+                InterruptedContainmentTest::childGetterAtTheEntry),
+        SUBMITTED_SUPPLIER("a supplier submitted through supplyAsync", InterruptedContainmentTest::submittedSupplier);
+
+        private final String label;
+        private final Supplier<String> call;
+    }
+
     /**
      * Each place where the engine contains what application code threw on the calling thread, here an
      * InterruptedException that a blocking call threw once it cleared the interrupt: the call ends as it does for any
@@ -750,34 +775,17 @@ class InterruptedContainmentTest {
      */
     @Test
     void everyCallbackThatIsInterruptedOnTheCallingThreadKeepsTheInterrupt() {
-        Map<String, Supplier<String>> calls = new LinkedHashMap<>();
-        calls.put("the root's identity function", InterruptedContainmentTest::rootIdentity);
-        calls.put("the root's state getter", InterruptedContainmentTest::rootGetter);
-        calls.put("the getter in the commit's check", InterruptedContainmentTest::commitCheckGetter);
-        calls.put("a state setter", InterruptedContainmentTest::setter);
-        calls.put("an after-commit hook", InterruptedContainmentTest::hook);
-        calls.put("the trail's clock", InterruptedContainmentTest::trailClock);
-        calls.put("a cascaded peer's state getter", InterruptedContainmentTest::cascadedPeerGetter);
-        calls.put("a reevaluated entity's state getter", InterruptedContainmentTest::reevaluatedGetter);
-        calls.put("a watch condition", InterruptedContainmentTest::watchCondition);
-        calls.put("a parentOf", InterruptedContainmentTest::parentOf);
-        calls.put("a childOf in the binding check", InterruptedContainmentTest::childOfInTheBindingCheck);
-        calls.put("a parent's state getter in the binding check",
-                InterruptedContainmentTest::parentGetterInTheBindingCheck);
-        calls.put("a childOf at a sub-machine's entry", InterruptedContainmentTest::childOfAtTheEntry);
-        calls.put("a child's state getter at a sub-machine's entry", InterruptedContainmentTest::childGetterAtTheEntry);
-        calls.put("a supplier submitted through supplyAsync", InterruptedContainmentTest::submittedSupplier);
         List<String> ends = new ArrayList<>();
-        for (Map.Entry<String, Supplier<String>> call : calls.entrySet()) {
+        for (Place place : Place.values()) {
             Thread.currentThread().interrupt();
             String end;
             boolean interrupted;
             try {
-                end = call.getValue().get();
+                end = place.call.get();
             } finally {
                 interrupted = Thread.interrupted();
             }
-            ends.add(call.getKey() + ": " + end + ", interrupted " + interrupted);
+            ends.add(place.label + ": " + end + ", interrupted " + interrupted);
         }
         String aborted = "TransitionAbortedException in ";
         String interrupt = " caused by InterruptedException, interrupted true";

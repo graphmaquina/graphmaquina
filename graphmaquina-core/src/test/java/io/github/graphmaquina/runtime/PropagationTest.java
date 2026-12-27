@@ -69,7 +69,7 @@ import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.graph.DirectedGraph;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -94,49 +94,78 @@ class PropagationTest {
                 .build();
     }
 
-    /** Another machine whose SUBMIT fails in three ways: its action throws, its setter throws, its hook throws. */
-    private static Map<String, StateMachine<Doc, DocStatus, DocTransition>> failingCalls() {
+    /** How the call of another machine fails: its action throws, its setter throws, or its hook throws. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum OtherFailure {
+        ABORT("abort"), COMMIT("commit"), HOOK("hook");
+
+        private final String label;
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    /** How a call waits for the call of another machine, or completes with it. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum Join {
+        ACTION("action joining it"), ASYNC_ACTION("async action completing with it"),
+        ASYNC_GUARD("async guard completing with it"), GUARD("guard joining it");
+
+        private final String label;
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    /** Another machine whose SUBMIT fails in each of the three ways. */
+    private static Map<OtherFailure, StateMachine<Doc, DocStatus, DocTransition>> failingCalls() {
         IllegalStateException boom = new IllegalStateException(OTHER_CALL_FAILED);
-        Map<String, StateMachine<Doc, DocStatus, DocTransition>> others = new LinkedHashMap<>();
-        others.put("abort", standalone(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                    throw boom;
-                }))));
+        Map<OtherFailure, StateMachine<Doc, DocStatus, DocTransition>> others = new EnumMap<>(OtherFailure.class);
+        others.put(OtherFailure.ABORT, standalone(docs(
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
+                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                            throw boom;
+                        }))));
         UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> plain = UnaryOperator.identity();
-        others.put("commit", StateMachines.from(docs(plain))
+        others.put(OtherFailure.COMMIT, StateMachines.from(docs(plain))
                 .state(Doc::status, (Doc doc, DocStatus status) -> {
                     throw boom;
                 })
                 .build());
-        others.put("hook", standalone(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .afterCommit(NOTIFY_HOOK, (Doc doc) -> {
-                    throw boom;
-                }))));
+        others.put(OtherFailure.HOOK, standalone(docs(
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.afterCommit(NOTIFY_HOOK,
+                        (Doc doc) -> {
+                            throw boom;
+                        }))));
         return others;
     }
 
     /** The four ways a call of this machine can wait for, or complete with, a call of {@code other}. */
-    private static Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> graphsJoining(
+    private static Map<Join, GraphDefinition<Doc, DocStatus, DocTransition>> graphsJoining(
             StateMachine<Doc, DocStatus, DocTransition> other) {
-        Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> joins = new LinkedHashMap<>();
-        joins.put("action joining it", docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
+        Map<Join, GraphDefinition<Doc, DocStatus, DocTransition>> joins = new EnumMap<>(Join.class);
+        joins.put(Join.ACTION, docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     other.async().execute(OTHER.doc(DRAFT), SUBMIT).join();
                     return ActionOutcome.ok();
                 })));
-        joins.put("async action completing with it", docs(
+        joins.put(Join.ASYNC_ACTION, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .asyncAction(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 other.async().execute(OTHER.doc(DRAFT), SUBMIT)
                                         .thenApply((Outcome<Doc, DocStatus, DocTransition> outcome) ->
                                                 ActionOutcome.ok()))));
-        joins.put("async guard completing with it", docs(
+        joins.put(Join.ASYNC_GUARD, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .asyncGuard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 other.async().execute(OTHER.doc(DRAFT), SUBMIT)
                                         .thenApply((Outcome<Doc, DocStatus, DocTransition> outcome) ->
                                                 GuardResult.pass()))));
-        joins.put("guard joining it", docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
+        joins.put(Join.GUARD, docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .guard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     other.async().execute(OTHER.doc(DRAFT), SUBMIT).join();
                     return GuardResult.pass();
@@ -147,9 +176,9 @@ class PropagationTest {
     @Test
     void aFailureOfAnotherCallIsTheCauseOfThisCallsAbort() {
         List<String> ends = new ArrayList<>();
-        for (Map.Entry<String, StateMachine<Doc, DocStatus, DocTransition>> other : failingCalls().entrySet()) {
-            Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> joins = graphsJoining(other.getValue());
-            for (Map.Entry<String, GraphDefinition<Doc, DocStatus, DocTransition>> join : joins.entrySet()) {
+        for (Map.Entry<OtherFailure, StateMachine<Doc, DocStatus, DocTransition>> other : failingCalls().entrySet()) {
+            Map<Join, GraphDefinition<Doc, DocStatus, DocTransition>> joins = graphsJoining(other.getValue());
+            for (Map.Entry<Join, GraphDefinition<Doc, DocStatus, DocTransition>> join : joins.entrySet()) {
                 Doc doc = new Doc("1", DRAFT);
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> standalone(join.getValue()).execute(doc, SUBMIT));
