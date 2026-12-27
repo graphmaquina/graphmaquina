@@ -464,7 +464,7 @@ final class CompilerConfiguration {
             if (selected.isEmpty()) {
                 selected = Optional.ofNullable(
                     toolchains.getToolchainFromBuildContext(ToolchainType.JDK.value(), session));
-                selection = ToolchainType.SELECTED_JDK_TEXT + ", ";
+                selection = ToolchainType.JDK.describeSelected() + ", ";
             }
         }
         Optional<Executable> javac = selected.flatMap(JdkTool.JAVAC::in);

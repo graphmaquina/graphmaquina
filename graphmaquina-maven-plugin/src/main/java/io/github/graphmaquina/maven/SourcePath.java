@@ -14,9 +14,6 @@ import java.util.stream.Collectors;
  */
 record SourcePath(@NonNull String value) {
 
-    /** What the name of every Java source ends with. */
-    static final String JAVA_SUFFIX = ".java";
-
     /** The path whose names are {@code names}, in their order. */
     static SourcePath of(List<PathName> names) {
         return new SourcePath(names.stream().map(PathName::value).collect(Collectors.joining("/")));

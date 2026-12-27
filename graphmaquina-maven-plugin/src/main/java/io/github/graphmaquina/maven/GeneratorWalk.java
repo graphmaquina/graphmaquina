@@ -53,7 +53,7 @@ final class GeneratorWalk {
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
                     if (!attributes.isRegularFile()
-                            || !file.getFileName().toString().endsWith(SourcePath.JAVA_SUFFIX)) {
+                            || !FileKind.JAVA.names(file)) {
                         return FileVisitResult.CONTINUE;
                     }
                     List<PathName> names = names(root, file);
@@ -82,7 +82,7 @@ final class GeneratorWalk {
      * Nothing below one is read on either side.
      */
     private static boolean prunedAlike(PathName directory) {
-        return GeneratorContract.walkExcludes(directory) && SourcePatterns.leavesOutEverythingIn(directory);
+        return DefaultExclude.walkLeavesOut(directory) && DefaultExclude.scannerLeavesOutEverythingIn(directory);
     }
 
     /** The names of the path from {@code root} to {@code path}; a single empty name for {@code root} itself. */
@@ -99,6 +99,6 @@ final class GeneratorWalk {
      * whether one of the names before its last one is.
      */
     private static boolean insideWhatTheWalkExcludes(List<PathName> names) {
-        return names.subList(0, names.size() - 1).stream().anyMatch(GeneratorContract::walkExcludes);
+        return names.subList(0, names.size() - 1).stream().anyMatch(DefaultExclude::walkLeavesOut);
     }
 }

@@ -31,9 +31,6 @@ enum JavacOption {
     /** The module path javac looks for annotation processors on, which it then takes alone. */
     PROCESSOR_MODULE_PATH("--processor-module-path");
 
-    /** What the options that also take their value after an {@code =} start with. */
-    private static final String LONG_PREFIX = "--";
-
     /** The arguments that spell this option when its value is the next one. */
     private final List<JavacArgument> spelled;
 
@@ -49,7 +46,7 @@ enum JavacOption {
     /** The value {@code argument} gives this option after an {@code =}; empty when it gives none that way. */
     Optional<SettingValue> valueIn(JavacArgument argument) {
         return spelled.stream().map((JavacArgument option) -> option + "=")
-            .filter((String prefix) -> prefix.startsWith(LONG_PREFIX) && argument.value().startsWith(prefix))
+            .filter((String prefix) -> prefix.startsWith("--") && argument.value().startsWith(prefix))
             .map((String prefix) -> new SettingValue(argument.value().substring(prefix.length())))
             .findFirst();
     }

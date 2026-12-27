@@ -1,6 +1,7 @@
 package io.github.graphmaquina.maven;
 
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
 import org.apache.maven.execution.MavenSession;
@@ -37,8 +38,8 @@ import java.util.Set;
  * export is the one operation that reads the project's classes: its request names the project's runtime classpath,
  * which the generator loads the machines from in a class loader of its own, inside that separate process.</p>
  *
- * <p>The request is serialized by {@code RequestDocument}, and {@code GeneratorContract} holds every name this plugin
- * shares with the generator and the annotation processor.</p>
+ * <p>The request is serialized by {@code RequestDocument}, and {@code GeneratorContract} holds, or says where to
+ * find, every name this plugin shares with the generator and the annotation processor.</p>
  *
  * <p>Every directory is derived from the project model — its source roots, or the {@code <compileSourceRoots>} a
  * compiler execution declares in their place, its build directory and its class output directories — so a project
@@ -48,21 +49,6 @@ import java.util.Set;
  * its own.</p>
  */
 public abstract class StateGraphMojo extends AbstractMojo {
-
-    /** The name of the request file every step of one compilation reads, inside that compilation's directory. */
-    private static final Path REQUEST = Path.of("request.json");
-
-    /** The directory, under the build directory, that holds the manifests and inventories of a compilation. */
-    private static final Path WORK = Path.of("graphmaquina");
-
-    /** The request of the export, inside the compilation's directory under {@link #WORK}. */
-    private static final Path EXPORT_REQUEST = Path.of("export-request.json");
-
-    /** The directory, inside the compilation's directory under {@link #WORK}, the export writes the diagrams into. */
-    private static final Path DIAGRAMS = Path.of("dot");
-
-    /** The request of the listing of export indexes, inside the main compilation's directory under {@link #WORK}. */
-    private static final Path LIST_REQUEST = Path.of("list-exports-request.json");
 
     /** The project this compilation belongs to; injected from {@code ${project}}. */
     private MavenProject project;
@@ -128,8 +114,13 @@ public abstract class StateGraphMojo extends AbstractMojo {
             }
             reason = skip.get() + " switches the " + compiler.id() + " compilation off";
         }
-        getLog().info("StateGraph skips " + compilationId(execution) + ": " + reason);
+        reportSkipped(execution, reason);
         return true;
+    }
+
+    /** Says at info level that the calling goal does nothing for {@code execution}, and why. */
+    private void reportSkipped(CompilerExecution execution, String reason) {
+        getLog().info("StateGraph skips " + compilationId(execution) + ": " + reason);
     }
 
     /**
@@ -143,9 +134,8 @@ public abstract class StateGraphMojo extends AbstractMojo {
      *     root, or a directory below it, fails while it is being listed
      */
     protected final Request mainRequest() throws MojoExecutionException {
-        Path build = buildDirectory();
         Path sourcesOutput = generatedSources(CompilerExecution.MAIN);
-        Path processorSourcesOutput = build.resolve("generated-sources").resolve("annotations");
+        Path processorSourcesOutput = BuildLocation.PROCESSOR_SOURCES.of(buildDirectory(), CompilerExecution.MAIN);
         Path classesOutput = absolute(Path.of(project.getBuild().getOutputDirectory()));
         CompilerConfiguration compiler = compiler(CompilerExecution.MAIN);
         return new Request(
@@ -153,7 +143,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
             originalSources(CompilerExecution.MAIN,
                 compiler.compileSourceRoots().orElseGet(() -> paths(project.getCompileSourceRoots())), sourcesOutput,
                 processorSourcesOutput),
-            applicationClasspath(compileClasspathElements(), classesOutput),
+            applicationClasspath(elements(ProjectClasspath.COMPILE), classesOutput),
             sourcesOutput,
             processorSourcesOutput,
             classesOutput,
@@ -172,9 +162,8 @@ public abstract class StateGraphMojo extends AbstractMojo {
      *     root, or a directory below it, fails while it is being listed
      */
     protected final Request testRequest() throws MojoExecutionException {
-        Path build = buildDirectory();
         Path sourcesOutput = generatedSources(CompilerExecution.TEST);
-        Path processorSourcesOutput = build.resolve("generated-test-sources").resolve("test-annotations");
+        Path processorSourcesOutput = BuildLocation.PROCESSOR_SOURCES.of(buildDirectory(), CompilerExecution.TEST);
         Path classesOutput = absolute(Path.of(project.getBuild().getTestOutputDirectory()));
         CompilerConfiguration compiler = compiler(CompilerExecution.TEST);
         return new Request(
@@ -182,7 +171,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
             originalSources(CompilerExecution.TEST,
                 compiler.compileSourceRoots().orElseGet(() -> paths(project.getTestCompileSourceRoots())),
                 sourcesOutput, processorSourcesOutput),
-            applicationClasspath(testClasspathElements(), classesOutput),
+            applicationClasspath(elements(ProjectClasspath.TEST), classesOutput),
             sourcesOutput,
             processorSourcesOutput,
             classesOutput,
@@ -307,7 +296,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
      *     is found, or if the generator cannot be started, is interrupted or leaves a nonzero status
      */
     protected final void run(GeneratorContract.Operation operation, Request request) throws MojoExecutionException {
-        Path requestFile = request.workDirectory().resolve(REQUEST);
+        Path requestFile = WorkFile.REQUEST.in(request.workDirectory());
         write(requestFile, RequestDocument.renderGeneration(request));
         launch(operation, requestFile);
     }
@@ -327,19 +316,19 @@ public abstract class StateGraphMojo extends AbstractMojo {
         boolean main = execution == CompilerExecution.MAIN;
         Path classes = absolute(Path.of(main ? project.getBuild().getOutputDirectory()
             : project.getBuild().getTestOutputDirectory()));
-        Path index = classes.resolve(GeneratorContract.PUBLISHED_INDEX);
+        Path index = GeneratorContract.IndexFile.PUBLISHED.in(classes);
         if (!Files.isRegularFile(index)) {
-            getLog().info("StateGraph skips " + compilationId(execution) + ": the compilation publishes"
-                + " no StateGraph index at " + index + ", so it declares no machine to export");
+            reportSkipped(execution, "the compilation publishes no StateGraph index at " + index
+                + ", so it declares no machine to export");
             return;
         }
-        Path work = workDirectory(execution);
         List<Path> classpath = new ArrayList<>();
-        for (Path element : main ? runtimeClasspathElements() : testClasspathElements()) {
+        for (Path element : elements(main ? ProjectClasspath.RUNTIME : ProjectClasspath.TEST)) {
             classpath.add(absolute(element));
         }
-        Path requestFile = work.resolve(EXPORT_REQUEST);
-        write(requestFile, RequestDocument.renderExport(classes, classpath, work.resolve(DIAGRAMS)));
+        Path requestFile = WorkFile.EXPORT_REQUEST.in(workDirectory(execution));
+        write(requestFile, RequestDocument.renderExport(classes, classpath,
+            BuildLocation.DIAGRAMS.of(buildDirectory(), execution)));
         launch(GeneratorContract.Operation.EXPORT_DOT, requestFile);
     }
 
@@ -353,8 +342,9 @@ public abstract class StateGraphMojo extends AbstractMojo {
      */
     protected final void listExports() throws MojoExecutionException {
         Path classes = absolute(Path.of(project.getBuild().getOutputDirectory()));
-        Path requestFile = workDirectory(CompilerExecution.MAIN).resolve(LIST_REQUEST);
-        write(requestFile, RequestDocument.renderList(applicationClasspath(compileClasspathElements(), classes)));
+        Path requestFile = WorkFile.LIST_EXPORTS_REQUEST.in(workDirectory(CompilerExecution.MAIN));
+        write(requestFile, RequestDocument.renderList(
+            applicationClasspath(elements(ProjectClasspath.COMPILE), classes)));
         launch(GeneratorContract.Operation.LIST_EXPORTS, requestFile);
     }
 
@@ -375,9 +365,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
         command.add("-cp");
         command.add(generatorClasspath());
         command.add(GeneratorContract.MAIN_CLASS.value());
-        command.add(operation.toString());
-        command.add(GeneratorContract.REQUEST_ARGUMENT);
-        command.add(requestFile.toString());
+        command.addAll(operation.renderArguments(requestFile));
         getLog().debug("running the StateGraph generator: " + String.join(" ", command));
         execute(operation, requestFile, new ProcessBuilder(command));
     }
@@ -423,20 +411,19 @@ public abstract class StateGraphMojo extends AbstractMojo {
      */
     private Executable javaExecutable() throws MojoExecutionException {
         if (javaExecutable != null && !javaExecutable.isBlank()) {
-            return requireJdk(new Executable(javaExecutable), "the configured <javaExecutable>");
+            return requireJdk(new Executable(javaExecutable), JavaOrigin.CONFIGURED);
         }
         Toolchain toolchain = toolchainManager.getToolchainFromBuildContext(ToolchainType.JDK.value(), session);
         if (toolchain != null) {
             Optional<Executable> tool = JdkTool.JAVA.in(toolchain);
             if (tool.isEmpty()) {
-                throw new MojoExecutionException(ToolchainType.SELECTED_JDK_TEXT + ", " + toolchain
+                throw new MojoExecutionException(ToolchainType.JDK.describeSelected() + ", " + toolchain
                     + ", provides no 'java' tool, so the StateGraph generator cannot be started."
                     + " Select a jdk toolchain that provides one, or configure <javaExecutable>.");
             }
-            return requireJdk(tool.get(), "the java of " + ToolchainType.SELECTED_JDK_TEXT);
+            return requireJdk(tool.get(), JavaOrigin.TOOLCHAIN);
         }
-        return requireJdk(new Executable(JdkTool.JAVA.in(Jdk.running()).toString()),
-            "the java of the JVM running Maven");
+        return requireJdk(new Executable(JdkTool.JAVA.in(Jdk.running()).toString()), JavaOrigin.RUNNING);
     }
 
     /**
@@ -448,28 +435,28 @@ public abstract class StateGraphMojo extends AbstractMojo {
      * descriptor of this plugin requires Java 21, so Maven refuses an older JVM before it loads a goal.
      *
      * @param java the executable, as the build configured or selected it
-     * @param originDescription where the build took it from, as a failure names it
+     * @param origin where the build took it from
      * @return {@code java} itself
      * @throws MojoExecutionException naming the executable and what it lacks
      */
-    private Executable requireJdk(Executable java, String originDescription) throws MojoExecutionException {
+    private Executable requireJdk(Executable java, JavaOrigin origin) throws MojoExecutionException {
         String advice = " Point <javaExecutable>, or the jdk toolchain of the build, at the java of a JDK "
             + Jdk.MINIMUM_RELEASE + " or later.";
         if (!Files.isRegularFile(Jdk.launcher(java, project.getBasedir().toPath()))) {
-            throw new MojoExecutionException("the StateGraph generator cannot be started, since " + originDescription
+            throw new MojoExecutionException("the StateGraph generator cannot be started, since " + origin
                 + ", " + java + ", does not exist or is not a file." + advice);
         }
         Path home = Jdk.home(java, project.getBasedir().toPath());
         Path compiler = JdkTool.JAVAC.in(home);
         if (!Files.isRegularFile(compiler)) {
             throw new MojoExecutionException("the StateGraph generator needs the jdk.compiler module, but "
-                + originDescription + ", " + java + ", has no " + compiler.getFileName() + " beside it, so it"
+                + origin + ", " + java + ", has no " + compiler.getFileName() + " beside it, so it"
                 + " belongs to a runtime, not a JDK." + advice);
         }
         int release = Jdk.release(home);
         if (release > 0 && release < Jdk.MINIMUM_RELEASE) {
             throw new MojoExecutionException("the StateGraph generator needs Java " + Jdk.MINIMUM_RELEASE
-                + " or later, but " + originDescription + ", " + java + ", belongs to Java " + release + "." + advice);
+                + " or later, but " + origin + ", " + java + ", belongs to Java " + release + "." + advice);
         }
         return java;
     }
@@ -506,13 +493,12 @@ public abstract class StateGraphMojo extends AbstractMojo {
 
     /** The directory that holds the requests, the manifests and the inventories of {@code execution}. */
     private Path workDirectory(CompilerExecution execution) {
-        return buildDirectory().resolve(WORK).resolve(execution.toString());
+        return BuildLocation.WORK.of(buildDirectory(), execution);
     }
 
     /** The directory the generator writes the vocabulary of {@code execution} into, as an absolute path. */
     private Path generatedSources(CompilerExecution execution) {
-        return buildDirectory().resolve(execution == CompilerExecution.MAIN ? "generated-sources"
-            : "generated-test-sources").resolve(WORK);
+        return BuildLocation.GENERATED_SOURCES.of(buildDirectory(), execution);
     }
 
     /**
@@ -646,32 +632,19 @@ public abstract class StateGraphMojo extends AbstractMojo {
         return spellings.stream().map(Path::of).toList();
     }
 
-    private List<Path> runtimeClasspathElements() throws MojoExecutionException {
+    /** The entries of {@code classpath}, as Maven resolved them for the project. */
+    private List<Path> elements(ProjectClasspath classpath) throws MojoExecutionException {
         try {
-            return paths(project.getRuntimeClasspathElements());
+            return paths(switch (classpath) {
+                case COMPILE -> project.getCompileClasspathElements();
+                case RUNTIME -> project.getRuntimeClasspathElements();
+                case TEST -> project.getTestClasspathElements();
+            });
         } catch (DependencyResolutionRequiredException failure) {
-            throw new MojoExecutionException("the runtime classpath of " + project.getArtifactId()
-                + " is not resolved, so the StateGraph export cannot load its machines", failure);
-        }
-    }
-
-    private List<Path> compileClasspathElements() throws MojoExecutionException {
-        try {
-            return paths(project.getCompileClasspathElements());
-        } catch (DependencyResolutionRequiredException failure) {
-            throw new MojoExecutionException("the compile classpath of " + project.getArtifactId()
-                + " is not resolved, so the StateGraph generator cannot read the declarations it depends on",
-                failure);
-        }
-    }
-
-    private List<Path> testClasspathElements() throws MojoExecutionException {
-        try {
-            return paths(project.getTestClasspathElements());
-        } catch (DependencyResolutionRequiredException failure) {
-            throw new MojoExecutionException("the test classpath of " + project.getArtifactId()
-                + " is not resolved, so the StateGraph generator cannot read the declarations it depends on",
-                failure);
+            throw new MojoExecutionException("the " + Spelling.kebabCase(classpath) + " classpath of "
+                + project.getArtifactId() + " is not resolved, so the StateGraph "
+                + (classpath == ProjectClasspath.RUNTIME ? "export cannot load its machines"
+                    : "generator cannot read the declarations it depends on"), failure);
         }
     }
 
@@ -717,7 +690,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
          * @return the absolute path of the annotation manifest
          */
         public Path manifestFile() {
-            return workDirectory.toAbsolutePath().normalize().resolve(GeneratorContract.MANIFEST);
+            return WorkFile.ANNOTATION_MANIFEST.in(workDirectory.toAbsolutePath().normalize());
         }
 
         /**
@@ -727,7 +700,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
          * @return the absolute path of the provisional index
          */
         public Path pendingIndexFile() {
-            return classesOutput.toAbsolutePath().normalize().resolve(GeneratorContract.PENDING_INDEX);
+            return GeneratorContract.IndexFile.PENDING.in(classesOutput.toAbsolutePath().normalize());
         }
 
         /**
@@ -737,7 +710,7 @@ public abstract class StateGraphMojo extends AbstractMojo {
          * @return the absolute path of the pending inventory
          */
         public Path pendingInventoryFile() {
-            return workDirectory.toAbsolutePath().normalize().resolve(GeneratorContract.PENDING_INVENTORY);
+            return WorkFile.PENDING_INVENTORY.in(workDirectory.toAbsolutePath().normalize());
         }
     }
 
@@ -754,6 +727,25 @@ public abstract class StateGraphMojo extends AbstractMojo {
         @Override
         public String toString() {
             return value;
+        }
+    }
+
+    /** The classpaths of the project a goal reads. */
+    private enum ProjectClasspath { COMPILE, RUNTIME, TEST }
+
+    /** Where the build took the {@code java} of the generator from, as a failure names it. */
+    @RequiredArgsConstructor
+    private enum JavaOrigin {
+
+        CONFIGURED("the configured <javaExecutable>"),
+        TOOLCHAIN("the java of " + ToolchainType.JDK.describeSelected()),
+        RUNNING("the java of the JVM running Maven");
+
+        private final String description;
+
+        @Override
+        public String toString() {
+            return description;
         }
     }
 }

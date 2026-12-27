@@ -12,7 +12,7 @@ record ClassName(@NonNull String value) {
 
     /** The class file of a top-level class of this name. */
     ResourceName classFile() {
-        return new ResourceName(value.replace('.', '/') + ".class");
+        return new ResourceName(value.replace('.', '/') + FileKind.CLASS);
     }
 
     @Override
