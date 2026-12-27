@@ -248,7 +248,7 @@ class LaterRoundMembersTest {
     /** Compiles {@code sources} with a processor that generates {@code Texts} and {@code generated} in round one. */
     private static Compilation.Result compile(Map<TypeName, String> sources, Map<TypeName, String> generated) {
         Map<TypeName, String> all = new LinkedHashMap<>(generated);
-        all.put(new TypeName("fx.Texts"), TEXTS);
+        all.put(FxTypes.TEXTS, TEXTS);
         AnotherProcessor.generates(all);
         return Compilation.compilePrepared(Compilation.prepare(sources),
                 Compilation.processors(StateGraphProcessor.class, AnotherProcessor.class));

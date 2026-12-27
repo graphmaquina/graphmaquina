@@ -90,9 +90,8 @@ class AwaitedTypesTest {
         "model | import model.Notice; | Notice.Part", "fx | '' | Notice", "model | '' | model.Notice"})
     void anOperationTakesAGeneratedType(PackageName home, String imported, RenderedType input) {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace(FacadeTexts.PUBLISH_OPERATION, FacadeTexts.publishTaking(input))
-                .replaceFirst("import static", imported + "\nimport static"));
+        sources.put(FxTypes.DOCS, Fixtures.importing(imported + "\n", sources.get(FxTypes.DOCS)
+                .replace(FacadeTexts.PUBLISH_OPERATION, FacadeTexts.publishTaking(input))));
 
         assertCompiles(compile(sources, Map.of(home.type(FxTypes.NOTICE.simpleName()), "package " + home
                 + ";\npublic class Notice { public static final class Part { } }\n")));
@@ -372,8 +371,7 @@ class AwaitedTypesTest {
 
     /** The source of the host of the minimal machine, whose class is declared with {@code clause}. */
     private static String hostDeclaredWith(String clause) {
-        return TypedFixtures.minimal().get(FxTypes.DOC_ACTIONS)
-                .replace("class DocActions", "class DocActions " + clause);
+        return Fixtures.hostDeclaredWith(clause, TypedFixtures.minimal().get(FxTypes.DOC_ACTIONS));
     }
 
     private static Compilation.Result compile(Map<TypeName, String> sources, Map<TypeName, String> generated) {

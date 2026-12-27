@@ -124,9 +124,8 @@ class UnnamedPackageClassTest {
     void aClassNamedLikeTheFacadesPackageTakesNoneOfItsNames() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(new TypeName("billing.Payment"), "package billing;\npublic record Payment(long cents) { }\n");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace("import static fx.DocStatus.*;", "import billing.Payment;\nimport static fx.DocStatus.*;")
-                .replace(FacadeTexts.PUBLISH_OPERATION, "publish(Doc doc, Payment payment)"));
+        sources.put(FxTypes.DOCS, Fixtures.importing("import billing.Payment;\n", sources.get(FxTypes.DOCS)
+                .replace(FacadeTexts.PUBLISH_OPERATION, "publish(Doc doc, Payment payment)")));
 
         Compilation.Result empty = Compilation.compileTyped(beside(sources, UnnamedTypes.FX, ""));
         Compilation.Result members = Compilation.compileTyped(beside(sources, UnnamedTypes.FX, """

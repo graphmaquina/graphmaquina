@@ -118,7 +118,7 @@ class MachineHeaderErrorsTest {
     void aMistypedSymbolIsRefusedByJavacAlone() {
         List<Typo> typos = List.of(
                 new Written(FacadeTexts.STATE_PROPERTY).as("state = DocRefs.Statuss.class"),
-                new Written(FacadeTexts.ID_PROPERTY).as("id = DocRefs.Ids.class"),
+                new Written(FacadeTexts.ID_PROPERTY).as(FacadeTexts.UNKNOWN_ID_PROPERTY),
                 new Written(FacadeTexts.PUBLISH_ACTION).as("action = DocActionsRefs.Publsh.class"),
                 new Written(FacadeTexts.APPROVED_GUARD).as("guards = DocActionsRefs.Aproved.class"),
                 new Written("afterCommit = DocActionsRefs.Notify.class").as(

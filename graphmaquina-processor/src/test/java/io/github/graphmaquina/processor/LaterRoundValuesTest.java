@@ -32,7 +32,6 @@ import org.junit.jupiter.api.Test;
  */
 class LaterRoundValuesTest {
 
-    private static final TypeName TEXTS_NAME = new TypeName("fx.Texts");
     private static final TypeName BROKEN_NAME = new TypeName("fx.model.Broken");
     private static final TypeName LIBRARY_RUNTIME = new TypeName("fx.app.LibraryRuntime");
     private static final TypeName STAGE = new TypeName("fx.model.Stage");
@@ -186,7 +185,7 @@ class LaterRoundValuesTest {
      */
     @Test
     void aMachineNoRoundResolvesIsStillCheckedDeclarationByDeclaration() {
-        FacadeHeader header = Fixtures.DOCS_HEADER.replace(FacadeTexts.ID_PROPERTY, "id = DocRefs.Ids.class")
+        FacadeHeader header = Fixtures.DOCS_HEADER.replace(FacadeTexts.ID_PROPERTY, FacadeTexts.UNKNOWN_ID_PROPERTY)
                 .with("@DocsGraph.StatePolicy(state = DRAFT, otherwise = \"a draft again\")\n");
         Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
@@ -213,7 +212,7 @@ class LaterRoundValuesTest {
         FacadeHeader header = Fixtures.DOCS_HEADER.replace(POLICIES, CONTAINED_POLICIES).with(NEVER_ARCHIVED);
         Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
-        AnotherProcessor.generates(Map.of(TEXTS_NAME, TEXTS));
+        AnotherProcessor.generates(Map.of(FxTypes.TEXTS, TEXTS));
 
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Compilation.Result result = compile(prepared, AnotherProcessor.class);
@@ -238,7 +237,7 @@ class LaterRoundValuesTest {
         FacadeHeader header = Fixtures.DOCS_HEADER.replace(DRAFT_REASON, "Texts.DRAFT");
         Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
-        AnotherProcessor.generates(Map.of(TEXTS_NAME, TEXTS));
+        AnotherProcessor.generates(Map.of(FxTypes.TEXTS, TEXTS));
 
         Compilation.Result result = compile(Compilation.prepare(sources), AnotherProcessor.class);
 

@@ -313,7 +313,7 @@ class AnnotationSourcesTest {
             classpath.add(classes);
             List<String> options = new ArrayList<>(Compilation.classpathOption(classpath));
             options.addAll(List.of("-d", classes.toString()));
-            options.add(processor == null ? Compilation.NO_PROCESSING : "-proc:only");
+            options.add(processor == null ? Compilation.NO_PROCESSING : Compilation.ONLY_PROCESSING);
             JavaCompiler.CompilationTask task = compiler.getTask(null, manager, collector, options, null,
                     manager.getJavaFileObjects(file));
             if (processor != null) {

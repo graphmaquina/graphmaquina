@@ -112,6 +112,18 @@ final class TypedFixtures {
         return sources;
     }
 
+    /**
+     * The minimal fixture with {@code parameters} as those of its operation and {@code membersText} after it.
+     * Its identifiers gain {@code FAIL} and {@code ARCHIVE}, which no edge declares.
+     */
+    static Map<TypeName, String> minimal(FacadeTexts.Parameters parameters, String membersText) {
+        Map<TypeName, String> sources = minimal();
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.FAILING_TRANSITIONS);
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE,
+                "    " + FacadeTexts.OUTCOME + " publish(" + parameters + ");\n" + membersText));
+        return sources;
+    }
+
     /** The states, the changes and the entity of {@link #minimal()}. */
     private static void putMinimalDomain(Map<TypeName, String> sources) {
         sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
@@ -127,10 +139,7 @@ final class TypedFixtures {
     static Map<TypeName, String> domain() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
-        sources.put(FxTypes.DOC_TRANSITION, """
-                package fx;
-                public enum DocTransition { SUBMIT, PUBLISH, RETURN }
-                """);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.REVIEW_TRANSITIONS);
         sources.put(FxTypes.DOC, SMALL_DOC);
         sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
@@ -192,10 +201,7 @@ final class TypedFixtures {
     /** The states and the changes of the document and of its pages. */
     private static void putWatchingEnums(Map<TypeName, String> sources) {
         sources.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
-        sources.put(FxTypes.DOC_TRANSITION, """
-                package fx;
-                public enum DocTransition { SUBMIT, PUBLISH }
-                """);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.SUBMIT_OR_PUBLISH);
         sources.put(FxTypes.PAGE_STATUS, Fixtures.PAGE_STATUS);
         sources.put(FxTypes.PAGE_TRANSITION, Fixtures.PAGE_TRANSITION);
     }
@@ -395,7 +401,7 @@ final class TypedFixtures {
 
     /** The same operations, publishing with the asynchronous action. */
     static FacadeMembers archive(EdgeElements elements) {
-        return operations(elements).replace(FacadeTexts.PUBLISH_ACTION, "action = DocActionsRefs.Archive.class");
+        return operations(elements).replace(FacadeTexts.PUBLISH_ACTION, FacadeTexts.ARCHIVE_ACTION);
     }
 
     /** Declares {@code membersSource} in the {@code Doc} of {@code sources}, those of {@link #watching()}. */

@@ -28,7 +28,7 @@ class RefusedShapesTest {
     /** A condition is handed a collection of the peers, which no {@code String} parameter can take. */
     @Test
     void sg604AConditionThatCannotTakeTheCollectionOfPeers() {
-        Compilation.Result result = Compilation.compileTyped(Map.of(new TypeName("fx.Conditions"), """
+        Compilation.Result result = Compilation.compileTyped(Map.of(FxTypes.CONDITIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 import io.github.graphmaquina.api.PeerView;

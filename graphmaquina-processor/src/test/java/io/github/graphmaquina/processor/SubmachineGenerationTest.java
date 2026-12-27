@@ -636,8 +636,8 @@ class SubmachineGenerationTest {
     @Test
     void sg510ABuilderMethodWithTheLookupHostTheCompanionTakes() {
         Map<TypeName, String> sources = billing();
-        sources.put(BILLING_NAME, sources.get(BILLING_NAME).replace("    Reviews reviews();\n",
-                "    Reviews reviews();\n    default String builder(Ledger ledger) { return \"billing\"; }\n"));
+        sources.put(BILLING_NAME, sources.get(BILLING_NAME).replace(FacadeTexts.REVIEWS_ACCESSOR,
+                FacadeTexts.REVIEWS_ACCESSOR + "    default String builder(Ledger ledger) { return \"billing\"; }\n"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

@@ -151,7 +151,7 @@ class TypedBindingsTest {
     @Test
     void refusesARawCompletionStageAsTheResultOfAnActionOrAGuard() {
         Map<TypeName, String> sources = hosts();
-        sources.put(new TypeName("fx.Stages"), """
+        sources.put(FxTypes.STAGES, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphGuard;
@@ -200,7 +200,7 @@ class TypedBindingsTest {
                 package fx;
                 public final class Page { }
                 """);
-        sources.put(new TypeName("fx.Conditions"), """
+        sources.put(FxTypes.CONDITIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 import io.github.graphmaquina.api.PeerView;
@@ -230,14 +230,8 @@ class TypedBindingsTest {
         sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
         sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
         sources.put(FxTypes.DOC, TypedFixtures.SMALL_DOC);
-        sources.put(new TypeName("fx.Other"), "package fx;\npublic final class Other { }\n");
-        sources.put(FxTypes.BASE_HOOKS, """
-                package fx;
-                import io.github.graphmaquina.annotation.GraphHook;
-                public class BaseHooks {
-                    @GraphHook public void notified(Doc doc) { }
-                }
-                """);
+        sources.put(FxTypes.OTHER, "package fx;\npublic final class Other { }\n");
+        sources.put(FxTypes.BASE_HOOKS, Fixtures.BASE_HOOKS);
         sources.put(FxTypes.PAYMENTS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
@@ -280,10 +274,7 @@ class TypedBindingsTest {
                 package fx;
                 public enum NoteStatus { OPEN, CLOSED }
                 """);
-        sources.put(FxTypes.NOTE_TRANSITION, """
-                package fx;
-                public enum NoteTransition { FILE }
-                """);
+        sources.put(FxTypes.NOTE_TRANSITION, Fixtures.NOTE_TRANSITION);
         sources.put(FxTypes.NOTE, """
                 package fx;
                 public final class Note { }

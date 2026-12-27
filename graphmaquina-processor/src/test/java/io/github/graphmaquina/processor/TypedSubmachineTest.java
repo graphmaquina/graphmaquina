@@ -34,7 +34,7 @@ class TypedSubmachineTest {
             """;
 
     /** {@link #BOUND} whose exit is {@code PUBLISH}, which an operation of {@code Docs} executes. */
-    static final String BOUND_TO_PUBLISH = BOUND.replace("transition = COMPLETE", "transition = PUBLISH");
+    static final String BOUND_TO_PUBLISH = BOUND.replace("transition = COMPLETE", FacadeTexts.EXECUTES_PUBLISH);
 
     /** An edge from {@code REVIEW} that no operation executes, so it can be the exit of a sub-machine there. */
     static final String COMPLETE = "@DocsGraph.Transition(id = COMPLETE, from = REVIEW, to = PUBLISHED)\n";
@@ -366,8 +366,24 @@ class TypedSubmachineTest {
                 """);
         sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY)
                 .replace("@StateGraphs", "/** The machine set of the review fixture. */ @StateGraphs")
-                .replace(FacadeTexts.PAGES_ACCESSOR, FacadeTexts.PAGES_ACCESSOR + "    Reviews reviews();\n"));
+                .replace(FacadeTexts.PAGES_ACCESSOR, FacadeTexts.PAGES_ACCESSOR
+                        + FacadeTexts.REVIEWS_ACCESSOR));
         return sources;
+    }
+
+    /** Has {@code Pages} bind {@code Docs}, so that each binding of {@code Docs} to {@code Pages} leads back to it. */
+    static void bindDocsToPages(Map<TypeName, String> sources) {
+        sources.put(FxTypes.PAGE_TRANSITION, "package fx;\npublic enum PageTransition { FINISH, CLOSE }\n");
+        String imported = "import io.github.graphmaquina.annotation.GenerateGraphApi;\n";
+        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES)
+                .replace(imported, imported + "import io.github.graphmaquina.annotation.GraphPeers;\n")
+                .replace(FacadeTexts.GENERATED_MACHINE, """
+                        @GenerateGraphApi
+                        @GraphPeers(Docs.class)
+                        @PagesDocs.Submachine(state = OPEN, child = PageRefs.Doc.class, parent = DocRefs.Current.class,
+                            exits = @PagesDocs.Exit(on = DocStatus.PUBLISHED, transition = CLOSE))
+                        @PagesGraph.Transition(id = CLOSE, from = OPEN, to = DONE)
+                        """));
     }
 
     /** Replaces one original after the generator has already read it, as an edit between the two stages does. */

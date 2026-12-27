@@ -74,7 +74,7 @@ class ExactInvocationTest {
                     java.util.concurrent.TimeUnit unit() default java.util.concurrent.TimeUnit.SECONDS;
                 }
                 """);
-        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace("Iterable<? extends Page> pages",
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace(Fixtures.WATCHED_PAGES,
                 "@Tag(value = \"packed\", unit = java.util.concurrent.TimeUnit.DAYS) "
                         + "Iterable<? extends @Tag(\"page\") Page> pages"));
 
@@ -101,9 +101,8 @@ class ExactInvocationTest {
                 public class DocWatches {
                 %s%s}
                 """.formatted(selected, unmarked));
-        sources.put(FxTypes.DOC_ACTIONS, host.replace(unmarked, "").replace(selected, "")
-                .replace("import java.util.Collection;\n", "")
-                .replace("class DocActions", "class DocActions extends DocWatches"));
+        sources.put(FxTypes.DOC_ACTIONS, Fixtures.hostDeclaredWith("extends DocWatches",
+                host.replace(unmarked, "").replace(selected, "").replace("import java.util.Collection;\n", "")));
 
         assertEquals(MARKED, publishThroughTheWatch(sources));
     }

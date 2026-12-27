@@ -65,9 +65,19 @@ final class FixtureSources {
         return SourceTree.WATCH_OWNER.sources();
     }
 
+    /** The line of {@code source}, counted from 1, on which {@code text}, which it has to contain, starts. */
+    static long lineOf(String source, String text) {
+        assertContains(source, text);
+        return source.substring(0, source.indexOf(text)).split("\n", -1).length;
+    }
+
     /** {@code text} with {@code replacement} in the place of {@code target}, which it has to contain. */
     static String replaced(String text, String target, String replacement) {
-        assertTrue(text.contains(target), () -> "the fixture no longer contains " + target);
+        assertContains(text, target);
         return text.replace(target, replacement);
+    }
+
+    private static void assertContains(String text, String target) {
+        assertTrue(text.contains(target), () -> "the fixture no longer contains " + target);
     }
 }

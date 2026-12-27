@@ -21,18 +21,14 @@ import org.junit.jupiter.api.Test;
  */
 class CompetingOverloadsTest {
 
-    private static final TypeName EXTERNAL = new TypeName("fx.external");
 
     /** The overload of {@link TypedFixtures#watching()} beside the marked one, up to the type it takes the pages as. */
     private static final String OTHER = "public boolean ready(Doc doc, Collection<? extends Page> pages,";
 
-    /** A type that hides the package {@code external} from the companion of {@code fx.Docs}. */
-    private static final String HIDING = "package fx;\npublic final class external { }\n";
-
     @Test
     void sg603TheTypeThatKeepsTheMarkedOverloadSelected() {
         Map<TypeName, String> sources = tagged(OTHER);
-        sources.put(EXTERNAL, HIDING);
+        sources.put(FxTypes.EXTERNAL, Fixtures.HIDING_EXTERNAL);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -44,7 +40,7 @@ class CompetingOverloadsTest {
     @Test
     void anOverloadThatDoesNotTakeThePagesPinsNothing() {
         Map<TypeName, String> sources = tagged("public boolean ready(Doc doc, String pages,");
-        sources.put(EXTERNAL, HIDING);
+        sources.put(FxTypes.EXTERNAL, Fixtures.HIDING_EXTERNAL);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -63,7 +59,7 @@ class CompetingOverloadsTest {
                 """);
         sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS)
                 .replace(Fixtures.PACKAGE, Fixtures.PACKAGE + "import external.Tag;\n")
-                .replace("Iterable<? extends Page> pages", "@Tag Iterable<? extends Page> pages")
+                .replace(Fixtures.WATCHED_PAGES, "@Tag " + Fixtures.WATCHED_PAGES)
                 .replace(OTHER, other));
         return sources;
     }

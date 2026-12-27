@@ -36,6 +36,38 @@ final class Fixtures {
     /** The transitions of a document that is published in two ways. */
     static final String TWO_DOC_TRANSITIONS = "package fx;\npublic enum DocTransition { PUBLISH, AUTO_PUBLISH }\n";
 
+    /** The transitions of a document that is published at once or after a review. */
+    static final String SUBMIT_OR_PUBLISH = "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH }\n";
+
+    /** The transitions of a document whose review may send it back. */
+    static final String REVIEW_TRANSITIONS =
+            "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN }\n";
+
+    /** The transitions of a document whose publication may fail. */
+    static final String FAILING_TRANSITIONS =
+            "package fx;\npublic enum DocTransition { PUBLISH, FAIL, ARCHIVE }\n";
+
+    /** The one transition of the notes. */
+    static final String NOTE_TRANSITION = "package fx;\npublic enum NoteTransition { FILE }\n";
+
+    /** A class of the package of the documents that hides the package {@code external} there. */
+    static final String HIDING_EXTERNAL = "package fx;\npublic final class external { }\n";
+
+    /** A host that a test extends, whose one hook may be overridden. */
+    static final String BASE_HOOKS = """
+            package fx;
+            import io.github.graphmaquina.annotation.GraphHook;
+            public class BaseHooks {
+                @GraphHook public void notified(Doc doc) { }
+            }
+            """;
+
+    /** The start of the writer of the state of {@link #DOC}. */
+    static final String STATUS_WRITER = "public void setStatus(";
+
+    /** How the condition of {@link TypedFixtures#watching()} takes the pages of a document. */
+    static final String WATCHED_PAGES = "Iterable<? extends Page> pages";
+
     /** The package of the documents. */
     static final PackageName FX = new PackageName("fx");
 
@@ -403,7 +435,7 @@ final class Fixtures {
 
     /** {@link #DOCS_WATCH} whose rule executes {@code ARCHIVE}, which its state declares no edge for. */
     static final String WATCH_OF_AN_UNDECLARED_EDGE =
-            DOCS_WATCH.replace("transition = PUBLISH", "transition = ARCHIVE");
+            DOCS_WATCH.replace(FacadeTexts.EXECUTES_PUBLISH, "transition = ARCHIVE");
 
     /** The input that several tests give an operation, a type of another package. */
     static final String VERDICT = """
@@ -422,6 +454,34 @@ final class Fixtures {
     /** The state that {@code reader}, a method of {@code entity}, answers. */
     static StateName state(Object entity, MemberName reader) throws ReflectiveOperationException {
         return StateName.of((Enum<?>) entity.getClass().getMethod(reader.value()).invoke(entity));
+    }
+
+    /** {@code docsSource}, a source of the facade {@code Docs}, whose interface is named {@code name}. */
+    static String docsNamed(SimpleName name, String docsSource) {
+        return docsSource.replace("interface Docs ", "interface " + name + " ");
+    }
+
+    /** {@code docsSource}, a source of a facade, with {@code importsText} above its first static import. */
+    static String importing(String importsText, String docsSource) {
+        String first = "import static";
+        return docsSource.replaceFirst(first, importsText + first);
+    }
+
+    /** {@code hostSource}, a source of {@code DocActions}, whose class goes on with {@code clause}. */
+    static String hostDeclaredWith(String clause, String hostSource) {
+        String declaration = "class DocActions";
+        return hostSource.replace(declaration, declaration + " " + clause);
+    }
+
+    /**
+     * Has the edge that publishes in the facade {@code Docs} of {@code sources} recover from {@link #UNAVAILABLE} by
+     * {@code FAIL}, an edge from the drafts to {@code FAILED} that the facade declares then.
+     */
+    static void recoverByFailing(Map<TypeName, String> sources) {
+        sources.put(FxTypes.UNAVAILABLE, UNAVAILABLE);
+        sources.put(FxTypes.DOCS, withPublishElements(sources.get(FxTypes.DOCS), EdgeElements.FAIL_AS_RECOVERY)
+                .replace(FacadeTexts.DECLARATION, "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\n"
+                        + FacadeTexts.DECLARATION));
     }
 
     /** {@code librarySource}, a source of the set {@code Library}, whose interface is named {@code name}. */

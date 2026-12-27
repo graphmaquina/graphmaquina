@@ -67,13 +67,8 @@ class StaticFactoryClashTest {
 
     /** Where {@code text} is first in the source of {@code type}. */
     private static Optional<Compilation.Location> lineOf(Map<TypeName, String> sources, TypeName type, String text) {
-        String source = sources.get(type);
-        int at = source.indexOf(text);
-        if (at < 0) {
-            throw new IllegalArgumentException(text + " is not in " + type);
-        }
-        long line = source.substring(0, at).chars().filter((int character) -> character == '\n').count() + 1;
-        return Optional.of(new Compilation.Location(Path.of(type.simpleName() + Compilation.SOURCE_SUFFIX), line));
+        return Optional.of(new Compilation.Location(Path.of(type.simpleName() + Compilation.SOURCE_SUFFIX),
+                FixtureSources.lineOf(sources.get(type), text)));
     }
 
     /**

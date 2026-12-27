@@ -47,7 +47,7 @@ final class Probe extends AbstractProcessor {
         try (StandardJavaFileManager files = compiler.getStandardFileManager(diagnostics, null,
                 StandardCharsets.UTF_8)) {
             List<String> options = new ArrayList<>(Compilation.classpathOption(Compilation.classpath()));
-            options.addAll(List.of("-proc:only", "-d", project.toString()));
+            options.addAll(List.of(Compilation.ONLY_PROCESSING, "-d", project.toString()));
             JavaCompiler.CompilationTask task = compiler.getTask(null, files, diagnostics, options, null,
                     files.getJavaFileObjectsFromPaths(write(project, sources)));
             task.setProcessors(List.of(probe));

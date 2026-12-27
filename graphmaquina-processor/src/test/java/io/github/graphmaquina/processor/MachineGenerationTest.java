@@ -146,7 +146,7 @@ class MachineGenerationTest {
                 .replace("@GraphGuard public GuardResult approved(",
                         "@Deprecated @GraphGuard public GuardResult approved("));
         sources.put(FxTypes.DOC, sources.get(FxTypes.DOC)
-                .replace("public void setStatus(", "@Deprecated public void setStatus("));
+                .replace(Fixtures.STATUS_WRITER, "@Deprecated " + Fixtures.STATUS_WRITER));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -182,7 +182,7 @@ class MachineGenerationTest {
         }
         Map<TypeName, String> inner = new LinkedHashMap<>();
         inner.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
-        inner.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH }\n");
+        inner.put(FxTypes.DOC_TRANSITION, Fixtures.SUBMIT_OR_PUBLISH);
         inner.put(FxTypes.STORE, Fixtures.STORE);
         inner.put(FxTypes.DOCS, """
                 package fx;

@@ -41,7 +41,6 @@ class PublishedGraphsTest {
 
     private static final TypeName CLIENT = new TypeName("fx.Client");
     private static final TypeName ARCHIVES_RUNTIME = new TypeName("cons.ArchivesRuntime");
-    private static final TypeName SHELF_RUNTIME = new TypeName("cons.ShelfRuntime");
     private static final TypeName BILLS = new TypeName("prod.Bills");
     private static final TypeName LEDGER = new TypeName("prod.Ledger");
     private static final TypeName SHOP = new TypeName("cons.Shop");
@@ -164,7 +163,7 @@ class PublishedGraphsTest {
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.hasGenerated(ARCHIVES_RUNTIME), result::describe);
-        assertTrue(result.hasGenerated(SHELF_RUNTIME), result::describe);
+        assertTrue(result.hasGenerated(ConsTypes.SHELF_RUNTIME), result::describe);
         assertTrue(ManifestProcessors.Recording.claimed().containsAll(
                 List.of("prod.BillsGraph.Definition", "prod.BillsGraph.Transition", "cons.ArchivesGraph.Definition")),
                 () -> ManifestProcessors.Recording.claimed().toString());
@@ -216,7 +215,7 @@ class PublishedGraphsTest {
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(consumer(), List.of(jar)));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated(SHELF_RUNTIME), result::describe);
+        assertTrue(result.hasGenerated(ConsTypes.SHELF_RUNTIME), result::describe);
     }
 
     /**
@@ -327,7 +326,7 @@ class PublishedGraphsTest {
                 result.describe());
         assertTrue(result.lineOf(DiagnosticCode.SG602) > 0, result.describe());
         assertFalse(result.hasGenerated(ARCHIVES_RUNTIME), result.describe());
-        assertFalse(result.hasGenerated(SHELF_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(ConsTypes.SHELF_RUNTIME), result.describe());
     }
 
     /** The same producer compiled into a directory of classes, whose export index was deleted afterwards. */
@@ -376,7 +375,7 @@ class PublishedGraphsTest {
                 result.errors(),
                 result.describe());
         assertFalse(result.hasGenerated(ARCHIVES_RUNTIME), result.describe());
-        assertFalse(result.hasGenerated(SHELF_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(ConsTypes.SHELF_RUNTIME), result.describe());
     }
 
     /** The same producer compiled into a directory of classes, whose export index an older build's replaced. */
@@ -532,7 +531,7 @@ class PublishedGraphsTest {
                     Outcome<Bill, BillStatus, BillTransition> cancel(Bill bill);
                 }
                 """);
-        sources.put(new TypeName("cons.Shelf"), """
+        sources.put(ConsTypes.SHELF, """
                 package cons;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;

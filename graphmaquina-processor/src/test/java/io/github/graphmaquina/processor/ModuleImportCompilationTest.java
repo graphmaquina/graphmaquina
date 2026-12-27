@@ -116,7 +116,7 @@ class ModuleImportCompilationTest {
     private static Map<TypeName, String> sources() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
-        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN }\n");
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.REVIEW_TRANSITIONS);
         sources.put(FxTypes.DOC, DOC);
         sources.put(FxTypes.DOC_ACTIONS, ACTIONS);
         sources.put(FxTypes.DOCS, DOCS);

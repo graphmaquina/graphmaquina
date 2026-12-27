@@ -1,6 +1,7 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.name.TransitionName;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -96,6 +97,15 @@ final class FacadeTexts {
                 Outcome<Doc, DocStatus, DocTransition> archive(Doc doc);
             """;
 
+    /** The accessor of a set for the reviews of the documents. */
+    static final String REVIEWS_ACCESSOR = "    Reviews reviews();\n";
+
+    /** The element by which an edge runs the asynchronous action {@code archive}. */
+    static final String ARCHIVE_ACTION = "action = DocActionsRefs.Archive.class";
+
+    /** The element by which a watch or the exit of a sub-machine executes the edge that publishes. */
+    static final String EXECUTES_PUBLISH = "transition = PUBLISH";
+
     /** The element by which the definition of {@code Docs} starts at the drafts. */
     static final String STARTS_AT_DRAFT = "initial = DRAFT";
 
@@ -104,6 +114,9 @@ final class FacadeTexts {
 
     /** The element that names the identity of a document. */
     static final String ID_PROPERTY = "id = DocRefs.Id.class";
+
+    /** That element with a symbol that {@code DocRefs} does not declare. */
+    static final String UNKNOWN_ID_PROPERTY = "id = DocRefs.Ids.class";
 
     /** The element by which an edge asks the guard {@code approved}. */
     static final String APPROVED_GUARD = "guards = DocActionsRefs.Approved.class";
@@ -115,6 +128,11 @@ final class FacadeTexts {
     static final String WATCHED_OWNER = "owner = PageRefs.Doc.class";
 
     private FacadeTexts() { }
+
+    /** The start of the declaration of a check of {@code id}, up to the name of its method. */
+    static String checkOf(TransitionName id) {
+        return "    @DocsGraph.Check(id = " + id + ")\n    " + ELIGIBILITY + " ";
+    }
 
     /** {@link #SUBMIT_EDGE} that also declares {@code elements}. */
     static String submitEdge(EdgeElements elements) {

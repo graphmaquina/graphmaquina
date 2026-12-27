@@ -145,7 +145,7 @@ class DefaultAfterCommitRuntimeTest {
             }
             """);
         sources.compute(FxTypes.DOCS, (key, text) -> text.replace(
-            FacadeTexts.PUBLISH_ACTION, "action = DocActionsRefs.Archive.class"));
+            FacadeTexts.PUBLISH_ACTION, FacadeTexts.ARCHIVE_ACTION));
         sources.put(FxTypes.SCENARIO, """
             package fx;
             import java.time.Duration;

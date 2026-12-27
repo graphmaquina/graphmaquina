@@ -161,7 +161,7 @@ class ManifestDiscoveryTest {
                 package fx;
                 public @interface OtherMarker { }
                 """);
-        sources.put(new TypeName("fx.Other"), """
+        sources.put(FxTypes.OTHER, """
                 package fx;
                 @OtherMarker
                 public final class Other { }
@@ -301,7 +301,7 @@ class ManifestDiscoveryTest {
     void refusesAChangedParameterTypeBeforePublishingAnUnusedExport() {
         Compilation.Prepared prepared = Compilation.prepare(Map.of(FxTypes.HOOKS, HOOKS));
         ManifestEdits.original(prepared, FxTypes.HOOKS,
-                (String hooks) -> hooks.replace("java.lang.Object", "java.lang.String"));
+                (String hooks) -> hooks.replace(Object.class.getName(), String.class.getName()));
         assertSingleManifestError(Compilation.compilePrepared(prepared), HOOK);
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PublishedJars.PUBLISHED)));
     }

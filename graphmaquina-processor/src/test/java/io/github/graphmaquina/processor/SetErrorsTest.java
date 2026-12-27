@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
@@ -150,9 +151,10 @@ class SetErrorsTest {
         assertFalse(different.hasGenerated(DESK_RUNTIME), different.describe());
 
         Map<TypeName, String> same = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        same.put(new TypeName("fx.Copies"), Fixtures.docs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY)
-                .replace("DocsGraph", "CopiesGraph").replace("interface Docs ", "interface Copies "));
-        same.put(FxTypes.DESK, catalogues.get(FxTypes.DESK).replace("Reviews reviews();", "Copies copies();"));
+        same.put(new TypeName("fx.Copies"), Fixtures.docsNamed(new SimpleName("Copies"), same.get(FxTypes.DOCS))
+                .replace("DocsGraph", "CopiesGraph"));
+        same.put(FxTypes.DESK, catalogues.get(FxTypes.DESK)
+                .replace(FacadeTexts.REVIEWS_ACCESSOR.strip(), "Copies copies();"));
         Compilation.Result identical = Compilation.compileTyped(same);
         assertEquals(1, identical.countError(DiagnosticCode.SG510), identical.describe());
         assertFalse(identical.hasGenerated(DESK_RUNTIME), identical.describe());

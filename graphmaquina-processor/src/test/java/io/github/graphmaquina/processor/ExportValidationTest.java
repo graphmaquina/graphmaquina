@@ -129,13 +129,8 @@ class ExportValidationTest {
 
     @Test
     void refusesAnOverrideThatContradictsTheRoleOfItsContract() {
-        Compilation.Result result = Compilation.compileTyped(exports(FxTypes.BASE_HOOKS, """
-                package fx;
-                import io.github.graphmaquina.annotation.GraphHook;
-                public class BaseHooks {
-                    @GraphHook public void notified(Doc doc) { }
-                }
-                """, FxTypes.SUB_HOOKS, """
+        Compilation.Result result = Compilation.compileTyped(exports(FxTypes.BASE_HOOKS, Fixtures.BASE_HOOKS,
+                FxTypes.SUB_HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphGuard;
                 public final class SubHooks extends BaseHooks {

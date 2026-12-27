@@ -116,7 +116,7 @@ class DeclaredCheckedExceptionTest {
         PUBLISH_WITH_A_ROUTE(EdgeElements.PUBLISH_ACTION.elements() + IO_ROUTE),
 
         /** The asynchronous action {@code archive}, whose {@code failsOn} lists the IOException it declares. */
-        ARCHIVE_WITH_A_ROUTE(", action = DocActionsRefs.Archive.class" + IO_ROUTE),
+        ARCHIVE_WITH_A_ROUTE(", " + FacadeTexts.ARCHIVE_ACTION + IO_ROUTE),
 
         /** The action {@code publish} of a host named {@code Failure}. */
         PUBLISH_OF_FAILURE(", action = FailureRefs.Publish.class"),

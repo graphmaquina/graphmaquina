@@ -33,6 +33,9 @@ class TypedChoiceGenerationTest {
     /** A choice that takes an input, as its facade and its companion declare it. */
     static final String REVIEW_WITH_A_VERDICT = "review(Doc doc, external.Verdict verdict)";
 
+    /** The method that checks a choice, as its facade declares it. */
+    static final String CAN_REVIEW = "canReview(Doc doc)";
+
     /** The statement that refuses a null input. */
     private static final String VERDICT_CHECK = "Objects.requireNonNull(verdict, \"verdict\");";
 
@@ -204,14 +207,9 @@ class TypedChoiceGenerationTest {
         sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, REJECTED, FAILED }\n");
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { PUBLISH, REJECT, APPROVE, FAIL }\n");
-        sources.put(FxTypes.UNAVAILABLE, Fixtures.PACKAGE
-                + "public record Unavailable() implements io.github.graphmaquina.api.FailureKind { }\n");
-        String docs = Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
-                EdgeElements.FAIL_AS_RECOVERY);
-        sources.put(FxTypes.DOCS, docs
-                .replace("terminals = {PUBLISHED, REJECTED}", "terminals = {PUBLISHED, REJECTED, FAILED}")
-                .replace(FacadeTexts.DECLARATION,
-                        "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\n" + FacadeTexts.DECLARATION));
+        Fixtures.recoverByFailing(sources);
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
+                .replace("terminals = {PUBLISHED, REJECTED}", "terminals = {PUBLISHED, REJECTED, FAILED}"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -229,7 +227,7 @@ class TypedChoiceGenerationTest {
     @Test
     void theGeneratedChoiceRunsTheFirstAdmitted() throws Exception {
         Map<TypeName, String> sources = choosing(review(REJECT, APPROVE)
-                + choice(Answer.ELIGIBILITY, "canReview(Doc doc)", REJECT, APPROVE));
+                + choice(Answer.ELIGIBILITY, CAN_REVIEW, REJECT, APPROVE));
         sources.put(FxTypes.CONSUMER, CONSUMER);
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -265,7 +263,7 @@ class TypedChoiceGenerationTest {
     }
 
     /** {@code candidates} as the value of a {@code Choice}: one alone, any other number of them between braces. */
-    static String listed(TransitionName... candidates) {
+    private static String listed(TransitionName... candidates) {
         if (candidates.length == 1) {
             return candidates[0].value();
         }

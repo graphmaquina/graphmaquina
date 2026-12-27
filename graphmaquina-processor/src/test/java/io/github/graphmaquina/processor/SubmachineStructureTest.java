@@ -140,24 +140,7 @@ class SubmachineStructureTest {
     @Test
     void sg805AMachineIsNotASubmachineOfItsOwnSubmachines() {
         Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
-        sources.put(FxTypes.PAGE_TRANSITION, """
-                package fx;
-                /** Identifiers of the page fixture. */
-                public enum PageTransition { FINISH, CLOSE }
-                """);
-        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES)
-                .replace(FacadeTexts.GENERATED_MACHINE,
-                        "/** The page machine in the composition cycle fixture. */ " + FacadeTexts.GENERATED_MACHINE)
-                .replace("import io.github.graphmaquina.annotation.GenerateGraphApi;\n",
-                        "import io.github.graphmaquina.annotation.GenerateGraphApi;\n"
-                                + "import io.github.graphmaquina.annotation.GraphPeers;\n")
-                .replace(FacadeTexts.GENERATED_MACHINE, """
-                        @GenerateGraphApi
-                        @GraphPeers(Docs.class)
-                        @PagesDocs.Submachine(state = OPEN, child = PageRefs.Doc.class, parent = DocRefs.Current.class,
-                            exits = @PagesDocs.Exit(on = DocStatus.PUBLISHED, transition = CLOSE))
-                        @PagesGraph.Transition(id = CLOSE, from = OPEN, to = DONE)
-                        """));
+        TypedSubmachineTest.bindDocsToPages(sources);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

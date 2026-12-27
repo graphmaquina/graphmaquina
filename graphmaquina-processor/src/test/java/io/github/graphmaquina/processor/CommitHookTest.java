@@ -140,7 +140,7 @@ class CommitHookTest {
         base = replaced(base, Fixtures.HOST_DECLARATION,
                 "public class BaseActions<E, S extends Enum<S>, T extends Enum<T>> {");
         base = replaced(base, "TransitionContext<Doc, DocStatus, DocTransition>", "TransitionContext<E, S, T>");
-        base = replaced(base, "Doc doc", "E doc");
+        base = replaced(base, FacadeTexts.Parameters.ENTITY.toString(), "E doc");
         base = replaced(base, "CommitContext<DocStatus, DocTransition>", "CommitContext<S, T>");
         sources.put(FxTypes.BASE_ACTIONS, base);
         sources.put(FxTypes.DOC_ACTIONS, """

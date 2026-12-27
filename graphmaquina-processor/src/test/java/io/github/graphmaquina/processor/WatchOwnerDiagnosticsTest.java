@@ -3,7 +3,6 @@ package io.github.graphmaquina.processor;
 import static io.github.graphmaquina.processor.FixtureSources.replaced;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -34,7 +33,7 @@ class WatchOwnerDiagnosticsTest {
         Compilation.Result result = compile(sources);
 
         assertErrors(List.of(NEITHER), result);
-        assertEquals(lineOf(sources.get(ShopTypes.ORDERS), "@OrdersItems.Watch("),
+        assertEquals(FixtureSources.lineOf(sources.get(ShopTypes.ORDERS), "@OrdersItems.Watch("),
                 result.lineOf(DiagnosticCode.SG405), result::describe);
     }
 
@@ -94,11 +93,4 @@ class WatchOwnerDiagnosticsTest {
     private static Compilation.Result compile(Map<TypeName, String> sources) {
         return Compilation.compileTyped(sources);
     }
-
-    /** The line of {@code source}, counted from 1, on which {@code text} starts. */
-    private static long lineOf(String source, String text) {
-        assertTrue(source.contains(text), () -> "the fixture no longer contains " + text);
-        return source.substring(0, source.indexOf(text)).split("\n", -1).length;
-    }
-
 }

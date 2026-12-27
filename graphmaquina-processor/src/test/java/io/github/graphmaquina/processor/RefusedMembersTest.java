@@ -95,8 +95,7 @@ class RefusedMembersTest {
     }
 
     private static FacadeMembers check(TransitionName id, String declaration) {
-        return new FacadeMembers("    @DocsGraph.Check(id = " + id + ")\n    " + FacadeTexts.ELIGIBILITY + " "
-                + declaration + ";\n");
+        return new FacadeMembers(FacadeTexts.checkOf(id) + declaration + ";\n");
     }
 
     /** Compiles the machine of {@code header}, its operation {@code submit} and {@code members}. */

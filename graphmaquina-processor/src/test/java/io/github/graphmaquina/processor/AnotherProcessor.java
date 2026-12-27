@@ -61,7 +61,7 @@ public final class AnotherProcessor extends AbstractProcessor {
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment round) {
         rounds++;
         for (Map.Entry<TypeName, String> source : SOURCES.entrySet()) {
-            TypeName awaited = AWAITED.getOrDefault(source.getKey(), new TypeName("java.lang.Object"));
+            TypeName awaited = AWAITED.getOrDefault(source.getKey(), TypeName.of(Object.class));
             if (processingEnv.getElementUtils().getTypeElement(awaited.value()) != null
                     && written.add(source.getKey())) {
                 write(source.getKey(), source.getValue());

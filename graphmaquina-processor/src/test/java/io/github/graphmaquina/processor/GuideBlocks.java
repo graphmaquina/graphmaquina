@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -17,8 +16,6 @@ import lombok.RequiredArgsConstructor;
  */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class GuideBlocks {
-
-    private static final String DOCS = "graphmaquina.docs";
     private static final String FENCE = "```";
 
     /**
@@ -32,8 +29,7 @@ final class GuideBlocks {
 
     /** The text of the guide {@code page}, such as {@code coordination.md}. */
     static String read(Path page) throws IOException {
-        Path docs = Path.of(Objects.requireNonNull(System.getProperty(DOCS), DOCS + " is not set"));
-        return Files.readString(docs.resolve(page), StandardCharsets.UTF_8);
+        return Files.readString(BuildDirectory.DOCS.path().resolve(page), StandardCharsets.UTF_8);
     }
 
     /** Every fenced block of {@code text}, in order. */

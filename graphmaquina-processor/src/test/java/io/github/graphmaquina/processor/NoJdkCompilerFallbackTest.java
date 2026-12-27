@@ -124,8 +124,8 @@ class NoJdkCompilerFallbackTest {
         List<String> options = new ArrayList<>(Compilation.classpathOption(request.classpath()));
         options.addAll(List.of(
                 "-d", request.classesOutput().toString(), "-s", request.processorSourcesOutput().toString(),
-                "-Xlint:all,-serial", "-Werror",
-                "-Agraphmaquina.annotationManifest=" + prepared.generation().annotationManifest()));
+                Compilation.manifestOption(prepared)));
+        options.addAll(Compilation.STRICT);
         Processor processor = (Processor) loader.loadClass(StateGraphProcessor.class.getName())
                 .getDeclaredConstructor().newInstance();
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();

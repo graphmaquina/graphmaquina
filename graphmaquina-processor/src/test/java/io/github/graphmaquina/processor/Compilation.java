@@ -47,6 +47,15 @@ final class Compilation {
     /** The option that has javac run no annotation processor. */
     static final String NO_PROCESSING = "-proc:none";
 
+    /** The option of javac that runs the annotation processors and compiles nothing. */
+    static final String ONLY_PROCESSING = "-proc:only";
+
+    /** The option of javac that compiles, unprocessed, the sources it finds on the source path. */
+    static final String IMPLICIT_CLASSES = "-implicit:class";
+
+    /** The options of javac that make an error of every warning the project does not accept. */
+    static final List<String> STRICT = List.of("-Xlint:all,-serial", "-Werror");
+
     /** How javac words its refusal of a name it does not resolve. */
     static final String CANNOT_FIND_SYMBOL = "cannot find symbol";
 
@@ -340,7 +349,7 @@ final class Compilation {
      * and the processor did.
      */
     static Result compileWithImplicitSources(Prepared prepared, List<TypeName> explicit) {
-        return compileWithSourcePath(prepared, explicit, List.of("-implicit:class"));
+        return compileWithSourcePath(prepared, explicit, List.of(IMPLICIT_CLASSES));
     }
 
     /**
@@ -474,7 +483,7 @@ final class Compilation {
     }
 
     /** The option that names the manifest the generator wrote for {@code prepared}. */
-    private static String manifestOption(Prepared prepared) {
+    static String manifestOption(Prepared prepared) {
         return "-Agraphmaquina.annotationManifest=" + prepared.generation().annotationManifest();
     }
 
@@ -492,8 +501,8 @@ final class Compilation {
         options.addAll(List.of(
                 "-d", request.classesOutput().toString(),
                 "-s", request.processorSourcesOutput().toString(),
-                "-encoding", request.encoding().name(),
-                "-Xlint:all,-serial", "-Werror"));
+                "-encoding", request.encoding().name()));
+        options.addAll(STRICT);
         return options;
     }
 

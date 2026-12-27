@@ -122,7 +122,7 @@ class ProcessorScaleTest {
         Map<TypeName, String> fluent = project(1, STATES - 1);
         Map<TypeName, String> setter = project(1, STATES - 1);
         TypeName entity = Part.ENTITY.of(0);
-        setter.put(entity, setter.get(entity).replace("public void status(", "public void setStatus("));
+        setter.put(entity, setter.get(entity).replace("public void status(", Fixtures.STATUS_WRITER));
 
         int probingOneWriterName = listings(setter, entity);
         int probingTwoWriterNames = listings(fluent, entity);

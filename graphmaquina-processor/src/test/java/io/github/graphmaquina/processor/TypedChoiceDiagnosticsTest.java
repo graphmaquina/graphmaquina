@@ -63,7 +63,7 @@ class TypedChoiceDiagnosticsTest {
 
     @Test
     void aChoiceThatReturnsNeitherAnOutcomeNorAChoiceEligibilityIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 PUBLISH_CHOICE
                 + "    " + FacadeTexts.ELIGIBILITY + " pick(Doc doc);\n"));
 
@@ -76,7 +76,7 @@ class TypedChoiceDiagnosticsTest {
     @ParameterizedTest
     @EnumSource
     void aChoiceThatTakesAnythingButTheEntityAndOneInputIsRefused(Misshapen choice) {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 PUBLISH_CHOICE + "    " + choice.declaration() + ";\n"));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick must be declared as pick(Doc) or pick(Doc, I), the"
@@ -101,7 +101,7 @@ class TypedChoiceDiagnosticsTest {
     /** The method is read as neither a check nor a choice, so its result is no further error. */
     @Test
     void aChoiceOnACheckIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 PUBLISH_CHOICE
                 + FacadeTexts.PUBLISH_CHECK
                 + "    " + FacadeTexts.ELIGIBILITY + " canPublish(Doc doc);\n"));
@@ -113,7 +113,7 @@ class TypedChoiceDiagnosticsTest {
 
     @Test
     void aChoiceOfNoCandidateIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 choice(PICK, Parameters.ENTITY)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick names no candidate: a Choice names at least one"
@@ -122,7 +122,7 @@ class TypedChoiceDiagnosticsTest {
 
     @Test
     void aChoiceThatNamesACandidateTwiceIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 choice(PICK, Parameters.ENTITY, TypedFixtures.PUBLISH, TypedFixtures.PUBLISH)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick names PUBLISH twice: a Choice names each candidate"
@@ -131,7 +131,7 @@ class TypedChoiceDiagnosticsTest {
 
     @Test
     void aChoiceOfAnIdentifierNoEdgeDeclaresIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 choice(PICK, Parameters.ENTITY, TypedFixtures.PUBLISH, TypedFixtures.ARCHIVE)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick names ARCHIVE, which no edge of Docs declares: each"
@@ -153,7 +153,7 @@ class TypedChoiceDiagnosticsTest {
 
     @Test
     void aChoiceWithoutTheInputOfACandidatesOperationIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.INPUT,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.INPUT,
                 choice(PICK, Parameters.ENTITY, TypedFixtures.PUBLISH)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick names PUBLISH, which publish executes with an input"
@@ -163,7 +163,7 @@ class TypedChoiceDiagnosticsTest {
 
     @Test
     void aChoiceWithAnInputACandidatesOperationDoesNotTakeIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 choice(PICK, Parameters.INPUT, TypedFixtures.PUBLISH)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick names PUBLISH, which publish executes with no input,"
@@ -173,7 +173,7 @@ class TypedChoiceDiagnosticsTest {
 
     @Test
     void aChoiceWithAnotherInputTypeThanACandidatesOperationIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.INPUT,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.INPUT,
                 choice(PICK, Parameters.WIDER_INPUT, TypedFixtures.PUBLISH)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick names PUBLISH, which publish executes with an input"
@@ -187,7 +187,7 @@ class TypedChoiceDiagnosticsTest {
      */
     @Test
     void aChoiceOfAnOperationRefusedForItsSignatureReportsThatRefusalAlone() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.TWO_INPUTS,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.TWO_INPUTS,
                 choice(PICK, Parameters.ENTITY, TypedFixtures.PUBLISH)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG504
@@ -213,7 +213,7 @@ class TypedChoiceDiagnosticsTest {
 
     @Test
     void aChoiceOnADefaultMethodIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY, """
                     @DocsGraph.Choice(PUBLISH)
                     default Outcome<Doc, DocStatus, DocTransition> pick(Doc doc) {
                         throw new UnsupportedOperationException();
@@ -228,7 +228,7 @@ class TypedChoiceDiagnosticsTest {
     /** A method of {@code Machine} is implemented by the companion already, so it can be no choice. */
     @Test
     void aChoiceOnARedeclarationOfAMachineMethodIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 choice(CompanionMembers.REEVALUATE, Parameters.ENTITY, TypedFixtures.PUBLISH)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG504
@@ -253,21 +253,9 @@ class TypedChoiceDiagnosticsTest {
                 result.errors(), result.describe());
     }
 
-    /**
-     * The minimal fixture with {@code parameters} as those of its operation and {@code members} declared after it.
-     * Its identifiers gain {@code FAIL} and {@code ARCHIVE}, which no edge declares.
-     */
-    private static Map<TypeName, String> minimal(Parameters parameters, String members) {
-        Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH, FAIL, ARCHIVE }\n");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE,
-                "    " + FacadeTexts.OUTCOME + " publish(" + parameters + ");\n" + members));
-        return sources;
-    }
-
     /** The choice {@code name} of {@code candidates}, which takes {@code parameters}, under the result that runs it. */
     private static String choice(MemberName name, Parameters parameters, TransitionName... candidates) {
-        return "    @DocsGraph.Choice(" + TypedChoiceGenerationTest.listed(candidates) + ")\n    "
-                + FacadeTexts.OUTCOME + " " + name + "(" + parameters + ");\n";
+        return TypedChoiceGenerationTest.choice(TypedChoiceGenerationTest.Answer.OUTCOME,
+                name + "(" + parameters + ")", candidates);
     }
 }

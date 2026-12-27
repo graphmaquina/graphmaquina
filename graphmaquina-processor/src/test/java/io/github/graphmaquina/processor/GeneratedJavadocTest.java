@@ -74,7 +74,7 @@ class GeneratedJavadocTest {
                 TypedChoiceGenerationTest.choice(TypedChoiceGenerationTest.Answer.OUTCOME,
                         TypedChoiceGenerationTest.REVIEW_WITH_A_VERDICT, candidates)
                 + TypedChoiceGenerationTest.choice(TypedChoiceGenerationTest.Answer.ELIGIBILITY,
-                        "canReview(Doc doc)", candidates));
+                        TypedChoiceGenerationTest.CAN_REVIEW, candidates));
 
         assertEquals("", javadoc(sources, doclint));
     }

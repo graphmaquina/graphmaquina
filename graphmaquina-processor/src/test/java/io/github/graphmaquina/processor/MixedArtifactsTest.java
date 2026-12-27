@@ -46,7 +46,7 @@ class MixedArtifactsTest {
             """);
 
     /** A consumer whose set holds the producer's machine. */
-    private static final Map<TypeName, String> SHELF = Map.of(new TypeName("cons.Shelf"), """
+    private static final Map<TypeName, String> SHELF = Map.of(ConsTypes.SHELF, """
             package cons;
             import fx.Docs;
             import io.github.graphmaquina.annotation.StateGraphs;
@@ -109,7 +109,7 @@ class MixedArtifactsTest {
         Compilation.Result result = Compilation.compileTyped(SHELF, List.of(jar, facade));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated(new TypeName("cons.ShelfRuntime")), result.describe());
+        assertTrue(result.hasGenerated(ConsTypes.SHELF_RUNTIME), result.describe());
     }
 
     /**
@@ -222,7 +222,7 @@ class MixedArtifactsTest {
             copy(producer.request().sourcesOutput(), archive);
         }
         return Compilation.compileWithoutLifecycle(Compilation.prepare(consumer),
-                List.of("-sourcepath", sources.toString(), "-implicit:class"));
+                List.of("-sourcepath", sources.toString(), Compilation.IMPLICIT_CLASSES));
     }
 
     /** Puts the class file {@code classes} holds of {@code type} in the place of the one in {@code jar}. */

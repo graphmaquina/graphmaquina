@@ -66,6 +66,11 @@ final class FxTypes {
     static final TypeName DOC_SERVICE = new TypeName("fx.DocService");
     static final TypeName MARK = new TypeName("fx.Mark");
     static final TypeName FAKE = new TypeName("fx.Fake");
+    static final TypeName CONDITIONS = new TypeName("fx.Conditions");
+    static final TypeName OTHER = new TypeName("fx.Other");
+    static final TypeName STAGES = new TypeName("fx.Stages");
+    static final TypeName TEXTS = new TypeName("fx.Texts");
+    static final TypeName EXTERNAL = new TypeName("fx.external");
     static final TypeName OTHER_MARKER = new TypeName("fx.OtherMarker");
     static final TypeName BROKEN = new TypeName("fx.Broken");
     static final TypeName UNAVAILABLE = new TypeName("fx.Unavailable");

@@ -82,8 +82,8 @@ class GeneratedNamingTest {
     @Test
     void machineAndSetNamesNormalizeWithoutChangingTheirHandwrittenInterfaces() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(new TypeName("fx._Docs"), sources.remove(FxTypes.DOCS)
-                .replace("interface Docs ", "interface _Docs "));
+        TypeName docs = new TypeName("fx._Docs");
+        sources.put(docs, Fixtures.docsNamed(docs.simpleName(), sources.remove(FxTypes.DOCS)));
         sources.put(FxTypes.UNDERSCORE_LIBRARY, libraryNamed(FxTypes.UNDERSCORE_LIBRARY.simpleName())
                 .replace("Docs docs()", "_Docs docs()"));
         Compilation.Result result = Compilation.compileTyped(sources);

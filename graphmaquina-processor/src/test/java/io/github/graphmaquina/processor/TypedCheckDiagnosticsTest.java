@@ -37,17 +37,12 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkOfARecoveryRouteIsNotExecutedByAnyOperation() {
-        Map<TypeName, String> sources = minimal(Parameters.ENTITY,
+        Map<TypeName, String> sources = TypedFixtures.minimal(Parameters.ENTITY,
                 check(new TransitionName("FAIL"), new MemberName("canFail"), Parameters.ENTITY));
         sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, FAILED }\n");
-        sources.put(FxTypes.UNAVAILABLE, Fixtures.PACKAGE
-                + "public record Unavailable() implements io.github.graphmaquina.api.FailureKind { }\n");
-        String docs = Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
-                EdgeElements.FAIL_AS_RECOVERY);
-        sources.put(FxTypes.DOCS, docs
-                .replace(FacadeTexts.ENDS_PUBLISHED, "terminals = {PUBLISHED, FAILED}")
-                .replace(FacadeTexts.DECLARATION,
-                        "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\n" + FacadeTexts.DECLARATION));
+        Fixtures.recoverByFailing(sources);
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
+                .replace(FacadeTexts.ENDS_PUBLISHED, "terminals = {PUBLISHED, FAILED}"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -73,7 +68,7 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkOfAnUndeclaredIdentifierIsNotExecutedByAnyOperation() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 check(TypedFixtures.ARCHIVE, new MemberName("canArchive"), Parameters.ENTITY)));
 
         assertTrue(result.hasError(DiagnosticCode.SG512), result.describe());
@@ -84,7 +79,7 @@ class TypedCheckDiagnosticsTest {
     /** The operation is refused for its signature, and only that refusal is reported: its check adds no SG512. */
     @Test
     void checkOfAnOperationRefusedForItsSignatureReportsThatRefusalAlone() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.TWO_INPUTS,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.TWO_INPUTS,
                 check(TypedFixtures.PUBLISH, CAN_PUBLISH, Parameters.ENTITY)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG504
@@ -96,7 +91,7 @@ class TypedCheckDiagnosticsTest {
     /** The operation is refused for an error of its edge, and only that error is reported: its check adds no SG512. */
     @Test
     void checkOfAnOperationRefusedForItsEdgeReportsThatErrorAlone() {
-        Map<TypeName, String> sources = minimal(Parameters.ENTITY,
+        Map<TypeName, String> sources = TypedFixtures.minimal(Parameters.ENTITY,
                 check(TypedFixtures.PUBLISH, CAN_PUBLISH, Parameters.ENTITY));
         sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
                 EdgeElements.FAILS_ON_EXCEPTION));
@@ -109,7 +104,7 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkWithoutTheOperationsInputMismatchesItsOperation() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.INPUT,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.INPUT,
                 check(TypedFixtures.PUBLISH, CAN_PUBLISH, Parameters.ENTITY)));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
@@ -120,7 +115,7 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkWithAnExtraInputMismatchesItsOperation() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 check(TypedFixtures.PUBLISH, CAN_PUBLISH, Parameters.INPUT)));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
@@ -131,7 +126,7 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkWithAnotherEntityMismatchesItsOperation() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 check(TypedFixtures.PUBLISH, CAN_PUBLISH, Parameters.ANOTHER_ENTITY)));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
@@ -139,7 +134,7 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkWithAnotherInputTypeMismatchesItsOperation() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.INPUT,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.INPUT,
                 check(TypedFixtures.PUBLISH, CAN_PUBLISH, Parameters.WIDER_INPUT)));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
@@ -147,7 +142,7 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkWithAnotherReturnMismatchesItsOperation() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 FacadeTexts.PUBLISH_CHECK + "    " + FacadeTexts.OUTCOME + CAN_PUBLISH_A_DOC));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
@@ -156,7 +151,7 @@ class TypedCheckDiagnosticsTest {
     /** The operation takes a {@code String[]}, so only the varargs of the check sets it apart. */
     @Test
     void varargsCheckMismatchesItsOperation() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ARRAY_INPUT,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ARRAY_INPUT,
                 check(TypedFixtures.PUBLISH, CAN_PUBLISH, Parameters.VARARGS)));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
@@ -168,7 +163,7 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkWithAMethodTypeParameterMismatchesItsOperation() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 FacadeTexts.PUBLISH_CHECK + "    <X> " + FacadeTexts.ELIGIBILITY + CAN_PUBLISH_A_DOC));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
@@ -176,7 +171,7 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void twoChecksOfOneOperationAreRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 check(TypedFixtures.PUBLISH, CAN_PUBLISH, Parameters.ENTITY)
                         + check(TypedFixtures.PUBLISH, new MemberName("mayPublish"), Parameters.ENTITY)));
 
@@ -203,7 +198,8 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkOnADefaultMethodIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY, FacadeTexts.PUBLISH_CHECK + """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
+                FacadeTexts.PUBLISH_CHECK + """
                     default io.github.graphmaquina.api.Eligibility<Doc, DocStatus, DocTransition> canPublish(Doc doc) {
                         throw new UnsupportedOperationException();
                     }
@@ -218,7 +214,7 @@ class TypedCheckDiagnosticsTest {
     /** A method of {@code Machine} is implemented by the companion already, so it can be no check. */
     @Test
     void checkOnARedeclarationOfAMachineMethodIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal(Parameters.ENTITY,
                 FacadeTexts.PUBLISH_CHECK + "    " + FacadeTexts.OUTCOME + " reevaluate(Doc doc);\n"));
 
         assertEquals(List.of("[" + DiagnosticCode.SG504
@@ -243,21 +239,8 @@ class TypedCheckDiagnosticsTest {
                 result.errors(), result.describe());
     }
 
-    /**
-     * The minimal fixture with {@code parameters} as those of its operation and {@code members} declared after it.
-     * Its identifiers gain {@code FAIL} and {@code ARCHIVE}, which no edge declares.
-     */
-    private static Map<TypeName, String> minimal(Parameters parameters, String members) {
-        Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH, FAIL, ARCHIVE }\n");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE,
-                "    " + FacadeTexts.OUTCOME + " publish(" + parameters + ");\n" + members));
-        return sources;
-    }
-
     /** The check {@code name} of {@code id}, which takes {@code parameters}, over the types of the minimal machine. */
     private static String check(TransitionName id, MemberName name, Parameters parameters) {
-        return "    @DocsGraph.Check(id = " + id + ")\n    " + FacadeTexts.ELIGIBILITY + " " + name + "("
-                + parameters + ");\n";
+        return FacadeTexts.checkOf(id) + name + "(" + parameters + ");\n";
     }
 }

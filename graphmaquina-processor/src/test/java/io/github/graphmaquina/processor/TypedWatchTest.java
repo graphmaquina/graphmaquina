@@ -258,10 +258,7 @@ class TypedWatchTest {
                 package fx;
                 public enum NoteStatus { OPEN, FILED }
                 """);
-        extended.put(FxTypes.NOTE_TRANSITION, """
-                package fx;
-                public enum NoteTransition { FILE }
-                """);
+        extended.put(FxTypes.NOTE_TRANSITION, Fixtures.NOTE_TRANSITION);
         extended.put(FxTypes.NOTE, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;

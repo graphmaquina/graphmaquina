@@ -117,7 +117,7 @@ class CompanionNamesTest {
     void anEnumWhoseNameTheFacadeInheritsTwiceIsWrittenQualified() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.remove(FxTypes.DOC_STATUS);
-        sources.put(new TypeName("fx.Stages"),
+        sources.put(FxTypes.STAGES,
                 "package fx;\npublic interface Stages { enum DocStatus { DRAFT, PUBLISHED } }\n");
         sources.put(new TypeName("fx.Legacy"), "package fx;\npublic interface Legacy { enum DocStatus { OLD } }\n");
         sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("DocStatus", "Stages.DocStatus"));
@@ -135,9 +135,8 @@ class CompanionNamesTest {
     /** Refuses {@code sources}, whose facade takes an {@code external.Verdict} beside a type {@code fx.external}. */
     private static void assertHidden(Map<TypeName, String> sources) {
         sources.put(FxTypes.VERDICT, Fixtures.VERDICT);
-        sources.put(new TypeName("fx.external"), "package fx;\npublic final class external { }\n");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replaceFirst("import static",
-                "import external.Verdict;\nimport static"));
+        sources.put(FxTypes.EXTERNAL, Fixtures.HIDING_EXTERNAL);
+        sources.put(FxTypes.DOCS, Fixtures.importing("import external.Verdict;\n", sources.get(FxTypes.DOCS)));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
