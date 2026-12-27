@@ -5,6 +5,7 @@ import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.fixtures.OrderGraphs.CANCEL_ORDER;
 import static io.github.graphmaquina.fixtures.OrderGraphs.PACK_ITEM;
 import static io.github.graphmaquina.fixtures.OrderGraphs.SHIP_ORDER;
+import static io.github.graphmaquina.fixtures.OrderNames.CANCEL_ORDER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;

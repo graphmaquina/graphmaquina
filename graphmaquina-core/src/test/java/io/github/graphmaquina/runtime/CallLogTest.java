@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.api.AutomaticStep;
 import io.github.graphmaquina.api.CallFailure;
 import io.github.graphmaquina.api.CallPhase;
+import io.github.graphmaquina.api.CallRequest;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.IgnoreReason;
@@ -37,6 +38,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LogLines;
+import io.github.graphmaquina.internal.Texts;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -287,7 +289,7 @@ class CallLogTest {
         CallLog call = CallLog.open(backend, Optional.empty());
         CallLog reaction = CallLog.open(backend, Optional.of(call.id()));
         call.start(DOCS, SUBMIT.name());
-        reaction.start(DOCS, "reevaluate");
+        reaction.start(DOCS, Texts.describe(CallRequest.REEVALUATE));
         assertEquals(List.of(
                 "DEBUG call=" + call.id() + " start Doc/DocStatus SUBMIT",
                 "DEBUG call=" + reaction.id() + " start Doc/DocStatus reevaluate trigger=" + call.id()),

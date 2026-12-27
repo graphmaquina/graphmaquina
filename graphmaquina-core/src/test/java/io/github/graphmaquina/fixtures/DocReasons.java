@@ -11,6 +11,7 @@ public final class DocReasons {
     public static final String PUBLICATION_ARCHIVED = "a publication is archived";
     public static final String PUBLISHED_ONLY_ARCHIVES = "published only archives";
     public static final String NOT_YET = "not yet";
+    public static final String ALREADY_IN_REVIEW = "it is in review already";
 
     private DocReasons() { }
 }

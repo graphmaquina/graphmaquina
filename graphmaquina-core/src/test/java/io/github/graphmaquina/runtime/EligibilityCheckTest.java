@@ -8,6 +8,7 @@ import static io.github.graphmaquina.fixtures.DocParts.B_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.C_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.REMOTE_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.fixtures.DocReasons.ALREADY_IN_REVIEW;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -119,13 +120,13 @@ class EligibilityCheckTest {
     @Test
     void perIdentifierRejectionReasonWins() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
-                .reject(REVIEW, SUBMIT, "it is in review already")
+                .reject(REVIEW, SUBMIT, ALREADY_IN_REVIEW)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         Doc doc = new Doc("1", REVIEW);
-        assertEquals(new Eligibility.Ineligible<>(doc, REVIEW, SUBMIT, "it is in review already",
+        assertEquals(new Eligibility.Ineligible<>(doc, REVIEW, SUBMIT, ALREADY_IN_REVIEW,
                 RejectionKind.NO_TRANSITION, Optional.empty()),
                 DocMachines.registry(graph).of(DOCS).eligibility(doc, SUBMIT));
     }

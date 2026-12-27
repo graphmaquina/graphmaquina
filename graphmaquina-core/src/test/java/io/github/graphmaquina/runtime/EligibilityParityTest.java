@@ -111,7 +111,7 @@ class EligibilityParityTest {
     /** A review that refuses SUBMIT for a reason of its own and every other identifier for the default one. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> reasoned() {
         return docStates()
-                .reject(REVIEW, SUBMIT, "it is in review already")
+                .reject(REVIEW, SUBMIT, DocReasons.ALREADY_IN_REVIEW)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -162,7 +162,7 @@ class EligibilityParityTest {
                 question("no edge", bare, DRAFT, PUBLISH,
                         Refusal.of(DRAFT, PUBLISH, NO_TRANSITION, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED)),
                 question("reason of the identifier", reasoned, REVIEW, SUBMIT,
-                        Refusal.of(REVIEW, SUBMIT, NO_TRANSITION, "it is in review already")),
+                        Refusal.of(REVIEW, SUBMIT, NO_TRANSITION, DocReasons.ALREADY_IN_REVIEW)),
                 question("otherwise", reasoned, REVIEW, DISCARD,
                         Refusal.of(REVIEW, DISCARD, NO_TRANSITION, DocReasons.REVIEW_PUBLISHED)),
                 question("terminal state with no policy", bare, ARCHIVED, SUBMIT,

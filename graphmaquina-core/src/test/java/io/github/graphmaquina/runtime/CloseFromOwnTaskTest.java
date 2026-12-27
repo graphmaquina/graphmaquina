@@ -10,6 +10,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -123,7 +124,7 @@ class CloseFromOwnTaskTest {
         MachineRegistry registry = registry(closingDocs(new AtomicReference<>(), new CopyOnWriteArrayList<>()));
         CompletableFuture<String> closing = registry.of(DOCS).supplyAsync(() -> {
             registry.close();
-            return "closed";
+            return UNREACHED;
         });
         ExecutionException error = assertThrows(ExecutionException.class, () -> closing.get(5, TimeUnit.SECONDS));
         assertEquals(REFUSAL, assertInstanceOf(IllegalStateException.class, error.getCause()).getMessage());
@@ -154,7 +155,7 @@ class CloseFromOwnTaskTest {
         CompletableFuture<String> closing = registry.of(DOCS).async().execute(new Doc("1", DRAFT), SUBMIT)
                 .thenApply((Outcome<Doc, DocStatus, DocTransition> outcome) -> {
                     registry.close();
-                    return "closed";
+                    return UNREACHED;
                 });
         registered.countDown();
         ExecutionException error = assertThrows(ExecutionException.class, () -> closing.get(5, TimeUnit.SECONDS));
