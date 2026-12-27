@@ -141,7 +141,11 @@ class CompilationSettingsFunctionalTest {
                 processorSourcesOutput);
         assertTrue(fixture.inventoryIsSealed(MAIN));
 
-        fixture.relocateClassOutput("elsewhere/classes");
+        fixture.appendToBuildScript("""
+                tasks.named<JavaCompile>("compileJava") {
+                    destinationDirectory = layout.buildDirectory.dir("elsewhere/classes")
+                }
+                """);
 
         BuildResult movedClasses = fixture.run(CLASSES, GradleOption.STACKTRACE);
 

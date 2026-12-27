@@ -245,7 +245,7 @@ public final class PluginFixture {
      * <p>The fixture is bound to the root project, which has only a settings file: no build script, no plugin, and
      * so no build output. The helpers that read or rewrite the build script, or read what a build leaves under
      * {@code build}, target files of the root this build never has, so they do not apply to it:
-     * {@link #appendToBuildScript}, {@link #replaceInBuildScript}, {@link #relocateClassOutput},
+     * {@link #appendToBuildScript}, {@link #replaceInBuildScript},
      * {@link #addRunScenario}, {@link #replaceGeneratorWithOneThatReports}, {@link #writeSources},
      * {@link #jarContains}, {@link #localExports}, {@link #publishedOrigin}, {@link #request},
      * {@link #manifestDependencies}, {@link #inventoryIsSealed} and the like. Nor do the reporting helpers, though
@@ -385,23 +385,6 @@ public final class PluginFixture {
                 tasks.named<JavaCompile>("compileJava").get()
                 tasks.named<JavaCompile>("compileTestJava").get()
                 """));
-    }
-
-    /**
-     * Moves the class output of the main compilation, by appending what a build script would have carried from
-     * the start.
-     *
-     * @param relativePath the new destination directory, relative to the build directory
-     * @throws IOException if the build script cannot be rewritten
-     */
-    public void relocateClassOutput(String relativePath) throws IOException {
-        Path script = directory.resolve(BUILD_SCRIPT);
-        Files.writeString(script, Files.readString(script, StandardCharsets.UTF_8) + """
-
-                tasks.named<JavaCompile>("compileJava") {
-                    destinationDirectory = layout.buildDirectory.dir("%s")
-                }
-                """.formatted(relativePath), StandardCharsets.UTF_8);
     }
 
     /**
