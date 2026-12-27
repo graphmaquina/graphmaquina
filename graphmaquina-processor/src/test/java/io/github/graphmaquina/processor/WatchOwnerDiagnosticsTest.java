@@ -30,7 +30,7 @@ class WatchOwnerDiagnosticsTest {
     /** The refusal names the watch, at the line that opens it. */
     @Test
     void neitherOwnerNorLookupIsRefusedAtTheWatch() {
-        Map<TypeName, String> sources = sources("");
+        Map<TypeName, String> sources = OwnerElements.NEITHER.sources();
         Compilation.Result result = compile(sources);
 
         assertErrors(List.of(NEITHER), result);
@@ -41,32 +41,30 @@ class WatchOwnerDiagnosticsTest {
     /** Both elements resolve on their own, yet the watch reports only that it declares both. */
     @Test
     void bothOwnerAndLookupAreRefusedWithNothingElse() {
-        assertErrors(List.of(BOTH),
-                compile(sources("owner = ItemRefs.Order.class, ownerLookup = OrderLookupsRefs.OrderOf.class,")));
+        assertErrors(List.of(BOTH), compile(OwnerElements.ORDER_AND_ORDER_OF.sources()));
     }
 
     /** {@code owner} names a property of the order, not of the item, which is never resolved once both are declared. */
     @Test
     void bothWithAWrongOwnerAreStillRefusedWithNothingElse() {
-        assertErrors(List.of(BOTH),
-                compile(sources("owner = OrderRefs.Id.class, ownerLookup = OrderLookupsRefs.OrderOf.class,")));
+        assertErrors(List.of(BOTH), compile(OwnerElements.WRONG_OWNER_AND_ORDER_OF.sources()));
     }
 
     @Test
     void anEmptyOwnerArrayIsNoOwner() {
-        assertErrors(List.of(NEITHER), compile(sources("owner = {},")));
+        assertErrors(List.of(NEITHER), compile(OwnerElements.EMPTY_OWNER.sources()));
     }
 
     @Test
     void twoLookupsAreTooManyValues() {
         assertErrors(List.of("[" + DiagnosticCode.SG607 + "] ownerLookup declares 2 values but holds one at most"),
-                compile(sources("ownerLookup = {OrderLookupsRefs.OrderOf.class, OrderLookupsRefs.NoOrder.class},")));
+                compile(OwnerElements.TWO_LOOKUPS.sources()));
     }
 
     @Test
     void twoOwnerPropertiesAreTooManyValues() {
         assertErrors(List.of("[" + DiagnosticCode.SG607 + "] owner declares 2 values but holds one at most"),
-                compile(sources("owner = {ItemRefs.Order.class, ItemRefs.PlacedIn.class},")));
+                compile(OwnerElements.TWO_OWNERS.sources()));
     }
 
     /** {@code unrelated} takes the order rather than the item, so it is no lookup of an item's owner. */
@@ -74,13 +72,13 @@ class WatchOwnerDiagnosticsTest {
     void aLookupWithTheWrongSignatureNamesTheOneItNeeds() {
         assertErrors(List.of("[" + DiagnosticCode.SG505 + "] no exported lookup named unrelated on shop.OrderLookups"
                 + " has the signature this machine needs; expected Optional<Order> unrelated(Item)"),
-                compile(sources("ownerLookup = OrderLookupsRefs.Unrelated.class,")));
+                compile(OwnerElements.UNRELATED.sources()));
     }
 
     /** A watch with no owner still has its rules read, and a watch without rules is reported as one. */
     @Test
     void theRestOfAWatchWithoutAnOwnerIsStillRead() {
-        Map<TypeName, String> sources = sources("");
+        Map<TypeName, String> sources = OwnerElements.NEITHER.sources();
         sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS),
                 "rules = @OrdersItems.When(allIn = ItemStatus.PACKED, transition = SHIP)", "rules = {}"));
 
@@ -95,13 +93,6 @@ class WatchOwnerDiagnosticsTest {
 
     private static Compilation.Result compile(Map<TypeName, String> sources) {
         return Compilation.compileTyped(sources);
-    }
-
-    /** The fixture, whose watch declares {@code owner} in place of its owner line. */
-    private static Map<TypeName, String> sources(String owner) {
-        Map<TypeName, String> sources = FixtureSources.watchOwner();
-        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS), FixtureSources.OWNER_LOOKUP, owner));
-        return sources;
     }
 
     /** The line of {@code source}, counted from 1, on which {@code text} starts. */
