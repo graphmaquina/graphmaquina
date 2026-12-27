@@ -125,32 +125,32 @@ final class ManifestChecks {
     private static Optional<String> versions(CompileManifest manifest) {
         ToolVersion tool = ToolVersion.current();
         if (manifest.schemaVersion() != GenerationFiles.SCHEMA_VERSION) {
-            return Optional.of(describeSchema("declares", manifest.schemaVersion()));
+            return Optional.of("declares " + describeSchema(manifest.schemaVersion()));
         }
         if (!manifest.toolVersion().equals(tool)) {
-            return Optional.of(describeTool("was", manifest.toolVersion(), tool));
+            return Optional.of("was " + describeTool(manifest.toolVersion(), tool));
         }
         for (ExportIndex index : manifest.indexes()) {
             String statement = "carries the index of " + index.compilationId();
             if (index.schemaVersion() != GenerationFiles.SCHEMA_VERSION) {
-                return Optional.of(describeSchema(statement + " at", index.schemaVersion()));
+                return Optional.of(statement + " at " + describeSchema(index.schemaVersion()));
             }
             if (!index.toolVersion().equals(tool)) {
-                return Optional.of(describeTool(statement + ",", index.toolVersion(), tool));
+                return Optional.of(statement + ", " + describeTool(index.toolVersion(), tool));
             }
         }
         return Optional.empty();
     }
 
-    /** Ends {@code statement}, about a file of the schema {@code version}, which this processor does not read. */
-    private static String describeSchema(String statement, int version) {
-        return statement + " schema version " + version + ", but this processor reads version "
+    /** Refuses a file of the schema {@code version}, which this processor does not read. */
+    private static String describeSchema(int version) {
+        return "schema version " + version + ", but this processor reads version "
                 + GenerationFiles.SCHEMA_VERSION;
     }
 
-    /** Ends {@code statement}, about a file that {@code writer} wrote, which is not {@code tool}, this one. */
-    private static String describeTool(String statement, ToolVersion writer, ToolVersion tool) {
-        return statement + " written by StateGraph " + writer + ", but this processor is StateGraph " + tool;
+    /** Refuses a file that {@code writer} wrote, which is not {@code tool}, this one. */
+    private static String describeTool(ToolVersion writer, ToolVersion tool) {
+        return "written by StateGraph " + writer + ", but this processor is StateGraph " + tool;
     }
 
     /** One name may be claimed once. Two indexes claiming it would make the owner of a declaration ambiguous. */
