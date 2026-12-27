@@ -233,24 +233,23 @@ final class SetModelBuilder {
             MachineName machine = ElementNames.machine(accessor.machine().types().facade());
             for (WatchModel watch : accessor.machine().watches()) {
                 if (!seen.contains(ElementNames.type(watch.peer().facade()))) {
-                    diagnostics.error(DiagnosticCode.SG510, describeMissing(
-                            Refusals.describeWatch(machine, watch.state()) + " points to", watch.peer(), type),
-                            type, set);
+                    diagnostics.error(DiagnosticCode.SG510, Refusals.describeWatch(machine, watch.state())
+                            + " points to " + describeMissing(watch.peer(), type), type, set);
                 }
             }
             for (SubmachineModel submachine : accessor.machine().submachines()) {
                 if (!seen.contains(ElementNames.type(submachine.child().facade()))) {
-                    diagnostics.error(DiagnosticCode.SG806, describeMissing(
-                            "the sub-machine of " + EdgeTexts.describeState(machine, submachine.state()) + " is",
-                            submachine.child(), type), type, set);
+                    diagnostics.error(DiagnosticCode.SG806,
+                            "the sub-machine of " + EdgeTexts.describeState(machine, submachine.state()) + " is "
+                            + describeMissing(submachine.child(), type), type, set);
                 }
             }
         }
     }
 
-    /** Ends {@code statement}, about {@code other}, a machine that the set {@code set} lacks. */
-    private static String describeMissing(String statement, MachineTypes other, TypeElement set) {
-        return statement + " " + other.facade().getSimpleName() + ", which is not in " + set.getSimpleName();
+    /** Names {@code other}, a machine that the set {@code set} lacks, and says so. */
+    private static String describeMissing(MachineTypes other, TypeElement set) {
+        return other.facade().getSimpleName() + ", which is not in " + set.getSimpleName();
     }
 
     /**

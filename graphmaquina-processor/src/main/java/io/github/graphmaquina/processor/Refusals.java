@@ -79,18 +79,17 @@ final class Refusals {
 
     /** Refuses {@code peer}, a declaration that is no machine or whose machine types do not resolve. */
     static String describeNoPeer(TypeElement peer) {
-        return describeMachineTypes(describeNoMachine(peer.getQualifiedName()) + " with");
+        return describeNoMachine(peer.getQualifiedName()) + " with " + describeMachineTypes();
     }
 
     /** Refuses {@code facade}, an interface whose machine types do not resolve. */
     static String describeUnresolvedTypes(TypeElement facade) {
-        return describeMachineTypes(facade.getSimpleName() + " does not resolve Machine<E, S, T> to");
+        return facade.getSimpleName() + " does not resolve Machine<E, S, T> to " + describeMachineTypes();
     }
 
-    /** Ends {@code statement} with what the type arguments of {@code Machine} must be. */
-    private static String describeMachineTypes(String statement) {
-        return statement + " a concrete entity type and two distinct enum types for its states and its transition"
-                + " identifiers";
+    /** What the type arguments of {@code Machine} must be. */
+    private static String describeMachineTypes() {
+        return "a concrete entity type and two distinct enum types for its states and its transition identifiers";
     }
 
     /** The type arguments {@code types} gives {@code Machine} and the results over it: {@code <E, S, T>}. */
