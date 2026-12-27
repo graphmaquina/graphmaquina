@@ -2,6 +2,7 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -37,10 +38,7 @@ class BuilderTest {
     enum RivalTransition { GO }
 
     private static GraphDefinition<Doc, DocStatus, DocTransition> docs() {
-        return StateGraph.define(DOCS)
-                .initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
-                .statePolicy(DocStatus.DRAFT, "x").statePolicy(DocStatus.REVIEW, "x")
-                .statePolicy(DocStatus.PUBLISHED, "x")
+        return docStates()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).endTransition()

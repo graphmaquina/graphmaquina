@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.DocParts.CASCADES_ACTION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
@@ -164,7 +165,7 @@ class AutomaticChainCallsTest {
                 .initial(ParentStatus.OPEN).terminal(ParentStatus.DONE)
                 .statePolicy(ParentStatus.OPEN, "a parent completes")
                 .transition(ParentStep.COMPLETE, ParentStatus.OPEN, ParentStatus.DONE)
-                .action("cascades", (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
+                .action(CASCADES_ACTION.value(), (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
                     ctx.cascadeAll(ITEMS, ctx.entity().items, Step.GO, CascadePolicy.FAIL_FAST);
                     return ActionOutcome.ok();
                 })

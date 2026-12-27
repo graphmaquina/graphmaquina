@@ -9,6 +9,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,7 +19,6 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -42,6 +42,9 @@ import org.junit.jupiter.api.Test;
  */
 class CloseFromOwnTaskTest {
 
+    /** What a task that an executor accepts returns. */
+    private static final String RUNS = "runs";
+
     private static final String REFUSAL = "close() was called from a task of the default executor of Doc/DocStatus,"
             + " which it would wait for forever: close the registry from another thread";
 
@@ -51,9 +54,7 @@ class CloseFromOwnTaskTest {
      */
     private static GraphDefinition<Doc, DocStatus, DocTransition> closingDocs(AtomicReference<MachineRegistry> registry,
                                                                              List<Throwable> refusals) {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .action("CloseRegistry", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         try {
@@ -81,7 +82,7 @@ class CloseFromOwnTaskTest {
     /** Asserts that the default executor of {@code registry} still accepts and runs a task. */
     private static void assertOpen(MachineRegistry registry)
             throws InterruptedException, ExecutionException, TimeoutException {
-        assertEquals("runs", registry.of(DOCS).supplyAsync(() -> "runs").get(5, TimeUnit.SECONDS));
+        assertEquals(RUNS, registry.of(DOCS).supplyAsync(() -> RUNS).get(5, TimeUnit.SECONDS));
     }
 
     @Test
@@ -131,9 +132,7 @@ class CloseFromOwnTaskTest {
     @Test
     void aCloseFromADependentThatTheTaskRunsOnCompletingItsFutureIsRefused() throws Exception {
         CountDownLatch registered = new CountDownLatch(1);
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                     .action("Wait", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         try {
@@ -173,7 +172,7 @@ class CloseFromOwnTaskTest {
         holder.set(closedByItsOwnCall);
         assertInstanceOf(Outcome.Applied.class, closedByItsOwnCall.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
         ExecutionException rejected = assertThrows(ExecutionException.class,
-                () -> closedByItsOwnCall.of(DOCS).supplyAsync(() -> "runs").get(5, TimeUnit.SECONDS));
+                () -> closedByItsOwnCall.of(DOCS).supplyAsync(() -> RUNS).get(5, TimeUnit.SECONDS));
         assertInstanceOf(RejectedExecutionException.class, rejected.getCause());
 
         AtomicReference<MachineRegistry> other = new AtomicReference<>();
@@ -183,7 +182,7 @@ class CloseFromOwnTaskTest {
         assertInstanceOf(Outcome.Applied.class,
                 closing.of(DOCS).async().execute(new Doc("2", DRAFT), SUBMIT).get(5, TimeUnit.SECONDS));
         ExecutionException closed = assertThrows(ExecutionException.class,
-                () -> closedByAnother.of(DOCS).supplyAsync(() -> "runs").get(5, TimeUnit.SECONDS));
+                () -> closedByAnother.of(DOCS).supplyAsync(() -> RUNS).get(5, TimeUnit.SECONDS));
         assertInstanceOf(RejectedExecutionException.class, closed.getCause());
         assertEquals(List.of(), refusals);
         assertOpen(closing);

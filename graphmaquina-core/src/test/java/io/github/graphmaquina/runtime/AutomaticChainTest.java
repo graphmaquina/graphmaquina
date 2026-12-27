@@ -15,6 +15,7 @@ import static io.github.graphmaquina.fixtures.AccountTransition.TOUCH;
 import static io.github.graphmaquina.fixtures.Keys.ACCOUNTS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
 import static io.github.graphmaquina.fixtures.StepTexts.described;
+import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -215,7 +216,7 @@ class AutomaticChainTest {
     @Test
     void aRoutedFailureCommitStartsNoChainForThatEntity() {
         verifier.behaviour = (Account target) ->
-                ActionOutcome.failed(AddressFailures.Unverifiable.class, "address cannot be verified");
+                ActionOutcome.failed(AddressFailures.Unverifiable.class, ADDRESS_UNVERIFIABLE);
         Account account = account(NEW, true);
         Outcome<Account, AccountStatus, AccountTransition> outcome = accounts.execute(account, SET_PASSWORD);
         assertEquals(List.of("Done APPLIED COMPLETE_INFO INFO_SET", "Done FAILURE_ROUTED COMPLETE_ADDRESS FLAGGED"),
@@ -228,7 +229,7 @@ class AutomaticChainTest {
     void aContinuingRouteChainsFromTheRecoveryState() {
         AddressVerifier unverifiable = new AddressVerifier();
         unverifiable.behaviour = (Account target) ->
-                ActionOutcome.failed(AddressFailures.Unverifiable.class, "address cannot be verified");
+                ActionOutcome.failed(AddressFailures.Unverifiable.class, ADDRESS_UNVERIFIABLE);
         Account account = account(NEW, true);
         Outcome<Account, AccountStatus, AccountTransition> outcome =
                 machine(onboardingContinuing(unverifiable)).execute(account, SET_PASSWORD);
@@ -245,7 +246,7 @@ class AutomaticChainTest {
     void anApplicationCallFailedByAContinuingRouteChainsFromTheRecoveryState() {
         AddressVerifier unverifiable = new AddressVerifier();
         unverifiable.behaviour = (Account target) ->
-                ActionOutcome.failed(AddressFailures.Unverifiable.class, "address cannot be verified");
+                ActionOutcome.failed(AddressFailures.Unverifiable.class, ADDRESS_UNVERIFIABLE);
         Account account = account(INFO_SET, true);
         Outcome<Account, AccountStatus, AccountTransition> outcome =
                 machine(onboardingContinuing(unverifiable)).advance(account);

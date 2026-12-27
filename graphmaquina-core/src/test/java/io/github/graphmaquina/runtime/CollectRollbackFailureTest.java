@@ -8,6 +8,14 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.FlowKeys.HIDDEN_NOTE;
+import static io.github.graphmaquina.runtime.Role.CHILD;
+import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.ROOT;
+import static io.github.graphmaquina.runtime.Role.SECOND;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -17,12 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CascadePolicy;
 import io.github.graphmaquina.api.FlowEntry;
-import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -47,8 +53,6 @@ import org.junit.jupiter.api.Test;
  * its flow keeps the writes and the hops the stopped rollback had not undone.
  */
 class CollectRollbackFailureTest {
-
-    private static final FlowKey<String> NOTE = FlowKey.of("note", String.class);
 
     /** An identity whose hashCode runs {@link #onHash} once it is armed; it prints by name. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -75,8 +79,8 @@ class CollectRollbackFailureTest {
 
     @Test
     void anIdentityThatStopsACollectRollbackReachesTheActionAsAnAbortOfTheCascade() {
-        Doc root = new Doc("root", DRAFT);
-        Doc child = new Doc("child", REVIEW);
+        Doc root = ROOT.doc(DRAFT);
+        Doc child = CHILD.doc(REVIEW);
         ArmedId childId = new ArmedId("child");
         IllegalStateException hashFailure = new IllegalStateException("identity hash failed during rollback");
         List<RuntimeException> caught = new ArrayList<>();
@@ -101,7 +105,7 @@ class CollectRollbackFailureTest {
             TransitionAbortedException element = assertInstanceOf(TransitionAbortedException.class,
                     thrown.getSuppressed()[0]);
             assertTrue(element.getMessage().contains("the action Publish threw"), element.getMessage());
-            assertEquals(Optional.of("written by the child"), thrown.flow().get(NOTE));
+            assertEquals(Optional.of("written by the child"), thrown.flow().get(HIDDEN_NOTE));
             assertEquals(List.of(root, child), hopEntitiesOf(thrown.flow()));
         }
         assertEquals(List.of(DRAFT, REVIEW), List.of(root.status(), child.status()));
@@ -113,11 +117,9 @@ class CollectRollbackFailureTest {
      */
     private static GraphDefinition<Doc, DocStatus, DocTransition> graphWhoseChildArmsItsIdentityBeforeFailing(
             Doc child, ArmedId childId, IllegalStateException hashFailure, List<RuntimeException> caught) {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         try {
                             ctx.cascadeAll(DOCS, List.of(child), PUBLISH, CascadePolicy.COLLECT);
                         } catch (RuntimeException thrown) {
@@ -127,8 +129,8 @@ class CollectRollbackFailureTest {
                     })
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action("Publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                        ctx.flow().put(NOTE, "written by the child");
+                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        ctx.flow().put(HIDDEN_NOTE, "written by the child");
                         childId.onHash = () -> {
                             throw hashFailure;
                         };
@@ -152,18 +154,16 @@ class CollectRollbackFailureTest {
 
     @Test
     void anIdentityThatStopsANestedCollectRollbackStopsTheEnclosingCollectToo() {
-        Doc root = new Doc("root", DRAFT);
-        Doc first = new Doc("first", DRAFT);
-        Doc second = new Doc("second", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
+        Doc first = FIRST.doc(DRAFT);
+        Doc second = SECOND.doc(DRAFT);
         Doc element = new Doc("element", REVIEW);
         ArmedId elementId = new ArmedId("element");
         IllegalStateException hashFailure = new IllegalStateException("identity hash failed during rollback");
         List<String> ran = new ArrayList<>();
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action("Submit", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(SUBMIT_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ran.add("submit " + ctx.entity().id());
                         try {
                             if (ctx.entity() == root) {
@@ -178,7 +178,7 @@ class CollectRollbackFailureTest {
                     })
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action("Publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(PUBLISH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         ran.add("publish " + ctx.entity().id());
                         elementId.onHash = () -> {
                             elementId.onHash = () -> { };

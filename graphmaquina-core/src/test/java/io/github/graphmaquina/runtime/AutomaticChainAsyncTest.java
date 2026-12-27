@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.StepTexts.described;
+import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -44,6 +45,8 @@ import org.junit.jupiter.api.Test;
  */
 class AutomaticChainAsyncTest {
 
+    private static final String RUNNING_POLICY = "a runner runs";
+
     /** The legs of a relay, from the start S0 to the finish S4. */
     enum Leg { S0, S1, S2, S3, S4 }
 
@@ -86,8 +89,8 @@ class AutomaticChainAsyncTest {
      */
     private StateMachine<Runner, Leg, Run> relay(Duration asyncTimeout) {
         GraphDefinition<Runner, Leg, Run> graph = StateGraph.define(RUNNERS).initial(Leg.S0).terminal(Leg.S4)
-                .statePolicy(Leg.S0, "a runner starts").statePolicy(Leg.S1, "a runner runs")
-                .statePolicy(Leg.S2, "a runner runs").statePolicy(Leg.S3, "a runner runs")
+                .statePolicy(Leg.S0, "a runner starts").statePolicy(Leg.S1, RUNNING_POLICY)
+                .statePolicy(Leg.S2, RUNNING_POLICY).statePolicy(Leg.S3, RUNNING_POLICY)
                 .transition(Run.RUN_1, Leg.S0, Leg.S1).endTransition()
                 .transition(Run.RUN_2, Leg.S1, Leg.S2).automatic()
                     .asyncAction("run2", (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(2)).endTransition()
@@ -159,7 +162,7 @@ class AutomaticChainAsyncTest {
     void aCallAHookRunsOnAnotherThreadIsNotNested() {
         AddressVerifier unverifiable = new AddressVerifier();
         unverifiable.behaviour = (Account target) ->
-                ActionOutcome.failed(AddressFailures.Unverifiable.class, "address cannot be verified");
+                ActionOutcome.failed(AddressFailures.Unverifiable.class, ADDRESS_UNVERIFIABLE);
         List<Outcome<Account, AccountStatus, AccountTransition>> hooked = new ArrayList<>();
         accounts = AccountGraphs.machine(AccountGraphs.onboarding(unverifiable,
                 (Account account) -> hooked.add(accounts.async().advance(account).join())));

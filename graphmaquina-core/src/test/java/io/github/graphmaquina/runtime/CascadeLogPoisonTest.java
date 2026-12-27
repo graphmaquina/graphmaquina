@@ -17,6 +17,7 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Handler;
@@ -27,6 +28,7 @@ import lombok.AccessLevel;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.converter.ConvertWith;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** A fatal TRACE backend cannot make a failed cascade safe to commit when the action catches that Error. */
@@ -70,15 +72,21 @@ class CascadeLogPoisonTest {
         @Override public void close() { }
     }
 
-    private static GraphDefinition<Node, State, Step> graphWhoseRootCatchesTheCascadeError(String scenario,
+    private static final ActionName CASCADE_ACTION = new ActionName("cascade");
+    private static final String STATE_A_POLICY = "GO leaves A";
+
+    /** A cascade of the root one of whose log lines breaks: the rollback of its collected elements, or its poison. */
+    private enum BrokenCascade { COLLECT_ROLLBACK, AGGREGATE, CYCLE, UNKNOWN, EMPTY_UNKNOWN }
+
+    private static GraphDefinition<Node, State, Step> graphWhoseRootCatchesTheCascadeError(BrokenCascade scenario,
             MachineKey<Node, State, Step> key, MachineKey<Missing, State, Step> missing, Node root,
             List<Error> caught) {
         return StateGraph.define(key).initial(State.A).terminal(State.B)
-                .statePolicy(State.A, "GO leaves A")
+                .statePolicy(State.A, STATE_A_POLICY)
                 .transition(Step.GO, State.A, State.B)
                 .guard("allowed", (GuardContext<Node, State, Step> ctx) -> ctx.entity().blocked
                         ? GuardResult.reject("blocked") : GuardResult.pass())
-                .action("cascade", (TransitionContext<Node, State, Step> ctx) -> {
+                .action(CASCADE_ACTION.value(), (TransitionContext<Node, State, Step> ctx) -> {
                     if (ctx.entity() == root) {
                         try {
                             cascadeAsTheScenarioSays(scenario, ctx, key, missing, root);
@@ -90,19 +98,20 @@ class CascadeLogPoisonTest {
                 }).endTransition().build();
     }
 
-    private static void cascadeAsTheScenarioSays(String scenario, TransitionContext<Node, State, Step> ctx,
+    private static void cascadeAsTheScenarioSays(BrokenCascade scenario, TransitionContext<Node, State, Step> ctx,
             MachineKey<Node, State, Step> key, MachineKey<Missing, State, Step> missing, Node root) {
         switch (scenario) {
-            case "cycle" -> ctx.cascade(key, root, Step.GO);
-            case "unknown" -> ctx.cascade(missing, new Missing(), Step.GO);
-            case "empty-unknown" -> ctx.cascadeAll(missing, List.of(), Step.GO, CascadePolicy.COLLECT);
+            case CYCLE -> ctx.cascade(key, root, Step.GO);
+            case UNKNOWN -> ctx.cascade(missing, new Missing(), Step.GO);
+            case EMPTY_UNKNOWN -> ctx.cascadeAll(missing, List.of(), Step.GO, CascadePolicy.COLLECT);
             default -> ctx.cascadeAll(key, root.children, Step.GO, CascadePolicy.COLLECT);
         }
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"collect-rollback", "aggregate", "cycle", "unknown", "empty-unknown"})
-    void catchingAnErrorOfTheCascadeLogStillPreventsCommit(String scenario) {
+    void catchingAnErrorOfTheCascadeLogStillPreventsCommit(
+            @ConvertWith(EnumArgument.class) BrokenCascade scenario) {
         MachineKey<Node, State, Step> key = MachineKey.of(Node.class, State.class, Step.class);
         MachineKey<Missing, State, Step> missing = MachineKey.of(Missing.class, State.class, Step.class);
         Node first = new Node("first", false, List.of());
@@ -113,7 +122,7 @@ class CascadeLogPoisonTest {
         List<Error> caught = new ArrayList<>();
         GraphDefinition<Node, State, Step> graph = graphWhoseRootCatchesTheCascadeError(scenario, key, missing, root,
                 caught);
-        String line = scenario.equals("collect-rollback") ? "collect-rollback" : "depth=0 poison error=";
+        String line = scenario == BrokenCascade.COLLECT_ROLLBACK ? "collect-rollback" : "depth=0 poison error=";
         BreakingHandler handler = new BreakingHandler(line, fatal);
         Logger logger = Logger.getLogger("io.github.graphmaquina.runtime");
         try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
@@ -136,14 +145,21 @@ class CascadeLogPoisonTest {
         }
     }
 
-    private static GraphDefinition<Node, State, Step> graphWhoseRootCollectsItsElements(String scenario,
+    /** The abort a collected element ends in, and the log line that breaks: its rollback, or its poison. */
+    private enum CollectedAbort { CYCLE, DEPTH, CYCLE_POISON, DEPTH_POISON }
+
+    private static boolean cyclic(CollectedAbort scenario) {
+        return scenario == CollectedAbort.CYCLE || scenario == CollectedAbort.CYCLE_POISON;
+    }
+
+    private static GraphDefinition<Node, State, Step> graphWhoseRootCollectsItsElements(CollectedAbort scenario,
             MachineKey<Node, State, Step> key, Node root, List<Error> caught) {
         return StateGraph.define(key).initial(State.A).terminal(State.B)
-                .statePolicy(State.A, "GO leaves A")
+                .statePolicy(State.A, STATE_A_POLICY)
                 .transition(Step.GO, State.A, State.B)
-                .action("cascade", (TransitionContext<Node, State, Step> ctx) -> {
+                .action(CASCADE_ACTION.value(), (TransitionContext<Node, State, Step> ctx) -> {
                     Node node = ctx.entity();
-                    List<Node> elements = scenario.startsWith("cycle") && node == root ? List.of(root) : node.children;
+                    List<Node> elements = cyclic(scenario) && node == root ? List.of(root) : node.children;
                     if (!elements.isEmpty()) {
                         try {
                             ctx.cascadeAll(key, elements, Step.GO, CascadePolicy.COLLECT);
@@ -155,9 +171,12 @@ class CascadeLogPoisonTest {
                 }).endTransition().build();
     }
 
-    private static String lineToBreakFor(String scenario) {
-        return !scenario.endsWith(" poison") ? "collect-rollback" : "poison error=io.github.graphmaquina.error."
-                + (scenario.startsWith("cycle") ? "CascadeCycleException" : "CascadeDepthExceededException");
+    private static String lineToBreakFor(CollectedAbort scenario) {
+        return switch (scenario) {
+            case CYCLE, DEPTH -> "collect-rollback";
+            case CYCLE_POISON -> "poison error=io.github.graphmaquina.error.CascadeCycleException";
+            case DEPTH_POISON -> "poison error=io.github.graphmaquina.error.CascadeDepthExceededException";
+        };
     }
 
     /**
@@ -167,7 +186,8 @@ class CascadeLogPoisonTest {
      */
     @ParameterizedTest
     @ValueSource(strings = {"cycle", "depth", "cycle poison", "depth poison"})
-    void anUnpoisonedCollectAbortStaysPoisonedThroughItsRollbackLine(String scenario) {
+    void anUnpoisonedCollectAbortStaysPoisonedThroughItsRollbackLine(
+            @ConvertWith(EnumArgument.class) CollectedAbort scenario) {
         MachineKey<Node, State, Step> key = MachineKey.of(Node.class, State.class, Step.class);
         Node grandchild = new Node("grandchild", false, List.of());
         Node child = new Node("child", false, List.of(grandchild));
@@ -190,7 +210,7 @@ class CascadeLogPoisonTest {
                 assertEquals(StatesWritten.NONE, failure.statesWritten());
                 assertEquals(List.of(State.A, State.A, State.A),
                         List.of(root.state, child.state, grandchild.state));
-                assertEquals(scenario.equals("depth") ? 2 : 1, caught.size());
+                assertEquals(scenario == CollectedAbort.DEPTH ? 2 : 1, caught.size());
                 for (Error thrown : caught) {
                     assertSame(fatal, thrown);
                 }

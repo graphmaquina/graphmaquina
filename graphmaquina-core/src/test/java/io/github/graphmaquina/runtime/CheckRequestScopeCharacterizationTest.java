@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.runtime.Role.PEER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.GuardContext;
@@ -44,7 +45,8 @@ class CheckRequestScopeCharacterizationTest {
     void everyClockReadOfAnEligibilityCheckKeepsItsRequest() {
         StringBuilder log = new StringBuilder();
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        Doc peer = new Doc("peer", DRAFT);
+        Doc peer = PEER.doc(DRAFT);
+        Doc refused = new Doc("3", DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(DocGraphs.docs(
                 submit -> submit.guard("nested", (GuardContext<Doc, DocStatus, DocTransition> context) -> {
                     log.append("submit:").append(context.now().getEpochSecond()).append(' ');
@@ -55,7 +57,7 @@ class CheckRequestScopeCharacterizationTest {
                 }),
                 discard -> discard.guard("plain", (GuardContext<Doc, DocStatus, DocTransition> context) -> {
                     log.append("discard:").append(context.now().getEpochSecond()).append(' ');
-                    return context.entity().id().equals("3") ? GuardResult.reject("not this one") : GuardResult.pass();
+                    return context.entity() == refused ? GuardResult.reject("not this one") : GuardResult.pass();
                 })))
                 .state(Doc::status, Doc::setStatus).clock(new CountingClock(log)).build();
         self.set(machine);
@@ -65,7 +67,7 @@ class CheckRequestScopeCharacterizationTest {
         String fromCall = drain(log);
         machine.eligibility(new Doc("2", DRAFT), SUBMIT);
         String fromCheck = drain(log);
-        machine.chooseEligibility(new Doc("3", DRAFT), List.of(DISCARD, SUBMIT));
+        machine.chooseEligibility(refused, List.of(DISCARD, SUBMIT));
         String choice = drain(log);
         assertEquals("discard:clock1 1 ", own);
         assertEquals("submit:clock2 2 discard:2 ", fromCall);
