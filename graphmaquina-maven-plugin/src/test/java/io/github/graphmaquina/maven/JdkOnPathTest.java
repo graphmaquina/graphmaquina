@@ -28,8 +28,11 @@ class JdkOnPathTest {
     /** The bare name every search here is for. */
     private static final Executable TOOL = new Executable("tool");
 
-    /** The tool in the directory the process starts in. */
-    private static final Path PROJECT_TOOL = Path.of("project", TOOL.value());
+    /** The directory the process starts in. */
+    private static final Path PROJECT = Path.of("project");
+
+    /** The tool in {@link #PROJECT}. */
+    private static final Path PROJECT_TOOL = PROJECT.resolve(TOOL.value());
 
     /** A directory the {@code PATH} names, beside the one the process starts in. */
     private static final Path OTHER = Path.of("two");
@@ -91,7 +94,7 @@ class JdkOnPathTest {
     }
 
     private Path project() throws IOException {
-        return Files.createDirectories(directory.resolve("project")).toRealPath();
+        return Files.createDirectories(directory.resolve(PROJECT)).toRealPath();
     }
 
     /** What {@link #main} prints for {@code platform} in a JVM whose {@code PATH} is {@code path}. */

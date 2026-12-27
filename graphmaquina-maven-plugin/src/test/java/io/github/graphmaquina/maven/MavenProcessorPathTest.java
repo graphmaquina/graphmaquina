@@ -274,7 +274,7 @@ class MavenProcessorPathTest {
                         + " maven-compiler-plugin gives javac the processor path it takes");
 
         pathArguments.assertBuilds(List.of(PomArgument.processorPath(
-                pathingJar(tempDirectory.resolve("pathing.jar"), full).toString())));
+                pathingJar(tempDirectory.resolve(ProcessorJars.PATHING), full).toString())));
 
         Path processorJar = graphmaquinaJar(PROCESSOR_ARTIFACT);
         Path versionedJar = multiReleaseJar(processorJar, tempDirectory.resolve("versioned processor.jar"), 21);
@@ -580,7 +580,7 @@ class MavenProcessorPathTest {
             urls.add(Path.of(entry).toUri().toString());
         }
         Manifest manifest = new Manifest();
-        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, ProcessorJars.MANIFEST_VERSION);
         manifest.getMainAttributes().put(Attributes.Name.CLASS_PATH, String.join(" ", urls));
         new JarOutputStream(Files.newOutputStream(jar), manifest).close();
         return jar;
@@ -615,7 +615,7 @@ class MavenProcessorPathTest {
     /** The manifest of {@code source}, or an empty one, marked as the manifest of a multi-release jar. */
     private static Manifest multiReleaseManifest(JarFile source) throws IOException {
         Manifest manifest = source.getManifest() == null ? new Manifest() : new Manifest(source.getManifest());
-        manifest.getMainAttributes().putIfAbsent(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().putIfAbsent(Attributes.Name.MANIFEST_VERSION, ProcessorJars.MANIFEST_VERSION);
         manifest.getMainAttributes().put(Attributes.Name.MULTI_RELEASE, "true");
         return manifest;
     }

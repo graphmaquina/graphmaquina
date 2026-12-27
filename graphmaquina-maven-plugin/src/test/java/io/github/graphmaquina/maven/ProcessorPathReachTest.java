@@ -39,14 +39,20 @@ class ProcessorPathReachTest {
             }
             """;
 
+    /** Where the classes of the processor are compiled to. */
+    private static final Path CLASSES = Path.of("classes");
+
+    /** The jar of the processor, where the manifests here name it. */
+    private static final Path PROCESSOR = ProcessorJars.LIB.resolve(ProcessorJars.PROCESSOR);
+
     @TempDir
     Path directory;
 
     @BeforeEach
     void compileTheProcessor() throws IOException, InterruptedException {
         Path source = Files.writeString(directory.resolve("Probe.java"), PROBE);
-        run(PomArgument.PROC_NONE.words().get(0), "-d", directory.resolve("classes").toString(), source.toString());
-        Files.createDirectories(directory.resolve("lib"));
+        run(source, PomArgument.PROC_NONE, PomArgument.classOutput(directory.resolve(CLASSES).toString()));
+        Files.createDirectories(directory.resolve(ProcessorJars.LIB));
     }
 
     @Test
@@ -57,7 +63,7 @@ class ProcessorPathReachTest {
 
     @Test
     void aClassPathUrlThatNamesTheLocalHost() throws Exception {
-        Path processor = processorJar(Path.of("lib/processor.jar"));
+        Path processor = processorJar(PROCESSOR);
         assertReached(pathingJar("file://localhost" + processor.toUri().getRawPath()));
         assertReached(pathingJar("file://LocalHost" + processor.toUri().getRawPath()));
     }
@@ -70,22 +76,26 @@ class ProcessorPathReachTest {
 
     @Test
     void aClassPathNameThatEndsInAFragment() throws Exception {
-        processorJar(Path.of("lib/processor.jar"));
+        processorJar(PROCESSOR);
         assertReached(pathingJar("lib/processor.jar#v1"));
     }
 
     private void assertReached(Path entry) throws IOException, InterruptedException {
         Path source = Files.writeString(directory.resolve("X.java"), "class X { }\n");
-        String output = run("-d", directory.resolve("out").toString(), "-processorpath", entry.toString(),
-                "-processor", "p.Probe", source.toString());
+        String output = run(source, PomArgument.classOutput(directory.resolve("out").toString()),
+                PomArgument.processorPath(entry.toString()), PomArgument.processors("p.Probe"));
         assertTrue(output.contains("probe ran"), "javac itself did not run the processor: " + output);
         assertTrue(ProcessorPath.reaches(List.of(entry), ProcessorPathTest.FILE, Runtime.version().feature()),
                 "javac runs the processor from " + entry + ", and the plugin says the path does not reach it");
     }
 
-    private static String run(String... arguments) throws IOException, InterruptedException {
+    /** What javac prints when it compiles {@code source} with {@code arguments}. */
+    private static String run(Path source, PomArgument... arguments) throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of(JavaHome.running().javac().toString()));
-        command.addAll(List.of(arguments));
+        for (PomArgument argument : arguments) {
+            command.addAll(argument.words());
+        }
+        command.add(source.toString());
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         process.waitFor();
@@ -97,7 +107,7 @@ class ProcessorPathReachTest {
         Path jar = directory.resolve(name);
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar), manifest())) {
             out.putNextEntry(new JarEntry(ProcessorPathTest.FILE.value()));
-            out.write(Files.readAllBytes(directory.resolve("classes").resolve(ProcessorPathTest.FILE.value())));
+            out.write(Files.readAllBytes(directory.resolve(CLASSES).resolve(ProcessorPathTest.FILE.value())));
             out.closeEntry();
         }
         return jar;
@@ -115,7 +125,7 @@ class ProcessorPathReachTest {
     /** A manifest that declares its version and nothing else. */
     private static Manifest manifest() {
         Manifest manifest = new Manifest();
-        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, ProcessorJars.MANIFEST_VERSION);
         return manifest;
     }
 }

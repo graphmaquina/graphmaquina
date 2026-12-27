@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 import static io.github.graphmaquina.maven.BuildAssertions.assertBuildPublishesTheSameIndex;
 import static io.github.graphmaquina.maven.BuildAssertions.assertNothingWasRetired;
 import static io.github.graphmaquina.maven.BuildAssertions.assertRefusedBeforeAnythingIsRetired;
+import static io.github.graphmaquina.maven.MavenFixture.LATIN_1;
 import static io.github.graphmaquina.maven.MavenFixture.MAIN_EXPORTS;
 import static io.github.graphmaquina.maven.MavenFixture.TEST_EXPORTS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,8 +46,8 @@ class MavenCompilerSettingsTest {
     /** Where the compiler arguments a test adds to the main compilation go. */
     private static final PomPlace MAIN_MANIFEST = PomPlace.manifestArgument(SourceSet.MAIN);
 
-    /** The encoding {@link #accentedDomain} is kept in where a project is not kept in UTF-8. */
-    private static final EncodingName LATIN_1 = new EncodingName("ISO-8859-1");
+    /** The directory of the project whose POM configures the compiler, beside one that sets it another way. */
+    private static final String CONFIGURED = "configured";
 
     /** The symbol generated for the action of {@link #accentedDomain}, its accents intact. */
     private static final ClassName APPROVE_RESUME = new ClassName("fx.ActionsRefs.ApproveRésumé");
@@ -124,9 +125,7 @@ class MavenCompilerSettingsTest {
      */
     @Test
     void propertyConfiguredCompilerSettingsAreCheckedToo() throws IOException {
-        MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom(PomPlace.RELEASE, "");
-        fixture.addToPom(PomPlace.LOMBOK_VERSION, "\n    <maven.compiler.release>17</maven.compiler.release>");
+        MavenFixture fixture = fixtureWithReleaseProperty(17);
 
         MavenResult property = fixture.run(MavenPhase.GENERATE_SOURCES);
 
@@ -158,9 +157,7 @@ class MavenCompilerSettingsTest {
      */
     @Test
     void aJvmSystemPropertyWinsOverTheProjectProperty() throws IOException {
-        MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom(PomPlace.RELEASE, "");
-        fixture.addToPom(PomPlace.LOMBOK_VERSION, "\n    <maven.compiler.release>17</maven.compiler.release>");
+        MavenFixture fixture = fixtureWithReleaseProperty(17);
         // A project sets a system property of the JVM running its build here, as MAVEN_OPTS does.
         Path options = Files.createDirectories(fixture.projectDirectory().resolve(".mvn")).resolve("jvm.config");
         Files.writeString(options, "-Dmaven.compiler.release=21\n", StandardCharsets.UTF_8);
@@ -351,8 +348,8 @@ class MavenCompilerSettingsTest {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
-        fixture.editPom(new PomPlace("<useIncrementalCompilation>true</useIncrementalCompilation>"),
-                "<useIncrementalCompilation>false</useIncrementalCompilation>");
+        String staleSourcesOnly = "<useIncrementalCompilation>false</useIncrementalCompilation>";
+        fixture.editPom(new PomPlace("<useIncrementalCompilation>true</useIncrementalCompilation>"), staleSourcesOnly);
 
         MavenResult configured = fixture.run(MavenPhase.PACKAGE);
 
@@ -366,7 +363,7 @@ class MavenCompilerSettingsTest {
         assertTrue(configured.output().contains("Leave useIncrementalCompilation at its default, true."),
                 configured.output());
 
-        fixture.editPom(new PomPlace("<useIncrementalCompilation>false</useIncrementalCompilation>"), "");
+        fixture.editPom(new PomPlace(staleSourcesOnly), "");
 
         MavenResult property = fixture.run(MavenProperty.COMPILER_USE_INCREMENTAL_COMPILATION.set(false),
                 MavenPhase.PACKAGE);
@@ -404,7 +401,7 @@ class MavenCompilerSettingsTest {
         fixture.editPom(new PomPlace(forked), "");
 
         fixture.addToPom(PomPlace.RELEASE, "<jdkToolchain><version>77</version></jdkToolchain>");
-        Path declared = toolchainsDeclaring(JavaHome.fakeJdk(tempDirectory.resolve("jdk-77")));
+        Path declared = toolchainsDeclaring(fakeJdk77());
         MavenResult toolchain = fixture.run(MavenOption.userToolchains(declared),
                 MavenOption.installationToolchains(noToolchains()), MavenPhase.GENERATE_SOURCES);
         assertNotEquals(0, toolchain.exitCode(), toolchain.output());
@@ -477,7 +474,7 @@ class MavenCompilerSettingsTest {
     void anEmptyJdkToolchainSelectsTheFirstJdkToolchainLikeTheCompiler() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         fixture.addToPom(PomPlace.RELEASE, "<jdkToolchain/>");
-        JavaHome other = JavaHome.fakeJdk(tempDirectory.resolve("jdk-77"));
+        JavaHome other = fakeJdk77();
 
         MavenResult result = fixture.run(MavenOption.userToolchains(toolchainsDeclaring(other)),
                 MavenOption.installationToolchains(noToolchains()), MavenPhase.GENERATE_SOURCES);
@@ -592,7 +589,8 @@ class MavenCompilerSettingsTest {
                 "/elsewhere-classes</outputDirectory> makes the default-compile execution of maven-compiler-plugin"
                         + " write its classes to ");
 
-        fixture.editPom(new PomPlace(elsewhere), "<multiReleaseOutput>true</multiReleaseOutput>");
+        String multiRelease = "<multiReleaseOutput>true</multiReleaseOutput>";
+        fixture.editPom(new PomPlace(elsewhere), multiRelease);
 
         MavenResult versioned = fixture.run(MavenPhase.PACKAGE);
 
@@ -601,7 +599,7 @@ class MavenCompilerSettingsTest {
                         + " maven-compiler-plugin write its classes to ");
 
         String relative = "<outputDirectory>target/classes</outputDirectory>";
-        fixture.editPom(new PomPlace("<multiReleaseOutput>true</multiReleaseOutput>"), relative);
+        fixture.editPom(new PomPlace(multiRelease), relative);
 
         MavenResult same = fixture.run(MavenPhase.PACKAGE);
 
@@ -731,8 +729,7 @@ class MavenCompilerSettingsTest {
     @Test
     void passesTheSourceEncodingAndTheReleaseOfTheProjectToTheGenerator() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom(PomPlace.SOURCE_ENCODING,
-                "<project.build.sourceEncoding>ISO-8859-1</project.build.sourceEncoding>");
+        fixture.editPom(PomPlace.SOURCE_ENCODING, sourceEncoding(LATIN_1));
         fixture.writeSources(accentedDomain(), StandardCharsets.ISO_8859_1);
 
         MavenResult result = fixture.run(MavenPhase.PACKAGE);
@@ -785,9 +782,8 @@ class MavenCompilerSettingsTest {
         MavenFixture argument = fixtureIn("argument");
         argument.editPom(PomPlace.SOURCE_ENCODING, "");
         argument.addToPom(MAIN_MANIFEST, encodingArgument(LATIN_1));
-        MavenFixture configured = fixtureIn("configured");
-        configured.editPom(PomPlace.SOURCE_ENCODING,
-                "<project.build.sourceEncoding>ISO-8859-1</project.build.sourceEncoding>");
+        MavenFixture configured = fixtureIn(CONFIGURED);
+        configured.editPom(PomPlace.SOURCE_ENCODING, sourceEncoding(LATIN_1));
         configured.addToPom(MAIN_MANIFEST, encodingArgument(new EncodingName("latin1")));
 
         for (MavenFixture fixture : List.of(argument, configured)) {
@@ -810,7 +806,7 @@ class MavenCompilerSettingsTest {
      */
     @Test
     void aForcedLegacyJavacReadsTheLastEncodingArgumentLikeAForkedOne() throws IOException {
-        MavenFixture configured = fixtureIn("configured");
+        MavenFixture configured = fixtureIn(CONFIGURED);
         configured.addToPom(PomPlace.RELEASE, "<forceJavacCompilerUse>true</forceJavacCompilerUse>");
         MavenFixture property = fixtureIn("property");
 
@@ -1055,6 +1051,11 @@ class MavenCompilerSettingsTest {
         return "<release>" + version + "</release>";
     }
 
+    /** The property that names {@code encoding} as that of the sources of a project. */
+    private static String sourceEncoding(EncodingName encoding) {
+        return "<project.build.sourceEncoding>" + encoding + "</project.build.sourceEncoding>";
+    }
+
     /** The {@code -encoding} argument that names {@code encoding}, as {@code <arg>} elements on one line. */
     private static String encodingArgument(EncodingName encoding) {
         return "<arg>-encoding</arg><arg>" + encoding + "</arg>";
@@ -1063,6 +1064,15 @@ class MavenCompilerSettingsTest {
     /** A project of its own in the directory {@code name} of the temporary one, for a test that builds several. */
     private MavenFixture fixtureIn(String name) throws IOException {
         return MavenFixture.basic(Files.createDirectories(tempDirectory.resolve(name)), fixtureRepository);
+    }
+
+    /** A project that gives its release, {@code release}, in the property {@code maven.compiler.release} alone. */
+    private MavenFixture fixtureWithReleaseProperty(int release) throws IOException {
+        MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
+        fixture.editPom(PomPlace.RELEASE, "");
+        fixture.addToPom(PomPlace.LOMBOK_VERSION,
+                "\n    <maven.compiler.release>" + release + "</maven.compiler.release>");
+        return fixture;
     }
 
     /** A project that compiles at {@code release}, and its tests at {@code testRelease}. */
@@ -1081,6 +1091,11 @@ class MavenCompilerSettingsTest {
                 + "          <testSource>" + testRelease + "</testSource>\n"
                 + "          <testTarget>" + testRelease + "</testTarget>");
         return fixture;
+    }
+
+    /** Another JDK than the one running these tests, for {@link #toolchainsDeclaring} to declare. */
+    private JavaHome fakeJdk77() throws IOException {
+        return JavaHome.fakeJdk(tempDirectory.resolve("jdk-77"));
     }
 
     /**

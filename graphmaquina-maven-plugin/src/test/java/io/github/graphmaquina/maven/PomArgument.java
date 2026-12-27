@@ -3,9 +3,10 @@ package io.github.graphmaquina.maven;
 import java.util.List;
 
 /**
- * One option a test gives javac through the compiler arguments of a POM, with its value if it takes one.
+ * One option a test gives javac, through the compiler arguments of a POM or on its command line, with its value if it
+ * takes one.
  *
- * @param words the option and its value, each the text of an {@code <arg>} element
+ * @param words the option and its value, each one argument of javac, the text of an {@code <arg>} element in a POM
  */
 record PomArgument(List<String> words) {
 

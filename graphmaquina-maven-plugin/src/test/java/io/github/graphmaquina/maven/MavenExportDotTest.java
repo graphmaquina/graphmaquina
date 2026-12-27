@@ -1,7 +1,6 @@
 package io.github.graphmaquina.maven;
 
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.name.ActionName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -56,9 +55,7 @@ class MavenExportDotTest {
 
     @Test
     void exportDotAloneCompilesTheProjectAndWritesTheDiagramOfEveryMachine() throws IOException {
-        MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.writeFile(Path.of("src/main/java/fx/Reference.java"),
-                REFERENCE_SOURCE.getBytes(StandardCharsets.UTF_8));
+        MavenFixture fixture = fixtureWithReference();
 
         MavenResult result = fixture.run(StateGraphGoal.EXPORT_DOT.byPrefix());
 
@@ -72,9 +69,7 @@ class MavenExportDotTest {
 
     @Test
     void exportDotAfterCompileWritesTheSameDiagram() throws IOException {
-        MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.writeFile(Path.of("src/main/java/fx/Reference.java"),
-                REFERENCE_SOURCE.getBytes(StandardCharsets.UTF_8));
+        MavenFixture fixture = fixtureWithReference();
 
         MavenResult result = fixture.run(MavenPhase.COMPILE, StateGraphGoal.EXPORT_DOT.byPrefix());
 
@@ -87,7 +82,7 @@ class MavenExportDotTest {
     void exportDotTestWritesTheDiagramsOfTheTestCompilation() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         ClassName audits = new ClassName("fx.Audits");
-        fixture.writeTestSource(audits, MavenFixture.orders(audits, new ActionName("approve")));
+        fixture.writeTestSource(audits, MavenFixture.orders(audits, SharedDomain.APPROVE_ACTION));
 
         MavenResult result = fixture.run(StateGraphGoal.EXPORT_DOT_TEST.byPrefix());
 
@@ -175,5 +170,13 @@ class MavenExportDotTest {
                 + " StateGraph index at "), result.output());
         assertTrue(parent.exists(Path.of("consumer/target/graphmaquina/main/dot/book.Bookings.dot")), result.output());
         assertFalse(parent.exists(Path.of("plain/target/graphmaquina")), result.output());
+    }
+
+    /** The project every fixture starts from, with {@link #REFERENCE} beside its domain. */
+    private MavenFixture fixtureWithReference() throws IOException {
+        MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
+        fixture.writeFile(Path.of("src/main/java/fx/Reference.java"),
+                REFERENCE_SOURCE.getBytes(StandardCharsets.UTF_8));
+        return fixture;
     }
 }

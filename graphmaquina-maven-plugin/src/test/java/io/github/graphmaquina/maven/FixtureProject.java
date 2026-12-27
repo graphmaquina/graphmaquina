@@ -15,10 +15,13 @@ enum FixtureProject {
     MODULE("/it/module/pom.xml", "app"),
 
     /** The producer of the reactor of the cross-module scenarios. */
-    REACTOR_PRODUCER("/it/reactor/producer/pom.xml", "producer"),
+    REACTOR_PRODUCER("/it/reactor/producer/pom.xml", CrossModuleSide.PRODUCER),
 
     /** The consumer of the reactor of the cross-module scenarios. */
-    REACTOR_CONSUMER("/it/reactor/consumer/pom.xml", "consumer");
+    REACTOR_CONSUMER("/it/reactor/consumer/pom.xml", CrossModuleSide.CONSUMER);
+
+    /** The directory Maven writes what it builds into, relative to the project directory. */
+    static final Path TARGET = Path.of("target");
 
     private final String pom;
     private final String directory;
@@ -35,6 +38,11 @@ enum FixtureProject {
         this(pom, artifactId, artifactId);
     }
 
+    /** A module of the reactor, whose artifact is named after the side of the scenarios it holds. */
+    FixtureProject(String pom, CrossModuleSide side) {
+        this(pom, side.toString());
+    }
+
     /** The test resource the POM of this project is read from. */
     String pom() {
         return pom;
@@ -47,6 +55,6 @@ enum FixtureProject {
 
     /** The jar the {@code package} phase of this project writes, relative to the project directory. */
     Path jar() {
-        return Path.of("target", artifactId + "-1.0.0.jar");
+        return TARGET.resolve(artifactId + "-1.0.0.jar");
     }
 }

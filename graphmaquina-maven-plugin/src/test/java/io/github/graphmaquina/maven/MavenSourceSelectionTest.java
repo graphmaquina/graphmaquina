@@ -39,8 +39,18 @@ class MavenSourceSelectionTest {
     private static final String UNLOCKABLE =
             "this user lists a directory it has no permission on, or the file system has no POSIX permissions";
 
+    /** Why a test of an include that starts with a separator is aborted where the file separator is a backslash. */
+    private static final String SCANNER_LET_IN =
+            "an include that starts with a separator lets the scanner in here";
+
     /** The directory the generator writes into, as a source root of the POM names it. */
     private static final String GENERATED_ROOT = "${project.build.directory}/generated-sources/graphmaquina";
+
+    /** A source root beside those of Maven, relative to the project directory. */
+    private static final Path OTHER_ROOT = Path.of("src/other/java");
+
+    /** A symbolic link to the project directory. */
+    private static final Path PROJECT_LINK = Path.of("linked project");
 
     /** A source root outside the project directory, in a directory above it. */
     private static final Path SHARED_ROOT = Path.of("shared/java");
@@ -207,7 +217,7 @@ class MavenSourceSelectionTest {
     @Test
     void anIncludeThatStartsWithASeparatorAndLeavesTheCarrierOutIsRefusedBeforeAnythingIsRetired()
             throws IOException {
-        assumeTrue(File.separatorChar == '/', "an include that starts with a separator lets the scanner in here");
+        assumeTrue(File.separatorChar == '/', SCANNER_LET_IN);
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
@@ -241,7 +251,7 @@ class MavenSourceSelectionTest {
      */
     @Test
     void theGeneratorSkipsTheDirectoriesTheCompilersScannerNeverEnters() throws IOException {
-        assumeTrue(File.separatorChar == '/', "an include that starts with a separator lets the scanner in here");
+        assumeTrue(File.separatorChar == '/', SCANNER_LET_IN);
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         fixture.addToPom(PomPlace.RELEASE, "\n"
                 + "          <includes>\n"
@@ -386,7 +396,7 @@ class MavenSourceSelectionTest {
     @Test
     void namesThroughALinkToTheProjectDirectoryBuildTheSameIndex() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        Path link = tempDirectory.resolve("linked project");
+        Path link = tempDirectory.resolve(PROJECT_LINK);
         SymbolicLinks.createOrAbort(link, fixture.projectDirectory());
         assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         Path exports = fixture.projectDirectory().resolve(MAIN_EXPORTS);
@@ -436,7 +446,7 @@ class MavenSourceSelectionTest {
     @Test
     void theGeneratorReadsTheSourceRootsOfTheCompiler() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        MavenFixture.writeDomainUnder(fixture.projectDirectory().resolve("src/other/java"));
+        MavenFixture.writeDomainUnder(fixture.projectDirectory().resolve(OTHER_ROOT));
         fixture.writeSources(Map.of(DRAFT, draft(DRAFT)));
         String other = "${project.basedir}/src/other/java";
         compileOnly(fixture, other, GENERATED_ROOT);
@@ -472,7 +482,7 @@ class MavenSourceSelectionTest {
     @Test
     void compileSourceRootsAreReadAsMavenEvaluatesThem() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        MavenFixture.writeDomainUnder(fixture.projectDirectory().resolve("src/other/java"));
+        MavenFixture.writeDomainUnder(fixture.projectDirectory().resolve(OTHER_ROOT));
         fixture.writeSources(Map.of(DRAFT, draft(DRAFT)));
         compileOnly(fixture, "${session.executionRootDirectory}/src/other/java", GENERATED_ROOT);
 
@@ -508,7 +518,7 @@ class MavenSourceSelectionTest {
         Path shared = tempDirectory.resolve(SHARED_ROOT);
         MavenFixture.writeDomainUnder(shared);
         fixture.writeSources(Map.of(DRAFT, draft(DRAFT)));
-        Path projectLink = Files.createDirectories(tempDirectory.resolve("elsewhere/deeper")).resolve("linked project");
+        Path projectLink = Files.createDirectories(tempDirectory.resolve("elsewhere/deeper")).resolve(PROJECT_LINK);
         Path sharedLink = tempDirectory.resolve("shared link");
         SymbolicLinks.createOrAbort(projectLink, fixture.projectDirectory());
         SymbolicLinks.createOrAbort(sharedLink, shared);

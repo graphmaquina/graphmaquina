@@ -73,6 +73,9 @@ public final class MavenFixture {
     static final GroupId GRAPHMAQUINA = new GroupId("io.github.graphmaquina");
     static final ArtifactId CORE = new ArtifactId("graphmaquina-core");
 
+    /** An encoding other than the UTF-8 that the POM of a fixture names. */
+    static final EncodingName LATIN_1 = new EncodingName("ISO-8859-1");
+
     /** The programs of {@link #recoverySources} and of {@link #submachineSources}. */
     static final ClassName PUBLICATIONS = new ClassName("fxr.Publications");
     static final ClassName BOOKKEEPING_PROGRAM = new ClassName("fxs.Bookkeeping");
@@ -229,7 +232,7 @@ public final class MavenFixture {
             declared.append("\n    <module>").append(module.directory()).append("</module>");
         }
         editPom(new PomPlace("<packaging>jar</packaging>"), declared.append("\n  </modules>").toString());
-        deleteRecursively(directory.resolve("src"));
+        deleteRecursively(directory.resolve(SourceSet.SOURCES));
     }
 
     /** Writes {@code module} as a module of this parent, with {@code sources} as its sources. */
@@ -399,7 +402,7 @@ public final class MavenFixture {
                     }
                 }
                 """);
-        sources.put(SharedDomain.ORDERS, orders(SharedDomain.ORDERS, new ActionName("approve")));
+        sources.put(SharedDomain.ORDERS, orders(SharedDomain.ORDERS, SharedDomain.APPROVE_ACTION));
     }
 
     /**
@@ -1187,7 +1190,7 @@ public final class MavenFixture {
         String option = "-Agraphmaquina.annotationManifest=";
         String directoryOfTheManifest = "/graphmaquina/main/";
         editPom(new PomPlace(option + "${project.build.directory}" + directoryOfTheManifest),
-                option + "target" + directoryOfTheManifest);
+                option + FixtureProject.TARGET + directoryOfTheManifest);
     }
 
     /** The class output of the project. */
@@ -1277,9 +1280,14 @@ public final class MavenFixture {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             process.destroy();
-            throw new IllegalStateException("interrupted while running " + String.join(" ", command),
-                    interrupted);
+            throw interruptedWhileRunning(command, interrupted);
         }
+    }
+
+    /** The failure of a run of {@code command} whose thread was interrupted while it waited for the process. */
+    private static IllegalStateException interruptedWhileRunning(List<String> command,
+            InterruptedException interrupted) {
+        return new IllegalStateException("interrupted while running " + String.join(" ", command), interrupted);
     }
 
     /**
@@ -1478,12 +1486,13 @@ public final class MavenFixture {
      * @throws IllegalStateException if the jar carries no index, or the index declares no graph for {@code facade}
      */
     public List<String> transitionsOf(ClassName facade) {
-        for (JsonElement graph : readJarJson(EXPORTS).getAsJsonObject("model").getAsJsonArray("graphs")) {
+        JsonObject model = readJarJson(EXPORTS).getAsJsonObject(IndexMember.MODEL.toString());
+        for (JsonElement graph : model.getAsJsonArray(IndexMember.GRAPHS.toString())) {
             JsonObject object = graph.getAsJsonObject();
-            if (object.get("facade").getAsString().equals(facade.value())) {
+            if (object.get(IndexMember.FACADE.toString()).getAsString().equals(facade.value())) {
                 List<String> transitions = new ArrayList<>();
-                String type = object.get("transitionType").getAsString();
-                for (JsonElement id : object.getAsJsonArray("transitions")) {
+                String type = object.get(IndexMember.TRANSITION_TYPE.toString()).getAsString();
+                for (JsonElement id : object.getAsJsonArray(IndexMember.TRANSITIONS.toString())) {
                     transitions.add(type + '.' + id.getAsString());
                 }
                 return List.copyOf(transitions);
@@ -1513,13 +1522,14 @@ public final class MavenFixture {
 
     /** The facades and symbols of one published index, in the order it declares them. */
     private static List<ClassName> exports(JsonObject index) {
-        JsonObject model = index.getAsJsonObject("model");
+        JsonObject model = index.getAsJsonObject(IndexMember.MODEL.toString());
         List<ClassName> exports = new ArrayList<>();
-        for (JsonElement graph : model.getAsJsonArray("graphs")) {
-            exports.add(new ClassName(graph.getAsJsonObject().get("facade").getAsString()));
+        for (JsonElement graph : model.getAsJsonArray(IndexMember.GRAPHS.toString())) {
+            exports.add(new ClassName(graph.getAsJsonObject().get(IndexMember.FACADE.toString()).getAsString()));
         }
-        for (JsonElement symbol : model.getAsJsonArray("symbols")) {
-            exports.add(new ClassName(symbol.getAsJsonObject().get("qualifiedName").getAsString()));
+        for (JsonElement symbol : model.getAsJsonArray(IndexMember.SYMBOLS.toString())) {
+            exports.add(new ClassName(symbol.getAsJsonObject().get(IndexMember.QUALIFIED_NAME.toString())
+                    .getAsString()));
         }
         return List.copyOf(exports);
     }
@@ -1666,8 +1676,7 @@ public final class MavenFixture {
                 return startAndAwait(onStart);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                IllegalStateException failure = new IllegalStateException(
-                        "interrupted while running " + String.join(" ", command), interrupted);
+                IllegalStateException failure = interruptedWhileRunning(command, interrupted);
                 originalFailure = failure;
                 throw failure;
             } catch (IOException | RuntimeException | Error failure) {

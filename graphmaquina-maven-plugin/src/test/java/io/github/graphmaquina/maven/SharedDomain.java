@@ -1,5 +1,7 @@
 package io.github.graphmaquina.maven;
 
+import io.github.graphmaquina.name.ActionName;
+
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
@@ -22,7 +24,10 @@ final class SharedDomain {
     /** The type of the shared domain that no marker mentions. */
     static final ClassName UNRELATED = new ClassName("fx.Unrelated");
 
-    /** The symbol generated for the one action of {@link #ACTIONS}. */
+    /** The one action of {@link #ACTIONS}. */
+    static final ActionName APPROVE_ACTION = new ActionName("approve");
+
+    /** The symbol generated for {@link #APPROVE_ACTION}. */
     static final ClassName APPROVE = new ClassName("fx.ActionsRefs.Approve");
 
     /** The machine of the domain of the test source set. */

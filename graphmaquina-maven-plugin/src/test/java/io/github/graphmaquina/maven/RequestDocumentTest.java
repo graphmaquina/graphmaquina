@@ -25,7 +25,7 @@ class RequestDocumentTest {
                 List.of(Path.of("/m2/a b.jar")), Path.of("/work/target/generated-sources/graphmaquina"),
                 Path.of("/work/target/generated-sources/annotations"), Path.of("/work/target/classes"),
                 Path.of("/work/target/graphmaquina/main"), new CompilationId(ESCAPED), Optional.of(25),
-                Optional.of(new EncodingName("ISO-8859-1")));
+                Optional.of(MavenFixture.LATIN_1));
 
         assertEquals("""
                 {

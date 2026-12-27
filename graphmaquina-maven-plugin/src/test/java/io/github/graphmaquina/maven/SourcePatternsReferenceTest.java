@@ -51,10 +51,21 @@ class SourcePatternsReferenceTest {
     /** A name with a space in it. */
     private static final String SPACED = "a b";
 
+    /** A directory inside {@link #DRAFTS}, and the first one of the path of the generated sources. */
+    private static final String DEEPER = "deeper";
+    private static final String IO = "io";
+
+    /** Two directories a default exclude names. */
+    private static final String GIT = ".git";
+    private static final String CVS = "CVS";
+
+    /** A name with a backslash in it. */
+    private static final String BACKSLASHED = "x\\y";
+
     /** The names generated patterns are made of, wildcards, default excludes and an empty name among them. */
-    private static final List<String> PATTERN_NAMES = List.of(FIXTURES, DRAFTS, "deeper", "io", "*", "?", "**",
-            "*.java", "Draft?.java", "D*t.java", "*a*", SPACED, "*~", ".#*", "._*", ".git", "CVS", "?.java", "??.java",
-            "a?b.java", "x\\y", "");
+    private static final List<String> PATTERN_NAMES = List.of(FIXTURES, DRAFTS, DEEPER, IO, "*", "?", "**",
+            "*.java", "Draft?.java", "D*t.java", "*a*", SPACED, "*~", ".#*", "._*", GIT, CVS, "?.java", "??.java",
+            "a?b.java", BACKSLASHED, "");
 
     /** What separates two names of a generated pattern: a separator of either kind, alone or doubled. */
     private static final List<String> PATTERN_SEPARATORS = List.of("/", "\\", "//", "\\\\");
@@ -83,9 +94,9 @@ class SourcePatternsReferenceTest {
             "%ant[%regex[.*]]", "%regex[%ant[**]]", "%regex[\\\\\\]", "%regex[fx\\\\\\\\drafts.*]");
 
     /** The names generated paths are made of: an empty name, and names a default exclude or a wildcard meets. */
-    private static final List<String> PATH_NAMES = List.of(FIXTURES, DRAFTS, "deeper", "other", "io", "github",
-            ROOT_SOURCE.value(), "Orders.java", "Draft.java", "Draft1.java", "Dt.java", SPACED, "a\\b", "x\\y",
-            "._Junk.java", ".git", "CVS", "old~", "-darcs-backup1.java", "#x#", ".#lock.java", "😀.java", "a\nb.java",
+    private static final List<String> PATH_NAMES = List.of(FIXTURES, DRAFTS, DEEPER, "other", IO, "github",
+            ROOT_SOURCE.value(), "Orders.java", "Draft.java", "Draft1.java", "Dt.java", SPACED, "a\\b", BACKSLASHED,
+            "._Junk.java", GIT, CVS, "old~", "-darcs-backup1.java", "#x#", ".#lock.java", "😀.java", "a\nb.java",
             "%x%", ".gitignore", "a.java", "ab.java", "a b.java", "");
 
     /** The files of the tree the walk is compared over, named as any file system can name them. */
@@ -155,13 +166,14 @@ class SourcePatternsReferenceTest {
             Files.createDirectories(source.getParent());
             Files.writeString(source, "", StandardCharsets.UTF_8);
         }
+        Path absent = root.resolve("no");
         for (char separator : SEPARATORS) {
             for (Selection selection : selections(SEED + 3, 150)) {
                 String input = under(separator) + selection;
                 compare(input + ", select", () -> selection.reference(separator).select(root),
                         () -> selection.production(separator).select(root));
-                compare(input + ", select absent", () -> selection.reference(separator).select(root.resolve("no")),
-                        () -> selection.production(separator).select(root.resolve("no")));
+                compare(input + ", select absent", () -> selection.reference(separator).select(absent),
+                        () -> selection.production(separator).select(absent));
             }
         }
 
@@ -225,8 +237,8 @@ class SourcePatternsReferenceTest {
         for (int count = 0; count < 150; count++) {
             String padding = pick(random, PADDING);
             patterns.add(padding + antPattern(random) + pick(random, PADDING));
-            patterns.add(padding + "%ant[" + antPattern(random) + "]");
-            patterns.add("%regex[" + expression(random) + "]" + padding);
+            patterns.add(padding + PlexusScanner.ANT_HANDLER_PREFIX + antPattern(random) + "]");
+            patterns.add(PlexusScanner.REGEX_HANDLER_PREFIX + expression(random) + "]" + padding);
         }
         return List.copyOf(patterns);
     }

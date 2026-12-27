@@ -44,15 +44,18 @@ final class PatternSamples {
             "fx/drafts/deeper/Deep.java", OTHER.value(), "io/Io.java", "fx/._Junk.java", "fx/.git/Junk.java",
             "a b/Space.java");
 
+    /** The pattern of every source. */
+    private static final String EVERY_SOURCE = "**/*.java";
+
     /** Includes that let the scanner reach many sources. */
-    static final List<String> WIDE_INCLUDES = List.of("**/*.java", "**", "fx/**", "/fx/**", "\\fx\\**",
+    static final List<String> WIDE_INCLUDES = List.of(EVERY_SOURCE, "**", "fx/**", "/fx/**", "\\fx\\**",
             "*/*", "/*", "%regex[.*]", "%regex[fx/.*]", "io/*/graphmaquina/**", TRAILING_DRAFTS, "/**/*.java", "io/**",
             "%ant[fx/**]");
 
     /** Excludes that leave out some of those sources. */
     static final List<String> NARROW_EXCLUDES = List.of(DRAFTS_DIRECTORY, DRAFTS, "/fx/drafts/**", "io/github",
             "%regex[.*Draft.*]", "%regex[fx/drafts]", "%regex[fx\\\\drafts]", "\\fx\\drafts\\", "/io",
-            "**/deeper", "**/*.java");
+            "**/deeper", EVERY_SOURCE);
 
     private PatternSamples() { }
 

@@ -10,11 +10,14 @@ enum SourceSet {
     MAIN("main"),
     TEST("test");
 
+    /** The directory of the sources of both, relative to the project directory. */
+    static final Path SOURCES = Path.of("src");
+
     private final String spelling;
 
     /** The source root Maven compiles for this source set, relative to the project directory. */
     Path sourceRoot() {
-        return Path.of("src", spelling, "java");
+        return SOURCES.resolve(spelling).resolve("java");
     }
 
     @Override
