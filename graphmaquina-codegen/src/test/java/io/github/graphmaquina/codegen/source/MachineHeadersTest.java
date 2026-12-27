@@ -23,7 +23,6 @@ import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
-import io.github.graphmaquina.codegen.name.TypeParameterName;
 import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.StateName;
@@ -72,6 +71,11 @@ class MachineHeadersTest {
 
     /** A state enum that {@code fx} reaches by an on-demand import. */
     private static final TypeName B_STATUS = new TypeName("b.Status");
+    /** The type of another package that {@code fx} imports on demand too, named like {@link #B_STATUS}. */
+    private static final TypeName A_STATUS = new TypeName("a.Status");
+    /** {@link Shop#ORDER}, an entity that nests the enums of its machine. */
+    private static final String ORDER_WITH_ENUMS =
+            "package shop; public class Order { public enum Status { OPEN } public enum Step { GO } }";
 
     @TempDir
     Path directory;
@@ -405,7 +409,7 @@ class MachineHeadersTest {
     @Test
     void reportsAmbiguousOnDemandImportsInsteadOfChoosingByOrder() {
         Map<TypeName, String> sources = Map.of(
-                new TypeName("a.Status"), "package a; public enum Status { NEW }",
+                A_STATUS, "package a; public enum Status { NEW }",
                 B_STATUS, "package b; public enum Status { DONE }",
                 Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
                 Fx.ORDER, FxSources.ORDER,
@@ -437,7 +441,7 @@ class MachineHeadersTest {
     @Test
     void ignoresTypesAnOnDemandImportCannotAccess() {
         Map<TypeName, String> sources = Map.of(
-                new TypeName("a.Status"), "package a; enum Status { HIDDEN }",
+                A_STATUS, "package a; enum Status { HIDDEN }",
                 new TypeName("a.Tools"), "package a; public class Tools {}",
                 B_STATUS, "package b; public enum Status { DRAFT, LIVE }",
                 new TypeName("c.Api"), "package c; public interface Api { enum Step { GO } }",
@@ -517,14 +521,13 @@ class MachineHeadersTest {
         try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
             TypeHeader base = index.find(Fx.BASE).orElseThrow();
             MemberName mapMethod = new MemberName("map");
-            TypeParameterName t = new TypeParameterName("T");
             TypeHeader.Member map = HeaderMembers.named(base, mapMethod);
             TypeHeader.Member get = HeaderMembers.named(base, new MemberName("get"));
-            assertEquals(new TypeUse.Variable(t,
+            assertEquals(new TypeUse.Variable(Fx.T,
                     new TypeParameterKey(new TypeParameterKey.OfMethod(Fx.BASE, mapMethod,
                             List.of(new RenderedType("T"))), 0)), map.type());
-            assertEquals(List.of(t), map.typeParameters());
-            assertEquals(new TypeUse.Variable(t,
+            assertEquals(List.of(Fx.T), map.typeParameters());
+            assertEquals(new TypeUse.Variable(Fx.T,
                     new TypeParameterKey(new TypeParameterKey.OfType(Fx.BASE), 0)), get.type());
 
             Map<TypeParameterKey, TypeUse> environment =
@@ -722,8 +725,7 @@ class MachineHeadersTest {
     void refusesAPeerWhoseStateTypeTheOwnersPackageCannotName() {
         Path sources = Folder.SRC.in(directory);
         SourceFiles.write(sources, Map.of(
-                Shop.ORDER,
-                    "package shop; public class Order { public enum Status { OPEN } public enum Step { GO } }",
+                Shop.ORDER, ORDER_WITH_ENUMS,
                 Shop.ORDERS, """
                     package shop;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -838,8 +840,7 @@ class MachineHeadersTest {
     void refusesAPeerWhosePackageTheOwnersPackageObscures() {
         Path sources = Folder.SRC.in(directory);
         SourceFiles.write(sources, Map.of(
-                Shop.ORDER,
-                    "package shop; public class Order { public enum Status { OPEN } public enum Step { GO } }",
+                Shop.ORDER, ORDER_WITH_ENUMS,
                 Shop.ORDERS, """
                     package shop;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;

@@ -81,6 +81,27 @@ class ExportDeclarationsTest {
                 public void authorize(Order order) {}
             }
             """;
+    /** {@link Fx#BASE} with one action, {@code archive}. */
+    private static final String ARCHIVING = """
+            package fx;
+            import io.github.graphmaquina.annotation.GraphAction;
+            public class Base {
+                @GraphAction
+                public void archive(Object doc) {}
+            }
+            """;
+    /** {@link Fx#HANDLERS}, which extends {@link Fx#BASE}, with one guard, {@code ready}, of a {@code Status}. */
+    private static final String GUARDING = """
+            package fx;
+            import io.github.graphmaquina.annotation.GraphGuard;
+            public class Handlers extends Base {
+                @GraphGuard
+                public boolean ready(Status status) { return true; }
+            }
+            """;
+    /** Two markers as a source that imports them spells them. */
+    private static final SpelledName GRAPH_ACTION = new SpelledName("GraphAction");
+    private static final SpelledName GRAPH_BINDINGS = new SpelledName("GraphBindings");
     /** What no encoding decodes and no parser reads, as an AppleDouble file starts. */
     private static final byte[] JUNK = {0x00, 0x05, 0x16, 0x07, 0x00, 0x02, 0x00, 0x00, 'M', 'a', 'c', ' ', 'O', 'S',
         ' ', 'X', (byte) 0xff, (byte) 0xfe, 0x00, 0x01, '{', '}', (byte) 0x80};
@@ -244,7 +265,7 @@ class ExportDeclarationsTest {
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(jar);
 
-        Path app = directory.resolve("app");
+        Path app = Folder.PROJECT.in(directory);
         List<Path> files = SourceFiles.write(app, Map.of(
                 Fx.ORDER, FxSources.ORDER,
                 CONCRETE_ACTIONS, """
@@ -767,14 +788,7 @@ class ExportDeclarationsTest {
     @Test
     void exportsTheBindingsInheritedFromASupertypeThatAMemberTypeOfTheHostShadowsInItsBody() {
         List<SymbolDescriptor> symbols = collect(Map.of(
-                Fx.BASE, """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphAction;
-                    public class Base {
-                        @GraphAction
-                        public void archive(Object doc) {}
-                    }
-                    """,
+                Fx.BASE, ARCHIVING,
                 Fx.HANDLERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphBindings;
@@ -831,14 +845,7 @@ class ExportDeclarationsTest {
         Map<TypeName, String> sources = Map.of(
                 Fx.STATUS, FxSources.STATUS_OF_A_DRAFT,
                 Fx.BASE, "package fx; public class Base { private enum Status { INTERNAL } }",
-                Fx.HANDLERS, """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphGuard;
-                    public class Handlers extends Base {
-                        @GraphGuard
-                        public boolean ready(Status status) { return true; }
-                    }
-                    """,
+                Fx.HANDLERS, GUARDING,
                 new TypeName("other.Base"), "package other; public class Base { enum Status { ELSEWHERE } }",
                 remote, """
                     package fx;
@@ -867,17 +874,10 @@ class ExportDeclarationsTest {
                 Map.of(Fx.BASE, "package fx; public class Base { enum Status { INTERNAL } }"));
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(jar);
-        Path app = directory.resolve("app");
+        Path app = Folder.PROJECT.in(directory);
         List<Path> files = SourceFiles.write(app, Map.of(
                 Fx.STATUS, FxSources.STATUS_OF_A_DRAFT,
-                Fx.HANDLERS, """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphGuard;
-                    public class Handlers extends Base {
-                        @GraphGuard
-                        public boolean ready(Status status) { return true; }
-                    }
-                    """));
+                Fx.HANDLERS, GUARDING));
         List<SourceUnit> units = SourceDeclarations.parse(app, files);
         try (DeclarationIndex index = DeclarationIndex.open(units, classpath)) {
             assertEquals(List.of(new RenderedType("fx.Base.Status")),
@@ -1394,14 +1394,7 @@ class ExportDeclarationsTest {
                         @interface GraphPeers {}
                     }
                     """,
-                Fx.BASE, """
-                    package fx;
-                    import io.github.graphmaquina.annotation.GraphAction;
-                    public class Base {
-                        @GraphAction
-                        public void archive(Object doc) {}
-                    }
-                    """,
+                Fx.BASE, ARCHIVING,
                 Fx.HANDLERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphBindings;
@@ -1537,11 +1530,11 @@ class ExportDeclarationsTest {
 
     /** Asserts that a marker on a local class itself and one in a constant of a local enum are still refused. */
     private void assertEachMarkerOnALocalClassOrEnumConstantIsRefused(String libSource, String shopSource) {
-        List<MarkedShop> refused = List.of(new MarkedShop(new SpelledName("GraphBindings"), 9L, shopSource.formatted("""
+        List<MarkedShop> refused = List.of(new MarkedShop(GRAPH_BINDINGS, 9L, shopSource.formatted("""
                         @GraphBindings
                         class Handlers extends Lib {}
                         return new Handlers();
-                """)), new MarkedShop(new SpelledName("GraphAction"), 11L, shopSource.formatted("""
+                """)), new MarkedShop(GRAPH_ACTION, 11L, shopSource.formatted("""
                         enum Kind {
                             OPEN {
                                 @GraphAction
@@ -1561,17 +1554,16 @@ class ExportDeclarationsTest {
     }
 
     private static void assertInheritedAuthorizeIsExportedUnderTheConcreteHost(List<SymbolDescriptor> symbols) {
-        MemberName authorizeMethod = new MemberName("authorize");
         SymbolDescriptor authorize = symbol(symbols, CONCRETE_AUTHORIZE);
         assertEquals(CONCRETE_ACTIONS, authorize.host());
-        assertEquals(authorizeMethod, authorize.member());
+        assertEquals(Fx.AUTHORIZE, authorize.member());
         assertEquals(Set.of(SymbolKind.ACTION), authorize.kinds());
         assertEquals(Optional.empty(), authorize.property());
         assertEquals(1, authorize.candidates().size());
 
         MemberDescriptor inherited = authorize.candidates().get(0);
         assertEquals(Fx.BASE_ACTIONS, inherited.declaringType());
-        assertEquals(authorizeMethod, inherited.name());
+        assertEquals(Fx.AUTHORIZE, inherited.name());
         assertEquals(List.of(new RenderedType("E")), inherited.parameterTypes());
         assertEquals(Jdk.VOID, inherited.returnType());
         assertEquals(SymbolKind.ACTION, inherited.role());
@@ -1618,7 +1610,7 @@ class ExportDeclarationsTest {
 
     private static List<MarkedShop> shopsWithAMarkerInALocalOrAnonymousClass() {
         return List.of(
-                new MarkedShop(new SpelledName("GraphAction"), 6L, """
+                new MarkedShop(GRAPH_ACTION, 6L, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class Shop {
@@ -1650,7 +1642,7 @@ class ExportDeclarationsTest {
                     };
                 }
                 """),
-                new MarkedShop(new SpelledName("GraphBindings"), 6L, """
+                new MarkedShop(GRAPH_BINDINGS, 6L, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 public class Shop {

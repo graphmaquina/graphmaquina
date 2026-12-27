@@ -64,6 +64,9 @@ class DependencyPeersTest {
     private static final TypeName PAYMENT = new TypeName("pay.Payment");
     private static final TypeName PAYMENT_STATUS = new TypeName("pay.PaymentStatus");
     private static final TypeName PAYMENT_TRANSITION = new TypeName("pay.PaymentTransition");
+    /** {@link #PAYMENT_STATUS} with package access, so that no other package can name it. */
+    private static final String HIDDEN_PAYMENT_STATUS =
+            "package pay;\nenum PaymentStatus { PENDING, CAPTURED, DECLINED }\n";
     /** The enums of a producer whose entity nests them. */
     private static final TypeName NESTED_STATUS = new TypeName("pay.Payment.Status");
     private static final TypeName NESTED_STEP = new TypeName("pay.Payment.Step");
@@ -82,7 +85,7 @@ class DependencyPeersTest {
     private static final SourcePath PAYMENTS_PATH = new SourcePath("src/pay/Payments.java");
 
     private static final GraphDescriptor DESCRIPTOR = new GraphDescriptor(OtherPackages.PAYMENTS, PAY,
-            new RenderedType("pay.Payment"),
+            new RenderedType(PAYMENT.value()),
             PAYMENT_STATUS, List.of(PENDING, CAPTURED, new StateName("DECLINED")), PAYMENT_TRANSITION,
             List.of(CAPTURE, new TransitionName("DECLINE")), List.of(),
             new SourceLocation(new SourcePath("src/main/java/pay/Payments.java"), 5L, 1L));
@@ -155,7 +158,7 @@ class DependencyPeersTest {
      */
     @Test
     void refusesAMachineOfAJarThatSharesItsNameWithAMachineOfThisCompilation() {
-        Path bare = SourceFiles.compileToJar(project.resolve("bare"), producer(), project.resolve("libs/bare.jar"));
+        Path bare = withoutIndex();
         Map<TypeName, String> sources = new LinkedHashMap<>(bookings());
         sources.put(new TypeName("pay"), """
             public class pay {
@@ -199,7 +202,7 @@ class DependencyPeersTest {
     @Test
     void refusesALocalMachineADependencyAlsoDescribesBeforeAnInaccessiblePeer() {
         Map<TypeName, String> sources = new LinkedHashMap<>(producer());
-        sources.put(PAYMENT_STATUS, "package pay;\nenum PaymentStatus { PENDING, CAPTURED, DECLINED }\n");
+        sources.put(PAYMENT_STATUS, HIDDEN_PAYMENT_STATUS);
         sources.put(BOOKINGS, owner(BOOKINGS, OtherPackages.PAYMENTS));
         GenerationRequest request = request(sources);
         CodegenException control = assertThrows(CodegenException.class, () -> Bootstrap.read(request));
@@ -252,8 +255,7 @@ class DependencyPeersTest {
      */
     @Test
     void reportsAMachinePeerFromAJarWithoutIndex() {
-        Path bare = SourceFiles.compileToJar(project.resolve("bare"), producer(), project.resolve("libs/bare.jar"))
-                .toAbsolutePath().normalize();
+        Path bare = withoutIndex().toAbsolutePath().normalize();
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), bare));
 
@@ -279,8 +281,9 @@ class DependencyPeersTest {
     /** A producer that is a directory of classes is such an entry too, and the report names that directory. */
     @Test
     void reportsAMachinePeerFromADirectoryWithoutIndex() throws IOException {
-        SourceFiles.compileToJar(project.resolve("directory"), producer(), project.resolve("libs/unused.jar"));
-        Path classes = SourceFiles.jarClasses(project.resolve("directory")).toRealPath();
+        Path built = project.resolve("directory");
+        SourceFiles.compileToJar(built, producer(), project.resolve("libs/unused.jar"));
+        Path classes = SourceFiles.jarClasses(built).toRealPath();
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), classes));
 
@@ -574,7 +577,7 @@ class DependencyPeersTest {
     @Test
     void refusesAPeerWhoseStateTypeTheOwnersPackageCannotName() throws IOException {
         Map<TypeName, String> sources = new LinkedHashMap<>(producer());
-        sources.put(PAYMENT_STATUS, "package pay;\nenum PaymentStatus { PENDING, CAPTURED, DECLINED }\n");
+        sources.put(PAYMENT_STATUS, HIDDEN_PAYMENT_STATUS);
         Path hidden = published("hidden", sources, DESCRIPTOR);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> read(bookings(), hidden));
@@ -771,6 +774,11 @@ class DependencyPeersTest {
             Files.copy(SourceFiles.classFile(SourceFiles.jarClasses(work), type),
                     SourceFiles.classFile(archive.getPath(""), type), StandardCopyOption.REPLACE_EXISTING);
         }
+    }
+
+    /** The jar of the producer as javac alone compiled it, which carries no export index. */
+    private Path withoutIndex() {
+        return SourceFiles.compileToJar(project.resolve("bare"), producer(), project.resolve("libs/bare.jar"));
     }
 
     /** The jar {@code libs/<name>.jar} of {@code sources}, compiled by javac alone, published with {@code graph}. */
