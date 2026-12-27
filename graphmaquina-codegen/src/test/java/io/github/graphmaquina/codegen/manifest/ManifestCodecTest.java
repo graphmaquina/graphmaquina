@@ -479,8 +479,7 @@ class ManifestCodecTest {
         JsonArray symbols = index.getAsJsonObject("model").getAsJsonArray("symbols");
         assertEquals(List.of("fx.HandlersRefs.Alpha", "fx.HandlersRefs.Zeta"), memberValues(symbols, "qualifiedName"));
         JsonObject zetaJson = symbols.get(1).getAsJsonObject();
-        assertEquals(List.of(SymbolKind.CONDITION, SymbolKind.GUARD),
-            strings(zetaJson.getAsJsonArray("kinds")).stream().map(SymbolKind::valueOf).toList());
+        assertEquals(List.of("CONDITION", "GUARD"), strings(zetaJson.getAsJsonArray("kinds")));
         JsonArray candidates = zetaJson.getAsJsonArray("candidates");
         assertEquals(List.of("approve", "archive", "archive"), memberValues(candidates, "name"));
         assertEquals(List.of("fx.Order"),
