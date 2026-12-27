@@ -15,7 +15,10 @@ import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.FlowSamples.COUNT;
+import static io.github.graphmaquina.fixtures.FlowSamples.NOTE_TEXT;
+import static io.github.graphmaquina.fixtures.FlowSamples.SECOND_BATCH;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
@@ -92,13 +95,13 @@ class FlowBagTest {
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             FlowContext flow = ctx.flow();
                             seen.add(flow.get(BATCH));
-                            flow.put(BATCH, "b-1");
+                            flow.put(BATCH, BATCH_ID);
                             flow.put(COUNT, 2);
                             seen.add(flow.get(BATCH));
                             seen.add(List.copyOf(flow.keys()));
                             flow.remove(BATCH);
                             seen.add(ctx.flow().get(BATCH));
-                            ctx.flow().put(BATCH, "b-2");
+                            ctx.flow().put(BATCH, SECOND_BATCH);
                             seen.add(List.copyOf(ctx.flow().keys()));
                             seen.add(flow.get(BATCH));
                             return ActionOutcome.ok();
@@ -106,8 +109,8 @@ class FlowBagTest {
         try (MachineRegistry registry = registry(graph)) {
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(doc, SUBMIT));
         }
-        assertEquals(List.of(Optional.empty(), Optional.of("b-1"), List.of(BATCH, COUNT), Optional.empty(),
-                List.of(COUNT, BATCH), Optional.of("b-2")), seen);
+        assertEquals(List.of(Optional.empty(), Optional.of(BATCH_ID), List.of(BATCH, COUNT), Optional.empty(),
+                List.of(COUNT, BATCH), Optional.of(SECOND_BATCH)), seen);
     }
 
     /** Review Focus 3: the flow belongs to the call, so a cascaded child's guard reads what its parent put. */
@@ -125,14 +128,14 @@ class FlowBagTest {
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(BATCH, "b-1");
+                            ctx.flow().put(BATCH, BATCH_ID);
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         }));
         try (MachineRegistry registry = registry(graph)) {
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(parent, DISCARD));
         }
-        assertEquals(List.of(Optional.of("b-1")), read);
+        assertEquals(List.of(Optional.of(BATCH_ID)), read);
         assertEquals(REVIEW, child.status());
         assertEquals(ARCHIVED, parent.status());
     }
@@ -152,7 +155,7 @@ class FlowBagTest {
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(BATCH, "b-1");
+                            ctx.flow().put(BATCH, BATCH_ID);
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         }));
@@ -177,7 +180,7 @@ class FlowBagTest {
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(BATCH, "b-1");
+                            ctx.flow().put(BATCH, BATCH_ID);
                             ctx.cascade(DOCS, child, SUBMIT);
                             seen.add(List.copyOf(ctx.flow().keys()));
                             seen.add(ctx.flow().get(COUNT));
@@ -186,7 +189,7 @@ class FlowBagTest {
         try (MachineRegistry registry = registry(graph)) {
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(parent, DISCARD));
         }
-        assertEquals(List.of(Optional.of("b-1"), List.of(BATCH, COUNT), Optional.of(1)), seen);
+        assertEquals(List.of(Optional.of(BATCH_ID), List.of(BATCH, COUNT), Optional.of(1)), seen);
     }
 
     @Test
@@ -202,7 +205,7 @@ class FlowBagTest {
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             FlowContext flow = ctx.flow();
                             refused.add("get: " + describe(thrownBy(() -> flow.get(null))));
-                            refused.add("put key: " + describe(thrownBy(() -> flow.put(null, "b-1"))));
+                            refused.add("put key: " + describe(thrownBy(() -> flow.put(null, BATCH_ID))));
                             refused.add("put value: " + describe(thrownBy(() -> flow.put(BATCH, null))));
                             refused.add("remove: " + describe(thrownBy(() -> flow.remove(null))));
                             refused.add("keys: " + flow.keys());
@@ -269,7 +272,7 @@ class FlowBagTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(BATCH, "b-1");
+                            ctx.flow().put(BATCH, BATCH_ID);
                             Set<FlowKey<?>> before = ctx.flow().keys();
                             ctx.flow().put(COUNT, 1);
                             ctx.flow().remove(BATCH);
@@ -530,7 +533,7 @@ class FlowBagTest {
         }
         FlowView view = captured.get().orElseThrow();
         assertFalse(view instanceof FlowContext);
-        assertThrows(ClassCastException.class, () -> ((FlowContext) view).put(BATCH, "b-1"));
+        assertThrows(ClassCastException.class, () -> ((FlowContext) view).put(BATCH, BATCH_ID));
     }
 
     /**
@@ -618,7 +621,7 @@ class FlowBagTest {
                                 flow.put(BATCH, batch);
                                 return ActionOutcome.ok();
                             });
-                            Thread.ofPlatform().start(() -> fetched.complete("b-1"));
+                            Thread.ofPlatform().start(() -> fetched.complete(BATCH_ID));
                             return stage;
                         }));
         try (MachineRegistry registry = registry(graph, Duration.ofSeconds(5))) {
@@ -644,7 +647,7 @@ class FlowBagTest {
                                 ctx.flow().put(BATCH, batch);
                                 return ActionOutcome.ok();
                             });
-                            Thread.ofPlatform().start(() -> fetched.complete("b-1"));
+                            Thread.ofPlatform().start(() -> fetched.complete(BATCH_ID));
                             return stage;
                         })
                         .failsOn(WrongThreadException.class).onFailure(DISCARD),
@@ -687,7 +690,7 @@ class FlowBagTest {
                                 }
                                 return ActionOutcome.ok();
                             });
-                            Thread.ofPlatform().start(() -> fetched.complete("b-1"));
+                            Thread.ofPlatform().start(() -> fetched.complete(BATCH_ID));
                             return stage;
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
@@ -725,8 +728,8 @@ class FlowBagTest {
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(BATCH, "b-1");
-                            ctx.flow().put(NOTE, "n-1");
+                            ctx.flow().put(BATCH, BATCH_ID);
+                            ctx.flow().put(NOTE, NOTE_TEXT);
                             ctx.flow().remove(BATCH);
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();

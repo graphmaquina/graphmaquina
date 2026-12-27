@@ -1,7 +1,10 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.FlowSamples.COUNT;
+import static io.github.graphmaquina.fixtures.FlowSamples.NOTE_TEXT;
+import static io.github.graphmaquina.fixtures.FlowSamples.SECOND_BATCH;
 import static io.github.graphmaquina.runtime.FlowKeys.NOTE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -59,10 +62,10 @@ class CallFlowTest {
     void aReadAnswersTheLastWriteOfAnEqualKey() {
         CallFlow flow = new CallFlow(new Object());
         assertEquals(Optional.empty(), flow.get(BATCH));
-        flow.put(BATCH, "b-1", 0);
+        flow.put(BATCH, BATCH_ID, 0);
         flow.put(COUNT, 1, 0);
-        flow.put(FlowKey.visible(BATCH.name(), String.class), "b-2", 1);
-        assertEquals(Optional.of("b-2"), flow.get(BATCH));
+        flow.put(FlowKey.visible(BATCH.name(), String.class), SECOND_BATCH, 1);
+        assertEquals(Optional.of(SECOND_BATCH), flow.get(BATCH));
         assertEquals(Optional.of(1), flow.get(COUNT));
         flow.remove(BATCH, 1);
         assertEquals(Optional.empty(), flow.get(BATCH));
@@ -85,11 +88,11 @@ class CallFlowTest {
     void theKeysFollowTheWriteThatGaveEachItsCurrentValue() {
         CallFlow flow = new CallFlow(new Object());
         assertEquals(List.of(), List.copyOf(flow.keys()));
-        flow.put(BATCH, "b-1", 0);
+        flow.put(BATCH, BATCH_ID, 0);
         flow.put(COUNT, 1, 0);
-        flow.put(NOTE, "n", 0);
+        flow.put(NOTE, NOTE_TEXT, 0);
         assertEquals(List.of(BATCH, COUNT, NOTE), List.copyOf(flow.keys()));
-        flow.put(BATCH, "b-2", 1);
+        flow.put(BATCH, SECOND_BATCH, 1);
         assertEquals(List.of(COUNT, NOTE, BATCH), List.copyOf(flow.keys()));
         flow.remove(COUNT, 1);
         assertEquals(List.of(NOTE, BATCH), List.copyOf(flow.keys()));
@@ -103,8 +106,8 @@ class CallFlowTest {
     @Test
     void theListedKeyIsTheOneOfTheLatestWrite() {
         CallFlow flow = new CallFlow(new Object());
-        flow.put(BATCH, "b-1", 0);
-        flow.put(FlowKey.visible(BATCH.name(), String.class), "b-2", 0);
+        flow.put(BATCH, BATCH_ID, 0);
+        flow.put(FlowKey.visible(BATCH.name(), String.class), SECOND_BATCH, 0);
         assertTrue(flow.keys().iterator().next().visible());
         assertTrue(flow.values().keySet().iterator().next().visible());
     }
@@ -112,12 +115,12 @@ class CallFlowTest {
     @Test
     void theValuesFollowTheOrderOfTheKeys() {
         CallFlow flow = new CallFlow(new Object());
-        flow.put(BATCH, "b-1", 0);
+        flow.put(BATCH, BATCH_ID, 0);
         flow.put(COUNT, 1, 0);
-        flow.put(BATCH, "b-2", 1);
+        flow.put(BATCH, SECOND_BATCH, 1);
         Map<FlowKey<?>, Object> expected = new LinkedHashMap<>();
         expected.put(COUNT, 1);
-        expected.put(BATCH, "b-2");
+        expected.put(BATCH, SECOND_BATCH);
         assertEquals(expected, flow.values());
         assertEquals(List.copyOf(flow.keys()), List.copyOf(flow.values().keySet()));
     }
@@ -125,14 +128,14 @@ class CallFlowTest {
     @Test
     void theKeysAndTheValuesAreUnmodifiable() {
         CallFlow flow = new CallFlow(new Object());
-        flow.put(BATCH, "b-1", 0);
+        flow.put(BATCH, BATCH_ID, 0);
         Set<FlowKey<?>> keys = flow.keys();
         Map<FlowKey<?>, Object> values = flow.values();
         assertThrows(UnsupportedOperationException.class, () -> keys.add(COUNT));
         assertThrows(UnsupportedOperationException.class, () -> keys.remove(BATCH));
         assertThrows(UnsupportedOperationException.class, () -> values.put(COUNT, 1));
         assertThrows(UnsupportedOperationException.class, values::clear);
-        assertEquals(Optional.of("b-1"), flow.get(BATCH));
+        assertEquals(Optional.of(BATCH_ID), flow.get(BATCH));
     }
 
     /**
@@ -142,16 +145,16 @@ class CallFlowTest {
     @Test
     void aRollbackDropsOnlyTheWritesMadeStrictlyAfterTheSavepoint() {
         CallFlow flow = new CallFlow(new Object());
-        flow.put(BATCH, "b-1", 1);
+        flow.put(BATCH, BATCH_ID, 1);
         flow.put(COUNT, 1, 1);
-        flow.put(BATCH, "b-2", 2);
+        flow.put(BATCH, SECOND_BATCH, 2);
         flow.remove(COUNT, 3);
         flow.rollbackTo(2);
-        assertEquals(Optional.of("b-2"), flow.get(BATCH));
+        assertEquals(Optional.of(SECOND_BATCH), flow.get(BATCH));
         assertEquals(Optional.of(1), flow.get(COUNT));
         assertEquals(List.of(COUNT, BATCH), List.copyOf(flow.keys()));
         flow.rollbackTo(1);
-        assertEquals(Optional.of("b-1"), flow.get(BATCH));
+        assertEquals(Optional.of(BATCH_ID), flow.get(BATCH));
         assertEquals(List.of(BATCH, COUNT), List.copyOf(flow.keys()));
         flow.rollbackTo(1);
         assertEquals(List.of(BATCH, COUNT), List.copyOf(flow.keys()));
@@ -164,11 +167,11 @@ class CallFlowTest {
     @Test
     void writesAfterARollbackAreRolledBackByTheirOwnSavepoint() {
         CallFlow flow = new CallFlow(new Object());
-        flow.put(BATCH, "b-1", 1);
+        flow.put(BATCH, BATCH_ID, 1);
         flow.put(COUNT, 1, 3);
         flow.rollbackTo(1);
         flow.put(COUNT, 2, 1);
-        flow.put(NOTE, "n", 2);
+        flow.put(NOTE, NOTE_TEXT, 2);
         flow.rollbackTo(1);
         assertEquals(List.of(BATCH, COUNT), List.copyOf(flow.keys()));
         assertEquals(Optional.of(2), flow.get(COUNT));
@@ -191,7 +194,7 @@ class CallFlowTest {
         flow.remove(BATCH, 2);
         assertEquals(2, flow.writeCount());
         assertEquals(Optional.empty(), flow.get(BATCH));
-        flow.put(NOTE, "n", 2);
+        flow.put(NOTE, NOTE_TEXT, 2);
         flow.put(BATCH, "b-last", 2);
         assertEquals(4, flow.writeCount());
         assertEquals(List.of(NOTE, BATCH), List.copyOf(flow.keys()));
@@ -209,15 +212,15 @@ class CallFlowTest {
     @Test
     void aWriteReplacesOnlyTheWriteJustBeforeItAtTheSamePosition() {
         CallFlow flow = new CallFlow(new Object());
-        flow.put(BATCH, "b-1", 1);
+        flow.put(BATCH, BATCH_ID, 1);
         flow.put(COUNT, 1, 1);
-        flow.put(BATCH, "b-2", 1);
+        flow.put(BATCH, SECOND_BATCH, 1);
         assertEquals(3, flow.writeCount());
         assertEquals(List.of(COUNT, BATCH), List.copyOf(flow.keys()));
         flow.put(BATCH, "b-3", 2);
         assertEquals(4, flow.writeCount());
         flow.rollbackTo(1);
-        assertEquals(Optional.of("b-2"), flow.get(BATCH));
+        assertEquals(Optional.of(SECOND_BATCH), flow.get(BATCH));
         assertEquals(List.of(COUNT, BATCH), List.copyOf(flow.keys()));
     }
 
@@ -338,9 +341,9 @@ class CallFlowTest {
     @Test
     void aWriteReplacesTheFirstWriteOfTheFlowToo() {
         CallFlow flow = new CallFlow(new Object());
-        flow.put(BATCH, "b-1", 1);
-        flow.put(BATCH, "b-2", 1);
+        flow.put(BATCH, BATCH_ID, 1);
+        flow.put(BATCH, SECOND_BATCH, 1);
         assertEquals(1, flow.writeCount());
-        assertEquals(Optional.of("b-2"), flow.get(BATCH));
+        assertEquals(Optional.of(SECOND_BATCH), flow.get(BATCH));
     }
 }

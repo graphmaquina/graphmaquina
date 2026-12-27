@@ -21,6 +21,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.SECOND_BATCH;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
@@ -156,7 +157,7 @@ class TrailTest {
                 PaymentStatus.AUTHORIZING));
         billing.paymentActions.behaviour = (TransitionContext<Payment, PaymentStatus, PaymentTransition> ctx) -> {
             if (ctx.entity() == written) {
-                ctx.flow().put(BATCH, "b-2");
+                ctx.flow().put(BATCH, SECOND_BATCH);
             }
             return ActionOutcome.ok();
         };
@@ -172,7 +173,7 @@ class TrailTest {
         assertEquals(BookingStatus.BALANCE, booking.status());
         assertEquals(2, quiet.records().size());
         assertSame(FlowView.empty(), quiet.flow());
-        assertEquals(Optional.of("b-2"), writing.flow().get(BATCH));
+        assertEquals(Optional.of(SECOND_BATCH), writing.flow().get(BATCH));
         assertEquals(List.of(), writing.flow().trail());
         assertEquals(0, clock.reads());
     }

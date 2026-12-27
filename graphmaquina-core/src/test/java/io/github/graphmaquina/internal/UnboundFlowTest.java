@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.FlowSamples.COUNT;
 import static io.github.graphmaquina.fixtures.FlowSamples.NULL_KEY;
+import static io.github.graphmaquina.fixtures.FlowSamples.SECOND_BATCH;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -51,7 +52,7 @@ class UnboundFlowTest {
         assertEquals(Optional.of(BATCH_ID), flow.get(BATCH));
         assertEquals(Optional.of(2), flow.get(COUNT));
         assertEquals(List.of(BATCH, COUNT), List.copyOf(flow.keys()));
-        flow.put(BATCH, "b-2");
+        flow.put(BATCH, SECOND_BATCH);
         Set<FlowKey<?>> before = flow.keys();
         assertEquals(List.of(COUNT, BATCH), List.copyOf(before));
         flow.remove(COUNT);
@@ -110,7 +111,7 @@ class UnboundFlowTest {
         first.put(COUNT, 1);
         assertEquals(first, second);
         assertEquals(first.hashCode(), second.hashCode());
-        second.put(BATCH, "b-2");
+        second.put(BATCH, SECOND_BATCH);
         assertNotEquals(first, second);
         assertNotEquals(new UnboundFlow(), new Object());
     }

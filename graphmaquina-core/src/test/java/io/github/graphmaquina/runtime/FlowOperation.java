@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.SECOND_BATCH;
 
 import io.github.graphmaquina.api.FlowContext;
 import io.github.graphmaquina.api.FlowView;
@@ -28,7 +29,7 @@ enum FlowOperation {
         operations.put(ENTITY_OF_A_CLASS, () -> flow.entity(Doc.class));
         operations.put(TRAIL, flow::trail);
         if (flow instanceof FlowContext writable) {
-            operations.put(PUT, () -> writable.put(BATCH, "late"));
+            operations.put(PUT, () -> writable.put(BATCH, SECOND_BATCH));
             operations.put(REMOVE, () -> writable.remove(BATCH));
         }
         return operations;

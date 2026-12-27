@@ -18,6 +18,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.FlowSamples.HIDDEN_NOTE;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
@@ -240,7 +241,7 @@ class InterruptedContainmentTest {
     @Test
     void aVisibleFlowValueWhoseToStringIsInterruptedKeepsTheInterruptOfTheCall() {
         Doc doc = new Doc("1", DRAFT);
-        FlowKey<Object> note = FlowKey.visible("note", Object.class);
+        FlowKey<Object> note = FlowKey.visible(HIDDEN_NOTE.name(), Object.class);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {

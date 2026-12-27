@@ -14,9 +14,12 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.FlowSamples.RESERVED;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.FlowKeys.CHILD;
+import static io.github.graphmaquina.runtime.FlowKeys.CHILD_TEXT;
 import static io.github.graphmaquina.runtime.FlowKeys.LINES;
 import static io.github.graphmaquina.runtime.FlowKeys.PARENT;
+import static io.github.graphmaquina.runtime.FlowKeys.PARENT_TEXT;
 import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED;
+import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED_TEXT;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -63,8 +66,8 @@ class FlowRollbackTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(PARENT, "p");
-                            ctx.flow().put(CHILD, "c");
+                            ctx.flow().put(PARENT, PARENT_TEXT);
+                            ctx.flow().put(CHILD, CHILD_TEXT);
                             ctx.flow().remove(CHILD);
                             return ActionOutcome.failed(NO_REVIEWER);
                         })
@@ -72,7 +75,7 @@ class FlowRollbackTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             recovered.add(List.copyOf(ctx.flow().keys()));
-                            ctx.flow().put(RECOVERED, "r");
+                            ctx.flow().put(RECOVERED, RECOVERED_TEXT);
                             recovered.add(List.copyOf(ctx.flow().keys()));
                             return ActionOutcome.ok();
                         }));
@@ -132,7 +135,7 @@ class FlowRollbackTest {
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(PARENT, "p");
+                            ctx.flow().put(PARENT, PARENT_TEXT);
                             try {
                                 ctx.cascadeAll(DOCS, List.of(failing, passing), SUBMIT, CascadePolicy.COLLECT);
                             } catch (CascadeException collected) {
@@ -161,7 +164,7 @@ class FlowRollbackTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(CHILD, "c");
+                            ctx.flow().put(CHILD, CHILD_TEXT);
                             return ActionOutcome.failed(NO_REVIEWER);
                         })
                         .onFailure(DISCARD),
@@ -169,10 +172,10 @@ class FlowRollbackTest {
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == child) {
                                 seen.add("recovery sees " + ctx.flow().keys());
-                                ctx.flow().put(RECOVERED, "r");
+                                ctx.flow().put(RECOVERED, RECOVERED_TEXT);
                                 return ActionOutcome.ok();
                             }
-                            ctx.flow().put(PARENT, "p");
+                            ctx.flow().put(PARENT, PARENT_TEXT);
                             Outcome<Doc, DocStatus, DocTransition> cascaded = ctx.cascade(DOCS, child, SUBMIT);
                             seen.add(cascaded.code());
                             seen.add("parent sees " + ctx.flow().keys());
@@ -196,10 +199,10 @@ class FlowRollbackTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == child) {
-                                ctx.flow().put(CHILD, "c");
+                                ctx.flow().put(CHILD, CHILD_TEXT);
                                 return ActionOutcome.ok();
                             }
-                            ctx.flow().put(PARENT, "p");
+                            ctx.flow().put(PARENT, PARENT_TEXT);
                             ctx.cascade(DOCS, child, SUBMIT);
                             seen.add("failing sees " + ctx.flow().keys());
                             return ActionOutcome.failed(NO_REVIEWER);

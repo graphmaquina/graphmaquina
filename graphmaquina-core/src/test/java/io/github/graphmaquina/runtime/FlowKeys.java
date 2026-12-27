@@ -1,20 +1,23 @@
 package io.github.graphmaquina.runtime;
 
 import io.github.graphmaquina.api.FlowKey;
+import io.github.graphmaquina.fixtures.FlowSamples;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** The keys under which the tests of this package put values in the flow of a call, and the values they watch there. */
 final class FlowKeys {
 
-    /** A key whose values the log and the trail show. */
-    static final FlowKey<String> NOTE = FlowKey.visible("note", String.class);
-    /** The key equal to {@link #NOTE} whose values stay hidden. */
-    static final FlowKey<String> HIDDEN_NOTE = FlowKey.of(NOTE.name(), String.class);
+    /** The key equal to {@link FlowSamples#HIDDEN_NOTE} whose values the log and the trail show. */
+    static final FlowKey<String> NOTE = FlowKey.visible(FlowSamples.HIDDEN_NOTE.name(), String.class);
     static final FlowKey<Object> LARGE = FlowKey.of("large", Object.class);
     static final FlowKey<String> PARENT = FlowKey.of("parent", String.class);
     static final FlowKey<String> CHILD = FlowKey.of("child", String.class);
     static final FlowKey<String> RECOVERED = FlowKey.of("recovered", String.class);
+    /** What the step of the parent, the step of the child and the recovery put under their keys. */
+    static final String PARENT_TEXT = "p";
+    static final String CHILD_TEXT = "c";
+    static final String RECOVERED_TEXT = "r-1";
     /** A list that a step of a cascade writes into, by reference. */
     @SuppressWarnings("rawtypes")
     static final FlowKey<List> LINES = FlowKey.of("lines", List.class);

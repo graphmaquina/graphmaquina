@@ -13,7 +13,9 @@ import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
+import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.FlowSamples.COUNT;
+import static io.github.graphmaquina.fixtures.FlowSamples.NOTE_TEXT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
@@ -100,7 +102,7 @@ class FlowHookTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(BATCH, "b-1");
+                            ctx.flow().put(BATCH, BATCH_ID);
                             ctx.flow().put(COUNT, 2);
                             return ActionOutcome.ok();
                         })
@@ -113,7 +115,7 @@ class FlowHookTest {
         try (MachineRegistry registry = registry(graph)) {
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(doc, SUBMIT));
         }
-        assertEquals(List.of(Optional.of("b-1"), Optional.of(2), List.of(BATCH, COUNT)), seen);
+        assertEquals(List.of(Optional.of(BATCH_ID), Optional.of(2), List.of(BATCH, COUNT)), seen);
     }
 
     /**
@@ -134,21 +136,22 @@ class FlowHookTest {
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
                         .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(BATCH, "b-1");
+                            ctx.flow().put(BATCH, BATCH_ID);
                             ctx.flow().put(COUNT, 1);
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         })
                         .afterCommitWith(FIRST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
-                                    commit.flow().put(NOTE, "n-1");
+                                    commit.flow().put(NOTE, NOTE_TEXT);
                                     commit.flow().remove(BATCH);
                                     seen.add(commit.flow().get(NOTE));
                                 }));
         try (MachineRegistry registry = registry(graph)) {
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(parent, DISCARD));
         }
-        assertEquals(List.of(Optional.of("n-1"), Optional.of("n-1"), Optional.empty(), List.of(COUNT, NOTE)), seen);
+        assertEquals(List.of(Optional.of(NOTE_TEXT), Optional.of(NOTE_TEXT), Optional.empty(), List.of(COUNT, NOTE)),
+                seen);
     }
 
     /**
@@ -173,7 +176,7 @@ class FlowHookTest {
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
                         .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(BATCH, "b-1");
+                            ctx.flow().put(BATCH, BATCH_ID);
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         })
@@ -191,7 +194,7 @@ class FlowHookTest {
         for (Object root : roots) {
             assertSame(parent, root);
         }
-        assertEquals(List.of(Optional.of("b-1"), Optional.of("b-1")), read);
+        assertEquals(List.of(Optional.of(BATCH_ID), Optional.of(BATCH_ID)), read);
     }
 
     /**
@@ -250,7 +253,7 @@ class FlowHookTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
-                                    commit.flow().put(BATCH, "b-1");
+                                    commit.flow().put(BATCH, BATCH_ID);
                                     retained.set(Optional.of(commit.flow()));
                                     throw boom;
                                 }));
@@ -329,7 +332,7 @@ class FlowHookTest {
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     FlowContext flow = commit.flow();
                                     refused.add("get: " + describe(thrownBy(() -> flow.get(null))));
-                                    refused.add("put key: " + describe(thrownBy(() -> flow.put(null, "b-1"))));
+                                    refused.add("put key: " + describe(thrownBy(() -> flow.put(null, BATCH_ID))));
                                     refused.add("put value: " + describe(thrownBy(() -> flow.put(BATCH, null))));
                                     refused.add("put type: " + describe(thrownBy(() -> flow.put(loose, 5))));
                                     refused.add("remove: " + describe(thrownBy(() -> flow.remove(null))));
@@ -420,7 +423,7 @@ class FlowHookTest {
                                 ran.add(committed.id() + " " + commit.flow().keys())),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
                         .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(BATCH, "b-1");
+                            ctx.flow().put(BATCH, BATCH_ID);
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
                         })
@@ -506,10 +509,10 @@ class FlowHookTest {
         assertThrows(NullPointerException.class, () -> flow.get(null));
         assertThrows(NullPointerException.class, () -> flow.put(BATCH, null));
         assertFalse(uow.hasFlow());
-        flow.put(BATCH, "b-1");
+        flow.put(BATCH, BATCH_ID);
         assertTrue(uow.hasFlow());
         assertSame(root, uow.flow().orElseThrow().rootEntity());
-        assertEquals(Optional.of("b-1"), flow.get(BATCH));
+        assertEquals(Optional.of(BATCH_ID), flow.get(BATCH));
         flow.invalidate();
         StaleContextException stale = assertThrows(StaleContextException.class, flow::keys);
         assertSame(DOCS, stale.key());
@@ -528,8 +531,8 @@ class FlowHookTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .afterCommitWith(PERSIST_HOOK,
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
-                                    commit.flow().put(NOTE, "n-1");
-                                    commit.flow().put(BATCH, "b-1");
+                                    commit.flow().put(NOTE, NOTE_TEXT);
+                                    commit.flow().put(BATCH, BATCH_ID);
                                     commit.flow().remove(BATCH);
                                     commit.flow().put(ODD, new Odd());
                                 }));

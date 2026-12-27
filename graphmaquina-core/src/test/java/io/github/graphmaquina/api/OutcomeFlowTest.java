@@ -7,6 +7,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
+import static io.github.graphmaquina.fixtures.FlowSamples.SECOND_BATCH;
 import static io.github.graphmaquina.fixtures.SharedTexts.CLOSED;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_FLOW;
@@ -33,7 +34,6 @@ import org.junit.jupiter.api.Test;
  */
 class OutcomeFlowTest {
 
-    private static final String SECOND_BATCH = "b-2";
     private static final Doc DOC = new Doc("1", DRAFT);
 
     /** A failure kind for the failed outcomes built here. */

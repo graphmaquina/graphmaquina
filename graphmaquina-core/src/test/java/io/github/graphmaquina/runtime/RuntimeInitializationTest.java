@@ -12,6 +12,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.FlowSamples.HIDDEN_NOTE;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.ThrownNames.returned;
@@ -339,8 +340,7 @@ class RuntimeInitializationTest {
         }
 
         public static void main(String[] args) throws Exception {
-            FlowKey<String> note = FlowKey.of("note", String.class);
-            GraphDefinition<Doc, DocStatus, DocTransition> graph = graph(note);
+            GraphDefinition<Doc, DocStatus, DocTransition> graph = graph(HIDDEN_NOTE);
             MachineRegistry registry = assemble(graph);
             StateMachine<Doc, DocStatus, DocTransition> docs = registry.of(DOCS);
             System.out.println(Marker.ASSEMBLED);
