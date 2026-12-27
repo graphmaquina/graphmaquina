@@ -20,6 +20,7 @@ import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.Jdk;
 import io.github.graphmaquina.codegen.fixture.OutputFile;
 import io.github.graphmaquina.codegen.fixture.RequestFile;
+import io.github.graphmaquina.codegen.fixture.RequestMember;
 import io.github.graphmaquina.codegen.fixture.Unnamed;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
@@ -69,6 +70,9 @@ class ManifestCodecTest {
     /** Where a manifest says the processor leaves its inventory, in the tests that do not read it there. */
     private static final Path INVENTORY = OutputFile.PROCESSOR_INVENTORY.in(Path.of(""));
     private static final Path EXPORTS = Path.of("written-exports.json");
+    /** Two entries of a class path that lists them against the order of their names. */
+    private static final Path CORE_JAR = Path.of("/z/core.jar");
+    private static final Path LIB_JAR = Path.of("/a/lib.jar");
     private static final RelativePath VALID_SOURCE = new RelativePath("fx/Valid.java");
     /** What the parameters of a test write for the NUL character, which a report of the tests cannot hold. */
     private static final String NUL = "a NUL character";
@@ -319,7 +323,7 @@ class ManifestCodecTest {
     @Test
     void anExportListRequestRoundTripsKeepingTheOrderOfItsClasspath() throws IOException {
         Path file = RequestFile.LIST_EXPORTS.in(directory);
-        ExportListRequest request = new ExportListRequest(List.of(Path.of("/z/core.jar"), Path.of("/a/lib.jar")));
+        ExportListRequest request = new ExportListRequest(List.of(CORE_JAR, LIB_JAR));
 
         ManifestCodec.writeExportListRequest(file, request);
 
@@ -336,8 +340,9 @@ class ManifestCodecTest {
     @Test
     void anExportRequestRoundTripsKeepingTheOrderOfItsClasspath() throws IOException {
         Path file = RequestFile.EXPORT.in(directory);
-        ExportRequest request = new ExportRequest(Path.of("/b/classes"),
-                List.of(Path.of("/b/classes"), Path.of("/z/core.jar"), Path.of("/a/lib.jar")), Path.of("/b/dot"));
+        Path classes = Path.of("/b/classes");
+        ExportRequest request =
+                new ExportRequest(classes, List.of(classes, CORE_JAR, LIB_JAR), Path.of("/b/dot"));
 
         ManifestCodec.writeExportRequest(file, request);
 
@@ -397,9 +402,10 @@ class ManifestCodecTest {
 
     @Test
     void symbolDescriptorPropertyIsOmittedWhenAbsentAndRoundTripsWhenPresent() throws IOException {
+        TypeName host = new TypeName("PaymentActions");
         SymbolDescriptor withoutProperty = new SymbolDescriptor(new TypeName("fx.PaymentActions.Authorize"),
-            new TypeName("PaymentActions"), new MemberName("authorize"), Set.of(SymbolKind.ACTION),
-            List.of(new MemberDescriptor(Fx.PAYMENT_ACTIONS, new MemberName("authorize"), List.of(),
+            host, Fx.AUTHORIZE, Set.of(SymbolKind.ACTION),
+            List.of(new MemberDescriptor(Fx.PAYMENT_ACTIONS, Fx.AUTHORIZE, List.of(),
             Jdk.VOID, SymbolKind.ACTION, false, origin())), Optional.empty(), origin());
         ExportIndex indexWithout = new ExportIndex(2, TOOL, DEMO,
             new GenerationModel(List.of(), List.of(withoutProperty)), List.of());
@@ -408,9 +414,10 @@ class ManifestCodecTest {
         assertFalse(Files.readString(fileWithout).contains("\"property\""));
         assertEquals(indexWithout, ManifestCodec.readExports(fileWithout));
 
+        MemberName amount = new MemberName("amount");
         SymbolDescriptor withProperty = new SymbolDescriptor(new TypeName("fx.PaymentActions.Amount"),
-            new TypeName("PaymentActions"), new MemberName("amount"), Set.of(SymbolKind.PROPERTY), List.of(),
-            Optional.of(new PropertyDescriptor(Fx.PAYMENT_ACTIONS, new MemberName("amount"),
+            host, amount, Set.of(SymbolKind.PROPERTY), List.of(),
+            Optional.of(new PropertyDescriptor(Fx.PAYMENT_ACTIONS, amount,
             new MemberName("getAmount"), true, origin())), origin());
         ExportIndex indexWith = new ExportIndex(2, TOOL, DEMO, new GenerationModel(List.of(), List.of(withProperty)),
             List.of());
@@ -424,13 +431,15 @@ class ManifestCodecTest {
     void writingSortsIdentityListsRegardlessOfInputOrder() throws IOException {
         GraphDescriptor orders = orders(List.of(Fx.SUBMIT, SHIP), List.of());
         GraphDescriptor billing = billing();
+        TypeName a = new TypeName("a");
+        TypeName b = new TypeName("b");
 
         ExportIndex ordersFirst = new ExportIndex(2, TOOL, DEMO,
             new GenerationModel(List.of(orders, billing), List.of()),
-            List.of(new TypeName("b"), new TypeName("a")));
+            List.of(b, a));
         ExportIndex billingFirst = new ExportIndex(2, TOOL, DEMO,
             new GenerationModel(List.of(billing, orders), List.of()),
-            List.of(new TypeName("a"), new TypeName("b")));
+            List.of(a, b));
 
         Path first = directory.resolve("orders-first.json");
         Path second = directory.resolve("billing-first.json");
@@ -468,7 +477,8 @@ class ManifestCodecTest {
             List.of(Fx.ORDERS_TRANSITION, new TypeName("fx.BillingGraph.Definition"))));
 
         JsonObject index = parse(file);
-        JsonArray graphs = index.getAsJsonObject("model").getAsJsonArray("graphs");
+        JsonObject model = index.getAsJsonObject("model");
+        JsonArray graphs = model.getAsJsonArray(GRAPHS);
         assertEquals(List.of("fx.Billing", "fx.Orders"), memberValues(graphs, "facade"));
         JsonObject ordersJson = graphs.get(1).getAsJsonObject();
         assertEquals(List.of("fx.Billing", "fx.Pages"), strings(ordersJson.getAsJsonArray("peers")));
@@ -476,7 +486,7 @@ class ManifestCodecTest {
             strings(ordersJson.getAsJsonArray("states")).stream().map(StateName::new).toList());
         assertEquals(List.of(Fx.SUBMIT, SHIP),
             strings(ordersJson.getAsJsonArray("transitions")).stream().map(TransitionName::new).toList());
-        JsonArray symbols = index.getAsJsonObject("model").getAsJsonArray("symbols");
+        JsonArray symbols = model.getAsJsonArray("symbols");
         assertEquals(List.of("fx.HandlersRefs.Alpha", "fx.HandlersRefs.Zeta"), memberValues(symbols, "qualifiedName"));
         JsonObject zetaJson = symbols.get(1).getAsJsonObject();
         assertEquals(List.of("CONDITION", "GUARD"), strings(zetaJson.getAsJsonArray("kinds")));
@@ -578,17 +588,14 @@ class ManifestCodecTest {
     @ValueSource(strings = {"/x.java", "../x.java", ".", "", NUL})
     void refusesAnOwnedSourceThatNamesNoFileBelowItsRoot(String entry) throws IOException {
         String ownedSource = entry.equals(NUL) ? "fx/X\u0000.java" : entry;
-        Path written = directory.resolve("written.json");
+        Path written = compileFile();
 
         CodegenException onWrite = assertThrows(CodegenException.class,
             () -> ManifestCodec.writeCompile(written, manifest(INVENTORY, List.of(new RelativePath(ownedSource)))));
 
         assertEquals(DiagnosticCode.SG602, onWrite.code());
         assertFalse(Files.exists(written));
-        Path valid = directory.resolve("valid.json");
-        ManifestCodec.writeCompile(valid, manifest(INVENTORY, List.of(VALID_SOURCE)));
-        Path read = Files.writeString(directory.resolve("read.json"), Files.readString(valid, StandardCharsets.UTF_8)
-            .replace(VALID_SOURCE.value(), entry.equals(NUL) ? "fx/X\\u0000.java" : entry), StandardCharsets.UTF_8);
+        Path read = altered(INVENTORY, VALID_SOURCE, entry.equals(NUL) ? "fx/X\\u0000.java" : entry);
         CodegenException onRead = assertThrows(CodegenException.class, () -> ManifestCodec.readCompile(read));
         assertEquals(DiagnosticCode.SG602, onRead.code());
     }
@@ -615,10 +622,8 @@ class ManifestCodecTest {
     @Test
     void refusesAProcessorInventoryThatNoPathCanSpell() throws IOException {
         String inventory = "work/inventory\u0000.json";
-        Path valid = directory.resolve("valid.json");
-        ManifestCodec.writeCompile(valid, manifest(Path.of("work/inventory.json"), List.of(VALID_SOURCE)));
-        Path read = Files.writeString(directory.resolve("read.json"), Files.readString(valid, StandardCharsets.UTF_8)
-            .replace("work/inventory.json", "work/inventory\\u0000.json"), StandardCharsets.UTF_8);
+        RelativePath valid = new RelativePath("work/inventory.json");
+        Path read = altered(valid.toPath(), valid, "work/inventory\\u0000.json");
         CodegenException onRead = assertThrows(CodegenException.class, () -> ManifestCodec.readCompile(read));
         assertEquals(DiagnosticCode.SG602, onRead.code());
         assertEquals("processor inventory '" + inventory + "' is not a path in " + read, onRead.getMessage());
@@ -628,7 +633,7 @@ class ManifestCodecTest {
     @Test
     void generationRequestRoundTripsAsFlatJson() throws IOException {
         GenerationRequest request = buildRequest(
-            List.of(mainSources(), directory.resolve("project/src/extra/java")),
+            List.of(mainSources(), Folder.PROJECT.in(directory).resolve("src/extra/java")),
             List.of(directory.resolve("deps/two.jar"), directory.resolve("deps/one.jar")), generatedSources(),
             EXAMPLE);
 
@@ -688,12 +693,12 @@ class ManifestCodecTest {
     /** A release or an encoding the generator cannot use is refused as a malformed request, naming the member. */
     @Test
     void generationRequestRejectsAReleaseOrAnEncodingItCannotUse() throws IOException {
-        Map<String, String> members = new LinkedHashMap<>();
-        members.put("\"release\": \"25\"", "release");
-        members.put("\"release\": 21.5", "release");
-        members.put("\"encoding\": 8", "encoding");
-        members.put("\"encoding\": \"no-such-encoding\"", "encoding");
-        for (Map.Entry<String, String> member : members.entrySet()) {
+        Map<String, RequestMember> members = new LinkedHashMap<>();
+        members.put("\"release\": \"25\"", RequestMember.RELEASE);
+        members.put("\"release\": 21.5", RequestMember.RELEASE);
+        members.put("\"encoding\": 8", RequestMember.ENCODING);
+        members.put("\"encoding\": \"no-such-encoding\"", RequestMember.ENCODING);
+        for (Map.Entry<String, RequestMember> member : members.entrySet()) {
             Path file = Files.writeString(requestFile(),
                     requestJson(",\n  " + member.getKey()), StandardCharsets.UTF_8);
 
@@ -857,6 +862,17 @@ class ManifestCodecTest {
         return new CompileManifest(2, TOOL, index(DEMO), List.of(), inventory, sources);
     }
 
+    /**
+     * A file that holds the manifest of {@link #DEMO} over {@code inventory} that owns {@link #VALID_SOURCE}, as the
+     * codec writes it but with {@code replacement} where it names {@code path}.
+     */
+    private Path altered(Path inventory, RelativePath path, String replacement) throws IOException {
+        Path valid = directory.resolve("valid.json");
+        ManifestCodec.writeCompile(valid, manifest(inventory, List.of(VALID_SOURCE)));
+        return Files.writeString(directory.resolve("read.json"), Files.readString(valid, StandardCharsets.UTF_8)
+            .replace(path.value(), replacement), StandardCharsets.UTF_8);
+    }
+
     /** The machine {@link Fx#ORDERS} with {@code transitions} and {@code peers}. */
     private static GraphDescriptor orders(List<TransitionName> transitions, List<TypeName> peers) {
         return new GraphDescriptor(Fx.ORDERS, Fx.PACKAGE, Fx.RENDERED_ORDER, Fx.STATUS,
@@ -871,7 +887,7 @@ class ManifestCodecTest {
     }
 
     private Path mainSources() {
-        return directory.resolve("project/src/main/java");
+        return Folder.PROJECT.in(directory).resolve("src/main/java");
     }
 
     private Path requestFile() {
@@ -884,15 +900,15 @@ class ManifestCodecTest {
 
     /** Writes {@code file} as the request of {@link #DEMO} for one source root, over no classpath. */
     private void writeDemoRequest(Path file) throws IOException {
-        ManifestCodec.writeRequest(file, new GenerationRequest(directory.resolve("project"),
-            List.of(directory.resolve("project/src")), List.of(), Folder.GENERATED.in(directory),
+        ManifestCodec.writeRequest(file, new GenerationRequest(Folder.PROJECT.in(directory),
+            List.of(Folder.SRC.in(Folder.PROJECT.in(directory))), List.of(), Folder.GENERATED.in(directory),
             Folder.PROCESSOR.in(directory), Folder.CLASSES.in(directory), Folder.WORK.in(directory), DEMO));
     }
 
     /** A request whose outputs, but for {@code sourcesOutput}, are the directories a Gradle build gives them. */
     private GenerationRequest buildRequest(List<Path> sources, List<Path> classpath, Path sourcesOutput,
             CompilationId compilation) {
-        return new GenerationRequest(directory.resolve("project"), sources, classpath, sourcesOutput,
+        return new GenerationRequest(Folder.PROJECT.in(directory), sources, classpath, sourcesOutput,
             directory.resolve("build/generated-sources/graphmaquina-processor"),
             directory.resolve("build/classes/java/main"), directory.resolve("build/graphmaquina"), compilation);
     }
@@ -935,8 +951,10 @@ class ManifestCodecTest {
         return values;
     }
 
+    /** The key of the graphs in the model of an index. */
+    private static final String GRAPHS = "graphs";
     /** The key of the graphs themselves, and the coordinates of an origin. */
-    private static final Set<String> KEYS_LEFT_OUT = Set.of("graphs", "path", "line", "column");
+    private static final Set<String> KEYS_LEFT_OUT = Set.of(GRAPHS, "path", "line", "column");
 
     /**
      * The member names of the graph objects of a written index, from its {@code graphs} key to its {@code symbols}

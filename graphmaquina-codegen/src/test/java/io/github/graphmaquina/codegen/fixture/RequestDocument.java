@@ -15,9 +15,9 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * A generation request as a build plugin writes it: a JSON document, whose member names are written out here because
- * they are what a plugin and the tool agree on. It asks for the sources under {@link Folder#ORIGINALS}, over the
- * classpath of the test JVM, and names neither a release nor an encoding until a test adds one.
+ * A generation request as a build plugin writes it: a JSON document of the members {@link RequestMember} names. It
+ * asks for the sources under {@link Folder#ORIGINALS}, over the classpath of the test JVM, and names neither a release
+ * nor an encoding until a test adds one.
  */
 public final class RequestDocument {
 
@@ -26,25 +26,25 @@ public final class RequestDocument {
 
     public RequestDocument(Path project, CompilationId compilation) {
         this.project = project;
-        members.addProperty("projectDirectory", project.toString());
-        members.add("sources", texts(List.of(Folder.ORIGINALS.in(project))));
-        members.add("classpath", texts(SourceFiles.classpath()));
-        members.addProperty("sourcesOutput", Folder.GENERATED.in(project).toString());
-        members.addProperty("processorSourcesOutput", Folder.PROCESSOR.in(project).toString());
-        members.addProperty("classesOutput", Folder.CLASSES.in(project).toString());
-        members.addProperty("workDirectory", Folder.WORK.in(project).toString());
-        members.addProperty("compilationId", compilation.value());
+        members.addProperty(RequestMember.PROJECT_DIRECTORY.toString(), project.toString());
+        members.add(RequestMember.SOURCES.toString(), texts(List.of(Folder.ORIGINALS.in(project))));
+        members.add(RequestMember.CLASSPATH.toString(), texts(SourceFiles.classpath()));
+        members.addProperty(RequestMember.SOURCES_OUTPUT.toString(), Folder.GENERATED.in(project).toString());
+        members.addProperty(RequestMember.PROCESSOR_SOURCES_OUTPUT.toString(), Folder.PROCESSOR.in(project).toString());
+        members.addProperty(RequestMember.CLASSES_OUTPUT.toString(), Folder.CLASSES.in(project).toString());
+        members.addProperty(RequestMember.WORK_DIRECTORY.toString(), Folder.WORK.in(project).toString());
+        members.addProperty(RequestMember.COMPILATION_ID.toString(), compilation.value());
     }
 
     /** Adds the release the sources are written for. */
     public RequestDocument release(int release) {
-        members.addProperty("release", release);
+        members.addProperty(RequestMember.RELEASE.toString(), release);
         return this;
     }
 
     /** Adds the encoding the sources are kept in. */
     public RequestDocument encoding(Charset encoding) {
-        members.addProperty("encoding", encoding.name());
+        members.addProperty(RequestMember.ENCODING.toString(), encoding.name());
         return this;
     }
 
