@@ -32,8 +32,8 @@ class TypedChoiceGenerationTest {
 
     /** What a choice over the machine of {@link #choosing(String)} returns: it runs the choice, or checks it. */
     @RequiredArgsConstructor
-    private enum Answer {
-        OUTCOME(SharedParts.OUTCOME),
+    enum Answer {
+        OUTCOME(FacadeTexts.OUTCOME),
         ELIGIBILITY("ChoiceEligibility<Doc, DocStatus, DocTransition>");
 
         private final String type;
@@ -179,7 +179,7 @@ class TypedChoiceGenerationTest {
         Map<TypeName, String> sources = choosing(choice(Answer.OUTCOME, "review(Doc doc, int verdict)",
                 TypedFixtures.PUBLISH, APPROVE));
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace(SharedParts.PUBLISH_OPERATION, "publish(Doc doc, int verdict)"));
+                .replace(FacadeTexts.PUBLISH_OPERATION, "publish(Doc doc, int verdict)"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -199,12 +199,12 @@ class TypedChoiceGenerationTest {
                 "package fx;\npublic enum DocTransition { PUBLISH, REJECT, APPROVE, FAIL }\n");
         sources.put(FxTypes.UNAVAILABLE, "package fx;\n"
                 + "public record Unavailable() implements io.github.graphmaquina.api.FailureKind { }\n");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
+        String docs = Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
+                ", recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = FAIL)");
+        sources.put(FxTypes.DOCS, docs
                 .replace("terminals = {PUBLISHED, REJECTED}", "terminals = {PUBLISHED, REJECTED, FAILED}")
                 .replace("public interface Docs",
-                        "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\npublic interface Docs")
-                .replace(SharedParts.PUBLISH_ACTION, "action = DocActionsRefs.Publish.class,"
-                        + " recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = FAIL))"));
+                        "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\npublic interface Docs"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -229,7 +229,7 @@ class TypedChoiceGenerationTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of("chosen APPROVE after REJECT [the review approves] DRAFT", "Applied APPROVE PUBLISHED"),
-                SharedParts.run(result, FxTypes.CONSUMER));
+                result.run(FxTypes.CONSUMER));
     }
 
     /**
@@ -253,8 +253,8 @@ class TypedChoiceGenerationTest {
     }
 
     /** A choice of {@code candidates}, declared as {@code declaration} under what it returns, {@code answer}. */
-    private static String choice(Answer answer, String declaration, TransitionName... candidates) {
-        return choice(listed(candidates), answer.type, declaration);
+    static String choice(Answer answer, String declaration, TransitionName... candidates) {
+        return "    @DocsGraph.Choice(" + listed(candidates) + ")\n    " + answer.type + " " + declaration + ";\n";
     }
 
     /** {@code candidates} as the value of a {@code Choice}: one alone, any other number of them between braces. */
@@ -263,11 +263,6 @@ class TypedChoiceGenerationTest {
             return candidates[0].value();
         }
         return Stream.of(candidates).map(TransitionName::value).collect(Collectors.joining(", ", "{", "}"));
-    }
-
-    /** A choice of {@code candidates}, declared as {@code declaration} under {@code result}. */
-    static String choice(String candidates, String result, String declaration) {
-        return "    @DocsGraph.Choice(" + candidates + ")\n    " + result + " " + declaration + ";\n";
     }
 
     private static int occurrences(String text, String part) {

@@ -274,7 +274,7 @@ class InheritedMembersTest {
                 }
                 """);
         sources.put(FxTypes.LIBRARY, Fixtures.LIBRARY.replace("public interface Library extends Machines {",
-                "public interface Library extends Machines, HasPages {").replace("    Pages pages();\n", ""));
+                "public interface Library extends Machines, HasPages {").replace(FacadeTexts.PAGES_ACCESSOR, ""));
 
         Compilation.Result inheritedAndDeclared = Compilation.compileTyped(sources);
 

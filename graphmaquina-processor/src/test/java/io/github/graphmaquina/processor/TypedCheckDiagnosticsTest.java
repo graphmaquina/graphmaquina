@@ -7,7 +7,7 @@ import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.TransitionName;
-import io.github.graphmaquina.processor.SharedParts.Parameters;
+import io.github.graphmaquina.processor.FacadeTexts.Parameters;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -45,12 +45,12 @@ class TypedCheckDiagnosticsTest {
         sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, FAILED }\n");
         sources.put(FxTypes.UNAVAILABLE, "package fx;\n"
                 + "public record Unavailable() implements io.github.graphmaquina.api.FailureKind { }\n");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace(SharedParts.ENDS_PUBLISHED, "terminals = {PUBLISHED, FAILED}")
+        String docs = Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
+                ", recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = FAIL)");
+        sources.put(FxTypes.DOCS, docs
+                .replace(FacadeTexts.ENDS_PUBLISHED, "terminals = {PUBLISHED, FAILED}")
                 .replace("public interface Docs",
-                        "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\npublic interface Docs")
-                .replace(SharedParts.PUBLISH_ACTION, "action = DocActionsRefs.Publish.class,"
-                        + " recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = FAIL))"));
+                        "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\npublic interface Docs"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -101,8 +101,8 @@ class TypedCheckDiagnosticsTest {
     void checkOfAnOperationRefusedForItsEdgeReportsThatErrorAlone() {
         Map<TypeName, String> sources = minimal(Parameters.ENTITY,
                 check(TypedFixtures.PUBLISH, CAN_PUBLISH, Parameters.ENTITY));
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(SharedParts.PUBLISH_ACTION,
-                "action = DocActionsRefs.Publish.class, failsOn = Exception.class)"));
+        sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
+                ", failsOn = Exception.class"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

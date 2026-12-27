@@ -15,7 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
@@ -90,7 +89,7 @@ class TypedWatchTest {
 
             assertTrue(result.success(), result.describe());
             assertEquals("NullPointerException: the ownerOf of Doc/DocStatus.REVIEW returned null, REVIEW",
-                    SharedParts.run(result, FxTypes.SCENARIO), reader.declaration);
+                    result.run(FxTypes.SCENARIO), reader.declaration);
             if (reader == OwnerReader.PLAIN) {
                 String companion = result.generated(FxTypes.DOCS_RUNTIME);
                 assertTrue(companion.contains("(Page page) -> Optional.of(Objects.requireNonNull(page.doc(),"

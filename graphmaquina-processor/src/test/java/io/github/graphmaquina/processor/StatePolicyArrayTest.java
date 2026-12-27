@@ -32,12 +32,12 @@ class StatePolicyArrayTest {
 
     private static Map<TypeName, String> sources(String policies) {
         Map<TypeName, String> sources = TypedFixtures.graph(DEFINITION + policies, MEMBERS);
-        sources.put(FxTypes.DOC_STATUS, SharedParts.RETIRED_DOC_STATUS);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
         sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH, RETIRE }
                 """);
-        sources.put(FxTypes.LIBRARY, SharedParts.DOCS_LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.CONSUMER, """
                 package fx;
                 import java.util.List;
@@ -63,7 +63,7 @@ class StatePolicyArrayTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of("a doc in work moves forward", "a doc in work moves forward", "a publication is retired"),
-                SharedParts.run(result, FxTypes.CONSUMER));
+                result.run(FxTypes.CONSUMER));
     }
 
     @Test

@@ -85,7 +85,7 @@ class InheritedContractsTest {
                 ",\n        guards = DocActionsRefs.Approved.class,"
                 + " afterCommit = DocActionsRefs.Notified.class"));
 
-        PinnedCompanions.assertGenerated("contracts", Compilation.compileTyped(sources));
+        PinnedCompanions.assertGenerated(PinnedCompanions.Scenario.CONTRACTS, Compilation.compileTyped(sources));
     }
 
     /**

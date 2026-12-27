@@ -93,7 +93,7 @@ class SetErrorsTest {
         assertTrue(library(Fixtures.LIBRARY.replace(DOCS, "String docs();")).hasError(DiagnosticCode.SG510));
         assertTrue(library(Fixtures.LIBRARY.replace(PAGES, PAGES + "\n    Pages more();"))
                 .hasError(DiagnosticCode.SG510));
-        Compilation.Result missingPeer = library(Fixtures.LIBRARY.replace(SharedParts.PAGES_ACCESSOR, ""));
+        Compilation.Result missingPeer = library(Fixtures.LIBRARY.replace(FacadeTexts.PAGES_ACCESSOR, ""));
         assertTrue(missingPeer.hasError(DiagnosticCode.SG510), missingPeer.describe());
         assertTrue(missingPeer.errors().get(0).contains("Pages"), missingPeer.describe());
         assertTrue(library(Fixtures.LIBRARY.replace(ACCESSORS, "")).hasError(DiagnosticCode.SG510));
@@ -230,14 +230,14 @@ class SetErrorsTest {
      */
     @Test
     void aMachineWithErrorsDoesNotAddSetErrors() {
-        String blankPolicy = Fixtures.DOCS_HEADER
-                .replace("otherwise = \"a draft is sent to review\"", SharedParts.BLANK_REASON);
-        Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(blankPolicy + Fixtures.DOCS_WATCH,
-                Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+        Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
+                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY,
+                Fixtures.LIBRARY));
         assertEquals(1, result.errors().size(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG103), result.describe());
 
-        Compilation.Result builder = Compilation.compileTyped(Fixtures.withLibrary(blankPolicy, Fixtures.DOCS_BODY,
+        Compilation.Result builder = Compilation.compileTyped(Fixtures.withLibrary(
+                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON, Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY.replace(PAGES, BUILDER)));
         assertEquals(1, builder.errors().size(), builder.describe());
         assertTrue(builder.hasError(DiagnosticCode.SG103), builder.describe());

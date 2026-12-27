@@ -82,7 +82,7 @@ class TypedAutomaticChainTest {
     @Test
     void aContinuingRouteOnAManualEdgeIsReported() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER.formatted(ON_ADVANCE)
-                .replace(SharedParts.ENDS_PUBLISHED, SharedParts.ENDS_PUBLISHED + ", allowsCycle = REVIEW") + """
+                .replace(FacadeTexts.ENDS_PUBLISHED, FacadeTexts.ENDS_PUBLISHED + ", allowsCycle = REVIEW") + """
                 @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, automatic = true)
                 """, """
@@ -100,13 +100,13 @@ class TypedAutomaticChainTest {
         Compilation.Result result = Compilation.compileTyped(ladder());
 
         assertTrue(result.success(), result.describe());
-        assertEquals("REVIEW ARCHIVED", SharedParts.run(result, FxTypes.SCENARIO));
+        assertEquals("REVIEW ARCHIVED", result.run(FxTypes.SCENARIO));
     }
 
     /** A set over a ladder of two automatic edges after the manual submit, and the scenario that runs it. */
     private static Map<TypeName, String> ladder() {
         Map<TypeName, String> sources = TypedFixtures.graph(HEADER.formatted(ON_ADVANCE)
-                .replace(SharedParts.ENDS_PUBLISHED, SharedParts.ENDS_ARCHIVED) + """
+                .replace(FacadeTexts.ENDS_PUBLISHED, FacadeTexts.ENDS_ARCHIVED) + """
                 @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published document is archived")
                 @DocsGraph.Transition(id = SLOW, from = PUBLISHED, to = ARCHIVED, automatic = true)
                 """, operations(true));
@@ -120,7 +120,7 @@ class TypedAutomaticChainTest {
                 /** States of the ladder. */
                 public enum DocStatus { DRAFT, REVIEW, PUBLISHED, ARCHIVED }
                 """);
-        sources.put(FxTypes.LIBRARY, SharedParts.DOCS_LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.SCENARIO, """
                 package fx;
                 public final class Scenario {

@@ -87,12 +87,12 @@ class SelectorGenerationTest {
 
     private static Map<TypeName, String> sources(String members) {
         Map<TypeName, String> sources = TypedFixtures.graph(HEADER, members);
-        sources.put(FxTypes.DOC_STATUS, SharedParts.RETIRED_DOC_STATUS);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
         sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK, RETIRE }
                 """);
-        sources.put(FxTypes.LIBRARY, SharedParts.DOCS_LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.CONSUMER, CONSUMER);
         return sources;
     }
@@ -112,7 +112,7 @@ class SelectorGenerationTest {
                 "IAE SUBMIT has no check without input on Docs",
                 "state REVIEW",
                 "NPE entity",
-                "NPE transition"), SharedParts.run(result, FxTypes.CONSUMER));
+                "NPE transition"), result.run(FxTypes.CONSUMER));
     }
 
     @Test

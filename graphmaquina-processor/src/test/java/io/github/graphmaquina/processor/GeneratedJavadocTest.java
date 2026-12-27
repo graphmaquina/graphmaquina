@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
@@ -58,8 +59,7 @@ class GeneratedJavadocTest {
     @ParameterizedTest
     @EnumSource
     void aMachineWithChecksDocumentsTheMethodsThatImplementThem(Doclint doclint) {
-        Map<TypeName, String> sources = TypedCheckGenerationTest.withCheck("publish(Doc doc, external.Verdict value)",
-                "canPublish(Doc doc, external.Verdict value)");
+        Map<TypeName, String> sources = TypedCheckGenerationTest.withCheck("Doc doc, external.Verdict value");
 
         assertEquals("", javadoc(sources, doclint));
     }
@@ -67,11 +67,12 @@ class GeneratedJavadocTest {
     @ParameterizedTest
     @EnumSource
     void aMachineWithChoicesDocumentsTheMethodsThatImplementThem(Doclint doclint) {
+        TransitionName[] candidates = {TypedChoiceGenerationTest.REJECT, TypedChoiceGenerationTest.APPROVE};
         Map<TypeName, String> sources = TypedChoiceGenerationTest.choosing(
-                TypedChoiceGenerationTest.choice("{REJECT, APPROVE}", "Outcome<Doc, DocStatus, DocTransition>",
-                        "review(Doc doc, external.Verdict verdict)")
-                + TypedChoiceGenerationTest.choice("{REJECT, APPROVE}",
-                        "ChoiceEligibility<Doc, DocStatus, DocTransition>", "canReview(Doc doc)"));
+                TypedChoiceGenerationTest.choice(TypedChoiceGenerationTest.Answer.OUTCOME,
+                        "review(Doc doc, external.Verdict verdict)", candidates)
+                + TypedChoiceGenerationTest.choice(TypedChoiceGenerationTest.Answer.ELIGIBILITY,
+                        "canReview(Doc doc)", candidates));
 
         assertEquals("", javadoc(sources, doclint));
     }

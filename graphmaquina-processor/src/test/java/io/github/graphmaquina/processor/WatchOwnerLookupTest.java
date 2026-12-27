@@ -160,7 +160,7 @@ class WatchOwnerLookupTest {
 
     /** What the scenario of {@code result} reports. */
     private static Object run(Compilation.Result result) throws Exception {
-        return SharedParts.run(result, ShopTypes.SCENARIO);
+        return result.run(ShopTypes.SCENARIO);
     }
 
     /** Compiles {@code sources}, which must succeed. */

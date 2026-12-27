@@ -222,13 +222,13 @@ class TypedCheckGenerationTest {
         assertFalse(generated.contains("requireNonNull(value"), generated);
         assertTrue(generated.contains("return stateMachine.eligibility(doc, DocTransition.PUBLISH, value);"),
                 generated);
-        assertEquals(Optional.of(7), SharedParts.run(result, FxTypes.CONSUMER));
+        assertEquals(Optional.of(7), result.run(FxTypes.CONSUMER));
     }
 
     /** A parameter the companion already names takes a new name, and the message still gives the declared one. */
     @Test
     void checkParametersFollowTheNamingRulesOfOperations() {
-        Compilation.Result result = Compilation.compileTyped(withCheck(SharedParts.PUBLISH_OPERATION,
+        Compilation.Result result = Compilation.compileTyped(withCheck(FacadeTexts.PUBLISH_OPERATION,
                 "canPublish(Doc stateMachine)"));
 
         assertTrue(result.success(), result.describe());
@@ -313,11 +313,11 @@ class TypedCheckGenerationTest {
                 "ineligible NO_TRANSITION [a review decides] - REVIEW of the same entity=true",
                 "NPE doc",
                 "NPE value",
-                "DRAFT REVIEW ran=false"), SharedParts.run(result, FxTypes.CONSUMER));
+                "DRAFT REVIEW ran=false"), result.run(FxTypes.CONSUMER));
     }
 
     /** {@link #withCheck(String, String)} whose operation and whose check both take {@code parameters}. */
-    private static Map<TypeName, String> withCheck(String parameters) {
+    static Map<TypeName, String> withCheck(String parameters) {
         return withCheck("publish(" + parameters + ")", "canPublish(" + parameters + ")");
     }
 
@@ -326,7 +326,7 @@ class TypedCheckGenerationTest {
      * of {@code PUBLISH}, over the payload types an operation may take. The facade names the result in full, as it
      * would import it.
      */
-    static Map<TypeName, String> withCheck(String operation, String check) {
+    private static Map<TypeName, String> withCheck(String operation, String check) {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.VERDICT, "package external; public record Verdict(boolean accepted) { }");
         sources.put(new TypeName("external.Types"),
@@ -343,8 +343,8 @@ class TypedCheckGenerationTest {
     /** The fixture of {@link #primitiveInputIsPassedBoxedWithoutNullCheck}: an operation and a check over an int. */
     private static Map<TypeName, String> primitive() {
         Map<TypeName, String> sources = withCheck("Doc doc, int value");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(SharedParts.PUBLISH_ACTION,
-                "action = DocActionsRefs.Publish.class, guards = DocActionsRefs.Observe.class)"));
+        sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
+                ", guards = DocActionsRefs.Observe.class"));
         sources.put(FxTypes.DOC_ACTIONS, INPUT_HOST);
         sources.put(FxTypes.CONSUMER, INPUT_CONSUMER);
         return sources;

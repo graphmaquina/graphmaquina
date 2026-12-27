@@ -145,7 +145,7 @@ class ProcessorScaleTest {
     private static int listings(Map<TypeName, String> sources, TypeName type) {
         CountingProcessor.reset();
         Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(sources),
-                SharedParts.running(CountingProcessor.class));
+                Compilation.processors(CountingProcessor.class));
         assertTrue(result.success(), result.describe());
         return CountingProcessor.MEMBER_LISTINGS.getOrDefault(type, 0);
     }
@@ -153,7 +153,7 @@ class ProcessorScaleTest {
     private static List<Integer> scans(Map<TypeName, String> sources) {
         CountingProcessor.reset();
         Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(sources),
-                SharedParts.running(CountingProcessor.class));
+                Compilation.processors(CountingProcessor.class));
         assertTrue(result.success(), result.describe());
         return new ArrayList<>(CountingProcessor.SCANS_PER_ROUND);
     }

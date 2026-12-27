@@ -762,7 +762,7 @@ class TypedRecoveryRuntimeTest {
             thread.setDaemon(true);
             return thread;
         });
-        Future<Object> invocation = worker.submit(() -> SharedParts.run(result, FxTypes.SCENARIO));
+        Future<Object> invocation = worker.submit(() -> result.run(FxTypes.SCENARIO));
         try {
             return invocation.get(30, TimeUnit.SECONDS);
         } catch (ExecutionException failure) {

@@ -234,7 +234,7 @@ class MixedArtifactsTest {
     private Path compiled(Map<TypeName, String> sources, List<Path> classpath) throws IOException {
         Path root = directory.resolve("other");
         Path classes = Files.createDirectories(root.resolve("classes"));
-        List<String> arguments = new ArrayList<>(List.of("-proc:none", "-d", classes.toString()));
+        List<String> arguments = new ArrayList<>(List.of(Compilation.NO_PROCESSING, "-d", classes.toString()));
         arguments.addAll(Compilation.classpathOption(classpath));
         for (Map.Entry<TypeName, String> source : sources.entrySet()) {
             Path file = Compilation.sourceFile(root, source.getKey());

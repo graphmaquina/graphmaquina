@@ -8,7 +8,6 @@ import io.github.graphmaquina.api.ActionRef;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
-import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
@@ -35,8 +34,6 @@ class StructureGenerationTest {
     private static final StateName BALANCE = new StateName("BALANCE");
     private static final TransitionName CANCEL = new TransitionName("CANCEL");
 
-    /** The method of a companion that builds the definition bound to its collaborators. */
-    private static final MemberName GRAPH = new MemberName("graph");
 
     @Test
     void structureDrawsTheGraphTheCollaboratorsDraw() throws Exception {
@@ -46,7 +43,7 @@ class StructureGenerationTest {
         Class<?> host = result.load(FxTypes.DOC_ACTIONS);
         Constructor<?> constructor = host.getDeclaredConstructor();
         GraphDefinition<?, ?, ?> bound = (GraphDefinition<?, ?, ?>) result.load(FxTypes.DOCS_RUNTIME)
-                .getMethod(GRAPH.value(), host).invoke(null, constructor.newInstance());
+                .getMethod(CompanionMembers.GRAPH.value(), host).invoke(null, constructor.newInstance());
         assertEquals(GraphvizExporter.render(GraphView.of(bound)),
                 GraphvizExporter.render(GraphView.of(structure(result, FxTypes.DOCS_RUNTIME))));
     }
@@ -160,10 +157,10 @@ class StructureGenerationTest {
     /** The definition the companion of the bookings builds, bound to the definition of the payments and to a ledger. */
     private static GraphDefinition<?, ?, ?> boundBookings(Compilation.Result result) throws Exception {
         Class<?> ledger = result.load(LEDGER);
-        GraphDefinition<?, ?, ?> payments =
-                (GraphDefinition<?, ?, ?>) result.load(PAYMENTS_RUNTIME).getMethod(GRAPH.value()).invoke(null);
+        GraphDefinition<?, ?, ?> payments = (GraphDefinition<?, ?, ?>) result.load(PAYMENTS_RUNTIME)
+                .getMethod(CompanionMembers.GRAPH.value()).invoke(null);
         return (GraphDefinition<?, ?, ?>) result.load(FxTypes.BOOKINGS_RUNTIME)
-                .getMethod(GRAPH.value(), GraphDefinition.class, ledger)
+                .getMethod(CompanionMembers.GRAPH.value(), GraphDefinition.class, ledger)
                 .invoke(null, payments, ledger.getDeclaredConstructor().newInstance());
     }
 

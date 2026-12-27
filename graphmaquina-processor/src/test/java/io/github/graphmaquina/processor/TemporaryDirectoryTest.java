@@ -23,7 +23,7 @@ class TemporaryDirectoryTest {
     @Test
     void aTemporaryDirectoryAndTheRootItLivesInAreGoneOnceTheJvmExits() throws IOException, InterruptedException {
         List<String> command = List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-cp", SharedParts.classPath(), MakesADirectory.class.getName());
+                "-cp", System.getProperty("java.class.path"), MakesADirectory.class.getName());
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         try {
             String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);

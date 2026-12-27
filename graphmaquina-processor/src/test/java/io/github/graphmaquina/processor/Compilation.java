@@ -43,6 +43,9 @@ import javax.tools.ToolProvider;
  */
 final class Compilation {
 
+    /** The option that has javac run no annotation processor. */
+    static final String NO_PROCESSING = "-proc:none";
+
     /** How javac words its refusal of a name it does not resolve. */
     static final String CANNOT_FIND_SYMBOL = "cannot find symbol";
 

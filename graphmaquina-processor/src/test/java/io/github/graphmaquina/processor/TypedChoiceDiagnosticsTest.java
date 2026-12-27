@@ -6,7 +6,7 @@ import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.TransitionName;
-import io.github.graphmaquina.processor.SharedParts.Parameters;
+import io.github.graphmaquina.processor.FacadeTexts.Parameters;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -51,7 +51,7 @@ class TypedChoiceDiagnosticsTest {
 
         /** The declaration as a facade spells it, its result included. */
         String declaration() {
-            return typeParameters + SharedParts.OUTCOME + " " + PICK + "(" + parameters + ")";
+            return typeParameters + FacadeTexts.OUTCOME + " " + PICK + "(" + parameters + ")";
         }
 
         /** The declaration without its result, which names the case. */
@@ -241,7 +241,7 @@ class TypedChoiceDiagnosticsTest {
     void aChoiceOfAnotherMachineIsMisplacedVocabulary() {
         Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(PUBLISH, PUBLISH
-                + "    @PagesGraph.Choice(PageTransition.FINISH)\n    " + SharedParts.OUTCOME
+                + "    @PagesGraph.Choice(PageTransition.FINISH)\n    " + FacadeTexts.OUTCOME
                 + " finish(Doc doc);\n"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -268,6 +268,6 @@ class TypedChoiceDiagnosticsTest {
     /** The choice {@code name} of {@code candidates}, which takes {@code parameters}, under the result that runs it. */
     private static String choice(MemberName name, Parameters parameters, TransitionName... candidates) {
         return "    @DocsGraph.Choice(" + TypedChoiceGenerationTest.listed(candidates) + ")\n    "
-                + SharedParts.OUTCOME + " " + name + "(" + parameters + ");\n";
+                + FacadeTexts.OUTCOME + " " + name + "(" + parameters + ");\n";
     }
 }

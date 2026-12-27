@@ -156,7 +156,7 @@ class MachineHeaderErrorsTest {
     @Test
     void sg502NestedInterfaceIsRejectedAndGeneratesNothing() throws IOException {
         Map<TypeName, String> nested = Fixtures.domain();
-        nested.put(HOLDER, Fixtures.DOCS_IMPORTS.replace("@GenerateGraphApi\n", "")
+        nested.put(HOLDER, Fixtures.DOCS_IMPORTS.replace(FacadeTexts.GENERATED_MACHINE, "")
                 + "public final class Holder {\n@GenerateGraphApi\n"
                 + Fixtures.DOCS_HEADER.replace("@DocsGraph.", "@HolderDocsGraph.")
                 + "public interface Docs extends Machine<Doc, DocStatus, DocTransition> {\n"

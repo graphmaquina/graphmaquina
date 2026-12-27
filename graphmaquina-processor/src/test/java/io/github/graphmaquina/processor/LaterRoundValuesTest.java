@@ -503,7 +503,7 @@ class LaterRoundValuesTest {
     /** The minimal machine, whose facade {@link #MARKER} marks with the class {@code type}. */
     private static Map<TypeName, String> facadeMarkedWith(SimpleName type) {
         Map<TypeName, String> sources = marked(TypedFixtures.minimal());
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@GenerateGraphApi\n",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.GENERATED_MACHINE,
                 "@GenerateGraphApi\n@OtherMarker(" + type + ".class)\n"));
         return sources;
     }

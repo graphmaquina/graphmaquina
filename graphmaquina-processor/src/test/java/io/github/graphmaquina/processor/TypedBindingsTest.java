@@ -196,8 +196,8 @@ class TypedBindingsTest {
     /** An entity, a peer, and a marked condition an unmarked overload of the same arity competes with. */
     private static Map<TypeName, String> competing() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(FxTypes.DOC_STATUS, SharedParts.DOC_STATUS);
-        sources.put(FxTypes.DOC_TRANSITION, SharedParts.DOC_TRANSITION);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
         sources.put(FxTypes.DOC, """
                 package fx;
                 public final class Doc { }
@@ -235,8 +235,8 @@ class TypedBindingsTest {
      */
     private static Map<TypeName, String> inheritedOverload() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(FxTypes.DOC_STATUS, SharedParts.DOC_STATUS);
-        sources.put(FxTypes.DOC_TRANSITION, SharedParts.DOC_TRANSITION);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
         sources.put(FxTypes.DOC, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -285,13 +285,13 @@ class TypedBindingsTest {
     /** Prepares the fixture and compiles it with the resolving processor instead of the real one. */
     private static Compilation.Result resolve(Map<TypeName, String> sources) {
         return Compilation.compileWithoutLifecycle(Compilation.prepare(sources),
-                SharedParts.running(TypedProcessors.Resolving.class));
+                Compilation.processors(TypedProcessors.Resolving.class));
     }
 
     /** The two entities of {@link #hosts()}, each with its states and its transitions. */
     private static void putEntities(Map<TypeName, String> sources) {
-        sources.put(FxTypes.DOC_STATUS, SharedParts.DOC_STATUS);
-        sources.put(FxTypes.DOC_TRANSITION, SharedParts.DOC_TRANSITION);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
         sources.put(FxTypes.DOC, """
                 package fx;
                 public final class Doc { }

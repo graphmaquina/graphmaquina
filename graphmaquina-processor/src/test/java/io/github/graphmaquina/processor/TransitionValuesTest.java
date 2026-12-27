@@ -72,24 +72,25 @@ class TransitionValuesTest {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
                 Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
 
-        PinnedCompanions.assertGenerated("watching", result);
+        PinnedCompanions.assertGenerated(PinnedCompanions.Scenario.WATCHING, result);
     }
 
     /** The example publication: recovery rules, failsOn of the edge and of each rule, and a fallback route. */
     @Test
     void generatesTheRecoveriesOfAnEdgeAsPinned() throws IOException {
-        PinnedCompanions.assertGenerated("recoveries", Compilation.compileTyped(RecoveryFixtures.example()));
+        PinnedCompanions.assertGenerated(PinnedCompanions.Scenario.RECOVERIES,
+                Compilation.compileTyped(RecoveryFixtures.example()));
     }
 
     /** Automatic edges, a continuing failure route, a gate, an external edge and the hook the machine defaults to. */
     @Test
     void generatesTheKindsOfEdgesAsPinned() throws IOException {
         Map<TypeName, String> sources = TypedFixtures.graph(KINDS_HEADER, KINDS_OPERATIONS);
-        sources.put(FxTypes.DOC_STATUS, SharedParts.RETIRED_DOC_STATUS);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN, FAST, PEEK, RETIRE }\n");
 
-        PinnedCompanions.assertGenerated("kinds", Compilation.compileTyped(sources));
+        PinnedCompanions.assertGenerated(PinnedCompanions.Scenario.KINDS, Compilation.compileTyped(sources));
     }
 
     /**

@@ -86,7 +86,7 @@ class WatchAndStructureErrorsTest {
         assertEquals(Fixtures.HEADER_LINE, unreachable.lineOf(DiagnosticCode.SG203), unreachable.describe());
 
         Compilation.Result terminalExits = Compilation.compileTyped(Fixtures.withDocs(
-                Fixtures.DOCS_HEADER.replace(SharedParts.ENDS_ARCHIVED, "terminals = {ARCHIVED, PUBLISHED}"),
+                Fixtures.DOCS_HEADER.replace(FacadeTexts.ENDS_ARCHIVED, "terminals = {ARCHIVED, PUBLISHED}"),
                 Fixtures.DOCS_BODY));
         assertTrue(terminalExits.hasError(DiagnosticCode.SG202), terminalExits.describe());
 

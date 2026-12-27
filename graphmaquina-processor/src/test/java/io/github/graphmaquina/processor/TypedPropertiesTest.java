@@ -330,14 +330,14 @@ class TypedPropertiesTest {
 
     /** Compiles a prepared fixture with the resolving processor instead of the real one. */
     private static Compilation.Result resolve(Compilation.Prepared prepared) {
-        return Compilation.compileWithoutLifecycle(prepared, SharedParts.running(TypedProcessors.Resolving.class));
+        return Compilation.compileWithoutLifecycle(prepared, Compilation.processors(TypedProcessors.Resolving.class));
     }
 
     /** The state and transition enums every fixture needs, and the entity whose properties are under test. */
     private static Map<TypeName, String> entity(String doc) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(FxTypes.DOC_STATUS, SharedParts.DOC_STATUS);
-        sources.put(FxTypes.DOC_TRANSITION, SharedParts.DOC_TRANSITION);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
         sources.put(FxTypes.DOC, doc);
         return sources;
     }

@@ -27,6 +27,12 @@ final class Fixtures {
     /** The one transition between {@link #TWO_DOC_STATES}. */
     static final String ONE_DOC_TRANSITION = "package fx;\npublic enum DocTransition { PUBLISH }\n";
 
+    /** The states of a document that is reviewed, published and then retired. */
+    static final String DOC_STATES_WITH_RETIRED = """
+            package fx;
+            public enum DocStatus { DRAFT, REVIEW, PUBLISHED, RETIRED }
+            """;
+
     /** A document without members, for the tests that need its name alone. */
     static final String BARE_DOC = "package fx;\npublic final class Doc { }\n";
 

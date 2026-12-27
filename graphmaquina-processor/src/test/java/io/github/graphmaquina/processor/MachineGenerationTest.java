@@ -200,7 +200,7 @@ class MachineGenerationTest {
                     Outcome<Store.Doc, DocStatus, DocTransition> publish(Store.Doc doc);
                 }
                 """);
-        inner.put(FxTypes.LIBRARY, Fixtures.LIBRARY.replace("    Pages pages();\n", ""));
+        inner.put(FxTypes.LIBRARY, Fixtures.LIBRARY.replace(FacadeTexts.PAGES_ACCESSOR, ""));
 
         Compilation.Result result = Compilation.compileTyped(inner);
 
@@ -513,16 +513,26 @@ class MachineGenerationTest {
         assertEquals("ARCHIVED", docs.status());
     }
 
+    /** The state {@code name} of the generated enum {@code states}. */
+    private static <S extends Enum<S>> S constant(Class<S> states, StateName name) {
+        return Enum.valueOf(states, name.value());
+    }
+
+    /** The transition {@code name} of the generated enum {@code transitions}. */
+    private static <T extends Enum<T>> T constant(Class<T> transitions, TransitionName name) {
+        return Enum.valueOf(transitions, name.value());
+    }
+
     /** Narrows the generated enums through their declared types, without consulting a diagram. */
     private static <S extends Enum<S>, T extends Enum<T>> void assertGeneratedTransitions(
             GraphDefinition<Object, S, T> definition) {
         Class<S> states = definition.key().states();
         Class<T> catalog = definition.key().transitions();
-        S review = Enum.valueOf(states, new StateName("REVIEW").value());
-        S published = Enum.valueOf(states, new StateName("PUBLISHED").value());
-        T publish = Enum.valueOf(catalog, new TransitionName("PUBLISH").value());
-        T returned = Enum.valueOf(catalog, new TransitionName("RETURN").value());
-        T archive = Enum.valueOf(catalog, new TransitionName("ARCHIVE").value());
+        S review = constant(states, new StateName("REVIEW"));
+        S published = constant(states, new StateName("PUBLISHED"));
+        T publish = constant(catalog, new TransitionName("PUBLISH"));
+        T returned = constant(catalog, new TransitionName("RETURN"));
+        T archive = constant(catalog, new TransitionName("ARCHIVE"));
         TransitionSpec<Object, S, T> publishing = definition.findTransition(review, publish).orElseThrow();
         assertEquals(TransitionKind.ACTION, publishing.kind());
         assertEquals(new ActionName("publish"), publishing.action().orElseThrow().name());

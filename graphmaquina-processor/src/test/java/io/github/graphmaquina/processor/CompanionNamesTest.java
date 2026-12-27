@@ -60,8 +60,9 @@ class CompanionNamesTest {
 
     @Test
     void sg603AnInputOnlyAChoiceTakes() {
-        assertHidden(TypedChoiceGenerationTest.choosing(TypedChoiceGenerationTest.choice("{REJECT, APPROVE}",
-                "Outcome<Doc, DocStatus, DocTransition>", "review(Doc doc, Verdict verdict)")));
+        assertHidden(TypedChoiceGenerationTest.choosing(TypedChoiceGenerationTest.choice(
+                TypedChoiceGenerationTest.Answer.OUTCOME, "review(Doc doc, Verdict verdict)",
+                TypedChoiceGenerationTest.REJECT, TypedChoiceGenerationTest.APPROVE)));
     }
 
     /** The parameter of {@code graph(...)} that takes the host is named {@code doc}, so its lambdas name another. */
@@ -146,6 +147,6 @@ class CompanionNamesTest {
     private static Object run(Map<TypeName, String> sources) throws ReflectiveOperationException {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        return result.load(FxTypes.CONSUMER).getMethod("run").invoke(null);
+        return result.run(FxTypes.CONSUMER);
     }
 }

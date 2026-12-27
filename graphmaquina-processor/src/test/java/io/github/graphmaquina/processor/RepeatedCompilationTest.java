@@ -91,7 +91,7 @@ class RepeatedCompilationTest {
     @Test
     void reportsItsOwnPreviousCompanionsAsStaleOutputRatherThanAsCollisions() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.LIBRARY, SharedParts.DOCS_LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         Compilation.Prepared prepared = Compilation.prepare(project, sources);
         Compilation.Result first = Compilation.compilePrepared(prepared);
         assertTrue(first.success(), first.describe());
@@ -132,7 +132,7 @@ class RepeatedCompilationTest {
     @Test
     void refusesAnInventoryOfAnotherSchemaAndLeavesCleanupToTheUser() throws IOException {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.LIBRARY, SharedParts.DOCS_LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         Compilation.Prepared prepared = Compilation.prepare(project, sources);
         GenerationRequest request = prepared.request();
         Path output = request.processorSourcesOutput().resolve("fx");
@@ -144,7 +144,7 @@ class RepeatedCompilationTest {
         Path manual = Files.writeString(output.resolve("Docs_Helper.java"),
                 "package fx; public final class Docs_Helper {}");
         assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
-                SharedParts.NO_PROCESSING, "--release", "21", "-d", request.classesOutput().toString(),
+                Compilation.NO_PROCESSING, "--release", "21", "-d", request.classesOutput().toString(),
                 oldMachine.toString(), oldSet.toString(), manual.toString()));
         Path manualBinary = request.classesOutput().resolve("fx/Docs_Helper.class");
         ManifestCodec.writeOwned(inventory(request),

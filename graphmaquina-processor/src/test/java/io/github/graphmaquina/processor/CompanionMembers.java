@@ -1,10 +1,11 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.name.MemberName;
+import java.lang.reflect.Method;
 
 /**
- * The names of the methods by which a test reaches a generated companion it loads. Each name is written out: the tests
- * pin what the processor calls its members.
+ * The methods by which a test reaches a generated companion it loads. The name of each is written out: the tests pin
+ * what the processor calls its members.
  */
 final class CompanionMembers {
 
@@ -18,4 +19,9 @@ final class CompanionMembers {
     static final MemberName BUILD = new MemberName("build");
 
     private CompanionMembers() { }
+
+    /** The method of the companion of {@code Docs} that publishes a document with an input of {@code input}. */
+    static Method publishing(Compilation.Result result, Class<?> input) throws ReflectiveOperationException {
+        return result.load(FxTypes.DOCS_RUNTIME).getMethod("publish", result.load(FxTypes.DOC), input);
+    }
 }

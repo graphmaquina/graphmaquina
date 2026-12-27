@@ -169,7 +169,7 @@ class StaticFactoryClashTest {
                     }"""));
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("DocActionsRefs.Publish.class", "DocRefs.Publish.class")
-                .replace(SharedParts.PUBLISH_OPERATION, "graph(Doc doc)"));
+                .replace(FacadeTexts.PUBLISH_OPERATION, "graph(Doc doc)"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -301,7 +301,7 @@ class StaticFactoryClashTest {
         assertFalse(inherited.hasGenerated(FxTypes.LIBRARY_RUNTIME), inherited.describe());
 
         sources.put(FxTypes.NAMED, "package fx;\npublic interface Named {\n    Pages builder();\n}\n");
-        sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY).replace(SharedParts.PAGES_ACCESSOR, ""));
+        sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY).replace(FacadeTexts.PAGES_ACCESSOR, ""));
         Compilation.Result abstractOne = Compilation.compileTyped(sources);
         assertEquals(1, abstractOne.errors().size(), abstractOne.describe());
         assertTrue(abstractOne.errors().get(0).contains(

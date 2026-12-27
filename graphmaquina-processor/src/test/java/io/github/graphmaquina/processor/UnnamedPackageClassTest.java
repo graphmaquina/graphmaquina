@@ -106,7 +106,7 @@ class UnnamedPackageClassTest {
         sources.put(new TypeName("billing.Payment"), "package billing;\npublic record Payment(long cents) { }\n");
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("import static fx.DocStatus.*;", "import billing.Payment;\nimport static fx.DocStatus.*;")
-                .replace(SharedParts.PUBLISH_OPERATION, "publish(Doc doc, Payment payment)"));
+                .replace(FacadeTexts.PUBLISH_OPERATION, "publish(Doc doc, Payment payment)"));
 
         Compilation.Result empty = Compilation.compileTyped(beside(sources, UnnamedTypes.FX, ""));
         Compilation.Result members = Compilation.compileTyped(beside(sources, UnnamedTypes.FX, """
@@ -187,8 +187,8 @@ class UnnamedPackageClassTest {
     @Test
     void aClassNamedLikeTheFirstSegmentOfTheLibrarysPackagesTakesNoneOfItsTypes() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(SharedParts.PUBLISH_ACTION,
-                "action = DocActionsRefs.Publish.class,\n        failsOn = java.io.UncheckedIOException.class)"));
+        sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
+                ",\n        failsOn = java.io.UncheckedIOException.class"));
 
         assertCompiled(Compilation.compileTyped(beside(sources, new TypeName("io"), "")), FxTypes.DOCS_RUNTIME);
     }
@@ -716,7 +716,7 @@ class UnnamedPackageClassTest {
             Files.createDirectories(file.getParent());
             Files.writeString(file, source, StandardCharsets.UTF_8);
             Path classes = Files.createDirectories(root.resolve("classes"));
-            int status = ToolProvider.getSystemJavaCompiler().run(null, null, null, SharedParts.NO_PROCESSING,
+            int status = ToolProvider.getSystemJavaCompiler().run(null, null, null, Compilation.NO_PROCESSING,
                     "-d", classes.toString(), file.toString());
             assertEquals(0, status, "could not compile " + name);
             return classes;

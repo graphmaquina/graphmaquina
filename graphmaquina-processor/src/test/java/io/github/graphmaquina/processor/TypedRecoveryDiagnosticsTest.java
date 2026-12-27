@@ -789,8 +789,8 @@ class TypedRecoveryDiagnosticsTest {
         }
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         try (StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
-            List<String> options = List.of(SharedParts.NO_PROCESSING, SharedParts.CLASS_PATH, SharedParts.classPath(),
-                    "-d", classes.toString());
+            List<String> options = new ArrayList<>(Compilation.classpathOption(Compilation.classpath()));
+            options.addAll(List.of(Compilation.NO_PROCESSING, "-d", classes.toString()));
             assertTrue(compiler.getTask(null, manager, null, options, null,
                     manager.getJavaFileObjectsFromPaths(files)).call(), "the library does not compile");
         }

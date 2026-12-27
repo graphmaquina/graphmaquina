@@ -162,7 +162,7 @@ class PublishedGraphsTest {
 
         Compilation.Prepared prepared = Compilation.prepare(consumer(), List.of(jar));
         Compilation.Result result = Compilation.compilePrepared(prepared,
-                SharedParts.running(StateGraphProcessor.class, ManifestProcessors.Recording.class));
+                Compilation.processors(StateGraphProcessor.class, ManifestProcessors.Recording.class));
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.hasGenerated(ARCHIVES_RUNTIME), result::describe);
@@ -276,7 +276,7 @@ class PublishedGraphsTest {
                 () -> result.generated(SHOP_RUNTIME));
         URL[] classes = {prepared.request().classesOutput().toUri().toURL(), jar.toUri().toURL()};
         try (URLClassLoader loader = new URLClassLoader(classes, PublishedGraphsTest.class.getClassLoader())) {
-            assertEquals("BALANCE CAPTURED", loader.loadClass("cons.Scenario").getMethod("run").invoke(null));
+            assertEquals("BALANCE CAPTURED", Compilation.run(loader.loadClass("cons.Scenario")));
         }
     }
 

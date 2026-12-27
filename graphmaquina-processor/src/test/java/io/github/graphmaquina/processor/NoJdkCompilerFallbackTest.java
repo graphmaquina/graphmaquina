@@ -8,7 +8,6 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.File;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
@@ -120,10 +119,8 @@ class NoJdkCompilerFallbackTest {
 
     private static RefusingLoader loader() throws MalformedURLException {
         List<URL> urls = new ArrayList<>();
-        for (String entry : SharedParts.classPath().split(File.pathSeparator)) {
-            if (!entry.isEmpty()) {
-                urls.add(Path.of(entry).toUri().toURL());
-            }
+        for (Path entry : Compilation.classpath()) {
+            urls.add(entry.toUri().toURL());
         }
         return new RefusingLoader(urls.toArray(new URL[0]));
     }
@@ -134,14 +131,11 @@ class NoJdkCompilerFallbackTest {
         CompilationOutputs.prepare(request);
         List<Path> files = new ArrayList<>(javaFiles(request.sources().get(0)));
         files.addAll(javaFiles(request.sourcesOutput()));
-        List<String> entries = new ArrayList<>();
-        for (Path entry : request.classpath()) {
-            entries.add(entry.toString());
-        }
-        List<String> options = List.of(SharedParts.CLASS_PATH, String.join(File.pathSeparator, entries),
+        List<String> options = new ArrayList<>(Compilation.classpathOption(request.classpath()));
+        options.addAll(List.of(
                 "-d", request.classesOutput().toString(), "-s", request.processorSourcesOutput().toString(),
                 "-Xlint:all,-serial", "-Werror",
-                "-Agraphmaquina.annotationManifest=" + prepared.generation().annotationManifest());
+                "-Agraphmaquina.annotationManifest=" + prepared.generation().annotationManifest()));
         Processor processor = (Processor) loader.loadClass(StateGraphProcessor.class.getName())
                 .getDeclaredConstructor().newInstance();
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();

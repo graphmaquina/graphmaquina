@@ -145,7 +145,7 @@ class OperationInputProcessorTest {
         src.put(FxTypes.VERDICT, "package external; public record Verdict(boolean accepted) {} ");
         src.put(new TypeName("external.Types"),
                 "package external; public final class Types { public record Nested(int n) {} }");
-        src.put(FxTypes.DOCS, src.get(FxTypes.DOCS).replace(SharedParts.PUBLISH_OPERATION, declaration));
+        src.put(FxTypes.DOCS, src.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_OPERATION, declaration));
         return src;
     }
 
@@ -215,9 +215,7 @@ class OperationInputProcessorTest {
         String announce = "    @DocsGraph.Transition(id = AUTO_PUBLISH, from = DRAFT, to = PUBLISHED,"
                 + " action = DocActionsRefs.Publish.class, guards = DocActionsRefs.Eligible.class)\n"
                 + "    Outcome<Doc, DocStatus, DocTransition> announce(Doc doc);\n";
-        String docs = src.get(FxTypes.DOCS)
-                .replace(SharedParts.PUBLISH_ACTION,
-                        "action = DocActionsRefs.Publish.class, guards = DocActionsRefs.Eligible.class)")
+        String docs = Fixtures.withPublishElements(src.get(FxTypes.DOCS), ", guards = DocActionsRefs.Eligible.class")
                 .replace("    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc, external.Verdict value);\n",
                         "    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc, external.Verdict value);\n"
                                 + announce);
@@ -234,7 +232,7 @@ class OperationInputProcessorTest {
         Map<TypeName, String> src = annotatedSource("@external.Mark(mode = external.Mode.YES) String");
         Compilation.Result result = Compilation.compileTyped(src);
         assertTrue(result.success(), result.describe());
-        AnnotatedType parameter = SharedParts.publishing(result, String.class).getAnnotatedParameterTypes()[1];
+        AnnotatedType parameter = CompanionMembers.publishing(result, String.class).getAnnotatedParameterTypes()[1];
         Object annotation = parameter.getAnnotations()[0];
         assertEquals("YES", mode(result.load(MARK), annotation));
     }
@@ -260,7 +258,7 @@ class OperationInputProcessorTest {
                 + " type=int[].class, text=\"mode=YES\") [] @external.Mark(mode=external.Mode.NO) []");
         Compilation.Result result = Compilation.compileTyped(src);
         assertTrue(result.success(), result.describe());
-        AnnotatedArrayType array = (AnnotatedArrayType) SharedParts.publishing(result, String[][].class)
+        AnnotatedArrayType array = (AnnotatedArrayType) CompanionMembers.publishing(result, String[][].class)
                 .getAnnotatedParameterTypes()[1];
         Class<?> mark = result.load(MARK);
         Object outer = array.getAnnotations()[0];

@@ -713,7 +713,7 @@ class SubmachineGenerationTest {
     private static Object execute(Map<TypeName, String> sources) throws Exception {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        return SharedParts.run(result, FxTypes.SCENARIO);
+        return result.run(FxTypes.SCENARIO);
     }
 
     /** Source of the bounded initial-descendant scenario, with a fresh unresolved action stage. */
@@ -1100,7 +1100,7 @@ class SubmachineGenerationTest {
                 """.formatted(builder, body.indent(12).stripTrailing()));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        return SharedParts.run(result, FxTypes.SCENARIO);
+        return result.run(FxTypes.SCENARIO);
     }
 
     /**

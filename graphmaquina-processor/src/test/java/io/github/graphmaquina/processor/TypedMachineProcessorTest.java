@@ -229,7 +229,7 @@ class TypedMachineProcessorTest {
     @Test
     void reportsATerminalStateThatStillExits() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
-                HEADER.replace(SharedParts.ENDS_PUBLISHED, "terminals = {REVIEW, PUBLISHED}"), OPERATIONS));
+                HEADER.replace(FacadeTexts.ENDS_PUBLISHED, "terminals = {REVIEW, PUBLISHED}"), OPERATIONS));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG202), result.describe());

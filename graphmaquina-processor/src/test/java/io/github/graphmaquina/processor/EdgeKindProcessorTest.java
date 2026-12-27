@@ -46,10 +46,7 @@ class EdgeKindProcessorTest {
 
     private static Map<TypeName, String> sources(String header, String members) {
         Map<TypeName, String> sources = TypedFixtures.graph(header, members);
-        sources.put(FxTypes.DOC_STATUS, """
-                package fx;
-                public enum DocStatus { DRAFT, REVIEW, PUBLISHED, RETIRED }
-                """);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
         sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK, RETIRE }

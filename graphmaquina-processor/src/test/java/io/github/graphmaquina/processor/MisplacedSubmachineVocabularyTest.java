@@ -48,7 +48,7 @@ class MisplacedSubmachineVocabularyTest {
     @Test
     void refusesSubmachineVocabularyOfAnotherMachineOnAFacade() {
         Map<TypeName, String> sources = TypedFixtures.watching();
-        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace("@GenerateGraphApi\n",
+        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace(FacadeTexts.GENERATED_MACHINE,
                 "@GenerateGraphApi\n" + SUBMACHINE + SUBMACHINE));
 
         Compilation.Result result = Compilation.compileTyped(sources);

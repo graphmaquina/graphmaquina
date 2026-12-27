@@ -76,7 +76,7 @@ class AccessorConventionsTest {
         // Its companion reads and writes the state of each entity through the accessors resolved for it.
         sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
 
-        PinnedCompanions.assertGenerated("accessors", Compilation.compileTyped(sources));
+        PinnedCompanions.assertGenerated(PinnedCompanions.Scenario.ACCESSORS, Compilation.compileTyped(sources));
     }
 
     @Test

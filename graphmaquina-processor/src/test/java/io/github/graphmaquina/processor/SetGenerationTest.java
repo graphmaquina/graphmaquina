@@ -114,7 +114,7 @@ class SetGenerationTest {
     void redeclarationsOfWhatTheCompanionImplementsAreNoAccessors() {
         Compilation.Result redeclared = Compilation.compileTyped(Fixtures.withLibrary(
                 Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY.replace(
-                        SharedParts.PAGES_ACCESSOR, SharedParts.PAGES_ACCESSOR + "    @Override void close();\n"
+                        FacadeTexts.PAGES_ACCESSOR, FacadeTexts.PAGES_ACCESSOR + "    @Override void close();\n"
                                 + "    @Override String toString();\n    boolean equals(Object other);\n"
                                 + "    int hashCode();\n")));
         assertTrue(redeclared.success(), redeclared.describe());
@@ -123,7 +123,7 @@ class SetGenerationTest {
 
         Compilation.Result overload = Compilation.compileTyped(Fixtures.withLibrary(
                 Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY.replace(
-                        SharedParts.PAGES_ACCESSOR, SharedParts.PAGES_ACCESSOR + "    void close(boolean now);\n")));
+                        FacadeTexts.PAGES_ACCESSOR, FacadeTexts.PAGES_ACCESSOR + "    void close(boolean now);\n")));
         assertEquals(1, overload.countError(DiagnosticCode.SG510), overload.describe());
         assertTrue(overload.errors().get(0).contains("close must be a no-argument accessor"), overload.describe());
     }
@@ -260,7 +260,7 @@ class SetGenerationTest {
         Method executor = builder.getClass().getMethod("asyncExecutor", Executor.class);
         Method trail = builder.getClass().getMethod(RECORD_TRAIL.value());
         Method clock = builder.getClass().getMethod("clock", InstantSource.class);
-        Method build = builder.getClass().getMethod("build");
+        Method build = builder.getClass().getMethod(CompanionMembers.BUILD.value());
         MachineObserver first = new MachineObserver() { };
         MachineObserver second = new MachineObserver() { };
         Executor direct = (Runnable command) -> command.run();
@@ -380,13 +380,13 @@ class SetGenerationTest {
     /** The same with {@code actions}, an instance of DocActions. */
     private static Object libraryBuilder(Compilation.Result result, Object actions) throws Exception {
         return result.load(FxTypes.LIBRARY_RUNTIME)
-                .getMethod("builder", Duration.class, result.load(FxTypes.DOC_ACTIONS))
+                .getMethod(CompanionMembers.BUILDER.value(), Duration.class, result.load(FxTypes.DOC_ACTIONS))
                 .invoke(null, Duration.ofSeconds(5), actions);
     }
 
     /** The set {@code builder}, a LibraryRuntime.Builder, builds. */
     private static Object built(Object builder) throws ReflectiveOperationException {
-        return builder.getClass().getMethod("build").invoke(builder);
+        return builder.getClass().getMethod(CompanionMembers.BUILD.value()).invoke(builder);
     }
 
     /** The machine {@code library} holds under {@code accessor}. */
@@ -552,7 +552,7 @@ class SetGenerationTest {
     void anAccessorNamedClockLeavesTheClockMethodAParameterOfAnotherName() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
                 Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY,
-                Fixtures.LIBRARY.replace(SharedParts.PAGES_ACCESSOR, "    Pages clock();\n")));
+                Fixtures.LIBRARY.replace(FacadeTexts.PAGES_ACCESSOR, "    Pages clock();\n")));
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.LIBRARY_RUNTIME);
         assertTrue(source.contains("private final Pages clock;"), source);
@@ -566,8 +566,8 @@ class SetGenerationTest {
     @Test
     void setIsNotGeneratedWhenAMachineFailed() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER.replace("otherwise = \"a draft is sent to review\"", SharedParts.BLANK_REASON)
-                        + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY,
+                Fixtures.LIBRARY));
         assertFalse(result.success());
         assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME));
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME));

@@ -89,7 +89,7 @@ class RefusedMembersTest {
     /** The facade declares edges of its own, none of which is of the candidate. */
     @Test
     void aChoiceOfAnIdentifierNoEdgeOfTheFacadeDeclares() {
-        assertErrors(HEADER + GATE, "    @DocsGraph.Choice({SUBMIT, RETURN})\n    " + SharedParts.OUTCOME
+        assertErrors(HEADER + GATE, "    @DocsGraph.Choice({SUBMIT, RETURN})\n    " + FacadeTexts.OUTCOME
                 + " pick(Doc doc);\n",
                 "[" + DiagnosticCode.SG516 + "] pick names RETURN, which no edge of Docs declares: each candidate of a"
                         + " Choice is the identifier of an edge");
@@ -102,7 +102,7 @@ class RefusedMembersTest {
     /** Compiles the machine of {@code header}, its operation {@code submit} and {@code members}. */
     private static void assertErrors(String header, String members, String error) {
         Map<TypeName, String> sources = TypedFixtures.graph(header,
-                "    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n    " + SharedParts.OUTCOME
+                "    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n    " + FacadeTexts.OUTCOME
                         + " submit(Doc doc);\n" + members);
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK }\n");

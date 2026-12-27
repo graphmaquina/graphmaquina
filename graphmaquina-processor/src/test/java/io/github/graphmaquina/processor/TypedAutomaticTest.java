@@ -102,7 +102,7 @@ class TypedAutomaticTest {
                     action = DocActionsRefs.Publish.class)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
                 """);
-        sources.put(FxTypes.LIBRARY, SharedParts.DOCS_LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.SCENARIO, """
                 package fx;
                 import io.github.graphmaquina.api.Outcome;
@@ -122,7 +122,7 @@ class TypedAutomaticTest {
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(
                 ".transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic().endTransition()"),
                 result.generated(FxTypes.DOCS_RUNTIME));
-        assertEquals("true REVIEW", SharedParts.run(result, FxTypes.SCENARIO));
+        assertEquals("true REVIEW", result.run(FxTypes.SCENARIO));
     }
 
     @Test
@@ -166,7 +166,7 @@ class TypedAutomaticTest {
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(
                 ".automaticOrder(DocStatus.REVIEW, List.of(DocTransition.RETURN, DocTransition.PUBLISH))"),
                 result.generated(FxTypes.DOCS_RUNTIME));
-        assertEquals("[RETURN, PUBLISH]", SharedParts.run(result, FxTypes.SCENARIO));
+        assertEquals("[RETURN, PUBLISH]", result.run(FxTypes.SCENARIO));
     }
 
     @Test
@@ -341,14 +341,14 @@ class TypedAutomaticTest {
                 result.generated(FxTypes.LIBRARY_RUNTIME));
         Class<?> scenario = result.load(FxTypes.SCENARIO);
         assertEquals("PUBLISHED", scenario.getMethod("run", int.class).invoke(null, 1));
-        assertEquals("ARCHIVED", scenario.getMethod("run").invoke(null));
+        assertEquals("ARCHIVED", result.run(FxTypes.SCENARIO));
         assertEquals("maxAutomaticChain must be greater than or equal to 1", scenario.getMethod("refuse").invoke(null));
     }
 
     /** A set over a machine whose submitted call is followed by two automatic attempts, and the scenario that runs it. */
     private static Map<TypeName, String> ladder() {
         Map<TypeName, String> sources = sources(STRAIGHT_HEADER
-                .replace(SharedParts.ENDS_PUBLISHED, SharedParts.ENDS_ARCHIVED) + """
+                .replace(FacadeTexts.ENDS_PUBLISHED, FacadeTexts.ENDS_ARCHIVED) + """
                 @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published document is archived")
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, automatic = true)
                 @DocsGraph.Transition(id = SLOW, from = PUBLISHED, to = ARCHIVED, automatic = true)
@@ -358,7 +358,7 @@ class TypedAutomaticTest {
                 /** States of the ladder. */
                 public enum DocStatus { DRAFT, REVIEW, PUBLISHED, ARCHIVED }
                 """);
-        sources.put(FxTypes.LIBRARY, SharedParts.DOCS_LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.SCENARIO, """
                 package fx;
                 public final class Scenario {
