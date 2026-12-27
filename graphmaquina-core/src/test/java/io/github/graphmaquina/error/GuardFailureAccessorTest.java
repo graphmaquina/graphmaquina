@@ -4,6 +4,9 @@ import static io.github.graphmaquina.dsl.DocSamples.doc;
 import static io.github.graphmaquina.fixtures.CallbackNames.KYC_READY;
 import static io.github.graphmaquina.fixtures.CallbackNames.PUBLISH_PEER;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.REMOTE_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.SILENT_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -33,7 +36,6 @@ import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
@@ -81,7 +83,7 @@ class GuardFailureAccessorTest {
     @Test
     void anAsyncGuardStageThatFailsGivesItsThrowable() {
         StateMachine<Doc, DocStatus, DocTransition> machine = timed(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(new GuardName("remote"),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(REMOTE_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.<GuardResult>failedFuture(new CompletionException(KYC_DOWN))),
                 Duration.ofSeconds(10));
@@ -135,10 +137,10 @@ class GuardFailureAccessorTest {
     void nullVerdictNullStageDeadlineAndInterruptGiveNone() {
         StateMachine<Doc, DocStatus, DocTransition> nullVerdict = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(new GuardName("silent"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null));
+                        .guard(SILENT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null));
         StateMachine<Doc, DocStatus, DocTransition> nullStage = timed(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncGuard(new GuardName("silent"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null),
+                        .asyncGuard(SILENT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null),
                 Duration.ofSeconds(10));
         StateMachine<Doc, DocStatus, DocTransition> pending = timed(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -170,7 +172,7 @@ class GuardFailureAccessorTest {
     void anActionFailureGivesNone() {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(new ActionName("register"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw KYC_DOWN;
                         }));
 

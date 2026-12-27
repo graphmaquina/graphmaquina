@@ -184,11 +184,11 @@ class GraphvizExporterTest {
                 .statePolicy(DocStatus.REVIEW, "review only publishes")
                 .statePolicy(DocStatus.PUBLISHED, PUBLISHED_ONLY_ARCHIVES)
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW)
-                    .action(new ActionName("A"),
+                    .action(CallbackNames.ACTION,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                     .onFailure(DocTransition.DISCARD).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.DRAFT, DocStatus.REVIEW)
-                    .action(new ActionName("B"),
+                    .action(CallbackNames.OTHER_ACTION,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                     .onFailure(DocTransition.DISCARD).endTransition()
                 .transition(DocTransition.DISCARD, DocStatus.DRAFT, DocStatus.ARCHIVED).endTransition()
@@ -743,7 +743,7 @@ class GraphvizExporterTest {
         GraphView view = GraphView.of(docs()
                 .transition(DocTransition.DISCARD, DocStatus.DRAFT, DocStatus.ARCHIVED).automatic().endTransition()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic()
-                    .guard(new GuardName("open"), OPEN).endTransition()
+                    .guard(CallbackNames.OPEN, OPEN).endTransition()
                 .transition(DocTransition.RETOUCH, DocStatus.DRAFT, DocStatus.PUBLISHED).endTransition()
                 .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).automatic()
                     .endTransition()

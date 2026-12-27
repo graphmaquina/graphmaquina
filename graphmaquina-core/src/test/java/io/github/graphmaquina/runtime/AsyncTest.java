@@ -38,6 +38,7 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.StaleContextException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -462,7 +463,7 @@ class AsyncTest {
     void anEdgeTimeoutOnlyShortensTheDeadline() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .asyncAction(new ActionName("Slow"),
+                    .asyncAction(CallbackNames.SLOW,
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> new CompletableFuture<>())
                     .timeout(Duration.ofMillis(200)).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()

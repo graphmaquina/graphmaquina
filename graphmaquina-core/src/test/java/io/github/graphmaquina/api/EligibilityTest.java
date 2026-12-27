@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.CallbackNames.REVIEWED;
 import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
@@ -11,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.name.GuardName;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
@@ -32,8 +32,7 @@ class EligibilityTest {
     enum T { GO }
 
 
-    /** The guard of a guard rejection, and the reason of every rejection. */
-    private static final GuardName REVIEWED = new GuardName("reviewed");
+    /** The reason of every rejection. */
     private static final String NEEDS_REVIEW = "needs review";
 
     @Test

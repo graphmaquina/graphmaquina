@@ -1,5 +1,6 @@
 package io.github.graphmaquina.semantics;
 
+import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.SUBMIT;
@@ -113,7 +114,7 @@ class GraphWatchTest {
                     .action(Names.TOUCH, TicketMachineFixture.logging(Names.TOUCH))
                     .endTransition()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket moved) -> Optional.of(owner))
-                    .when(new ConditionName("always"), (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(ALWAYS, (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(APPROVE)
                     .endWatch().build();
@@ -144,7 +145,7 @@ class GraphWatchTest {
                     .action(Names.TOUCH, TicketMachineFixture.logging(Names.TOUCH))
                     .endTransition()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket p) -> Optional.empty())
-                    .when(new ConditionName("always"), (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(ALWAYS, (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket,State,Id> view) -> true)
                         .execute(Id.RETOUCH)
                     .endWatch().build();

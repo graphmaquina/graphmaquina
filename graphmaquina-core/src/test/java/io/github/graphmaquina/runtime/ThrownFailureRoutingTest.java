@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocParts.NOTIFY_HOOK;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.ADAPTER_BUG;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
@@ -52,7 +53,6 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
 import io.github.graphmaquina.fixtures.Sneaky;
 import io.github.graphmaquina.graph.DirectedGraph;
 import io.github.graphmaquina.name.GuardName;
-import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.Publications.Declaration;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
@@ -554,7 +554,7 @@ class ThrownFailureRoutingTest {
         GraphDefinition<Ticket, TicketState, TicketChange> notifying = RecoveryFixtures.graph(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> rules.apply(publish
                         .action(PUBLISH_ACTION, publishes)
-                        .afterCommit(new HookName("notify"), (Ticket ticket) -> {
+                        .afterCommit(NOTIFY_HOOK, (Ticket ticket) -> {
                             throw down;
                         })));
         Ticket notified = new Ticket(3);

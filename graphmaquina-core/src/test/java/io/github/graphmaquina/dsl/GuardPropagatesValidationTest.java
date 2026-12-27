@@ -20,11 +20,11 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -50,7 +50,7 @@ class GuardPropagatesValidationTest {
                 .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED)
                 .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED)
                 .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED)
-                .transition(SUBMIT, DRAFT, REVIEW).guard(new GuardName("kycReady"), OPEN, types).endTransition()
+                .transition(SUBMIT, DRAFT, REVIEW).guard(CallbackNames.KYC_READY, OPEN, types).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition();
     }

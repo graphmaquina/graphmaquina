@@ -6,6 +6,7 @@ import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
 import static io.github.graphmaquina.fixtures.DocParts.A_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.B_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.C_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.READS_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.REMOTE_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocReasons.ALREADY_IN_REVIEW;
@@ -44,13 +45,13 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.EligibilityCheckException;
 import io.github.graphmaquina.error.StaleContextException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
@@ -141,7 +142,7 @@ class EligibilityCheckTest {
     void anIdentifierThatAFailureRouteTakesIsAnsweredByItsEdge() {
         StateMachine<Doc, DocStatus, DocTransition> m = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action(new ActionName("refuse"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .action(CallbackNames.REFUSE, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 ActionOutcome.failed(REFUSAL))
                         .onFailure(DISCARD));
         Doc doc = new Doc(1, DRAFT);
@@ -203,7 +204,7 @@ class EligibilityCheckTest {
         List<Optional<String>> seen = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> m = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(new GuardName("reads"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.input(String.class));
                             return GuardResult.pass();
                         }));
@@ -349,7 +350,7 @@ class EligibilityCheckTest {
                         effects.add(Effect.ACTION);
                         return ActionOutcome.ok();
                     })
-                    .afterCommit(new HookName("submitted"), (Doc doc) -> effects.add(Effect.HOOK))
+                    .afterCommit(CallbackNames.SUBMITTED, (Doc doc) -> effects.add(Effect.HOOK))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -397,7 +398,7 @@ class EligibilityCheckTest {
         List<Object> seen = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> m = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(new GuardName("reads"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.peer(DOCS).stateOf(peer));
                             seen.add(ctx.flow().keys());
                             return GuardResult.pass();

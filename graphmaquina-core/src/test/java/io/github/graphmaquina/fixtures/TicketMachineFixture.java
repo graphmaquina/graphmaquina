@@ -38,14 +38,14 @@ public final class TicketMachineFixture {
         public static final ActionName AUTO = new ActionName("auto");
         public static final ActionName SUBMIT = CallbackNames.SUBMIT;
         public static final ActionName APPROVE = new ActionName("approve");
-        public static final ActionName TOUCH = new ActionName("touch");
-        public static final ActionName RECOVER = new ActionName("recover");
+        public static final ActionName TOUCH = CallbackNames.TOUCH;
+        public static final ActionName RECOVER = CallbackNames.RECOVER;
 
         /** A guard that must not run, or that never lets a call through. */
         public static final GuardName NEVER_ADMITS = new GuardName("never");
 
         /** The condition of a rule that never matches. */
-        public static final ConditionName NEVER_HOLDS = new ConditionName("never");
+        public static final ConditionName NEVER_HOLDS = CallbackNames.NEVER_HOLDS;
     }
 
     /** The entity: a mutable state plus the log its actions and hooks append to. */

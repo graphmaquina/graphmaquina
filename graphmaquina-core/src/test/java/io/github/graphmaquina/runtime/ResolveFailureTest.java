@@ -45,10 +45,10 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UninitializedStateException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
@@ -431,7 +431,7 @@ class ResolveFailureTest {
         return StateGraph.define(stages).initial(Stage.OPEN)
                 .terminal(Stage.CLOSED).statePolicy(Stage.OPEN, WHY).statePolicy(Stage.WORKING, WHY)
                 .transition(StageStep.START, Stage.OPEN, Stage.WORKING)
-                    .action(new ActionName("Start"), (TransitionContext<Ticket, Stage, StageStep> ctx) -> {
+                    .action(CallbackNames.START, (TransitionContext<Ticket, Stage, StageStep> ctx) -> {
                         if (ctx.entity() == root) {
                             ctx.cascade(stages, peer, StageStep.START);
                             ctx.cascade(reviews, root, ReviewStep.APPROVE);

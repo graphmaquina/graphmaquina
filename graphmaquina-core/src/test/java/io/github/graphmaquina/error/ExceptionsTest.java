@@ -1,5 +1,6 @@
 package io.github.graphmaquina.error;
 
+import static io.github.graphmaquina.fixtures.CallbackNames.ACTION;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
@@ -26,7 +27,7 @@ import io.github.graphmaquina.api.SubmachineStart;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import java.time.DayOfWeek;
@@ -45,7 +46,6 @@ class ExceptionsTest {
     private static final String SECOND = "b";
     private static final String THIRD = "c";
     private static final String MESSAGE = "m";
-    private static final ActionName ACTION = new ActionName("A");
     private static final MachineCall CALL = new MachineCall(KEY, ENTITY,
             CallRequest.EXECUTE, Optional.of(Month.JANUARY), CallOrigin.APPLICATION);
     private static final ActionRecord RAN =
@@ -251,7 +251,7 @@ class ExceptionsTest {
     void anEligibilityCheckCarriesWhatItAskedAndKeepsItsMessage() {
         IllegalStateException cause = new IllegalStateException("guard down");
         EligibilityCheckException error = new EligibilityCheckException(KEY, ENTITY, Month.JANUARY,
-                Optional.of(DayOfWeek.MONDAY), Optional.of(new GuardName("reviewed")), "the check failed",
+                Optional.of(DayOfWeek.MONDAY), Optional.of(CallbackNames.REVIEWED), "the check failed",
                 Optional.of(cause));
         assertEquals(KEY, error.key());
         assertEquals(ENTITY, error.entity());

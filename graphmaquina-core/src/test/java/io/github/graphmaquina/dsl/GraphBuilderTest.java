@@ -1,6 +1,7 @@
 package io.github.graphmaquina.dsl;
 
 import static io.github.graphmaquina.dsl.DocSamples.doc;
+import static io.github.graphmaquina.fixtures.DocParts.AUDIT_HOOK;
 import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -228,7 +229,7 @@ class GraphBuilderTest {
                 () -> submit.action(new Publish()),
                 () -> submit.action(CallbackNames.PUBLISH, new Publish()),
                 () -> submit.asyncAction(SLOW),
-                () -> submit.asyncAction(new ActionName("slow"), SLOW),
+                () -> submit.asyncAction(CallbackNames.SLOW, SLOW),
                 () -> submit.guard(PASS),
                 () -> submit.guard(PASSES, PASS),
                 () -> submit.asyncGuard(ASYNC_PASS),
@@ -239,8 +240,8 @@ class GraphBuilderTest {
                 () -> submit.recover(PublicationFailures.Unavailable.class, RETOUCH, IOException.class),
                 () -> submit.recover(PublicationFailures.Unavailable.class, RETOUCH, List.of(IOException.class)),
                 () -> submit.timeout(Duration.ofSeconds(1)),
-                () -> submit.afterCommit(new HookName("audit"), (Doc doc) -> { }),
-                () -> submit.afterCommitWith(new HookName("audit"),
+                () -> submit.afterCommit(AUDIT_HOOK, (Doc doc) -> { }),
+                () -> submit.afterCommitWith(AUDIT_HOOK,
                         (Doc doc, CommitContext<DocStatus, DocTransition> commit) -> { }));
         for (Executable call : late) {
             assertEquals(twice.getMessage(), assertThrows(IllegalStateException.class, call).getMessage());

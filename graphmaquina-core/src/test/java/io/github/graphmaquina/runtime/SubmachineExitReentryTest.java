@@ -29,6 +29,7 @@ import io.github.graphmaquina.fixtures.Billing.BookingTransition;
 import io.github.graphmaquina.fixtures.Billing.Payment;
 import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
 import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
@@ -441,7 +442,7 @@ class SubmachineExitReentryTest {
                 .statePolicy(DeskState.WAITING, "resume")
                 .statePolicy(DeskState.SERVING, "wait for the token")
                 .transition(DeskId.START, DeskState.NEW, DeskState.WAITING)
-                    .action(new ActionName("Start"), (TransitionContext<Desk, DeskState, DeskId> ctx) -> {
+                    .action(CallbackNames.START, (TransitionContext<Desk, DeskState, DeskId> ctx) -> {
                         ctx.cascade(TOKENS, token, TokenId.MOVE);
                         ctx.cascade(STAMPS, token.stamp, StampId.STAMP);
                         return ActionOutcome.ok();
@@ -477,7 +478,7 @@ class SubmachineExitReentryTest {
                 .initial(StampState.BLANK).terminal(StampState.STAMPED)
                 .statePolicy(StampState.BLANK, "relay the renewal")
                 .transition(StampId.STAMP, StampState.BLANK, StampState.STAMPED)
-                    .action(new ActionName("Relay"), (TransitionContext<Relay, StampState, StampId> ctx) -> {
+                    .action(new ActionName("RenewDesk"), (TransitionContext<Relay, StampState, StampId> ctx) -> {
                         ctx.cascade(DESKS, desk, DeskId.RENEW);
                         return ActionOutcome.ok();
                     }).endTransition()
@@ -533,7 +534,7 @@ class SubmachineExitReentryTest {
                 .statePolicy(MemberState.READY, WHY)
                 .statePolicy(MemberState.PARKED, "settle later")
                 .transition(MemberId.SETTLE, MemberState.READY, MemberState.SETTLED)
-                    .action(new ActionName("Settle"), (TransitionContext<Member, MemberState, MemberId> ctx) -> {
+                    .action(new ActionName("SettleMember"), (TransitionContext<Member, MemberState, MemberId> ctx) -> {
                         if (ctx.entity() != first) {
                             return ActionOutcome.failed("the second settlement waits");
                         }

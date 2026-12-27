@@ -63,6 +63,7 @@ import io.github.graphmaquina.fixtures.Billing.BookingTransition;
 import io.github.graphmaquina.fixtures.Billing.Payment;
 import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
 import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -75,7 +76,6 @@ import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.TickingClock;
 import io.github.graphmaquina.internal.FrozenFlow;
-import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -435,7 +435,7 @@ class TrailTest {
                             return ActionOutcome.ok();
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
-                        .guard(new GuardName("Open"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(CallbackNames.OPEN, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().trail());
                             return GuardResult.pass();
                         })

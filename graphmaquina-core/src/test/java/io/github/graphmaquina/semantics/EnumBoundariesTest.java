@@ -18,9 +18,8 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
-import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.ConditionName;
-import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.time.Duration;
@@ -48,8 +47,6 @@ class EnumBoundariesTest {
     /** The entity: a single mutable state, OPEN at the start. */
     static final class Entity { State state = State.OPEN; }
     private static final MachineKey<Entity, State, Id> KEY = MachineKey.of(Entity.class, State.class, Id.class);
-    /** The action of GO. */
-    private static final ActionName GOES = new ActionName("go");
 
     @Test void theFactoryRejectsTheStateEnumAsTheTransitionCatalogue() {
         assertThrows(IllegalArgumentException.class, () -> MachineKey.of(Entity.class, State.class, State.class));
@@ -217,10 +214,10 @@ class EnumBoundariesTest {
         int[] peerReads = new int[1];
         int[] effects = new int[1];
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE)
-                .statePolicy(State.OPEN, NO).transition(Id.GO, State.OPEN, State.DONE).action(GOES, ctx -> {
+                .statePolicy(State.OPEN, NO).transition(Id.GO, State.OPEN, State.DONE).action(CallbackNames.GO, ctx -> {
                     cascade.call.accept(ctx, peer);
                     return ActionOutcome.ok();
-                }).afterCommit(new HookName("hook"), e -> effects[0]++).endTransition().build();
+                }).afterCommit(CallbackNames.HOOK, e -> effects[0]++).endTransition().build();
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(graph).identity(e -> {
                     if (e == peer) { peerReads[0]++; }
                     return e;
@@ -247,7 +244,7 @@ class EnumBoundariesTest {
     @EnumSource(CascadePolicy.class)
     void aValidEmptyCascadeStillAllowsTheRootToComplete(CascadePolicy policy) {
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE)
-                .statePolicy(State.OPEN, NO).transition(Id.GO, State.OPEN, State.DONE).action(GOES, ctx -> {
+                .statePolicy(State.OPEN, NO).transition(Id.GO, State.OPEN, State.DONE).action(CallbackNames.GO, ctx -> {
                     assertEquals(List.of(), ctx.cascadeAll(KEY, List.of(), Id.GO, policy));
                     return ActionOutcome.ok();
                 }).endTransition().build();
@@ -262,7 +259,7 @@ class EnumBoundariesTest {
     private static GraphDefinition<Entity, State, Id> graph(int[] effects) {
         return StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE).statePolicy(State.OPEN, NO)
                 .transition(Id.GO, State.OPEN, State.DONE)
-                .action(GOES, ctx -> { effects[0]++; return ActionOutcome.ok(); })
-                .afterCommit(new HookName("hook"), e -> effects[0]++).endTransition().build();
+                .action(CallbackNames.GO, ctx -> { effects[0]++; return ActionOutcome.ok(); })
+                .afterCommit(CallbackNames.HOOK, e -> effects[0]++).endTransition().build();
     }
 }

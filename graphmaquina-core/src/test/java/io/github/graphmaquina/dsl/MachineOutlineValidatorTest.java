@@ -29,7 +29,6 @@ import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineConstructionTest.NoState;
 import io.github.graphmaquina.dsl.MachineOutlineConstructionTest.NoTransition;
 import io.github.graphmaquina.error.InvalidGraphException;
-import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
@@ -261,20 +260,19 @@ class MachineOutlineValidatorTest {
 
     @Test
     void outlineMustUseKnownStatesAndIdentifiers() {
-        MachineName machine = new MachineName("X");
-        assertThrows(IllegalArgumentException.class, () -> new MachineOutline(machine, STATES, CATALOG,
+        assertThrows(IllegalArgumentException.class, () -> new MachineOutline(MACHINE, STATES, CATALOG,
                 NoState.NOPE, Set.of(), Set.of(), List.of(), List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new MachineOutline(machine, STATES, CATALOG, DRAFT, Set.of(),
+        assertThrows(IllegalArgumentException.class, () -> new MachineOutline(MACHINE, STATES, CATALOG, DRAFT, Set.of(),
                 Set.of(), List.of(move(DRAFT, NoTransition.NOPE, REVIEW)), List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new MachineOutline(machine, STATES, CATALOG, DRAFT, Set.of(),
+        assertThrows(IllegalArgumentException.class, () -> new MachineOutline(MACHINE, STATES, CATALOG, DRAFT, Set.of(),
                 Set.of(), List.of(action(REVIEW, PUBLISH, PUBLISHED, Optional.of(NoTransition.NOPE))), List.of(),
                 List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new MachineOutline(machine, STATES, CATALOG, DRAFT, Set.of(),
+        assertThrows(IllegalArgumentException.class, () -> new MachineOutline(MACHINE, STATES, CATALOG, DRAFT, Set.of(),
                 Set.of(),
                 List.of(recovering(REVIEW, PUBLISH, PUBLISHED, TransitionKind.ACTION, Optional.empty(),
                         NoTransition.NOPE)),
                 List.of(), List.of()));
-        assertThrows(IllegalArgumentException.class, () -> new MachineOutline(machine, STATES, CATALOG, DRAFT, Set.of(),
+        assertThrows(IllegalArgumentException.class, () -> new MachineOutline(MACHINE, STATES, CATALOG, DRAFT, Set.of(),
                 Set.of(), List.of(), List.of(), List.of(new WatchOutline(DRAFT, List.of(NoTransition.NOPE)))));
     }
 

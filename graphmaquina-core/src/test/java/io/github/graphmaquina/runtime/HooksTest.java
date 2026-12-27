@@ -35,6 +35,7 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.AfterCommitException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -66,7 +67,7 @@ class HooksTest {
     private GraphDefinition<Doc, DocStatus, DocTransition> docs(Consumer<Doc> onReview, Consumer<Doc> onPublished,
                                                                 Consumer<Doc> onArchived) {
         return docStates().allowsCycle(REVIEW)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(new HookName("onReview"), onReview).endTransition()
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(CallbackNames.ON_REVIEW, onReview).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
                     .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                             ActionOutcome.failed(NOT_READY))

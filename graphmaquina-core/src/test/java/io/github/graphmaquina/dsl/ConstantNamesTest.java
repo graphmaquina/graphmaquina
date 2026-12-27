@@ -123,7 +123,7 @@ class ConstantNamesTest {
                 .transition(OpaqueMove.GO, Opaque.START, Opaque.WAIT)
                     .guard(CallbackNames.OPEN,
                             (GuardContext<Box, Opaque, OpaqueMove> ctx) -> GuardResult.pass())
-                    .action(new ActionName("go"),
+                    .action(CallbackNames.GO,
                             (TransitionContext<Box, Opaque, OpaqueMove> ctx) -> ActionOutcome.ok())
                     .onFailure(OpaqueMove.BACK)
                     .endTransition()
@@ -134,7 +134,7 @@ class ConstantNamesTest {
                     .endTransition()
                 .transition(OpaqueMove.FINISH, Opaque.WAIT, Opaque.END).endTransition()
                 .watch(Opaque.START, childKey, (Box box) -> List.of(), (Box peer) -> Optional.<Box>empty())
-                    .when(new ConditionName("never"), (Box box, java.util.Collection<? extends Box> peers,
+                    .when(CallbackNames.NEVER_HOLDS, (Box box, java.util.Collection<? extends Box> peers,
                             PeerView<Box, OpaqueStep, OpaqueStepMove> view) -> false)
                     .execute(OpaqueMove.GO)
                     .endWatch()
@@ -153,7 +153,7 @@ class ConstantNamesTest {
         WatchSpec<Box, Opaque, OpaqueMove, Box, Opaque, OpaqueMove> watch = new WatchSpec<>(Opaque.START,
                 MachineKey.of(Box.class, Opaque.class, OpaqueMove.class), (Box box) -> List.of(),
                 (Box peer) -> Optional.<Box>empty(),
-                List.of(new WatchRule<>(new NamedCondition<>(new ConditionName("never"),
+                List.of(new WatchRule<>(new NamedCondition<>(CallbackNames.NEVER_HOLDS,
                         (Box box, java.util.Collection<? extends Box> peers,
                                 PeerView<Box, Opaque, OpaqueMove> view) -> false), OpaqueMove.GO)));
         assertEquals(OpaqueMove.BACK, rule.transition());

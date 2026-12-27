@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
 import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.THROWS_GUARD;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -42,7 +43,6 @@ import io.github.graphmaquina.fixtures.CellTransition;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -363,7 +363,7 @@ class RuntimeInitializationTest {
                                 commit.flow().put(note, doc.id()))
                         .endTransition()
                     .transition(PUBLISH, REVIEW, PUBLISHED)
-                        .guard(new GuardName("Throws"), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .guard(THROWS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 throwsForBadAndRejectsRejected(ctx))
                         .action(PUBLISH_ACTION,
                                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> publish(ctx))
@@ -472,7 +472,7 @@ class RuntimeInitializationTest {
             Marker.DEEP.print(deep == null ? "returned" : deep.getClass().getName());
             GraphDefinition<Doc, DocStatus, DocTransition> guarded = docStates()
                     .transition(SUBMIT, DRAFT, REVIEW)
-                        .guard(new GuardName("Throws"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(THROWS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalStateException(GUARD_FAILED);
                         })
                         .endTransition()

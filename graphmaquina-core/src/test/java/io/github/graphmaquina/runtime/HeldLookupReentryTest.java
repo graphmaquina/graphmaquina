@@ -19,8 +19,8 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.CallFailedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.ActionName;
-import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -120,7 +120,7 @@ class HeldLookupReentryTest {
         return StateGraph.define(NODES).initial(Status.A)
                 .terminal(Status.B).statePolicy(Status.A, "a node only goes")
                 .transition(Step.GO, Status.A, Status.B)
-                .guard(new GuardName("checks"), checks);
+                .guard(CallbackNames.CHECKS, checks);
     }
 
     /** A guard that passes, and that adds to {@code seen} what {@code guarded}'s check of {@code x} answers. */

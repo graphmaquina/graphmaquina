@@ -26,6 +26,7 @@ import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
@@ -84,7 +85,7 @@ class OperationInputTest {
                 .transition(T.WORK, S.OPEN, S.DONE)
                     .action(WORK_ACTION, action).guard(ELIGIBLE_GUARD, guard)
                     .onFailure(T.RECOVER).failsOn(IllegalStateException.class).endTransition()
-                .transition(T.RECOVER, S.OPEN, S.FAILED).action(new ActionName("recover"), recovery).endTransition()
+                .transition(T.RECOVER, S.OPEN, S.FAILED).action(CallbackNames.RECOVER, recovery).endTransition()
                 .build();
         return StateMachines.from(graph).state((Entity e) -> e.state, (Entity e, S s) -> e.state = s)
                 .asyncExecutor(Runnable::run).build();

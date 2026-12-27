@@ -1,5 +1,6 @@
 package io.github.graphmaquina.dsl;
 
+import static io.github.graphmaquina.fixtures.DocParts.NOTIFY_HOOK;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -28,7 +29,6 @@ import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.name.ActionName;
-import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
@@ -88,7 +88,7 @@ class EdgeKindValidationTest {
     void sg111AGateWithAnAction() {
         assertEquals(GATE_FAULT, codes(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
                 graph.transition(RETOUCH, REVIEW, REVIEW).gate()
-                        .action(new ActionName("touch"),
+                        .action(CallbackNames.TOUCH,
                                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                         .endTransition())));
     }
@@ -102,7 +102,7 @@ class EdgeKindValidationTest {
     @Test
     void sg111AGateWithAHook() {
         assertEquals(GATE_FAULT, codes(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
-                graph.transition(RETOUCH, REVIEW, REVIEW).gate().afterCommit(new HookName("notify"), (Doc doc) -> { })
+                graph.transition(RETOUCH, REVIEW, REVIEW).gate().afterCommit(NOTIFY_HOOK, (Doc doc) -> { })
                         .endTransition())));
     }
 
@@ -132,7 +132,7 @@ class EdgeKindValidationTest {
     void sg112AnExternalEdgeWithAnAction() {
         assertEquals(EXTERNAL_FAULT, codes(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
                 graph.transition(SEND_BACK, PUBLISHED, DRAFT).external()
-                        .action(new ActionName("touch"),
+                        .action(CallbackNames.TOUCH,
                                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                         .endTransition()
                         .allowsCycle(DRAFT))));
@@ -148,7 +148,7 @@ class EdgeKindValidationTest {
     @Test
     void sg112AnExternalEdgeWithAHook() {
         assertEquals(EXTERNAL_FAULT, codes(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
-                graph.transition(SEND_BACK, PUBLISHED, DRAFT).external().afterCommit(new HookName("notify"),
+                graph.transition(SEND_BACK, PUBLISHED, DRAFT).external().afterCommit(NOTIFY_HOOK,
                         (Doc doc) -> { })
                         .endTransition()
                         .allowsCycle(DRAFT))));

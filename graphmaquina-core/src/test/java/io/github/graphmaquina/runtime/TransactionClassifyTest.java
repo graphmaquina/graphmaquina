@@ -27,11 +27,11 @@ import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.AbortDetails;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.HandWrittenGraph;
-import io.github.graphmaquina.name.ActionName;
 import java.time.DayOfWeek;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -71,7 +71,7 @@ class TransactionClassifyTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                .action(new ActionName("refuse"), (TransitionContext<Doc, DocStatus, DocTransition> context) ->
+                .action(CallbackNames.REFUSE, (TransitionContext<Doc, DocStatus, DocTransition> context) ->
                         ActionOutcome.failed(REFUSAL))
                 .onFailure(ARCHIVE).endTransition()
                 .transition(ARCHIVE, DRAFT, ARCHIVED).endTransition()

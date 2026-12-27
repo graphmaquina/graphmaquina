@@ -2,6 +2,8 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocParts.DISCARD_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.KEEPS_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.KEEP_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
@@ -488,11 +490,11 @@ class SingleMachineTest {
         AtomicReference<TransitionContext<Doc, DocStatus, DocTransition>> recovery = new AtomicReference<>();
         GraphDefinition<Doc, DocStatus, DocTransition> keeping = DocGraphs.docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> toReview) -> toReview
-                        .guard(new GuardName("Keep"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(KEEP_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             guard.set(ctx);
                             return GuardResult.pass();
                         })
-                        .action(new ActionName("Keep"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(KEEPS_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             action.set(ctx);
                             return ActionOutcome.failed(NO_REVIEWER);
                         }).onFailure(DISCARD),

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.semantics;
 
+import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
 import static io.github.graphmaquina.fixtures.SharedTexts.NOT_AUTOMATIC;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
@@ -30,7 +31,6 @@ import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Names;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
-import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
@@ -148,7 +148,7 @@ class OutcomeClassificationTest {
     @Test void aReevaluationCanEndInAGuardRejection() {
         GraphDefinition<Ticket, State, Id> graph = guarded()
                 .watch(REVIEW, KEY, (Ticket ticket) -> List.of(peer), (Ticket moved) -> Optional.empty())
-                    .when(new ConditionName("always"), (Ticket ticket, Collection<? extends Ticket> peers,
+                    .when(ALWAYS, (Ticket ticket, Collection<? extends Ticket> peers,
                             PeerView<Ticket, State, Id> view) -> true)
                         .execute(AUTO_APPROVE)
                     .endWatch().build();

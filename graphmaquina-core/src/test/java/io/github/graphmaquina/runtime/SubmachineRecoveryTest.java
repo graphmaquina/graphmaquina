@@ -19,6 +19,7 @@ import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CascadeDepthExceededException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.graph.DirectedGraph;
 import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
@@ -158,7 +159,7 @@ class SubmachineRecoveryTest {
                 .statePolicy(BatchState.OPEN, "a batch starts or is sealed")
                 .statePolicy(BatchState.WORKING, "a batch ends").statePolicy(BatchState.SEALING, "a batch is sealed")
                 .transition(BatchChange.START, BatchState.OPEN, BatchState.COMPLETE)
-                    .action(new ActionName("Start"), failing())
+                    .action(CallbackNames.START, failing())
                     .failsOn(IllegalStateException.class).onFailure(BatchChange.RETRY).endTransition()
                 .transition(BatchChange.RETRY, BatchState.OPEN, BatchState.WORKING).endTransition()
                 .transition(BatchChange.END, BatchState.WORKING, BatchState.COMPLETE).endTransition()

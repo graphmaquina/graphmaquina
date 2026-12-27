@@ -19,8 +19,8 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CallFailedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.ActionName;
-import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -243,7 +243,7 @@ class HeldEntityLookupTest {
             return StateGraph.define(CHILDREN).initial(Status.A)
                     .terminal(Status.B).statePolicy(Status.A, CHILD_ONLY_GOES)
                     .transition(Step.GO, Status.A, Status.B)
-                    .guard(new GuardName("checks"), (GuardContext<Child, Status, Step> ctx) -> {
+                    .guard(CallbackNames.CHECKS, (GuardContext<Child, Status, Step> ctx) -> {
                         if (!checking) {
                             checking = true;
                             try {

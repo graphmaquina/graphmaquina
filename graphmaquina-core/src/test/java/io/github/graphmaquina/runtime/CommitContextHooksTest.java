@@ -32,6 +32,7 @@ import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AfterCommitException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -206,7 +207,7 @@ class CommitContextHooksTest {
                     context.cascade(ITEMS, item, ItemTransition.START_PACKING);
                     context.cascade(ITEMS, item, ItemTransition.PACK);
                     return ActionOutcome.failed("nothing to pack");
-                }).afterCommitWith(new HookName("submitted"),
+                }).afterCommitWith(CallbackNames.SUBMITTED,
                         (doc, context) -> seen.add(SeenHop.of(context, doc.status())))
                     .onFailure(DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).action(new ActionName("close"), context -> {

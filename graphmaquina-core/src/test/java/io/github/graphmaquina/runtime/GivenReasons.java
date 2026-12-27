@@ -34,6 +34,7 @@ final class GivenReasons {
     static final String NO_OWNER_INDEX = "no owner index";
     static final String LOOKUP_BROKEN = "broken lookup";
     static final String TIMEOUT = "timeout";
+    static final String STOPPED = "stop";
     static final String NO_ID = "no id";
     static final String HASH_CODE_FAILED = "hashCode failed";
     static final String ADAPTER_BUG = "adapter bug";

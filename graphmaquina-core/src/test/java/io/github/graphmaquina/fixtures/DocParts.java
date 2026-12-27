@@ -26,8 +26,16 @@ public final class DocParts {
     public static final GuardName READY_GUARD = new GuardName("Ready");
     public static final GuardName CAN_SUBMIT_GUARD = new GuardName("CanSubmit");
     public static final GuardName READS_GUARD = new GuardName("Reads");
+    public static final GuardName CAN_PUBLISH_GUARD = new GuardName("CanPublish");
+    public static final GuardName KEEP_GUARD = new GuardName("Keep");
+    public static final GuardName PEEKS_GUARD = new GuardName("Peeks");
+    public static final GuardName THROWS_GUARD = new GuardName("Throws");
     public static final GuardName REMOTE_GUARD = new GuardName("remote");
-    public static final GuardName ASKS_GUARD = new GuardName("asks");
+    public static final GuardName COUNTS_GUARD = new GuardName("counts");
+    /** A guard that answers null. */
+    public static final GuardName SILENT_GUARD = new GuardName("silent");
+    /** Named as {@link #ASKS_ACTION}: each starts a check or a call of its own while it runs. */
+    public static final GuardName ASKS_GUARD = new GuardName(ASKS_ACTION.value());
     public static final GuardName WAITS_GUARD = new GuardName("waits");
 
     /** The guards of an edge that has several, by the order they are declared in. */
@@ -37,6 +45,7 @@ public final class DocParts {
     public static final GuardName D_GUARD = new GuardName("d");
 
     public static final HookName PERSIST_HOOK = new HookName("Persist");
+    public static final HookName PUBLISHED_HOOK = new HookName("Published");
     public static final HookName NOTIFY_HOOK = new HookName("Notify");
     public static final HookName AUDIT_HOOK = new HookName("Audit");
     public static final HookName FIRST_HOOK = new HookName("First");

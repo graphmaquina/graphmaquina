@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocParts.ASKS_ACTION;
 import static io.github.graphmaquina.fixtures.DocParts.ASKS_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.COUNTS_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.KEEPS_ACTION;
 import static io.github.graphmaquina.fixtures.DocParts.REMOTE_GUARD;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -48,7 +49,6 @@ import io.github.graphmaquina.fixtures.Facades;
 import io.github.graphmaquina.fixtures.GuardProbe;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
-import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -250,7 +250,7 @@ class NestedCheckTest {
         self.set(machine(asking(Map.of(root, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
             refusals.add(refusal(() -> self.get().eligibility(root, DISCARD)));
             refusals.add(refusal(() -> self.get().eligibility(twin, DISCARD)));
-        })), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.guard(new GuardName("counts"),
+        })), (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.guard(COUNTS_GUARD,
                 counts)));
         assertInstanceOf(Outcome.Applied.class, self.get().execute(root, SUBMIT));
         assertEquals(List.of(ReentrantTransitionException.class, ReentrantTransitionException.class), refusals);

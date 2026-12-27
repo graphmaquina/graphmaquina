@@ -11,8 +11,10 @@ import static io.github.graphmaquina.api.StatesWritten.PARTIAL;
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocGraphs.plain;
+import static io.github.graphmaquina.fixtures.DocParts.CAN_PUBLISH_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.CAN_SUBMIT_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.NOTIFY_HOOK;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISHED_HOOK;
 import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.DocParts.RULE;
 import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
@@ -74,8 +76,6 @@ import io.github.graphmaquina.fixtures.Facades;
 import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
-import io.github.graphmaquina.name.GuardName;
-import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -361,7 +361,7 @@ class CallInvariantTest {
         scenarios.put(aborted("cascaded peer's guard throws", ACTION), (Recorder recorder) -> run(recorder,
                 cascading(cascadeTo(PEER.doc(REVIEW)),
                         (TransitionBuilder<Doc, DocStatus, DocTransition> publish) ->
-                                publish.guard(new GuardName("CanPublish"),
+                                publish.guard(CAN_PUBLISH_GUARD,
                                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                                     throw boom;
                                 }))));
@@ -408,7 +408,7 @@ class CallInvariantTest {
                 (Recorder recorder) -> run(recorder,
                 cascading(cascadeTo(PEER.doc(REVIEW)),
                         (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.afterCommit(
-                                new HookName("Published"), (Doc doc) -> {
+                                PUBLISHED_HOOK, (Doc doc) -> {
                                     throw boom;
                                 }))));
         scenarios.put(aborted("another call's failure through an action's stage", ACTION),

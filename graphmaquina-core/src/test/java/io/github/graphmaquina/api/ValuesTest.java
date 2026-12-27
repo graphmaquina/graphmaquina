@@ -11,9 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
-import io.github.graphmaquina.name.GuardName;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.List;
@@ -73,9 +73,9 @@ class ValuesTest {
     @Test
     void actionRefKnowsWhetherItIsAsync() {
         ActionRef<String, DayOfWeek, Month> sync =
-                new ActionRef.Sync<>(new ActionName("A"),
+                new ActionRef.Sync<>(CallbackNames.ACTION,
                 (TransitionContext<String, DayOfWeek, Month> ctx) -> ActionOutcome.ok());
-        ActionRef<String, DayOfWeek, Month> async = new ActionRef.Async<>(new ActionName("B"),
+        ActionRef<String, DayOfWeek, Month> async = new ActionRef.Async<>(CallbackNames.OTHER_ACTION,
                 (TransitionContext<String, DayOfWeek, Month> ctx) ->
                         java.util.concurrent.CompletableFuture.completedFuture(ActionOutcome.ok()));
         assertFalse(sync.isAsync());
@@ -107,7 +107,7 @@ class ValuesTest {
     @Test
     void rejectionKindAndGuardAreConsistent() {
         assertThrows(IllegalArgumentException.class, () -> new Outcome.Rejected<String, DayOfWeek, Month>(ENTITY,
-                DayOfWeek.MONDAY, Month.JANUARY, NO, RejectionKind.NO_TRANSITION, Optional.of(new GuardName("G"))));
+                DayOfWeek.MONDAY, Month.JANUARY, NO, RejectionKind.NO_TRANSITION, Optional.of(CallbackNames.GUARD)));
         assertThrows(IllegalArgumentException.class, () -> new Outcome.Rejected<String, DayOfWeek, Month>(ENTITY,
                 DayOfWeek.MONDAY, Month.JANUARY, NO, RejectionKind.GUARD, Optional.empty()));
     }

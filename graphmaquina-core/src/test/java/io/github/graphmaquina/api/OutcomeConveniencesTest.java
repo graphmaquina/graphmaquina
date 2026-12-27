@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.DocParts.READY_GUARD;
 import static io.github.graphmaquina.fixtures.DocReasons.DOC_HELD;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -21,7 +22,6 @@ import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.name.ActionName;
-import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -37,7 +37,7 @@ class OutcomeConveniencesTest {
     private static StateMachine<Doc, DocStatus, DocTransition> machine() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = DocGraphs.docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                .guard(new GuardName("ready"), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .guard(READY_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         HELD.equals(ctx.entity().id()) ? GuardResult.reject(DOC_HELD) : GuardResult.pass())
                 .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)

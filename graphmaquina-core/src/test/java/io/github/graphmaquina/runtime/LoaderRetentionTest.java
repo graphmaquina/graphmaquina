@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.NOTIFY_HOOK;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -21,13 +22,12 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.WatchCondition;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.GuardName;
-import io.github.graphmaquina.name.HookName;
 import java.lang.ref.WeakReference;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -64,9 +64,9 @@ class LoaderRetentionTest {
                                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
                         .guard(new GuardName("BB"),
                                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
-                        .action(new ActionName("send"),
+                        .action(CallbackNames.SUBMIT,
                                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
-                        .afterCommit(new HookName("notify"), (Doc doc) -> { }).endTransition()
+                        .afterCommit(NOTIFY_HOOK, (Doc doc) -> { }).endTransition()
                     .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                     .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                     .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()

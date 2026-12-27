@@ -21,6 +21,7 @@ import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.ActionName;
 import java.util.Optional;
 import java.util.Set;
@@ -224,7 +225,7 @@ class SubmachineAsyncDescendantTest {
                 .initial(Second.State.BOUND).terminal(Second.State.DONE)
                 .statePolicy(Second.State.BOUND, WAIT_FOR_THE_CHILD)
                 .transition(Second.Id.FINISH, Second.State.BOUND, Second.State.DONE)
-                    .asyncAction(new ActionName("Finish"),
+                    .asyncAction(CallbackNames.FINISH,
                             (TransitionContext<Second.Entity, Second.State, Second.Id> ctx) ->
                             CompletableFuture.completedFuture(ActionOutcome.ok()))
                     .endTransition()

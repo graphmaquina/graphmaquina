@@ -4,7 +4,9 @@ import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
 import static io.github.graphmaquina.fixtures.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.CAN_PUBLISH_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.CAN_SUBMIT_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.PUBLISHED_HOOK;
 import static io.github.graphmaquina.fixtures.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
@@ -65,7 +67,6 @@ import io.github.graphmaquina.error.WatchChainExceededException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -341,7 +342,7 @@ class CallFailureTest {
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .guard(new GuardName("CanPublish"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .guard(CAN_PUBLISH_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                         throw boom;
                     })
                     .endTransition()
@@ -444,7 +445,7 @@ class CallFailureTest {
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .afterCommit(new HookName("Published"), (Doc doc) -> {
+                    .afterCommit(PUBLISHED_HOOK, (Doc doc) -> {
                         throw boom;
                     })
                     .endTransition()

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.dsl;
 
+import static io.github.graphmaquina.fixtures.CallbackNames.SLOW;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -26,6 +27,7 @@ import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.StateMachineException;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -52,7 +54,6 @@ import org.junit.jupiter.api.Test;
 class DraftProblemsTest {
 
     private static final GuardName APPROVED = new GuardName("approved");
-    private static final ActionName SLOW = new ActionName("slow");
 
     /** A synchronous action that always succeeds. */
     static final class Publish implements TransitionAction<Doc, DocStatus, DocTransition> {
@@ -336,7 +337,7 @@ class DraftProblemsTest {
     @Test
     void sg507TwoActionsOnOneEdge() {
         InvalidGraphException sync = failing(tail(head()
-                .transition(SUBMIT, DRAFT, REVIEW).action(new ActionName("charge"), new Publish()).action(new Publish())
+                .transition(SUBMIT, DRAFT, REVIEW).action(CallbackNames.SUBMIT, new Publish()).action(new Publish())
                 .endTransition()));
         assertEquals(List.of(DiagnosticCode.SG507), sync.codes());
         assertEquals("DRAFT -SUBMIT-> REVIEW declares 2 actions, but an edge runs at most one",

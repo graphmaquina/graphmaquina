@@ -12,6 +12,7 @@ import static io.github.graphmaquina.runtime.EligibilityLogTest.NO_TITLE_LIST;
 import static io.github.graphmaquina.runtime.EligibilityLogTest.titled;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static io.github.graphmaquina.runtime.GivenReasons.HANDLER_INVARIANT;
+import static io.github.graphmaquina.runtime.GivenReasons.STOPPED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -184,7 +185,7 @@ class EligibilityLogBackendTest {
     @Test
     void anInterruptedExceptionOfTheBackendInterruptsTheThreadAgain() {
         try (MachineRegistry registry = registry(waiting(), Duration.ofSeconds(10))) {
-            run(registry, sneaking(new InterruptedException("stop"), LogMark.START), TitledDoc.D1, (Scene scene) -> {
+            run(registry, sneaking(new InterruptedException(STOPPED), LogMark.START), TitledDoc.D1, (Scene scene) -> {
                 EligibilityCheckException error;
                 boolean interrupted;
                 try {

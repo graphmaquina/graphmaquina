@@ -5,7 +5,7 @@ import static io.github.graphmaquina.fixtures.SharedTexts.GATE_CLOSED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.List;
@@ -51,7 +51,7 @@ class AutomaticSearchTest {
         List<Eligibility.Ineligible<String, DayOfWeek, Month>> rejections =
                 reason == IgnoreReason.NO_CANDIDATE_ADMITTED
                         ? List.of(new Eligibility.Ineligible<>(entity, DayOfWeek.MONDAY, Month.MARCH, GATE_CLOSED,
-                                RejectionKind.GUARD, Optional.of(new GuardName("gate"))))
+                                RejectionKind.GUARD, Optional.of(CallbackNames.GATE)))
                         : List.of();
         return new Outcome.Ignored<>(entity, DayOfWeek.MONDAY, reason, rejections);
     }
@@ -155,7 +155,7 @@ class AutomaticSearchTest {
     void rejectedAndIgnoredHaveNothing() {
         List<Outcome<String, DayOfWeek, Month>> outcomes = List.of(
                 new Outcome.Rejected<>("r", DayOfWeek.MONDAY, Month.MARCH, GATE_CLOSED, RejectionKind.GUARD,
-                        Optional.of(new GuardName("gate"))),
+                        Optional.of(CallbackNames.GATE)),
                 ignored("i", IgnoreReason.NO_CANDIDATE_ADMITTED), failed("f", List.of()));
         for (Outcome<String, DayOfWeek, Month> outcome : outcomes) {
             assertEquals(List.of(Optional.empty(), Optional.empty(), Optional.empty()),

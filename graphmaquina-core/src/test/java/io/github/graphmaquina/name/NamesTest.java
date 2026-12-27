@@ -1,5 +1,6 @@
 package io.github.graphmaquina.name;
 
+import static io.github.graphmaquina.fixtures.Letters.A;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -48,10 +49,9 @@ class NamesTest {
 
     @Test
     void statesFollowTheOrderOfTheirNames() {
-        StateName a = new StateName("A");
         StateName b2 = new StateName("B2");
         StateName b10 = new StateName("B10");
-        assertEquals(List.of(a, b10, b2), Stream.of(b2, a, b10).sorted().toList());
+        assertEquals(List.of(A, b10, b2), Stream.of(b2, A, b10).sorted().toList());
     }
 
     @Test

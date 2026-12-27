@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -57,7 +58,7 @@ class FlowEntryTest {
 
     private static List<NullComponent> nullComponents() {
         Doc doc = new Doc(1, DRAFT);
-        CallFailure failure = new CallFailure(CallPhase.ACTION, StatesWritten.NONE, new IllegalStateException("x"));
+        CallFailure failure = new CallFailure(CallPhase.ACTION, StatesWritten.NONE, new IllegalStateException(BOOM));
         return List.of(
                 new NullComponent(FlowEntry.Hop.class, Component.HOP, () ->
                         new FlowEntry.Hop(null, Optional.empty(), AT)),

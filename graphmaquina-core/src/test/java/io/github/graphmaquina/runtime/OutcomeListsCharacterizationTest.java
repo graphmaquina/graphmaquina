@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
@@ -18,7 +19,6 @@ import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Keys;
-import io.github.graphmaquina.name.ActionName;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -45,7 +45,7 @@ class OutcomeListsCharacterizationTest {
     void theRecordsOfACascadeOfThreeHopsAreAnImmutableListOfThree() {
         Doc peer = new Doc(2, REVIEW);
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(DocGraphs.docs(submit ->
-                submit.action(new ActionName("cascade"),
+                submit.action(CASCADES_ACTION,
                 context -> {
                     context.cascade(Keys.DOCS, peer, PUBLISH);
                     context.cascade(Keys.DOCS, peer, ARCHIVE);

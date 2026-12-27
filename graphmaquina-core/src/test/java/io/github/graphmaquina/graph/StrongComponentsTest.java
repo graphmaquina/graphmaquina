@@ -161,7 +161,7 @@ class StrongComponentsTest {
         Graph<StateName> graph = Graph.of(List.of(A, B),
                 List.of(new GraphEdge<>(A, B), new GraphEdge<>(B, A)));
         Set<StateName> component = Collections.newSetFromMap(new IdentityHashMap<>());
-        component.add(new StateName("A"));
+        component.add(new StateName(A.value()));
         component.add(B);
         List<StateName> witness = StrongComponents.cycleWitness(graph, component);
         assertEquals(List.of(A, B, A), witness);

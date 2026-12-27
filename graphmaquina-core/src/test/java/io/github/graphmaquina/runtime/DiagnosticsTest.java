@@ -2,6 +2,7 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocParts.KEEPS_ACTION;
+import static io.github.graphmaquina.fixtures.DocParts.PEEKS_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.READS_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
@@ -63,7 +64,7 @@ class DiagnosticsTest {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(new GuardName("Peeks"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(PEEKS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             self.get().execute(other, DISCARD);
                             return GuardResult.pass();
                         })));

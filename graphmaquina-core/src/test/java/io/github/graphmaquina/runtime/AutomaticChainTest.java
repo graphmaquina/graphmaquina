@@ -38,8 +38,8 @@ import io.github.graphmaquina.fixtures.AccountGraphs.AddressFailures;
 import io.github.graphmaquina.fixtures.AccountGraphs.AddressVerifier;
 import io.github.graphmaquina.fixtures.AccountStatus;
 import io.github.graphmaquina.fixtures.AccountTransition;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.LibraryLog;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.HookName;
 import java.util.List;
 import java.util.Optional;
@@ -277,7 +277,7 @@ class AutomaticChainTest {
                 .statePolicy(TaskStatus.OPEN, OPEN_TASK_POLICY)
                 .statePolicy(TaskStatus.BLOCKED, BLOCKED_TASK_POLICY)
                 .transition(TaskTransition.FINISH, TaskStatus.OPEN, TaskStatus.DONE)
-                    .action(new ActionName("finish"), (TransitionContext<Task, TaskStatus, TaskTransition> ctx) ->
+                    .action(CallbackNames.FINISH, (TransitionContext<Task, TaskStatus, TaskTransition> ctx) ->
                             ActionOutcome.failed("the task is blocked"))
                     .onFailureAndContinue(TaskTransition.BLOCK)
                     .endTransition()

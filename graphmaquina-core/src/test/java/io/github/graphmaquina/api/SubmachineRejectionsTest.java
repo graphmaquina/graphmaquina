@@ -6,7 +6,7 @@ import static io.github.graphmaquina.fixtures.SharedTexts.NOT_HELD_IN_MONDAY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.List;
@@ -63,7 +63,7 @@ class SubmachineRejectionsTest {
                 RejectionKind.RESERVED_EXIT)) {
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                     () -> new Outcome.Rejected<String, DayOfWeek, Month>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, NO,
-                            kind, Optional.of(new GuardName("G"))));
+                            kind, Optional.of(CallbackNames.GUARD)));
             assertEquals("a " + kind + " rejection carries no guard", error.getMessage());
         }
     }

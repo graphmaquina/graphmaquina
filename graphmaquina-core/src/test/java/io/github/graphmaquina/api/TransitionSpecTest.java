@@ -7,9 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.name.ActionName;
-import io.github.graphmaquina.name.GuardName;
-import io.github.graphmaquina.name.HookName;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
@@ -30,10 +28,10 @@ import org.junit.jupiter.api.Test;
 class TransitionSpecTest {
 
     private static final ActionRef<String, DayOfWeek, Month> SYNC =
-            new ActionRef.Sync<>(new ActionName("A"),
+            new ActionRef.Sync<>(CallbackNames.ACTION,
             (TransitionContext<String, DayOfWeek, Month> ctx) -> ActionOutcome.ok());
     private static final ActionRef<String, DayOfWeek, Month> ASYNC =
-            new ActionRef.Async<>(new ActionName("B"), (TransitionContext<String, DayOfWeek, Month> ctx) ->
+            new ActionRef.Async<>(CallbackNames.OTHER_ACTION, (TransitionContext<String, DayOfWeek, Month> ctx) ->
                     CompletableFuture.completedFuture(ActionOutcome.ok()));
 
     private static final String RULES_NEED_AN_ACTION =
@@ -103,7 +101,7 @@ class TransitionSpecTest {
 
     @Test
     void asyncGuardMakesTheEdgeAsync() {
-        GuardRef<String, DayOfWeek, Month> guard = new GuardRef.Async<>(new GuardName("G"),
+        GuardRef<String, DayOfWeek, Month> guard = new GuardRef.Async<>(CallbackNames.GUARD,
                 (GuardContext<String, DayOfWeek, Month> ctx) -> CompletableFuture.completedFuture(GuardResult.pass()));
         assertTrue(spec(Optional.empty(), List.of(guard), Optional.empty(), Optional.empty()).isAsync());
         assertFalse(spec(Optional.empty(), List.of(), Optional.empty(), Optional.empty()).isAsync());
@@ -125,7 +123,7 @@ class TransitionSpecTest {
      */
     @Test
     void afterCommitIsAllowedOnEveryEdge() {
-        HookRef<String, DayOfWeek, Month> hook = HookRef.of(new HookName("H"), (String e) -> { });
+        HookRef<String, DayOfWeek, Month> hook = HookRef.of(CallbackNames.HOOK, (String e) -> { });
         List<Optional<ActionRef<String, DayOfWeek, Month>>> actions = List.of(Optional.empty(), Optional.of(SYNC),
                 Optional.of(ASYNC));
         for (Optional<ActionRef<String, DayOfWeek, Month>> action : actions) {

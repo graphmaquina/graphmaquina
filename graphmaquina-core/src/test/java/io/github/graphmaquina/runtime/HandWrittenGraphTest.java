@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
+import static io.github.graphmaquina.runtime.GivenReasons.STOPPED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -126,7 +127,7 @@ class HandWrittenGraphTest {
     /** A graph whose lookup of an edge is interrupted fails the check, which leaves the thread interrupted. */
     @Test
     void anInterruptedEdgeLookupFailsTheCheckAndLeavesTheThreadInterrupted() {
-        InterruptedException interrupted = new InterruptedException("stop");
+        InterruptedException interrupted = new InterruptedException(STOPPED);
         StateMachine<Doc, DocStatus, DocTransition> docs = DocMachines.registry(
                 new HandWrittenGraph<>(DocGraphs.plain()) {
                     @Override

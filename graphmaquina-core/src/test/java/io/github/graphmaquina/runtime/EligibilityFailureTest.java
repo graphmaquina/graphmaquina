@@ -5,7 +5,9 @@ import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
 import static io.github.graphmaquina.fixtures.DocParts.ASKS_ACTION;
 import static io.github.graphmaquina.fixtures.DocParts.ASKS_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.COUNTS_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.REMOTE_GUARD;
+import static io.github.graphmaquina.fixtures.DocParts.SILENT_GUARD;
 import static io.github.graphmaquina.fixtures.DocParts.WAITS_GUARD;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -92,7 +94,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 class EligibilityFailureTest {
 
     private static final GuardName BOOM_GUARD = new GuardName("boom");
-    private static final GuardName SILENT_GUARD = new GuardName("silent");
     private static final GuardName STUCK_GUARD = new GuardName("stuck");
     private static final GuardName MOVES_GUARD = new GuardName("moves");
 
@@ -560,7 +561,7 @@ class EligibilityFailureTest {
     void refusalsBeforeStart() {
         GuardProbe<Doc, DocStatus, DocTransition> guard = new GuardProbe<>();
         StateMachine<Doc, DocStatus, DocTransition> m = machine(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(new GuardName("counts"),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(COUNTS_GUARD,
                         guard));
         Doc doc = new Doc(1, DRAFT);
         assertEquals(NULL_ENTITY,

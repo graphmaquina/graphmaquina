@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.CallbackNames.GATE;
 import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
@@ -13,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.internal.FailureTypes;
-import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.Month;
@@ -33,10 +33,6 @@ import org.junit.jupiter.api.Test;
  * a failed outcome carries as part of its value.
  */
 class OutcomeAccessorsTest {
-
-
-    /** The guard of a guard rejection. */
-    private static final GuardName GATE = new GuardName("gate");
 
     private static final MachineKey<String, DayOfWeek, Month> KEY =
             MachineKey.of(String.class, DayOfWeek.class, Month.class);

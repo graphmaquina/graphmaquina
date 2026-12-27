@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
 import static io.github.graphmaquina.fixtures.DocReasons.OTHER_DOC_HELD;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -30,7 +31,6 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.TickingClock;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -76,7 +76,7 @@ class ContextClockTest {
     private GraphDefinition<Doc, DocStatus, DocTransition> cascading(Doc peer) {
         return graph((GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
                 .transition(SUBMIT, DRAFT, REVIEW).guard(STAMP_GUARD, this::stamp)
-                .action(new ActionName("act"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(CASCADES_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     seen.add(ctx.now());
                     if (ctx.entity() != peer) {
                         ctx.cascade(DOCS, peer, SUBMIT);

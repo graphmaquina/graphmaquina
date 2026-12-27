@@ -9,6 +9,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.HandWrittenGraph;
 import io.github.graphmaquina.fixtures.Probe;
 import io.github.graphmaquina.name.ActionName;
@@ -89,7 +90,7 @@ class BoundTerminalStateTest {
                 .statePolicy(InnerState.RUNNING, "it finishes or pauses")
                 .statePolicy(InnerState.PAUSED, "it retries or finishes")
                 .transition(InnerId.FINISH, InnerState.RUNNING, InnerState.DONE)
-                    .action(new ActionName("Finish"), finish)
+                    .action(CallbackNames.FINISH, finish)
                     .onFailure(InnerId.GIVE_UP).endTransition()
                 .transition(InnerId.GIVE_UP, InnerState.RUNNING, InnerState.PAUSED).endTransition()
                 .transition(InnerId.PAUSE, InnerState.RUNNING, InnerState.PAUSED).endTransition()

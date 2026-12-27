@@ -3,6 +3,7 @@ package io.github.graphmaquina.error;
 import static io.github.graphmaquina.dsl.DocSamples.doc;
 import static io.github.graphmaquina.fixtures.CallbackNames.PUBLISH_PEER;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
+import static io.github.graphmaquina.fixtures.DocParts.THROWS_GUARD;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
@@ -22,7 +23,6 @@ import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.GuardName;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -79,7 +79,7 @@ class UninitializedStateAccessorTest {
     void aGuardFailureGivesNone() {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(new GuardName("boom"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(THROWS_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalStateException(BOOM);
                         }))).of(DOCS);
 

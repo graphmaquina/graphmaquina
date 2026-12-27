@@ -5,9 +5,8 @@ import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.ConditionName;
-import io.github.graphmaquina.name.HookName;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.Collection;
@@ -71,11 +70,12 @@ class NullBoundariesTest {
                 Arguments.of("records", (Executable) () -> new Outcome.Applied<String, DayOfWeek, Month>(ENTITY,
                         DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.MONDAY, null, List.of())),
                 Arguments.of("key", (Executable) () -> new ActionRecord(null, ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
-                        DayOfWeek.MONDAY, new ActionName("A"), 0, ActionStatus.OK)),
+                        DayOfWeek.MONDAY, CallbackNames.ACTION, 0, ActionStatus.OK)),
                 Arguments.of("state", (Executable) () -> WatchCondition.<String, String, DayOfWeek, Month>allIn(null)),
                 Arguments.of("name", (Executable) () -> new NamedCondition<String, String, DayOfWeek, Month>(null,
                         (String e, Collection<? extends String> peers, PeerView<String, DayOfWeek, Month> v) -> true)),
-                Arguments.of("hook", (Executable) () -> new HookRef<String, DayOfWeek, Month>(new HookName("H"), null)),
+                Arguments.of("hook", (Executable) () ->
+                        new HookRef<String, DayOfWeek, Month>(CallbackNames.HOOK, null)),
                 Arguments.of("transitions", (Executable) () -> MachineKey.of(String.class, DayOfWeek.class, null)));
     }
 

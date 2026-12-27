@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.CallbackNames.ON_REVIEW;
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
 import static io.github.graphmaquina.fixtures.DocParts.RULE;
@@ -84,7 +85,6 @@ class WatchTest {
     /** A hook that ran, with the doc it ran for. */
     private record HookRun(HookName hook, Doc doc) { }
 
-    private static final HookName ON_REVIEW = new HookName("onReview");
     private static final HookName ON_DRAFT = new HookName("onDraft");
     private static final HookName ON_RETOUCH = new HookName("onRetouch");
 
