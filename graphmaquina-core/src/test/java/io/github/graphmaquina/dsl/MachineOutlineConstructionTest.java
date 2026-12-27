@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -174,6 +176,35 @@ class MachineOutlineConstructionTest {
         assertRejected("M: policy.reject NOPE is not one of [Z, X]", () -> new MachineOutline(MACHINE, STATES, CATALOG,
                 A, Set.of(), Set.of(), List.of(),
                 List.of(new PolicyOutline(A, Set.of(NoTransition.NOPE))), List.of()));
+    }
+
+    /** An outline whose policy rejects {@code unknown}, in that order. */
+    private static MachineOutline rejecting(TransitionName... unknown) {
+        return new MachineOutline(MACHINE, STATES, CATALOG, A, Set.of(), Set.of(), List.of(),
+                List.of(new PolicyOutline(A, new LinkedHashSet<>(List.of(unknown)))), List.of());
+    }
+
+    /**
+     * Each of the two comes first once: a policy that lost the order of its identifiers would name the same one both
+     * times, whichever its own order is.
+     */
+    @Test
+    void theFirstUnknownPolicyRejectionIsNamed() {
+        assertRejected("M: policy.reject NOPE is not one of [Z, X]",
+                () -> rejecting(NoTransition.NOPE, NoTransition.MISSING));
+        assertRejected("M: policy.reject MISSING is not one of [Z, X]",
+                () -> rejecting(NoTransition.MISSING, NoTransition.NOPE));
+    }
+
+    @Test
+    void aPolicyHoldsAnUnmodifiableCopyOfItsRejections() {
+        Set<TransitionName> declared = new LinkedHashSet<>(CATALOG);
+        PolicyOutline policy = new PolicyOutline(A, declared);
+        declared.clear();
+        assertEquals(Set.copyOf(CATALOG), policy.rejected());
+        assertThrows(UnsupportedOperationException.class, () -> policy.rejected().clear());
+        assertEquals("rejected identifier", assertThrows(NullPointerException.class,
+                () -> new PolicyOutline(A, Collections.singleton(null))).getMessage());
     }
 
     @Test

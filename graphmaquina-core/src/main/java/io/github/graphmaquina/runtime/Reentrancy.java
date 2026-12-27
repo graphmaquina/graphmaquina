@@ -31,10 +31,10 @@ import java.util.Optional;
  *       that scope's guard count held at 0, so it cannot start a check: the entity's identity function and, when an
  *       enclosing scope holds an entity of that machine, its identity's equals, before the check starts, as
  *       {@link #requireCheckMayStart} says, and the log's backend, for the check's levels and its start, verdict and
- *       failed lines, with the identity text and the failure reason that those lines and the check's failure print, as
- *       {@link Checks#check} says. A cascade holds its call's guard count at 0 too, as {@code DefaultTransitionContext}
- *       says, so nothing in a step that a guard cascades to through a kept context starts a check but that step's own
- *       guards.</li>
+ *       failed lines, with the identity text, the text of a refusal and the failure reason that those lines and the
+ *       check's failure print, as {@link Checks#check} says. A cascade holds its call's guard count at 0 too, as
+ *       {@code DefaultTransitionContext} says, so nothing in a step that a guard cascades to through a kept context
+ *       starts a check but that step's own guards.</li>
  * </ul>
  * Each holder prepares everything first and claims the cell last; it restores what it found with plain stores, the
  * first statements of a finally, so no failure leaves the cell claimed, not even a StackOverflowError that unwinds

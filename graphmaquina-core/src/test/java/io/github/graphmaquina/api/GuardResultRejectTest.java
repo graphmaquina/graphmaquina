@@ -13,6 +13,7 @@ import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.InvalidGraphException;
+import io.github.graphmaquina.error.InvalidGraphException.Problem;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -32,8 +33,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * What a refusal may be given with, checked where the reason enters: in the result of a guard, in the policy of a state
- * and when a graph is built. A reason is a constant of an enum, and the text of a refusal is neither null nor blank;
- * what the text throws reaches the caller as it is. A detail names its reason, and only a guard's refusal carries one.
+ * and when a graph is built. A reason is a constant of an enum, and neither its text nor that of a detail is null or
+ * blank; what a text throws reaches the caller as it is. A detail names its reason, and only a guard's refusal carries
+ * one.
  */
 class GuardResultRejectTest {
 
@@ -137,11 +139,21 @@ class GuardResultRejectTest {
         assertEquals(BLANK_REASON, refused(() -> GuardResult.reject(detail)).getMessage());
     }
 
+    /** The detail has words, and yet the text of the constant is refused: a caller may read it from the refusal. */
+    @ParameterizedTest
+    @MethodSource("wordless")
+    void aReasonWithoutATextIsRefusedUnderADetailWithWords(Given wordless) {
+        Detail detail = new Detail(wordless, DETAIL.words());
+        assertEquals(BLANK_REASON, refused(() -> GuardResult.reject(detail)).getMessage());
+    }
+
     @Test
     void whatATextThrowsPropagates() {
-        Detail detail = new Detail(Given.WORDED, Given.THROWS.words);
+        Detail throwing = new Detail(Given.WORDED, Given.THROWS.words);
+        Detail ofAThrowingReason = new Detail(Given.THROWS, DETAIL.words());
         for (Supplier<Object> given : List.<Supplier<Object>>of(() -> GuardResult.reject(Given.THROWS),
-                () -> GuardResult.reject(detail), () -> monday(Given.THROWS, Map.of()),
+                () -> GuardResult.reject(throwing), () -> GuardResult.reject(ofAThrowingReason),
+                () -> monday(Given.THROWS, Map.of()),
                 () -> monday(Given.WORDED, Map.of(Month.JANUARY, Given.THROWS)))) {
             assertEquals(BOOM, assertThrows(IllegalStateException.class, given::get).getMessage());
         }
@@ -207,14 +219,44 @@ class GuardResultRejectTest {
                 .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).endTransition();
     }
 
+    private static List<Problem> problems(GraphBuilder<Doc, DocStatus, DocTransition> graph) {
+        return assertThrows(InvalidGraphException.class, graph::build).problems();
+    }
+
     @ParameterizedTest
     @MethodSource("wordless")
     void aGraphReportsAReasonWithoutAText(Given wordless) {
-        for (GraphBuilder<Doc, DocStatus, DocTransition> graph : List.of(refusingDrafts(wordless),
-                refusingPublication(wordless))) {
-            assertEquals(List.of(DiagnosticCode.SG103),
-                    assertThrows(InvalidGraphException.class, graph::build).codes());
-        }
+        assertEquals(List.of(new Problem(DiagnosticCode.SG103, "the policy of DRAFT has a blank reason")),
+                problems(refusingDrafts(wordless)));
+        assertEquals(List.of(new Problem(DiagnosticCode.SG103, "the rejection of PUBLISH in DRAFT has a blank reason")),
+                problems(refusingPublication(wordless)));
+    }
+
+    /** By state and then by identifier, the policy of a state first; the graph declares them in another order. */
+    @Test
+    void reasonsWithoutATextAreReportedInTheOrderOfTheEnums() {
+        assertEquals(List.of(new Problem(DiagnosticCode.SG103, "the policy of DRAFT has a blank reason"),
+                        new Problem(DiagnosticCode.SG103, "the rejection of PUBLISH in DRAFT has a blank reason"),
+                        new Problem(DiagnosticCode.SG103, "the rejection of ARCHIVE in DRAFT has a blank reason"),
+                        new Problem(DiagnosticCode.SG103, "the policy of REVIEW has a blank reason")),
+                problems(withEdges(StateGraph.define(Keys.DOCS).initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
+                        .statePolicy(DocStatus.PUBLISHED, Given.WORDED)
+                        .statePolicy(DocStatus.REVIEW, Given.BLANK_TEXT)
+                        .reject(DocStatus.DRAFT, DocTransition.ARCHIVE, Given.BLANK_TEXT)
+                        .reject(DocStatus.DRAFT, DocTransition.PUBLISH, Given.BLANK_TEXT)
+                        .statePolicy(DocStatus.DRAFT, Given.BLANK_TEXT))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("wordless")
+    void aRejectionWithoutATextIsReportedInAStateWithoutAPolicy(Given wordless) {
+        assertEquals(List.of(
+                        new Problem(DiagnosticCode.SG103, "the rejection of PUBLISH in DRAFT has a blank reason"),
+                        new Problem(DiagnosticCode.SG701, "DRAFT declares no rejection policy")),
+                problems(withEdges(StateGraph.define(Keys.DOCS).initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
+                        .statePolicy(DocStatus.REVIEW, Given.WORDED)
+                        .statePolicy(DocStatus.PUBLISHED, Given.WORDED)
+                        .reject(DocStatus.DRAFT, DocTransition.PUBLISH, wordless))));
     }
 
     /** The texts are read once the graph has no other problem so far, such as a second policy of a state. */

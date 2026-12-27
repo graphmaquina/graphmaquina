@@ -39,8 +39,8 @@ public final class Reasons {
 
     /**
      * Refuses what a guard may not reject with: a detail that names no reason, a reason that is neither an enum
-     * constant nor an {@link EngineReason}, a detail that names another reason, and a refusal whose text, that of the
-     * detail when there is one, is null or blank, in this order. What {@code text()} throws propagates.
+     * constant nor an {@link EngineReason}, a detail that names another reason, and a null or blank text, of the reason
+     * or of the detail that comes with it, in this order. What {@code text()} throws propagates.
      *
      * @throws NullPointerException if the detail names no reason
      * @throws IllegalArgumentException for any other, saying which
@@ -55,7 +55,7 @@ public final class Reasons {
         if (named.isPresent() && named.get() != reason) {
             throw new IllegalArgumentException("the detail of a rejection must name its reason");
         }
-        if (isBlank(Optional.ofNullable(detail.isPresent() ? detail.get().text() : reason.text()))) {
+        if (isBlank(reason) || (detail.isPresent() && isBlank(Optional.ofNullable(detail.get().text())))) {
             throw new IllegalArgumentException(Messages.BLANK_REASON_MESSAGE);
         }
     }

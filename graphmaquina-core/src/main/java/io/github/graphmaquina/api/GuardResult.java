@@ -16,8 +16,8 @@ public sealed interface GuardResult permits GuardResult.Pass, GuardResult.Reject
     /**
      * A guard that blocks the transition: the reason it gives, and the detail it gave with it, if any. The constructor
      * refuses a detail whose {@code reason()} is null with {@link NullPointerException}, and with
-     * {@link IllegalArgumentException} a reason that is no enum constant, a detail that names another reason, and a
-     * refusal whose text, that of the detail when there is one, is null or blank. What {@code text()} throws
+     * {@link IllegalArgumentException} a reason that is neither an enum constant nor one of the library's own, a detail
+     * that names another reason, and a null or blank text, of the reason or of the detail. What {@code text()} throws
      * propagates.
      */
     record Reject(@NonNull RejectionReason reason, @NonNull Optional<RejectionDetail<?>> detail)

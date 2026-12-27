@@ -146,8 +146,8 @@ public interface StateMachine<E, S extends Enum<S>, T extends Enum<T>> {
     /**
      * Answers whether {@code execute(entity, transition)} would be admitted for {@code entity} in the state it is in
      * now, as an {@link Eligibility}: {@link Eligibility.Eligible}, or {@link Eligibility.Ineligible} with the reason,
-     * the kind and the guard of the refusal. This default supports no eligibility check: it throws instead of
-     * answering. The machines the runtime builds implement it with the admission of execute's own step, and nothing
+     * the detail, the kind and the guard of the refusal. This default supports no eligibility check: it throws instead
+     * of answering. The machines the runtime builds implement it with the admission of execute's own step, and nothing
      * after it: the binding check of a sub-machine, the edge lookup, the refusal of a reserved exit, then the guards in
      * declaration order until one rejects, each with the context it gets in execute; asynchronous guards are awaited
      * under this machine's asyncTimeout, counted from the start of the check. A check is no call: whatever it answers
