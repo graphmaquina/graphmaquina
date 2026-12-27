@@ -259,7 +259,7 @@ class CrossModuleFunctionalTest {
      */
     @Test
     void anIndexOfAnotherToolVersionIsListedAsRefusedWithoutGenerating() throws IOException {
-        PluginFixture consumer = consumerOf(withToolVersion(builtProducerJar(), "0.0.1"));
+        PluginFixture consumer = consumerOf(withToolVersion(builtProducerJar(), new PluginVersion("0.0.1")));
 
         BuildResult result = consumer.run(LIST_EXPORTS, STACKTRACE);
 
@@ -348,9 +348,8 @@ class CrossModuleFunctionalTest {
                 .toList();
     }
 
-    /** The entries of {@code jar}, in its order, all but the export index. */
     /** The bytes of {@code jar} with the tool version of its export index replaced by {@code version}. */
-    private static byte[] withToolVersion(Path jar, String version) throws IOException {
+    private static byte[] withToolVersion(Path jar, PluginVersion version) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipFile source = new ZipFile(jar.toFile(), StandardCharsets.UTF_8);
                 ZipOutputStream out = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
@@ -369,6 +368,7 @@ class CrossModuleFunctionalTest {
         return bytes.toByteArray();
     }
 
+    /** The bytes of {@code jar} without its export index, the other entries in their order. */
     private static byte[] withoutIndex(Path jar) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipFile source = new ZipFile(jar.toFile(), StandardCharsets.UTF_8);
