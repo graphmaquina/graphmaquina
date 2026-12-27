@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -27,9 +28,8 @@ import lombok.RequiredArgsConstructor;
  * rule, failsOn and onFailure it needs. The rest of the graph is fixed: SCHEDULE_RETRY, RECORD_REJECTION and
  * MARK_INTEGRATION_FAILED leave READY, RETRY returns to READY, and CLOSE ends both failure states.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RecoveryFixtures {
-    private RecoveryFixtures() { }
-
     /** States of the publication machine. */
     public enum TicketState { READY, PUBLISHED, RETRY_PENDING, REJECTED_BY_PROVIDER, INTEGRATION_FAILED, CLOSED }
 
@@ -37,9 +37,8 @@ public final class RecoveryFixtures {
     public enum TicketChange { PUBLISH, SCHEDULE_RETRY, RECORD_REJECTION, MARK_INTEGRATION_FAILED, RETRY, CLOSE }
 
     /** The failure kinds a publication adapter reports. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class PublicationFailures {
-        private PublicationFailures() { }
-
         /** The provider could not take the publication now. */
         public record Unavailable() implements FailureKind { }
 

@@ -76,10 +76,8 @@ import java.util.stream.Stream;
  * that declare no StateGraph processor alone. An action of a compilation that takes part, but whose request was
  * never written, fails and says so.</p>
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class CompilationLifecycle {
-
-    private CompilationLifecycle() {
-    }
 
     /**
      * What both steps share: the launcher and classpath the generator runs under, and the request it reads.

@@ -67,9 +67,8 @@ import lombok.RequiredArgsConstructor;
  * The package of a vocabulary annotation or a symbol type, which is that of its facade or its host, is its name without
  * the last two segments.</p>
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class ManifestChecks {
-
-    private ManifestChecks() { }
 
     /** What a manifest claims of a type it names, which starts the reason not to trust the claim. */
     @RequiredArgsConstructor(access = AccessLevel.PRIVATE)

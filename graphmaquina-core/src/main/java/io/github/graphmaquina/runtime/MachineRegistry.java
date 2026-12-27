@@ -477,6 +477,7 @@ public final class MachineRegistry implements AutoCloseable {
      * IllegalStateException instead of accepting configuration nothing would read. A build() that fails consumes
      * neither this builder nor the machine builders it holds: fix what it reports and build again.
      */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class Builder {
 
         private final List<StateMachines.Builder<?, ?, ?>> builders = new ArrayList<>();
@@ -485,8 +486,6 @@ public final class MachineRegistry implements AutoCloseable {
         private int maxAutomaticChain = 10;
         private final List<MachineObserver> observers = new ArrayList<>();
         private boolean used;
-
-        private Builder() { }
 
         public Builder add(StateMachines.Builder<?, ?, ?> builder) {
             requireUnused();

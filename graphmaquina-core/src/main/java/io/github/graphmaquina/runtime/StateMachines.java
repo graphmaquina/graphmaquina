@@ -26,9 +26,8 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 /** Builds machines from a {@link GraphDefinition}. */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class StateMachines {
-
-    private StateMachines() { }
 
     /**
      * What a builder's validation read from its definition, each answer once, before any builder of the build is

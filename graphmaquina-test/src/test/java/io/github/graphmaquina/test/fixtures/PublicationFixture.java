@@ -13,6 +13,7 @@ import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.time.Duration;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
@@ -25,9 +26,8 @@ import lombok.RequiredArgsConstructor;
  * MARK_INTEGRATION_FAILED. The three recovery edges are moves from READY; RETRY leads RETRY_PENDING back to READY,
  * and CLOSE leads REJECTED_BY_PROVIDER and INTEGRATION_FAILED to CLOSED.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PublicationFixture {
-
-    private PublicationFixture() { }
 
     /** States of the publication machine. */
     public enum TicketState { READY, PUBLISHED, RETRY_PENDING, REJECTED_BY_PROVIDER, INTEGRATION_FAILED, CLOSED }
@@ -36,9 +36,8 @@ public final class PublicationFixture {
     public enum TicketChange { PUBLISH, SCHEDULE_RETRY, RECORD_REJECTION, MARK_INTEGRATION_FAILED, RETRY, CLOSE }
 
     /** The failure kinds a publication adapter reports. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class PublicationFailures {
-
-        private PublicationFailures() { }
 
         /** The provider could not take the publication now. */
         public record Unavailable() implements FailureKind { }

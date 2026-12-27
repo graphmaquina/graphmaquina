@@ -67,6 +67,7 @@ import lombok.RequiredArgsConstructor;
  * dependent returns. Only a CompletableFuture says whether it is complete without another registration: a wait made
  * that way on a stage that is none, or on the JDK's minimal stage, which refuses to say, lasts until its deadline.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class Await {
 
     /** At or above this budget, its nanoseconds no longer fit below Long.MAX_VALUE: the budget means no limit. */
@@ -224,8 +225,6 @@ final class Await {
             }
         }
     }
-
-    private Await() { }
 
     /**
      * A budget in nanoseconds that saturates instead of overflowing: {@code Duration.ofNanos(Long.MAX_VALUE)} or more

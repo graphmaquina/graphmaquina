@@ -58,11 +58,10 @@ public final class StateSnapshot {
      * tracking it twice under the same machine is a configuration error: the second entry could only
      * repeat the first.
      */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class Builder {
 
         private final List<Tracked> tracked = new ArrayList<>();
-
-        private Builder() { }
 
         public <E, S extends Enum<S>, T extends Enum<T>> Builder track(
                 @NonNull MachineKey<E, S, T> key, @NonNull E entity, @NonNull Function<? super E, ? extends S> getter) {

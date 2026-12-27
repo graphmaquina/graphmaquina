@@ -1,5 +1,6 @@
 package io.github.graphmaquina.maven;
 
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,7 @@ import java.util.List;
  * copies that belong to a set this plugin adds to: the files of the work directory in {@link WorkFile}, the names the
  * walk leaves out in {@link DefaultExclude} and the option of the processor in {@link JoinedJavacOption}.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class GeneratorContract {
 
     /** The entry point of the generator. Owner: the class {@code io.github.graphmaquina.codegen.CodegenMain}. */
@@ -33,9 +35,6 @@ final class GeneratorContract {
 
     /** The annotation processor, as a {@code -processor} list names it. Owner: the class of that name. */
     static final ClassName PROCESSOR_CLASS = new ClassName("io.github.graphmaquina.processor.StateGraphProcessor");
-
-    private GeneratorContract() {
-    }
 
     /**
      * The source of the carrier of {@code compilation}: {@code GraphCompilation} and the first sixteen hexadecimal

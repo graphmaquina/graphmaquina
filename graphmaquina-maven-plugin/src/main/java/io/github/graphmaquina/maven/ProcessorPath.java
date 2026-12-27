@@ -1,5 +1,6 @@
 package io.github.graphmaquina.maven;
 
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 import java.io.File;
@@ -23,6 +24,7 @@ import java.util.zip.ZipFile;
  * jar for the release of that JVM. A loader made here would read such a jar for the release of the JVM running Maven
  * instead, so this search reads it for a release it is given.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class ProcessorPath {
 
     /**
@@ -31,9 +33,6 @@ final class ProcessorPath {
      */
     private static final Runtime.Version ABOVE_EVERY_RELEASE =
         Runtime.Version.parse(Integer.toString(Integer.MAX_VALUE));
-
-    private ProcessorPath() {
-    }
 
     /**
      * Whether {@code entries} reach {@code file} for the release {@code feature}. A {@link URLClassLoader} over the

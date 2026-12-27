@@ -18,13 +18,12 @@ import lombok.RequiredArgsConstructor;
  * The statements that several checks of the processor write in their diagnostics, each declared once, so that one
  * refusal reads the same wherever it is made.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class Refusals {
 
     /** Why a source was never processed, and what to do about it. */
     static final String IMPLICIT_SOURCE_RULE = "javac does not process a source it compiles implicitly, from the"
             + " source path, so pass every source of the compilation to javac";
-
-    private Refusals() { }
 
     /** Refuses the parameterized entity of {@code types}, after the name of the machine that declares it. */
     static String describeParameterizedEntity(MachineTypes types) {

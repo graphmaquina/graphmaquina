@@ -21,12 +21,11 @@ import lombok.RequiredArgsConstructor;
  * {@code eligibility(entity, transition)}, which find the operation, or the check, without input that the facade
  * declares for an identifier and call it, and refuse any other identifier.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class SelectorGenerator {
 
     private static final VariableName ENTITY = CompanionVariable.ENTITY.usualName();
     private static final VariableName TRANSITION = CompanionVariable.TRANSITION.usualName();
-
-    private SelectorGenerator() { }
 
     /**
      * A method of the selector, named after its constant: what it answers, what its documentation calls the methods of
