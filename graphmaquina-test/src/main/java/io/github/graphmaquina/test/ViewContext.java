@@ -4,7 +4,6 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.test.internal.LabelStyle;
-import io.github.graphmaquina.test.internal.RootView;
 import lombok.NonNull;
 
 /**
@@ -15,9 +14,14 @@ import lombok.NonNull;
  */
 public record ViewContext(@NonNull String value) {
 
+    /** The view of a {@code part} the test handed in itself, which no other view opened, by its name in words. */
+    static ViewContext root(ViewPart part) {
+        return new ViewContext(LabelStyle.WORDS.label(part));
+    }
+
     /** The view of an outcome handed in directly, once it is known to report {@code status}. */
     static ViewContext ofOutcome(OutcomeStatus status) {
-        return new ViewContext(LabelStyle.WORDS.label(status) + " " + RootView.OUTCOME.context());
+        return new ViewContext(LabelStyle.WORDS.label(status) + " " + ViewPart.OUTCOME);
     }
 
     /** The element at {@code index} of the list this context names. */

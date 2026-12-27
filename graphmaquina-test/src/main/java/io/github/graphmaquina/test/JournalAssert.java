@@ -5,7 +5,6 @@ import io.github.graphmaquina.api.ActionStatus;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.test.internal.Checks;
-import io.github.graphmaquina.test.internal.RootView;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -24,7 +23,7 @@ import lombok.NonNull;
  */
 public final class JournalAssert {
 
-    private static final ViewContext ROOT = RootView.JOURNAL.context();
+    private static final ViewContext ROOT = ViewContext.root(ViewPart.JOURNAL);
 
     private final ViewContext context;
     private final List<ActionRecord> actual;

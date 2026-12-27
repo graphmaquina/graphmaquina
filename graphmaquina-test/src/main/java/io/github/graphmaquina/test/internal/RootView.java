@@ -5,7 +5,8 @@ import lombok.Getter;
 
 /**
  * The views that no other view opened, each over a subject or an operation the test handed in: what the failures of
- * such a view name it by. The label is the constant's name in words, but for the one written out.
+ * such a view name it by. The label is the constant's name in words, but for the one written out. One that another
+ * view can open too, such as the trail of a flow, is a {@code ViewPart} and is not repeated here.
  */
 @Getter
 public enum RootView {
@@ -14,7 +15,6 @@ public enum RootView {
     ACTION_OUTCOME,
     AFTER_COMMIT_FAILURE("after-commit failure"),
     ASYNC_TEST,
-    AUTOMATIC_STEPS,
     CALL_FAILURE,
     CALL_TRACE,
     CASCADE_ABORT,
@@ -25,20 +25,14 @@ public enum RootView {
     ELIGIBILITY,
     ENTITY,
     FAILURE,
-    FLOW,
     GRAPH,
     GUARD_CALL,
     GUARD_RESULT,
     INVALID_GRAPH,
-    JOURNAL,
     OPERATION,
-    OUTCOME,
-    REACTIONS,
     RECORDED_TRANSITIONS,
-    STARTS,
     STATE_SNAPSHOT,
     STATE_WRITES,
-    TRAIL,
     TRANSITION_RECORDS;
 
     private final ViewContext context;
