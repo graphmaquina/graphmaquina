@@ -15,6 +15,8 @@ import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.Machines;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.Reaction;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.lang.reflect.InvocationTargetException;
@@ -37,6 +39,10 @@ import org.junit.jupiter.api.function.Executable;
  * names it keeps apart. A set with a machine that failed is not generated.
  */
 class SetGenerationTest {
+
+    private static final MemberName DOCS = new MemberName("docs");
+    private static final MemberName PAGES = new MemberName("pages");
+    private static final MemberName RECORD_TRAIL = new MemberName("recordTrail");
 
     /** The emitted description of {@code recordTrail()}, its lines joined. */
     private static final String RECORD_TRAIL_DOC = "Records the trail of every call through the set on the set's clock,"
@@ -108,7 +114,7 @@ class SetGenerationTest {
     void redeclarationsOfWhatTheCompanionImplementsAreNoAccessors() {
         Compilation.Result redeclared = Compilation.compileTyped(Fixtures.withLibrary(
                 Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY.replace(
-                        "    Pages pages();\n", "    Pages pages();\n    @Override void close();\n"
+                        SharedParts.PAGES_ACCESSOR, SharedParts.PAGES_ACCESSOR + "    @Override void close();\n"
                                 + "    @Override String toString();\n    boolean equals(Object other);\n"
                                 + "    int hashCode();\n")));
         assertTrue(redeclared.success(), redeclared.describe());
@@ -117,7 +123,7 @@ class SetGenerationTest {
 
         Compilation.Result overload = Compilation.compileTyped(Fixtures.withLibrary(
                 Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY.replace(
-                        "    Pages pages();\n", "    Pages pages();\n    void close(boolean now);\n")));
+                        SharedParts.PAGES_ACCESSOR, SharedParts.PAGES_ACCESSOR + "    void close(boolean now);\n")));
         assertEquals(1, overload.countError(DiagnosticCode.SG510), overload.describe());
         assertTrue(overload.errors().get(0).contains("close must be a no-argument accessor"), overload.describe());
     }
@@ -130,12 +136,11 @@ class SetGenerationTest {
         Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
         Object actions = docActions.getConstructor().newInstance();
         Class<?> companion = result.load(FxTypes.LIBRARY_RUNTIME);
-        Object builder = companion.getMethod("builder", Duration.class, docActions)
-                .invoke(null, Duration.ofSeconds(5), actions);
+        Object builder = libraryBuilder(result, actions);
         List<String> seen = new ArrayList<>();
         List<String> events = new ArrayList<>();
         registerObservers(builder, seen, events);
-        Object library = builder.getClass().getMethod("build").invoke(builder);
+        Object library = built(builder);
         assertInstanceOf(Machines.class, library);
         try {
             assertFinishingAPagePublishesItsDocument(result, companion, library);
@@ -165,15 +170,15 @@ class SetGenerationTest {
     /** Submits a doc, finishes its page, and asserts the page's watch reacted by publishing the doc. */
     private static void assertFinishingAPagePublishesItsDocument(Compilation.Result result, Class<?> companion,
             Object library) throws Exception {
-        Object docs = companion.getMethod("docs").invoke(library);
-        Object pages = companion.getMethod("pages").invoke(library);
+        Object docs = companion.getMethod(DOCS.value()).invoke(library);
+        Object pages = companion.getMethod(PAGES.value()).invoke(library);
         assertInstanceOf(Machine.class, docs);
         Class<?> docClass = result.load(FxTypes.DOC);
         Class<?> pageClass = result.load(FxTypes.PAGE);
         Object doc = docClass.getConstructor(String.class).newInstance("d1");
         Object page = pageClass.getConstructor(String.class, docClass).newInstance("p1", doc);
         assertInstanceOf(Outcome.Applied.class, docs.getClass().getMethod("submit", docClass).invoke(docs, doc));
-        Object finished = pages.getClass().getMethod("finish", pageClass).invoke(pages, page);
+        Object finished = finish(result, pages, page);
         Outcome.Applied<?, ?, ?> applied = assertInstanceOf(Outcome.Applied.class, finished);
         Reaction.Done reaction = assertInstanceOf(Reaction.Done.class, applied.reactions().get(0));
         assertInstanceOf(Outcome.Applied.class, reaction.outcome());
@@ -253,7 +258,7 @@ class SetGenerationTest {
         Method chain = builder.getClass().getMethod("maxWatchChain", int.class);
         Method timeout = builder.getClass().getMethod("asyncTimeout", Class.class, Duration.class);
         Method executor = builder.getClass().getMethod("asyncExecutor", Executor.class);
-        Method trail = builder.getClass().getMethod("recordTrail");
+        Method trail = builder.getClass().getMethod(RECORD_TRAIL.value());
         Method clock = builder.getClass().getMethod("clock", InstantSource.class);
         Method build = builder.getClass().getMethod("build");
         MachineObserver first = new MachineObserver() { };
@@ -265,7 +270,7 @@ class SetGenerationTest {
         assertRefusedWhenGiven(builder, depth, chain, clock);
 
         try (Machines library = (Machines) build.invoke(builder)) {
-            assertInstanceOf(Machine.class, library.getClass().getMethod("docs").invoke(library));
+            assertInstanceOf(Machine.class, held(library, DOCS));
             assertSame(FlowView.empty(), submit(result, library).flow());
             refusedAsUsed(() -> build.invoke(builder));
             refusedAsUsed(() -> observer.invoke(builder, second));
@@ -334,15 +339,14 @@ class SetGenerationTest {
         Object builder = libraryBuilder(result);
         assertSame(builder, builder.getClass().getMethod("clock", InstantSource.class)
                 .invoke(builder, InstantSource.fixed(noon)));
-        assertSame(builder, builder.getClass().getMethod("recordTrail").invoke(builder));
-        try (Machines library = (Machines) builder.getClass().getMethod("build").invoke(builder)) {
+        assertSame(builder, builder.getClass().getMethod(RECORD_TRAIL.value()).invoke(builder));
+        try (Machines library = (Machines) built(builder)) {
             Outcome<?, ?, ?> submitted = submit(result, library);
             Class<?> pageClass = result.load(FxTypes.PAGE);
             Object page = pageClass.getConstructor(String.class, result.load(FxTypes.DOC))
                     .newInstance("p1", submitted.entity());
-            Object pages = library.getClass().getMethod("pages").invoke(library);
-            Outcome<?, ?, ?> finished =
-                    (Outcome<?, ?, ?>) pages.getClass().getMethod("finish", pageClass).invoke(pages, page);
+            Object pages = held(library, PAGES);
+            Outcome<?, ?, ?> finished = (Outcome<?, ?, ?>) finish(result, pages, page);
 
             assertEquals(List.of("SUBMIT@" + noon), hops(submitted.flow()));
             assertEquals(List.of("FINISH@" + noon), hops(finished.flow()));
@@ -358,8 +362,8 @@ class SetGenerationTest {
                 Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
         Object builder = libraryBuilder(result);
-        assertSame(builder, builder.getClass().getMethod("recordTrail").invoke(builder));
-        try (Machines library = (Machines) builder.getClass().getMethod("build").invoke(builder)) {
+        assertSame(builder, builder.getClass().getMethod(RECORD_TRAIL.value()).invoke(builder));
+        try (Machines library = (Machines) built(builder)) {
             Instant before = Instant.now();
             Outcome<?, ?, ?> submitted = submit(result, library);
             Instant after = Instant.now();
@@ -370,14 +374,35 @@ class SetGenerationTest {
 
     /** A new LibraryRuntime.Builder, with a five-second shared timeout and a new DocActions. */
     private static Object libraryBuilder(Compilation.Result result) throws Exception {
-        Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
-        return result.load(FxTypes.LIBRARY_RUNTIME).getMethod("builder", Duration.class, docActions)
-                .invoke(null, Duration.ofSeconds(5), docActions.getConstructor().newInstance());
+        return libraryBuilder(result, result.load(FxTypes.DOC_ACTIONS).getConstructor().newInstance());
+    }
+
+    /** The same with {@code actions}, an instance of DocActions. */
+    private static Object libraryBuilder(Compilation.Result result, Object actions) throws Exception {
+        return result.load(FxTypes.LIBRARY_RUNTIME)
+                .getMethod("builder", Duration.class, result.load(FxTypes.DOC_ACTIONS))
+                .invoke(null, Duration.ofSeconds(5), actions);
+    }
+
+    /** The set {@code builder}, a LibraryRuntime.Builder, builds. */
+    private static Object built(Object builder) throws ReflectiveOperationException {
+        return builder.getClass().getMethod("build").invoke(builder);
+    }
+
+    /** The machine {@code library} holds under {@code accessor}. */
+    private static Object held(Machines library, MemberName accessor) throws ReflectiveOperationException {
+        return library.getClass().getMethod(accessor.value()).invoke(library);
+    }
+
+    /** What {@code pages}, the machine of the pages, answers when it finishes {@code page}. */
+    private static Object finish(Compilation.Result result, Object pages, Object page)
+            throws ReflectiveOperationException {
+        return pages.getClass().getMethod("finish", result.load(FxTypes.PAGE)).invoke(pages, page);
     }
 
     /** Submits a new doc through the docs machine of {@code library}. */
     private static Outcome<?, ?, ?> submit(Compilation.Result result, Machines library) throws Exception {
-        Object docs = library.getClass().getMethod("docs").invoke(library);
+        Object docs = held(library, DOCS);
         Class<?> docClass = result.load(FxTypes.DOC);
         Object doc = docClass.getConstructor(String.class).newInstance("d1");
         return (Outcome<?, ?, ?>) docs.getClass().getMethod("submit", docClass).invoke(docs, doc);
@@ -429,24 +454,21 @@ class SetGenerationTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
-        Object builder = result.load(FxTypes.LIBRARY_RUNTIME).getMethod("builder", Duration.class, docActions)
-                .invoke(null, Duration.ofSeconds(5), docActions.getConstructor().newInstance());
-        try (Machines library = (Machines) builder.getClass().getMethod("build").invoke(builder)) {
-            Object pages = library.getClass().getMethod("pages").invoke(library);
+        Object builder = libraryBuilder(result);
+        try (Machines library = (Machines) built(builder)) {
+            Object pages = held(library, PAGES);
             Class<?> pageClass = result.load(FxTypes.PAGE);
             Object page = pageClass.getConstructor(String.class, result.load(FxTypes.DOC)).newInstance("p1", null);
-            assertInstanceOf(Outcome.Applied.class,
-                    pages.getClass().getMethod("finish", pageClass).invoke(pages, page));
+            assertInstanceOf(Outcome.Applied.class, finish(result, pages, page));
             assertEquals("DONE", pageClass.getMethod("status").invoke(page).toString());
         }
     }
 
     /**
-     * A package holding Status, Step, Thing and a minimal Things machine over them: four simple names shared with
-     * every twin.
+     * The package {@code name}, holding Status, Step, Thing and a minimal Things machine over them: four simple names
+     * shared with every twin.
      */
-    private static void twin(Map<TypeName, String> sources, String name) {
+    private static void twin(Map<TypeName, String> sources, PackageName name) {
         sources.put(new TypeName(name + ".Status"), "package " + name + ";\npublic enum Status { OPEN, DONE }\n");
         sources.put(new TypeName(name + ".Step"), "package " + name + ";\npublic enum Step { FINISH }\n");
         sources.put(new TypeName(name + ".Thing"), """
@@ -483,8 +505,8 @@ class SetGenerationTest {
     @Test
     void twoPackagesSharingEverySimpleNameStillCompile() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        twin(sources, "a");
-        twin(sources, "b");
+        twin(sources, new PackageName("a"));
+        twin(sources, new PackageName("b"));
         sources.put(FxTypes.BOTH, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
@@ -530,7 +552,7 @@ class SetGenerationTest {
     void anAccessorNamedClockLeavesTheClockMethodAParameterOfAnotherName() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
                 Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY,
-                Fixtures.LIBRARY.replace("    Pages pages();\n", "    Pages clock();\n")));
+                Fixtures.LIBRARY.replace(SharedParts.PAGES_ACCESSOR, "    Pages clock();\n")));
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.LIBRARY_RUNTIME);
         assertTrue(source.contains("private final Pages clock;"), source);
@@ -544,7 +566,7 @@ class SetGenerationTest {
     @Test
     void setIsNotGeneratedWhenAMachineFailed() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER.replace("otherwise = \"a draft is sent to review\"", "otherwise = \" \"")
+                Fixtures.DOCS_HEADER.replace("otherwise = \"a draft is sent to review\"", SharedParts.BLANK_REASON)
                         + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertFalse(result.success());
         assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME));

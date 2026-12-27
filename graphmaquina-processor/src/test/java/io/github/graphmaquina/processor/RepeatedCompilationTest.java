@@ -49,8 +49,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class RepeatedCompilationTest {
 
-    private static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
-    private static final String PENDING = "META-INF/graphmaquina/pending-exports.json";
+    private static final String PUBLISHED = PublishedJars.PUBLISHED;
+    private static final String PENDING = PublishedJars.PENDING;
     private static final String CARRIER_PACKAGE = "io/github/graphmaquina/generated/bootstrap";
 
     @TempDir
@@ -91,12 +91,7 @@ class RepeatedCompilationTest {
     @Test
     void reportsItsOwnPreviousCompanionsAsStaleOutputRatherThanAsCollisions() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.LIBRARY, """
-                package fx;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                @StateGraphs public interface Library extends Machines { Docs docs(); }
-                """);
+        sources.put(FxTypes.LIBRARY, SharedParts.DOCS_LIBRARY);
         Compilation.Prepared prepared = Compilation.prepare(project, sources);
         Compilation.Result first = Compilation.compilePrepared(prepared);
         assertTrue(first.success(), first.describe());
@@ -137,12 +132,7 @@ class RepeatedCompilationTest {
     @Test
     void refusesAnInventoryOfAnotherSchemaAndLeavesCleanupToTheUser() throws IOException {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.LIBRARY, """
-                package fx;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                @StateGraphs public interface Library extends Machines { Docs docs(); }
-                """);
+        sources.put(FxTypes.LIBRARY, SharedParts.DOCS_LIBRARY);
         Compilation.Prepared prepared = Compilation.prepare(project, sources);
         GenerationRequest request = prepared.request();
         Path output = request.processorSourcesOutput().resolve("fx");
@@ -154,10 +144,10 @@ class RepeatedCompilationTest {
         Path manual = Files.writeString(output.resolve("Docs_Helper.java"),
                 "package fx; public final class Docs_Helper {}");
         assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
-                "-proc:none", "--release", "21", "-d", request.classesOutput().toString(),
+                SharedParts.NO_PROCESSING, "--release", "21", "-d", request.classesOutput().toString(),
                 oldMachine.toString(), oldSet.toString(), manual.toString()));
         Path manualBinary = request.classesOutput().resolve("fx/Docs_Helper.class");
-        ManifestCodec.writeOwned(request.workDirectory().resolve("owned-outputs.json"),
+        ManifestCodec.writeOwned(inventory(request),
                 new OwnedOutputs(99, List.of(new RelativePath("fx/Docs_.java"), new RelativePath("fx/Library_.java")),
                 List.of(new RelativePath("fx/Docs_.class"), new RelativePath("fx/Library_.class"),
                 new RelativePath("fx/Library_$Builder.class")), List.of(), List.of()));
@@ -167,14 +157,14 @@ class RepeatedCompilationTest {
                 request.classesOutput().resolve("fx/Docs_.class"),
                 request.classesOutput().resolve("fx/Library_.class"),
                 request.classesOutput().resolve("fx/Library_$Builder.class"),
-                request.workDirectory().resolve("owned-outputs.json"))) {
+                inventory(request))) {
             before.put(file, Files.readAllBytes(file));
         }
 
         CodegenException failure = assertThrows(CodegenException.class, () -> Compilation.compilePrepared(prepared));
 
         assertEquals(DiagnosticCode.SG602, failure.code());
-        assertEquals("unsupported schemaVersion 99 in " + request.workDirectory().resolve("owned-outputs.json")
+        assertEquals("unsupported schemaVersion 99 in " + inventory(request)
                 + "; expected 2", failure.getMessage());
         for (Map.Entry<Path, byte[]> entry : before.entrySet()) {
             assertArrayEquals(entry.getValue(), Files.readAllBytes(entry.getKey()), entry.getKey().toString());
@@ -291,12 +281,17 @@ class RepeatedCompilationTest {
         assertEquals(List.of(), classFiles(request, CARRIER_PACKAGE));
         assertTrue(exists(request, "fx/Unrelated.class"));
 
-        OwnedOutputs owned = ManifestCodec.readOwned(request.workDirectory().resolve("owned-outputs.json"));
+        OwnedOutputs owned = ManifestCodec.readOwned(inventory(request));
         assertEquals(List.of(), owned.sources());
         assertEquals(List.of(), owned.binaries());
         assertEquals(List.of(new RelativePath(PUBLISHED)), owned.resources());
         assertEquals(1, owned.excludedBinaries().size(), owned.excludedBinaries().toString());
         assertFalse(Files.exists(request.workDirectory().resolve("owned-outputs.pending.json")));
+    }
+
+    /** Where the inventory of what a compilation of {@code request} generated is. */
+    private static Path inventory(GenerationRequest request) {
+        return request.workDirectory().resolve("owned-outputs.json");
     }
 
     private static boolean exists(GenerationRequest request, String relative) {

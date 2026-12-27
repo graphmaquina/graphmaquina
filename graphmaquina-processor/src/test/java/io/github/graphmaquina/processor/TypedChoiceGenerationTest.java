@@ -5,9 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -22,11 +26,18 @@ import org.junit.jupiter.api.Test;
  */
 class TypedChoiceGenerationTest {
 
-    /** The result of a choice over the machine of {@link #choosing(String)}. */
-    private static final String OUTCOME = "Outcome<Doc, DocStatus, DocTransition>";
+    /** The edges the interface of {@link #choosing(String)} declares itself, the first with a guard that refuses. */
+    static final TransitionName REJECT = new TransitionName("REJECT");
+    static final TransitionName APPROVE = new TransitionName("APPROVE");
 
-    /** The result of a choice check over the machine of {@link #choosing(String)}. */
-    private static final String CHOICE_ELIGIBILITY = "ChoiceEligibility<Doc, DocStatus, DocTransition>";
+    /** What a choice over the machine of {@link #choosing(String)} returns: it runs the choice, or checks it. */
+    @RequiredArgsConstructor
+    private enum Answer {
+        OUTCOME(SharedParts.OUTCOME),
+        ELIGIBILITY("ChoiceEligibility<Doc, DocStatus, DocTransition>");
+
+        private final String type;
+    }
 
     /**
      * The facade of {@link #choosing(String)}, with its members after the operation written {@code %s}: from
@@ -103,8 +114,7 @@ class TypedChoiceGenerationTest {
 
     @Test
     void aChoiceDelegatesToChoose() {
-        Compilation.Result result = Compilation.compileTyped(choosing(choice("{REJECT, APPROVE}", OUTCOME,
-                "review(Doc doc)")));
+        Compilation.Result result = Compilation.compileTyped(choosing(review(REJECT, APPROVE)));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -118,8 +128,8 @@ class TypedChoiceGenerationTest {
 
     @Test
     void aChoiceWithInputPassesIt() {
-        Compilation.Result result = Compilation.compileTyped(choosing(choice("{REJECT, APPROVE}", OUTCOME,
-                "review(Doc doc, external.Verdict verdict)")));
+        Compilation.Result result = Compilation.compileTyped(choosing(choice(Answer.OUTCOME,
+                "review(Doc doc, external.Verdict verdict)", REJECT, APPROVE)));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -131,8 +141,8 @@ class TypedChoiceGenerationTest {
 
     @Test
     void aChoiceCheckDelegatesToChooseEligibility() {
-        Compilation.Result result = Compilation.compileTyped(choosing(choice("{REJECT, APPROVE}", CHOICE_ELIGIBILITY,
-                "canReview(Doc doc, external.Verdict verdict)")));
+        Compilation.Result result = Compilation.compileTyped(choosing(choice(Answer.ELIGIBILITY,
+                "canReview(Doc doc, external.Verdict verdict)", REJECT, APPROVE)));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -150,8 +160,7 @@ class TypedChoiceGenerationTest {
      */
     @Test
     void aCandidateMayAlsoHaveItsOwnOperation() {
-        Compilation.Result result = Compilation.compileTyped(choosing(choice("{PUBLISH, APPROVE}", OUTCOME,
-                "review(Doc doc)")));
+        Compilation.Result result = Compilation.compileTyped(choosing(review(TypedFixtures.PUBLISH, APPROVE)));
 
         assertEquals(List.of(), result.errors(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -167,9 +176,10 @@ class TypedChoiceGenerationTest {
      */
     @Test
     void aChoiceWithTheInputOfACandidatesOperationPassesItBoxed() {
-        Map<TypeName, String> sources = choosing(choice("{PUBLISH, APPROVE}", OUTCOME, "review(Doc doc, int verdict)"));
+        Map<TypeName, String> sources = choosing(choice(Answer.OUTCOME, "review(Doc doc, int verdict)",
+                TypedFixtures.PUBLISH, APPROVE));
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace("publish(Doc doc);", "publish(Doc doc, int verdict);"));
+                .replace(SharedParts.PUBLISH_OPERATION, "publish(Doc doc, int verdict)"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -183,7 +193,7 @@ class TypedChoiceGenerationTest {
     /** A route target can still be requested, so a choice may name an identifier that failure routes use. */
     @Test
     void aCandidateThatFailureRoutesUseMayBeChosen() {
-        Map<TypeName, String> sources = choosing(choice("{REJECT, FAIL}", OUTCOME, "review(Doc doc)"));
+        Map<TypeName, String> sources = choosing(review(REJECT, new TransitionName("FAIL")));
         sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, REJECTED, FAILED }\n");
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { PUBLISH, REJECT, APPROVE, FAIL }\n");
@@ -193,7 +203,7 @@ class TypedChoiceGenerationTest {
                 .replace("terminals = {PUBLISHED, REJECTED}", "terminals = {PUBLISHED, REJECTED, FAILED}")
                 .replace("public interface Docs",
                         "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\npublic interface Docs")
-                .replace("action = DocActionsRefs.Publish.class)", "action = DocActionsRefs.Publish.class,"
+                .replace(SharedParts.PUBLISH_ACTION, "action = DocActionsRefs.Publish.class,"
                         + " recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = FAIL))"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -211,15 +221,15 @@ class TypedChoiceGenerationTest {
      */
     @Test
     void theGeneratedChoiceRunsTheFirstAdmitted() throws Exception {
-        Map<TypeName, String> sources = choosing(choice("{REJECT, APPROVE}", OUTCOME, "review(Doc doc)")
-                + choice("{REJECT, APPROVE}", CHOICE_ELIGIBILITY, "canReview(Doc doc)"));
+        Map<TypeName, String> sources = choosing(review(REJECT, APPROVE)
+                + choice(Answer.ELIGIBILITY, "canReview(Doc doc)", REJECT, APPROVE));
         sources.put(FxTypes.CONSUMER, CONSUMER);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of("chosen APPROVE after REJECT [the review approves] DRAFT", "Applied APPROVE PUBLISHED"),
-                result.load(FxTypes.CONSUMER).getMethod("run").invoke(null));
+                SharedParts.run(result, FxTypes.CONSUMER));
     }
 
     /**
@@ -235,6 +245,24 @@ class TypedChoiceGenerationTest {
         sources.put(FxTypes.DOC_ACTIONS, HOST);
         sources.put(FxTypes.DOCS, DOCS.formatted(members));
         return sources;
+    }
+
+    /** The choice {@code review(Doc)} of {@code candidates}, which runs the first admitted. */
+    static String review(TransitionName... candidates) {
+        return choice(Answer.OUTCOME, "review(Doc doc)", candidates);
+    }
+
+    /** A choice of {@code candidates}, declared as {@code declaration} under what it returns, {@code answer}. */
+    private static String choice(Answer answer, String declaration, TransitionName... candidates) {
+        return choice(listed(candidates), answer.type, declaration);
+    }
+
+    /** {@code candidates} as the value of a {@code Choice}: one alone, any other number of them between braces. */
+    static String listed(TransitionName... candidates) {
+        if (candidates.length == 1) {
+            return candidates[0].value();
+        }
+        return Stream.of(candidates).map(TransitionName::value).collect(Collectors.joining(", ", "{", "}"));
     }
 
     /** A choice of {@code candidates}, declared as {@code declaration} under {@code result}. */

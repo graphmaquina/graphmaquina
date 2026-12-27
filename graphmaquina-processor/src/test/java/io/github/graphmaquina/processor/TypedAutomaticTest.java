@@ -43,6 +43,18 @@ class TypedAutomaticTest {
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
             """;
 
+    /** The operation that submits a draft, alone. */
+    private static final String SUBMIT_OPERATION = """
+            @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
+            Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
+            """;
+
+    /** The operation that publishes a review and runs nothing, alone. */
+    private static final String PUBLISH_OPERATION = """
+            @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
+            Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
+            """;
+
     /** The domain of the fixtures, with the identifiers and the failure kind these tests add. */
     private static Map<TypeName, String> sources(String header, String members) {
         Map<TypeName, String> sources = TypedFixtures.graph(header, members);
@@ -90,12 +102,7 @@ class TypedAutomaticTest {
                     action = DocActionsRefs.Publish.class)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
                 """);
-        sources.put(FxTypes.LIBRARY, """
-                package fx;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                @StateGraphs public interface Library extends Machines { Docs docs(); }
-                """);
+        sources.put(FxTypes.LIBRARY, SharedParts.DOCS_LIBRARY);
         sources.put(FxTypes.SCENARIO, """
                 package fx;
                 import io.github.graphmaquina.api.Outcome;
@@ -115,15 +122,14 @@ class TypedAutomaticTest {
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(
                 ".transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic().endTransition()"),
                 result.generated(FxTypes.DOCS_RUNTIME));
-        assertEquals("true REVIEW", result.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
+        assertEquals("true REVIEW", SharedParts.run(result, FxTypes.SCENARIO));
     }
 
     @Test
     void aMultiFromAnnotationMarksEveryEdge() {
         Compilation.Result result = compile(STRAIGHT_HEADER, """
                 @DocsGraph.Transition(id = FAST, from = {DRAFT, REVIEW}, to = PUBLISHED, automatic = true)
-                """, "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n"
-                + "Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n");
+                """, SUBMIT_OPERATION);
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -142,8 +148,7 @@ class TypedAutomaticTest {
                 @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT, automatic = true,
                     guards = DocActionsRefs.Approved.class)
                 @DocsGraph.AutomaticOrder(from = REVIEW, transitions = {RETURN, PUBLISH})
-                """, "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n"
-                + "Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n");
+                """, SUBMIT_OPERATION);
         sources.put(FxTypes.SCENARIO, """
                 package fx;
                 import io.github.graphmaquina.api.TransitionSpec;
@@ -161,7 +166,7 @@ class TypedAutomaticTest {
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(
                 ".automaticOrder(DocStatus.REVIEW, List.of(DocTransition.RETURN, DocTransition.PUBLISH))"),
                 result.generated(FxTypes.DOCS_RUNTIME));
-        assertEquals("[RETURN, PUBLISH]", result.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
+        assertEquals("[RETURN, PUBLISH]", SharedParts.run(result, FxTypes.SCENARIO));
     }
 
     @Test
@@ -273,8 +278,7 @@ class TypedAutomaticTest {
         Compilation.Result result = compile(STRAIGHT_HEADER, """
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, automatic = true)
                 @DocsGraph.Transition(id = FAST, from = DRAFT, to = PUBLISHED, automatic = true)
-                """, "@DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)\n"
-                + "Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);\n");
+                """, PUBLISH_OPERATION);
 
         assertEquals(List.of("[" + DiagnosticCode.SG108 + "] state DRAFT has 2 automatic transitions, SUBMIT and FAST,"
                 + " and declares no automaticOrder"), result.errors(), result.describe());
@@ -286,8 +290,7 @@ class TypedAutomaticTest {
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, automatic = true)
                 @DocsGraph.Transition(id = FAST, from = DRAFT, to = PUBLISHED, automatic = true)
                 @DocsGraph.AutomaticOrder(from = DRAFT, transitions = {SUBMIT, FAST})
-                """, "@DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)\n"
-                + "Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);\n");
+                """, PUBLISH_OPERATION);
 
         assertEquals(List.of("[" + DiagnosticCode.SG109 + "] in the automaticOrder of DRAFT, SUBMIT has no guard and"
                 + " comes before FAST, which could never be chosen"), result.errors(), result.describe());
@@ -298,8 +301,7 @@ class TypedAutomaticTest {
         Compilation.Result result = compile(HEADER, """
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, automatic = true)
                 @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT, automatic = true)
-                """, "@DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)\n"
-                + "Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);\n");
+                """, PUBLISH_OPERATION);
 
         assertEquals(1, result.errors().size(), result.describe());
         assertTrue(result.errors().get(0).startsWith("[" + DiagnosticCode.SG206
@@ -345,24 +347,18 @@ class TypedAutomaticTest {
 
     /** A set over a machine whose submitted call is followed by two automatic attempts, and the scenario that runs it. */
     private static Map<TypeName, String> ladder() {
-        Map<TypeName, String> sources = sources(STRAIGHT_HEADER.replace("terminals = PUBLISHED", "terminals = ARCHIVED")
-                + """
+        Map<TypeName, String> sources = sources(STRAIGHT_HEADER
+                .replace(SharedParts.ENDS_PUBLISHED, SharedParts.ENDS_ARCHIVED) + """
                 @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published document is archived")
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, automatic = true)
                 @DocsGraph.Transition(id = SLOW, from = PUBLISHED, to = ARCHIVED, automatic = true)
-                """, "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n"
-                + "Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n");
+                """, SUBMIT_OPERATION);
         sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 /** States of the ladder. */
                 public enum DocStatus { DRAFT, REVIEW, PUBLISHED, ARCHIVED }
                 """);
-        sources.put(FxTypes.LIBRARY, """
-                package fx;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                @StateGraphs public interface Library extends Machines { Docs docs(); }
-                """);
+        sources.put(FxTypes.LIBRARY, SharedParts.DOCS_LIBRARY);
         sources.put(FxTypes.SCENARIO, """
                 package fx;
                 public final class Scenario {

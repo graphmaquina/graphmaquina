@@ -4,12 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -29,10 +35,48 @@ class SubmachineGenerationTest {
     private static final TypeName FLOWS = new TypeName("fx.Flows");
     private static final TypeName ACTIONS = new TypeName("fx.Actions");
     private static final TypeName LEAF_FACADE = new TypeName("fx.Leaf");
-    private static final SimpleName ROOT = new SimpleName("Root");
-    private static final SimpleName MID = new SimpleName("Mid");
-    private static final SimpleName LEAF = new SimpleName("Leaf");
-    private static final SimpleName STARTER = new SimpleName("Starter");
+
+    private static final StateName OPEN = new StateName("OPEN");
+    private static final StateName DONE = new StateName("DONE");
+    private static final TransitionName FINISH = new TransitionName("FINISH");
+
+    /** The machines of {@link #initialDescendants}, each with its states and its identifiers. */
+    @RequiredArgsConstructor
+    private enum Descendant {
+        ROOT(new SimpleName("Root"), List.of(OPEN, new StateName("BOUND"), DONE),
+                List.of(new TransitionName("ENTER"), new TransitionName("ACCEPT"), FINISH)),
+        MID(new SimpleName("Mid"), List.of(new StateName("WAIT"), DONE), List.of(FINISH)),
+        LEAF(new SimpleName("Leaf"), List.of(OPEN, DONE), List.of(FINISH)),
+        STARTER(new SimpleName("Starter"), List.of(OPEN, DONE), List.of(FINISH));
+
+        private final SimpleName facade;
+        private final List<StateName> states;
+        private final List<TransitionName> ids;
+    }
+
+    /** The calls that start the descendants of {@link #initialDescendants}, each through the machine that has it. */
+    @RequiredArgsConstructor
+    private enum Entry {
+        OWN(Descendant.ROOT, new MemberName("root"), new MemberName("enter")),
+        IMPLICIT(Descendant.STARTER, new MemberName("starter"), new MemberName("finish"));
+
+        private final Descendant caller;
+        private final MemberName accessor;
+        private final MemberName operation;
+    }
+
+    /** The parents of {@link #qualifiedParents}, each with the field of the child that names it. */
+    @RequiredArgsConstructor
+    private enum QualifiedParent {
+        FIRST(new PackageName("fx.a"), new MemberName("first"), ""),
+        SECOND(new PackageName("fx.b"), new MemberName("second"), ", action = fx.ActionsRefs.Finish.class");
+
+        private final PackageName home;
+        private final MemberName field;
+
+        /** What the edge of the parent's exit declares besides its ends: nothing, or its asynchronous action. */
+        private final String exitAction;
+    }
 
     /** The entity {@code Payment} of the billing fixture. */
     private static final String PAYMENT = """
@@ -337,7 +381,7 @@ class SubmachineGenerationTest {
                         + " starts BALANCE:PENDING"
                         + " | balance APPLIED PENDING-CAPTURE->CAPTURED BALANCE-BALANCE_PAID->CONFIRMED starts"
                         + " | CONFIRMED",
-                run(billing(), "builder(ledger)", """
+                run(billing(), """
                         Payment deposit = new Payment("deposit");
                         Payment balance = new Payment("balance");
                         Booking booking = new Booking("booking", deposit, balance);
@@ -361,7 +405,7 @@ class SubmachineGenerationTest {
                         + " | approve APPLIED PENDING-APPROVE->APPROVED REVIEW-ACCEPT->PAYING starts PAYING:PENDING"
                         + " | capture APPLIED PENDING-CAPTURE->CAPTURED PAYING-SETTLE->SETTLED starts"
                         + " | SETTLED APPROVED CAPTURED",
-                run(billing(), "builder(ledger)", """
+                run(billing(), """
                         Payment payment = new Payment("payment");
                         Order order = new Order("order", payment);
                         Outcome<Order, OrderStatus, OrderTransition> submitted = billing.orders().submit(order);
@@ -412,7 +456,7 @@ class SubmachineGenerationTest {
     @Test
     void aPaymentWhoseBookingLeftTheBoundStateIsDetached() throws Exception {
         assertEquals("REJECTED DETACHED no parent holds it in DEPOSIT | CANCELLED PENDING",
-                run(billing(), "builder(ledger)", """
+                run(billing(), """
                         Payment deposit = new Payment("deposit");
                         Booking booking = new Booking("booking", deposit, new Payment("balance"));
                         BookingLookups.register(booking);
@@ -500,7 +544,7 @@ class SubmachineGenerationTest {
                         + " throws java.io.IOException {\n        throw FAILURE;"));
 
         assertEquals("approve aborted by it, REVIEW PENDING | capture aborted by it, PENDING",
-                run(sources, "builder(ledger)", """
+                run(sources, """
                         Payment payment = new Payment("payment");
                         Order order = new Order("order", payment);
                         billing.orders().submit(order);
@@ -537,7 +581,7 @@ class SubmachineGenerationTest {
 
         assertEquals("transition aborted in Payment/PaymentStatus PENDING -CAPTURE-> ?: the parentOf of"
                         + " Booking/BookingStatus.DEPOSIT returned null | PENDING",
-                run(sources, "builder(ledger)", """
+                run(sources, """
                         Payment payment = new Payment("payment");
                         try {
                             billing.payments().capture(payment);
@@ -597,14 +641,14 @@ class SubmachineGenerationTest {
     @Test
     void anOwnEntryInstallsAndOverridesTheInitialDescendantsTimeout() throws Exception {
         assertEquals("ACTION NONE TimeoutException OPEN WAIT DONE OPEN 0 false false 1",
-                runInitialDescendants(false, true));
+                runInitialDescendants(Entry.OWN));
     }
 
     /** An implicit parent exit that enters another binding must also bound its terminal-initial descendants. */
     @Test
     void anImplicitEnteredBindingInstallsAndOverridesTheInitialDescendantsTimeout() throws Exception {
         assertEquals("ACTION NONE TimeoutException OPEN WAIT DONE OPEN 0 false false 1",
-                runInitialDescendants(true, true));
+                runInitialDescendants(Entry.IMPLICIT));
     }
 
     /** Unrelated asynchronous child work behind a nonterminal initial state does not make the root asynchronous. */
@@ -637,12 +681,9 @@ class SubmachineGenerationTest {
         assertEquals("true APPLIED DONE DONE 1", execute(sources));
     }
 
-    /** Runs the generated root or starter through a finite root timeout, with a bounded outer wait. */
-    private static Object runInitialDescendants(boolean implicit, boolean terminal) throws Exception {
-        Map<TypeName, String> sources = initialDescendants(terminal);
-        SimpleName caller = implicit ? STARTER : ROOT;
-        String accessor = implicit ? "starter" : "root";
-        String operation = implicit ? "finish" : "enter";
+    /** Runs {@code entry}, whose descendants end at once, through a finite root timeout, with a bounded outer wait. */
+    private static Object runInitialDescendants(Entry entry) throws Exception {
+        Map<TypeName, String> sources = initialDescendants(true);
         sources.put(FxTypes.SCENARIO, descendantScenario("""
                     try (Flows defaults = FlowsRuntime.builder(Duration.ofSeconds(5), actions).build()) {
                         defaults.root().definition();
@@ -664,7 +705,7 @@ class SubmachineGenerationTest {
                             actions.pending.complete(ActionOutcome.ok());
                         }
                     }
-                    """.formatted(caller, accessor, accessor, operation)));
+                    """.formatted(entry.caller.facade, entry.accessor, entry.accessor, entry.operation)));
         return execute(sources);
     }
 
@@ -672,7 +713,7 @@ class SubmachineGenerationTest {
     private static Object execute(Map<TypeName, String> sources) throws Exception {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        return result.load(FxTypes.SCENARIO).getMethod("run").invoke(null);
+        return SharedParts.run(result, FxTypes.SCENARIO);
     }
 
     /** Source of the bounded initial-descendant scenario, with a fresh unresolved action stage. */
@@ -719,16 +760,15 @@ class SubmachineGenerationTest {
 
     /** The states and the identifiers of the four machines of {@link #initialDescendants}. */
     private static void putDescendantEnums(Map<TypeName, String> sources) {
-        for (SimpleName machine : List.of(ROOT, MID, LEAF, STARTER)) {
-            String states = machine.equals(ROOT) ? "OPEN, BOUND, DONE"
-                    : machine.equals(MID) ? "WAIT, DONE" : "OPEN, DONE";
-            String ids = machine.equals(ROOT) ? "ENTER, ACCEPT, FINISH" : "FINISH";
-            sources.put(new TypeName("fx." + machine + "State"),
+        for (Descendant machine : Descendant.values()) {
+            String states = machine.states.stream().map(StateName::value).collect(Collectors.joining(", "));
+            String ids = machine.ids.stream().map(TransitionName::value).collect(Collectors.joining(", "));
+            sources.put(new TypeName("fx." + machine.facade + "State"),
                     "package fx;\n/** States of the descendant fixture. */\n"
-                    + "public enum " + machine + "State { " + states + " }\n");
-            sources.put(new TypeName("fx." + machine + "Id"),
+                    + "public enum " + machine.facade + "State { " + states + " }\n");
+            sources.put(new TypeName("fx." + machine.facade + "Id"),
                     "package fx;\n/** Identifiers of the descendant fixture. */\n"
-                    + "public enum " + machine + "Id { " + ids + " }\n");
+                    + "public enum " + machine.facade + "Id { " + ids + " }\n");
         }
     }
 
@@ -820,9 +860,9 @@ class SubmachineGenerationTest {
 
     /** The leaf and the starter, children that finish at once; with {@code terminal} the leaf begins finished. */
     private static void putFiniteDescendants(Map<TypeName, String> sources, boolean terminal) {
-        for (SimpleName machine : List.of(LEAF, STARTER)) {
-            String initial = machine.equals(LEAF) && terminal ? "DONE" : "OPEN";
-            sources.put(new TypeName("fx." + machine), """
+        for (Descendant machine : List.of(Descendant.LEAF, Descendant.STARTER)) {
+            StateName initial = machine == Descendant.LEAF && terminal ? DONE : OPEN;
+            sources.put(new TypeName("fx." + machine.facade), """
                     package fx;
                     import io.github.graphmaquina.annotation.*;
                     import io.github.graphmaquina.api.*;
@@ -837,7 +877,7 @@ class SubmachineGenerationTest {
                         @%1$sGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                         Outcome<Flow, %1$sState, %1$sId> finish(Flow entity);
                     }
-                    """.formatted(machine, initial));
+                    """.formatted(machine.facade, initial));
         }
         if (terminal) {
             sources.put(new TypeName("fx.LeafState"), "package fx;\n/** Terminal-initial leaf state. */\n"
@@ -854,9 +894,9 @@ class SubmachineGenerationTest {
     private static Map<TypeName, String> qualifiedParents() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         putSharedChild(sources);
-        for (String pkg : List.of("a", "b")) {
-            putParentDomain(sources, pkg);
-            putParentMachine(sources, pkg);
+        for (QualifiedParent parent : QualifiedParent.values()) {
+            putParentDomain(sources, parent);
+            putParentMachine(sources, parent);
         }
         sources.put(ACTIONS, """
                 package fx;
@@ -927,14 +967,14 @@ class SubmachineGenerationTest {
                 """);
     }
 
-    /** The states, the identifiers, the entity and the lookup of the parent in package {@code fx.<pkg>}. */
-    private static void putParentDomain(Map<TypeName, String> sources, String pkg) {
-        sources.put(new TypeName("fx." + pkg + ".State"), "package fx." + pkg
+    /** The states, the identifiers, the entity and the lookup of {@code parent}, in its package. */
+    private static void putParentDomain(Map<TypeName, String> sources, QualifiedParent parent) {
+        sources.put(new TypeName(parent.home + ".State"), "package " + parent.home
                 + ";\n/** Parent states with equal simple names. */\npublic enum State { BOUND, DONE }\n");
-        sources.put(new TypeName("fx." + pkg + ".Id"), "package fx." + pkg
+        sources.put(new TypeName(parent.home + ".Id"), "package " + parent.home
                 + ";\n/** Parent identifiers with equal simple names. */\npublic enum Id { FINISH }\n");
-        sources.put(new TypeName("fx." + pkg + ".Entity"), """
-                package fx.%s;
+        sources.put(new TypeName(parent.home + ".Entity"), """
+                package %s;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;
                 /** Parent entity with the same simple name in each package. */
@@ -947,27 +987,27 @@ class SubmachineGenerationTest {
                     public void state(State value) { state = value; }
                     @GraphProperty public Optional<fx.Child> child() { return Optional.of(child); }
                 }
-                """.formatted(pkg));
-        sources.put(new TypeName("fx." + pkg + ".Lookups"), """
-                package fx.%s;
+                """.formatted(parent.home));
+        sources.put(new TypeName(parent.home + ".Lookups"), """
+                package %s;
                 import io.github.graphmaquina.annotation.GraphLookup;
                 import java.util.Optional;
                 /** Qualified inverse lookup for one parent's binding. */
                 public final class Lookups {
                     @GraphLookup public static Optional<Entity> parent(fx.Child child) { return child.%s; }
                 }
-                """.formatted(pkg, pkg.equals("a") ? "first" : "second"));
+                """.formatted(parent.home, parent.field));
     }
 
-    /** The machine of the parent in package {@code fx.<pkg>}, the second of which runs an asynchronous exit. */
-    private static void putParentMachine(Map<TypeName, String> sources, String pkg) {
-        sources.put(new TypeName("fx." + pkg + ".Parents"), """
-                package fx.%s;
+    /** The machine of {@code parent}, in its package; the second parent runs an asynchronous exit. */
+    private static void putParentMachine(Map<TypeName, String> sources, QualifiedParent parent) {
+        sources.put(new TypeName(parent.home + ".Parents"), """
+                package %s;
                 import fx.Children;
                 import io.github.graphmaquina.annotation.*;
                 import io.github.graphmaquina.api.*;
-                import static fx.%s.State.*;
-                import static fx.%s.Id.*;
+                import static %s.State.*;
+                import static %s.Id.*;
                 /** Qualified parent whose shared label must not define semantic edge identity. */
                 @GenerateGraphApi
                 @GraphPeers(Children.class)
@@ -979,7 +1019,7 @@ class SubmachineGenerationTest {
                     parentLookup = LookupsRefs.Parent.class,
                     exits = @ParentsChildren.Exit(on = fx.ChildState.DONE, transition = FINISH))
                 public interface Parents extends Machine<Entity, State, Id> { }
-                """.formatted(pkg, pkg, pkg, pkg.equals("b") ? ", action = fx.ActionsRefs.Finish.class" : ""));
+                """.formatted(parent.home, parent.home, parent.home, parent.exitAction));
     }
 
     /** The scenario that runs the second parent's asynchronous exit through its synchronous child. */
@@ -1009,6 +1049,11 @@ class SubmachineGenerationTest {
                     }
                 }
                 """);
+    }
+
+    /** The same scenario over the set built with nothing but the ledger. */
+    private static Object run(Map<TypeName, String> sources, String body) throws Exception {
+        return run(sources, "builder(ledger)", body);
     }
 
     /**
@@ -1055,7 +1100,7 @@ class SubmachineGenerationTest {
                 """.formatted(builder, body.indent(12).stripTrailing()));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        return result.load(FxTypes.SCENARIO).getMethod("run").invoke(null);
+        return SharedParts.run(result, FxTypes.SCENARIO);
     }
 
     /**

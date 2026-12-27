@@ -44,12 +44,12 @@ class RenderedInputTypesTest {
                 @Retention(RetentionPolicy.RUNTIME)
                 public @interface Mark { }
                 """);
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("publish(Doc doc)", "publish(Doc doc, " + type
-                + " value)"));
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(SharedParts.PUBLISH_OPERATION,
+                "publish(Doc doc, " + type + " value)"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        return result.load(FxTypes.DOCS_RUNTIME).getMethod("publish", result.load(FxTypes.DOC), raw);
+        return SharedParts.publishing(result, raw);
     }
 }

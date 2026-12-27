@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -25,6 +26,15 @@ import org.junit.jupiter.api.Test;
  * refuses is left to javac; everything a declaration can still get wrong keeps the code the rule had.
  */
 class TypedWatchTest {
+
+    /** The owner readers an entity of the peer may mark, each one returning null for a page without its document. */
+    @RequiredArgsConstructor
+    private enum OwnerReader {
+        PLAIN("@GraphProperty public Doc doc() { return orphan ? null : doc; }"),
+        OPTIONAL("@GraphProperty public Optional<Doc> doc() { return orphan ? null : Optional.of(doc); }");
+
+        private final String declaration;
+    }
 
     @Test
     void readsAWatchWithItsRulesInOrder() {
@@ -47,13 +57,11 @@ class TypedWatchTest {
      */
     @Test
     void anOwnerReaderThatReturnsNullIsRefusedWhetherItReturnsAnOptionalOrTheOwner() throws Exception {
-        String plain = "@GraphProperty public Doc doc() { return orphan ? null : doc; }";
-        String optional = "@GraphProperty public Optional<Doc> doc() { return orphan ? null : Optional.of(doc); }";
-        for (String reader : List.of(plain, optional)) {
+        for (OwnerReader reader : OwnerReader.values()) {
             Map<TypeName, String> sources = TypedFixtures.watching();
             sources.put(FxTypes.PAGE, sources.get(FxTypes.PAGE).replace(
                     "@GraphProperty public Optional<Doc> doc() { return Optional.of(doc); }",
-                    "public boolean orphan;\n    " + reader));
+                    "public boolean orphan;\n    " + reader.declaration));
             sources.put(FxTypes.SCENARIO, """
                     package fx;
                     import io.github.graphmaquina.api.Outcome;
@@ -82,8 +90,8 @@ class TypedWatchTest {
 
             assertTrue(result.success(), result.describe());
             assertEquals("NullPointerException: the ownerOf of Doc/DocStatus.REVIEW returned null, REVIEW",
-                    result.load(FxTypes.SCENARIO).getMethod("run").invoke(null), reader);
-            if (reader.equals(plain)) {
+                    SharedParts.run(result, FxTypes.SCENARIO), reader.declaration);
+            if (reader == OwnerReader.PLAIN) {
                 String companion = result.generated(FxTypes.DOCS_RUNTIME);
                 assertTrue(companion.contains("(Page page) -> Optional.of(Objects.requireNonNull(page.doc(),"
                         + " \"the ownerOf of Doc/DocStatus.REVIEW returned null\"))"), companion);

@@ -51,7 +51,8 @@ class RoundDeclarationOrderTest {
     void reservesAndBuildsTheFacadesThenTheSetsOfARoundInTheOrderOfTheirSources() throws IOException {
         Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
-        sources.put(FxTypes.PAGES, Fixtures.PAGES.replace("otherwise = \"a page is finished\"", "otherwise = \" \""));
+        sources.put(FxTypes.PAGES,
+                Fixtures.PAGES.replace("otherwise = \"a page is finished\"", SharedParts.BLANK_REASON));
         sources.put(new TypeName("fx.Archive"), ARCHIVE);
         sources.put(new TypeName("fx._Library"), Fixtures.LIBRARY.replace("interface Library ", "interface _Library "));
         sources.put(FxTypes.PAGES_RUNTIME, "package fx;\npublic final class PagesRuntime { }\n");

@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -29,6 +30,21 @@ class ProcessorScaleTest {
     private static final TypeName H0 = new TypeName("scale.H0");
 
     private static final int STATES = 10;
+
+    /** The types a machine has to itself: its facade and its two enums, each named after the facade. */
+    @RequiredArgsConstructor
+    private enum Part {
+        FACADE(""),
+        STATUS("Status"),
+        TRANSITION("Transition");
+
+        private final String suffix;
+
+        /** The name of this type of the {@code i}-th machine. */
+        TypeName of(int i) {
+            return new TypeName("scale.M" + i + suffix);
+        }
+    }
 
     /**
      * The first round is scanned for the generated vocabulary once, for every vocabulary annotation type at a time,
@@ -119,7 +135,7 @@ class ProcessorScaleTest {
 
     private static int supertypeQueries(Map<TypeName, String> sources) {
         scans(sources);
-        return CountingProcessor.SUPERTYPE_QUERIES.getOrDefault(new RenderedType("scale.H0"), 0);
+        return CountingProcessor.SUPERTYPE_QUERIES.getOrDefault(new RenderedType(H0.value()), 0);
     }
 
     private static int listings(Map<TypeName, String> sources) {
@@ -129,7 +145,7 @@ class ProcessorScaleTest {
     private static int listings(Map<TypeName, String> sources, TypeName type) {
         CountingProcessor.reset();
         Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(sources),
-                List.of("-processor", CountingProcessor.class.getName()));
+                SharedParts.running(CountingProcessor.class));
         assertTrue(result.success(), result.describe());
         return CountingProcessor.MEMBER_LISTINGS.getOrDefault(type, 0);
     }
@@ -137,7 +153,7 @@ class ProcessorScaleTest {
     private static List<Integer> scans(Map<TypeName, String> sources) {
         CountingProcessor.reset();
         Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(sources),
-                List.of("-processor", CountingProcessor.class.getName()));
+                SharedParts.running(CountingProcessor.class));
         assertTrue(result.success(), result.describe());
         return new ArrayList<>(CountingProcessor.SCANS_PER_ROUND);
     }
@@ -156,18 +172,13 @@ class ProcessorScaleTest {
     }
 
     private static void machine(Map<TypeName, String> sources, int i, int transitions) {
-        TypeName states = ofMachine(i, "Status");
-        TypeName ids = ofMachine(i, "Transition");
+        TypeName states = Part.STATUS.of(i);
+        TypeName ids = Part.TRANSITION.of(i);
         sources.put(states, EnumSources.numbered(states, 'S', STATES));
         sources.put(ids, EnumSources.numbered(ids, 'T', transitions));
         sources.put(new TypeName("scale.E" + i), entity(i));
         sources.put(new TypeName("scale.H" + i), host(i, transitions));
-        sources.put(ofMachine(i, ""), facade(i, transitions));
-    }
-
-    /** The type of the {@code i}-th machine whose name ends with {@code suffix}, or its facade for an empty one. */
-    private static TypeName ofMachine(int i, String suffix) {
-        return new TypeName("scale.M" + i + suffix);
+        sources.put(Part.FACADE.of(i), facade(i, transitions));
     }
 
     private static String entity(int i) {

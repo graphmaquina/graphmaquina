@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -22,8 +23,22 @@ class WatchOwnerLookupTest {
 
     private static final String RESOURCES = "/watch-owner";
 
-    /** The owner line of the fixture's watch, which each test replaces with the one it is about. */
-    private static final String OWNER = "ownerLookup = OrderLookupsRefs.OrderOf.class,";
+    /** The ways back to the owner of an item, each as the watch declares it: the fixture has the first. */
+    @RequiredArgsConstructor
+    private enum Owner {
+        ORDER_OF("ownerLookup = OrderLookupsRefs.OrderOf.class,"),
+        HELD_ORDER_OF("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,"),
+        NO_ORDER("ownerLookup = OrderLookupsRefs.NoOrder.class,"),
+        NULL_ORDER("ownerLookup = OrderLookupsRefs.NullOrder.class,"),
+        STORED_ORDER_OF("ownerLookup = OrderLookupsRefs.StoredOrderOf.class,"),
+        ORDER("owner = ItemRefs.Order.class,"),
+        PLACED_IN("owner = ItemRefs.PlacedIn.class,");
+
+        private final String line;
+    }
+
+    /** What the rule of the fixture's watch asks of the items. */
+    private static final String RULE = "allIn = ItemStatus.PACKED";
 
     /** Where the fixture's scenario passes the instance hosts its builder takes, none as written. */
     private static final String HOSTS = "/* hosts */";
@@ -33,7 +48,7 @@ class WatchOwnerLookupTest {
 
     @Test
     void aStaticLookupFindsTheOwner() throws Exception {
-        Compilation.Result result = compile(sources(OWNER, ""));
+        Compilation.Result result = compile(sources(Owner.ORDER_OF, ""));
 
         assertEquals("PAID SHIPPED", run(result));
         assertCompanion(result, PEERS + "(Item item) -> OrderLookups.orderOf(item))");
@@ -41,8 +56,7 @@ class WatchOwnerLookupTest {
 
     @Test
     void anInstanceLookupFindsTheOwner() throws Exception {
-        Compilation.Result result = compile(sources("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,",
-                "new OrderLookups()"));
+        Compilation.Result result = compile(sources(Owner.HELD_ORDER_OF, "new OrderLookups()"));
 
         assertEquals("PAID SHIPPED", run(result));
         assertCompanion(result, PEERS + "(Item item) -> orderLookups.heldOrderOf(item))");
@@ -51,12 +65,12 @@ class WatchOwnerLookupTest {
     /** Once both items are packed the order would ship, had the lookup found it. */
     @Test
     void anEmptyLookupLeavesThePeerWithoutReaction() throws Exception {
-        assertEquals("PAID PAID", run(compile(sources("ownerLookup = OrderLookupsRefs.NoOrder.class,", ""))));
+        assertEquals("PAID PAID", run(compile(sources(Owner.NO_ORDER, ""))));
     }
 
     @Test
     void aNullLookupIsRefusedByTheEngine() throws Exception {
-        Compilation.Result result = compile(sources("ownerLookup = OrderLookupsRefs.NullOrder.class,", ""));
+        Compilation.Result result = compile(sources(Owner.NULL_ORDER, ""));
 
         assertEquals("PAID PAID, NullPointerException: the ownerOf of Order/OrderStatus.PAID returned null",
                 run(result));
@@ -66,7 +80,7 @@ class WatchOwnerLookupTest {
     /** Every fixture compiles with {@code -Werror}, which an uncaught checked exception would fail. */
     @Test
     void aCheckedExceptionOfTheLookupIsCaught() throws Exception {
-        Compilation.Result result = compile(sources("ownerLookup = OrderLookupsRefs.StoredOrderOf.class,", ""));
+        Compilation.Result result = compile(sources(Owner.STORED_ORDER_OF, ""));
 
         assertEquals("PAID SHIPPED", run(result));
         assertCompanion(result, PEERS + "(Item item) -> { try { return OrderLookups.storedOrderOf(item); }"
@@ -76,9 +90,8 @@ class WatchOwnerLookupTest {
     /** The scenario passes one host, which compiles only when the builder takes exactly that one. */
     @Test
     void oneInstanceHostServesTheLookupAndACondition() throws Exception {
-        Map<TypeName, String> sources = sources("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,",
-                "new OrderLookups()");
-        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS), "allIn = ItemStatus.PACKED",
+        Map<TypeName, String> sources = sources(Owner.HELD_ORDER_OF, "new OrderLookups()");
+        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS), RULE,
                 "condition = OrderLookupsRefs.Packed.class"));
         Compilation.Result result = compile(sources);
 
@@ -93,10 +106,9 @@ class WatchOwnerLookupTest {
      */
     @Test
     void theLookupHostComesWithItsWatchBeforeTheHostsOfOperations() throws Exception {
-        Map<TypeName, String> sources = sources("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,",
+        Map<TypeName, String> sources = sources(Owner.HELD_ORDER_OF,
                 "new OrderConditions(), new OrderLookups(), new OrderActions()");
-        String orders = replaced(sources.get(ShopTypes.ORDERS), "allIn = ItemStatus.PACKED",
-                "condition = OrderConditionsRefs.Ready.class");
+        String orders = replaced(sources.get(ShopTypes.ORDERS), RULE, "condition = OrderConditionsRefs.Ready.class");
         sources.put(ShopTypes.ORDERS, replaced(orders, "@OrdersGraph.Transition(id = PAY, from = NEW, to = PAID)",
                 "@OrdersGraph.Transition(id = PAY, from = NEW, to = PAID, action = OrderActionsRefs.Charge.class)"));
         Compilation.Result result = compile(sources);
@@ -113,10 +125,9 @@ class WatchOwnerLookupTest {
      */
     @Test
     void theHostsOfTwoWatchesComeWatchByWatch() throws Exception {
-        Map<TypeName, String> sources = sources("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,",
+        Map<TypeName, String> sources = sources(Owner.HELD_ORDER_OF,
                 "new OrderConditions(), new OrderLookups(), new UnpaidOrderConditions(), new UnpaidOrderLookups()");
-        String orders = replaced(sources.get(ShopTypes.ORDERS), "allIn = ItemStatus.PACKED",
-                "condition = OrderConditionsRefs.Ready.class");
+        String orders = replaced(sources.get(ShopTypes.ORDERS), RULE, "condition = OrderConditionsRefs.Ready.class");
         sources.put(ShopTypes.ORDERS, replaced(orders, "public interface Orders", """
                 @OrdersItems.Watch(state = NEW, peers = OrderRefs.Items.class,
                     ownerLookup = UnpaidOrderLookupsRefs.UnpaidOrderOf.class,
@@ -132,8 +143,8 @@ class WatchOwnerLookupTest {
     /** {@code order} returns an {@code Optional} of the order and {@code placedIn} the order itself. */
     @Test
     void ownerPropertiesKeepBothShapes() throws Exception {
-        Compilation.Result optional = compile(sources("owner = ItemRefs.Order.class,", ""));
-        Compilation.Result plain = compile(sources("owner = ItemRefs.PlacedIn.class,", ""));
+        Compilation.Result optional = compile(sources(Owner.ORDER, ""));
+        Compilation.Result plain = compile(sources(Owner.PLACED_IN, ""));
 
         assertEquals("PAID SHIPPED", run(optional));
         assertEquals("PAID SHIPPED", run(plain));
@@ -149,7 +160,7 @@ class WatchOwnerLookupTest {
 
     /** What the scenario of {@code result} reports. */
     private static Object run(Compilation.Result result) throws Exception {
-        return result.load(ShopTypes.SCENARIO).getMethod("run").invoke(null);
+        return SharedParts.run(result, ShopTypes.SCENARIO);
     }
 
     /** Compiles {@code sources}, which must succeed. */
@@ -163,9 +174,9 @@ class WatchOwnerLookupTest {
      * The fixture, whose watch declares {@code owner} in place of its owner line and whose scenario hands the builder
      * {@code hosts}.
      */
-    private static Map<TypeName, String> sources(String owner, String hosts) {
+    private static Map<TypeName, String> sources(Owner owner, String hosts) {
         Map<TypeName, String> sources = FixtureSources.resource(RESOURCES);
-        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS), OWNER, owner));
+        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS), Owner.ORDER_OF.line, owner.line));
         sources.put(ShopTypes.SCENARIO, replaced(sources.get(ShopTypes.SCENARIO), HOSTS, hosts));
         return sources;
     }

@@ -46,7 +46,7 @@ final class Probe extends AbstractProcessor {
         DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
         try (StandardJavaFileManager files = compiler.getStandardFileManager(diagnostics, null,
                 StandardCharsets.UTF_8)) {
-            List<String> options = List.of("-proc:only", "-classpath", System.getProperty("java.class.path"), "-d",
+            List<String> options = List.of("-proc:only", SharedParts.CLASS_PATH, SharedParts.classPath(), "-d",
                     project.toString());
             JavaCompiler.CompilationTask task = compiler.getTask(null, files, diagnostics, options, null,
                     files.getJavaFileObjectsFromPaths(write(project, sources)));

@@ -299,14 +299,8 @@ class TypedPropertiesTest {
                     public List<Page> pages() { return pages; }
                 }
                 """);
-        sources.put(FxTypes.PAGE_STATUS, """
-                package fx;
-                public enum PageStatus { OPEN, DONE }
-                """);
-        sources.put(FxTypes.PAGE_TRANSITION, """
-                package fx;
-                public enum PageTransition { FINISH }
-                """);
+        sources.put(FxTypes.PAGE_STATUS, Fixtures.PAGE_STATUS);
+        sources.put(FxTypes.PAGE_TRANSITION, Fixtures.PAGE_TRANSITION);
         sources.put(FxTypes.PAGE, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -336,21 +330,14 @@ class TypedPropertiesTest {
 
     /** Compiles a prepared fixture with the resolving processor instead of the real one. */
     private static Compilation.Result resolve(Compilation.Prepared prepared) {
-        return Compilation.compileWithoutLifecycle(prepared,
-                List.of("-processor", TypedProcessors.Resolving.class.getName()));
+        return Compilation.compileWithoutLifecycle(prepared, SharedParts.running(TypedProcessors.Resolving.class));
     }
 
     /** The state and transition enums every fixture needs, and the entity whose properties are under test. */
     private static Map<TypeName, String> entity(String doc) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(FxTypes.DOC_STATUS, """
-                package fx;
-                public enum DocStatus { DRAFT, PUBLISHED }
-                """);
-        sources.put(FxTypes.DOC_TRANSITION, """
-                package fx;
-                public enum DocTransition { PUBLISH }
-                """);
+        sources.put(FxTypes.DOC_STATUS, SharedParts.DOC_STATUS);
+        sources.put(FxTypes.DOC_TRANSITION, SharedParts.DOC_TRANSITION);
         sources.put(FxTypes.DOC, doc);
         return sources;
     }

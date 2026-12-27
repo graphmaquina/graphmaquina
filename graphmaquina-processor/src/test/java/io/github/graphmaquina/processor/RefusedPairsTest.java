@@ -84,7 +84,7 @@ class RefusedPairsTest {
     @Test
     void sg509APeerThatNoLongerResolvesItsTypes() throws IOException {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.watching());
-        edit(prepared.request().sources().get(0), "fx/Pages.java",
+        edit(prepared.request().sources().get(0), FxTypes.PAGES,
                 "Machine<Page, PageStatus, PageTransition>", "Machine<Page, PageStatus, PageStatus>");
 
         assertErrors(Compilation.compilePrepared(prepared),
@@ -99,7 +99,7 @@ class RefusedPairsTest {
     @Test
     void sg606TheVocabularyOfAPairThatNamesNoPeer() throws IOException {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.watching());
-        edit(prepared.request().sourcesOutput(), "fx/DocsPages.java", "peer = fx.Pages.class", "peer = {}");
+        edit(prepared.request().sourcesOutput(), new TypeName("fx.DocsPages"), "peer = fx.Pages.class", "peer = {}");
 
         assertErrors(Compilation.compilePrepared(prepared),
                 "[" + DiagnosticCode.SG606 + "] fx.DocsPages.Watch names no single peer machine, so it is not the"
@@ -122,11 +122,12 @@ class RefusedPairsTest {
         return sources;
     }
 
-    /** Replaces {@code from} with {@code to} in a file the generator has read or written already. */
-    private static void edit(Path root, String file, String from, String to) throws IOException {
-        String text = Files.readString(root.resolve(file));
+    /** Replaces {@code from} with {@code to} in the source of {@code type}, which the generator read or wrote. */
+    private static void edit(Path root, TypeName type, String from, String to) throws IOException {
+        Path file = Compilation.sourceFile(root, type);
+        String text = Files.readString(file);
         assertEquals(2, text.split(Pattern.quote(from), 2).length, text);
-        Files.writeString(root.resolve(file), text.replace(from, to));
+        Files.writeString(file, text.replace(from, to));
     }
 
     private static void assertErrors(Compilation.Result result, String... errors) {

@@ -169,7 +169,7 @@ class TypedCheckGenerationTest {
 
     @Test
     void generatedCheckDelegatesToEligibility() {
-        Compilation.Result result = Compilation.compileTyped(withCheck("publish(Doc doc)", "canPublish(Doc doc)"));
+        Compilation.Result result = Compilation.compileTyped(withCheck("Doc doc"));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -184,8 +184,7 @@ class TypedCheckGenerationTest {
 
     @Test
     void generatedCheckWithInputPassesIt() {
-        Compilation.Result result = Compilation.compileTyped(withCheck("publish(Doc doc, external.Verdict value)",
-                "canPublish(Doc doc, external.Verdict value)"));
+        Compilation.Result result = Compilation.compileTyped(withCheck("Doc doc, external.Verdict value"));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -203,8 +202,7 @@ class TypedCheckGenerationTest {
     @ValueSource(strings = {"external.Verdict", "external.Types.Nested", "String", "java.util.List<external.Verdict>",
             "java.util.List<? extends external.Verdict>", "external.Verdict[]", "int[]"})
     void eachReferenceInputTypeIsCheckedForNull(String type) {
-        Compilation.Result result = Compilation.compileTyped(withCheck("publish(Doc doc, " + type + " value)",
-                "canPublish(Doc doc, " + type + " value)"));
+        Compilation.Result result = Compilation.compileTyped(withCheck("Doc doc, " + type + " value"));
 
         assertTrue(result.success(), type + "\n" + result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -224,13 +222,13 @@ class TypedCheckGenerationTest {
         assertFalse(generated.contains("requireNonNull(value"), generated);
         assertTrue(generated.contains("return stateMachine.eligibility(doc, DocTransition.PUBLISH, value);"),
                 generated);
-        assertEquals(Optional.of(7), result.load(FxTypes.CONSUMER).getMethod("run").invoke(null));
+        assertEquals(Optional.of(7), SharedParts.run(result, FxTypes.CONSUMER));
     }
 
     /** A parameter the companion already names takes a new name, and the message still gives the declared one. */
     @Test
     void checkParametersFollowTheNamingRulesOfOperations() {
-        Compilation.Result result = Compilation.compileTyped(withCheck("publish(Doc doc)",
+        Compilation.Result result = Compilation.compileTyped(withCheck(SharedParts.PUBLISH_OPERATION,
                 "canPublish(Doc stateMachine)"));
 
         assertTrue(result.success(), result.describe());
@@ -266,7 +264,7 @@ class TypedCheckGenerationTest {
      */
     @Test
     void aValidCheckCompilesAndIsNoOperation() {
-        Compilation.Result result = Compilation.compileTyped(withCheck("publish(Doc doc)", "canPublish(Doc doc)"));
+        Compilation.Result result = Compilation.compileTyped(withCheck("Doc doc"));
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of(), result.errors(), result.describe());
@@ -315,7 +313,12 @@ class TypedCheckGenerationTest {
                 "ineligible NO_TRANSITION [a review decides] - REVIEW of the same entity=true",
                 "NPE doc",
                 "NPE value",
-                "DRAFT REVIEW ran=false"), result.load(FxTypes.CONSUMER).getMethod("run").invoke(null));
+                "DRAFT REVIEW ran=false"), SharedParts.run(result, FxTypes.CONSUMER));
+    }
+
+    /** {@link #withCheck(String, String)} whose operation and whose check both take {@code parameters}. */
+    private static Map<TypeName, String> withCheck(String parameters) {
+        return withCheck("publish(" + parameters + ")", "canPublish(" + parameters + ")");
     }
 
     /**
@@ -339,8 +342,8 @@ class TypedCheckGenerationTest {
 
     /** The fixture of {@link #primitiveInputIsPassedBoxedWithoutNullCheck}: an operation and a check over an int. */
     private static Map<TypeName, String> primitive() {
-        Map<TypeName, String> sources = withCheck("publish(Doc doc, int value)", "canPublish(Doc doc, int value)");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
+        Map<TypeName, String> sources = withCheck("Doc doc, int value");
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(SharedParts.PUBLISH_ACTION,
                 "action = DocActionsRefs.Publish.class, guards = DocActionsRefs.Observe.class)"));
         sources.put(FxTypes.DOC_ACTIONS, INPUT_HOST);
         sources.put(FxTypes.CONSUMER, INPUT_CONSUMER);
