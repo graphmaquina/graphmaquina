@@ -103,11 +103,12 @@ final class TypedChoices {
         List<ChoiceModel> choices = new ArrayList<>();
         for (ExecutableElement method : declared) {
             Optional<AnnotationMirror> choice = checks.own(method, VocabularyKind.CHOICE, facade).stream().findFirst();
-            if (choice.isEmpty() || annotations.find(choice.get(), Choice.VALUE).isEmpty()) {
+            Optional<Annotations.Values<Choice>> written = choice.map(annotations::values);
+            if (written.isEmpty() || written.get().find(Choice.VALUE).isEmpty()) {
                 // javac refuses a Choice that omits its candidates, and leaves them out.
                 continue;
             }
-            List<AnnotationValue> values = annotations.array(choice.get(), Choice.VALUE);
+            List<AnnotationValue> values = written.get().array(Choice.VALUE);
             Optional<List<TransitionName>> candidates = TypedValues.transitions(values, types);
             if (candidates.isEmpty()) {
                 // javac has already refused a candidate it could not read as a constant of this machine's own enum.
@@ -278,7 +279,8 @@ final class TypedChoices {
             return true;
         }
         for (AnnotationMirror transition : checks.own(graph.facade(), VocabularyKind.TRANSITION, graph.facade())) {
-            Optional<TransitionName> named = annotations.find(transition, Transition.ID)
+            Optional<TransitionName> named = annotations.<Transition>values(transition)
+                    .find(Transition.ID)
                     .flatMap((AnnotationValue value) -> TypedValues.transition(value, graph.types()));
             if (named.isPresent() && named.get().equals(candidate)) {
                 return true;

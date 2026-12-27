@@ -23,7 +23,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
-import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
@@ -71,11 +70,8 @@ final class SymbolResolver {
     /** Every symbol of the compilation by qualified name, the local exports and the dependencies alike. */
     static Map<TypeName, SymbolDescriptor> symbols(CompileManifest manifest) {
         Map<TypeName, SymbolDescriptor> symbols = new LinkedHashMap<>();
-        for (SymbolDescriptor symbol : manifest.local().model().symbols()) {
-            symbols.put(symbol.qualifiedName(), symbol);
-        }
-        for (ExportIndex dependency : manifest.dependencies()) {
-            for (SymbolDescriptor symbol : dependency.model().symbols()) {
+        for (ExportIndex index : manifest.indexes()) {
+            for (SymbolDescriptor symbol : index.model().symbols()) {
                 symbols.put(symbol.qualifiedName(), symbol);
             }
         }
@@ -178,10 +174,10 @@ final class SymbolResolver {
             return Optional.empty();
         }
         TypeName name = ElementNames.type(element);
-        Optional<AnnotationMirror> metadata = annotations.find(element, GeneratedSymbol.class);
+        Optional<Annotations.Values<AnnotationElement.GeneratedSymbol>> metadata = annotations.symbol(element);
         SymbolDescriptor descriptor = symbols.get(name);
         if (metadata.isEmpty() || descriptor == null) {
-            Optional<String> unlisted = metadata.isEmpty() ? Optional.empty() : missingIndex.unlisted(element);
+            Optional<String> unlisted = metadata.isEmpty() ? Optional.empty() : missingIndex.unlistedReason(element);
             if (unlisted.isPresent()) {
                 anchor.report(diagnostics, DiagnosticCode.SG602, name + unlisted.get());
             } else {
@@ -192,10 +188,10 @@ final class SymbolResolver {
         }
         if (!descriptor.kinds().contains(kind)) {
             anchor.report(diagnostics, DiagnosticCode.SG605, name + " exports " + kinds(descriptor)
-                    + ", not " + ExportValidator.name(kind));
+                    + ", not " + ExportValidator.describe(kind));
             return Optional.empty();
         }
-        if (!(TypedValues.classLiteral(annotations.value(metadata.get(), AnnotationElement.GeneratedSymbol.HOST))
+        if (!(TypedValues.classLiteral(metadata.get().value(AnnotationElement.GeneratedSymbol.HOST))
                 instanceof DeclaredType host)) {
             anchor.report(diagnostics, DiagnosticCode.SG605,
                     name + " names no host to call " + descriptor.member() + " on");

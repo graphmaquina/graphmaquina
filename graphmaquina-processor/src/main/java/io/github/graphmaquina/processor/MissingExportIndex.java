@@ -51,7 +51,7 @@ final class MissingExportIndex {
      * no symbol named like {@code type}: that entry, what its index lacks and the remedy. Empty otherwise, and
      * whenever that cannot be told.
      */
-    Optional<String> unlisted(TypeElement type) {
+    Optional<String> unlistedReason(TypeElement type) {
         Optional<Path> classOutput = classOutput();
         return entry(type)
                 .filter((Path entry) -> classOutput

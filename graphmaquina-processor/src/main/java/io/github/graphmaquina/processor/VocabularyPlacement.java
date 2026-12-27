@@ -4,7 +4,7 @@ import io.github.graphmaquina.annotation.GenerateGraphApi;
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
-import io.github.graphmaquina.codegen.manifest.ExportIndex;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
@@ -54,7 +54,7 @@ final class VocabularyPlacement {
     private final Diagnostics diagnostics;
 
     VocabularyPlacement(CompileManifest manifest, Annotations annotations, Diagnostics diagnostics) {
-        this.vocabulary = vocabulary(manifest);
+        this.vocabulary = manifest.annotationTypes();
         this.annotations = annotations;
         this.diagnostics = diagnostics;
     }
@@ -124,9 +124,9 @@ final class VocabularyPlacement {
 
     /** The machine {@code annotation} was generated for, as its {@code GeneratedVocabulary} metadata names it. */
     private Optional<TypeName> machine(TypeElement annotation) {
-        return annotations.find(annotation, GeneratedVocabulary.class)
-                .map((AnnotationMirror metadata) -> TypedValues.classLiteral(annotations.value(metadata,
-                        AnnotationElement.GeneratedVocabulary.MACHINE)))
+        return annotations.vocabulary(annotation)
+                .map((Annotations.Values<AnnotationElement.GeneratedVocabulary> metadata) ->
+                        TypedValues.classLiteral(metadata.value(AnnotationElement.GeneratedVocabulary.MACHINE)))
                 .filter((TypeMirror machine) -> machine instanceof DeclaredType)
                 .map((TypeMirror machine) -> ElementNames.type((TypeElement) ((DeclaredType) machine).asElement()));
     }
@@ -151,19 +151,18 @@ final class VocabularyPlacement {
 
     /**
      * SG504 for the vocabulary on a default, static or private method of the facade it belongs to, or of any facade
-     * when it names no machine, saying where it is read instead, as {@link #readOn} words it; SG606 on any other
-     * element no builder reads it on, naming the facade it belongs to, so that the place the diagnostic points to is
-     * one that reads it.
+     * when it names no machine, saying where it is read instead, as {@link #describeReadOn} words it; SG606 on any
+     * other element no builder reads it on, naming the facade it belongs to, so that the place the diagnostic points to
+     * is one that reads it.
      */
     private void report(Element element, AnnotationMirror mirror, TypeElement annotation, Optional<TypeName> machine) {
-        String name = annotation.getQualifiedName().toString();
+        TypeName name = ElementNames.type(annotation);
         if (element instanceof ExecutableElement method && method.getEnclosingElement() instanceof TypeElement owner
                 && isFacade(owner)
                 && machine.map((TypeName facade) -> facade.equals(ElementNames.type(owner))).orElse(true)) {
-            String facade = owner.getSimpleName().toString();
             DiagnosticAnchor.of(element, mirror).report(diagnostics, DiagnosticCode.SG504,
                     method.getSimpleName() + " is a " + kind(method) + " method, so its " + name + " is never read: "
-                    + readOn(kindOf(annotation), facade));
+                    + describeReadOn(annotations.vocabularyKind(annotation), ElementNames.simple(owner)));
             return;
         }
         DiagnosticAnchor.of(element, mirror).report(diagnostics, DiagnosticCode.SG606,
@@ -177,20 +176,12 @@ final class VocabularyPlacement {
      * Where a builder reads vocabulary of the role {@code role} on the facade {@code facade}: a {@code Check} or a
      * {@code Choice} on an abstract method of it, an edge on an abstract operation of it or on it itself.
      */
-    private static String readOn(Optional<VocabularyKind> role, String facade) {
+    private static String describeReadOn(Optional<VocabularyKind> role, SimpleName facade) {
         if (role.equals(Optional.of(VocabularyKind.CHECK)) || role.equals(Optional.of(VocabularyKind.CHOICE))) {
             return "a " + VocabularyAnnotation.of(role.get()).simpleName() + " is declared on an abstract method of "
                     + facade;
         }
         return "an edge is declared on an abstract operation of " + facade + ", or on " + facade + " itself";
-    }
-
-    /** The role of {@code annotation}, as its {@code GeneratedVocabulary} metadata names it. */
-    private Optional<VocabularyKind> kindOf(TypeElement annotation) {
-        return annotations.find(annotation, GeneratedVocabulary.class)
-                .map((AnnotationMirror metadata) -> VocabularyKind.valueOf(TypedValues.enumConstant(
-                        annotations.value(metadata, AnnotationElement.GeneratedVocabulary.VALUE))
-                        .getSimpleName().toString()));
     }
 
     private boolean isFacade(TypeElement type) {
@@ -212,14 +203,5 @@ final class VocabularyPlacement {
             return owner.getQualifiedName() + "." + element.getSimpleName();
         }
         return element.getSimpleName().toString();
-    }
-
-    /** Every generated annotation type of the compilation: the ones it produces and the ones it depends on. */
-    private static Set<TypeName> vocabulary(CompileManifest manifest) {
-        Set<TypeName> types = new LinkedHashSet<>(manifest.local().annotationTypes());
-        for (ExportIndex dependency : manifest.dependencies()) {
-            types.addAll(dependency.annotationTypes());
-        }
-        return Set.copyOf(types);
     }
 }

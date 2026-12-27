@@ -53,31 +53,31 @@ final class SourceWriter {
     }
 
     /**
-     * {@code doc} as a documentation comment, then each of {@code tags}, a block tag such as {@code @param} or
+     * {@code javadoc} as a documentation comment, then each of {@code tagLines}, a block tag such as {@code @param} or
      * {@code @return}, after a blank comment line: on one line when there is no tag and the text is at most
      * {@code DOC_LINE_WIDTH} characters, else in the multi-line form, each text wrapped at that width. Every public
      * member of a generated file carries one, with the tags its signature calls for: the author cannot comment a
      * generated file, and a {@code javadoc} run warns about a member without them.
      */
-    SourceWriter javadoc(String doc, List<String> tags) {
-        if (tags.isEmpty() && doc.length() <= DOC_LINE_WIDTH) {
-            return line("/** " + doc + " */");
+    SourceWriter javadoc(String javadoc, List<String> tagLines) {
+        if (tagLines.isEmpty() && javadoc.length() <= DOC_LINE_WIDTH) {
+            return line("/** " + javadoc + " */");
         }
         line("/**");
-        wrap(doc);
-        if (!tags.isEmpty()) {
+        wrap(javadoc);
+        if (!tagLines.isEmpty()) {
             line(" *");
-            for (String tag : tags) {
-                wrap(tag);
+            for (String tagLine : tagLines) {
+                wrap(tagLine);
             }
         }
         return line(" */");
     }
 
-    /** Writes {@code doc} as lines of a documentation comment, breaking it between words at {@code DOC_LINE_WIDTH}. */
-    private void wrap(String doc) {
+    /** Writes {@code text} as lines of a documentation comment, breaking it between words at {@code DOC_LINE_WIDTH}. */
+    private void wrap(String text) {
         StringBuilder current = new StringBuilder();
-        for (String word : doc.split(" ")) {
+        for (String word : text.split(" ")) {
             if (current.length() > 0 && current.length() + 1 + word.length() > DOC_LINE_WIDTH) {
                 line(" * " + current);
                 current.setLength(0);

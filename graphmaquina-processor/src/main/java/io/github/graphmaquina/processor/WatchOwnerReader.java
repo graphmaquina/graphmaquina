@@ -40,16 +40,17 @@ final class WatchOwnerReader {
      */
     Optional<WatchOwner> read(TypeElement facade, AnnotationMirror watch, StateName state, MachineTypes machine,
             MachineTypes peer) {
-        boolean owner = declares(watch, Watch.OWNER);
-        if (owner == declares(watch, Watch.OWNER_LOOKUP)) {
+        Annotations.Values<Watch> declared = annotations.values(watch);
+        boolean owner = declares(declared, Watch.OWNER);
+        if (owner == declares(declared, Watch.OWNER_LOOKUP)) {
             DiagnosticAnchor.of(facade, watch).report(diagnostics, DiagnosticCode.SG405, "the watch of " + state
                     + " declares " + (owner ? "both owner and ownerLookup" : "neither owner nor ownerLookup")
                     + ": it declares exactly one of them");
             return Optional.empty();
         }
         Watch element = owner ? Watch.OWNER : Watch.OWNER_LOOKUP;
-        Optional<AnnotationValue> value = TypedValues.optional(annotations.values(watch), element,
-                DiagnosticAnchor.of(facade, watch, annotations.value(watch, element)), diagnostics);
+        Optional<AnnotationValue> value = TypedValues.optional(declared, element,
+                DiagnosticAnchor.of(facade, watch, declared.value(element)), diagnostics);
         Optional<TypeMirror> symbol = value.flatMap(TypedValues::symbol);
         if (symbol.isEmpty()) {
             return Optional.empty();
@@ -73,8 +74,8 @@ final class WatchOwnerReader {
                 .map((Binding binding) -> new WatchOwner.Lookup(binding));
     }
 
-    /** Whether the watch declares at least one value in {@code element}. */
-    private boolean declares(AnnotationMirror watch, Watch element) {
-        return annotations.find(watch, element).isPresent() && !annotations.array(watch, element).isEmpty();
+    /** Whether the watch, whose values are {@code watch}, declares at least one value in {@code element}. */
+    private static boolean declares(Annotations.Values<Watch> watch, Watch element) {
+        return watch.find(element).isPresent() && !watch.array(element).isEmpty();
     }
 }

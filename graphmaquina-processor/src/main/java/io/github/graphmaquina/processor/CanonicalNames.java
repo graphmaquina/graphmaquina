@@ -87,8 +87,8 @@ final class CanonicalNames {
     static TypeElement type(MemberIndex members, TypeName canonicalName, PackageName referencingPackage) {
         List<SimpleName> segments = canonicalName.segments();
         if (referencingPackage.isUnnamed()) {
-            TypeElement member = members(members,
-                    topLevel(members.elements().getTypeElement(prefix(segments, 1)), segments, 0), segments, 0);
+            TypeElement member = members(members, topLevel(
+                    members.elements().getTypeElement(typeName(segments, 0).value()), segments, 0), segments, 0);
             if (member != null) {
                 return member;
             }
@@ -151,26 +151,26 @@ final class CanonicalNames {
         Elements elements = members.elements();
         for (int top = segments.size() - 1; top > 0; top--) {
             TypeElement found = members(members,
-                    topLevel(elements.getTypeElement(prefix(segments, top + 1)), segments, top), segments, top);
+                    topLevel(elements.getTypeElement(typeName(segments, top).value()), segments, top), segments, top);
             if (found != null) {
                 return found;
             }
         }
-        TypeElement obscuring = topLevel(elements.getTypeElement(prefix(segments, 1)), segments, 0);
+        TypeElement obscuring = topLevel(elements.getTypeElement(typeName(segments, 0).value()), segments, 0);
         if (obscuring == null) {
             return null;
         }
         ModuleElement unnamed = elements.getModuleOf(obscuring);
         for (int top = segments.size() - 1; top > 0; top--) {
-            PackageElement owner = unnamed == null ? elements.getPackageElement(prefix(segments, top))
-                    : elements.getPackageElement(unnamed, prefix(segments, top));
+            PackageElement owner = unnamed == null ? elements.getPackageElement(packageName(segments, top).value())
+                    : elements.getPackageElement(unnamed, packageName(segments, top).value());
             if (owner == null) {
                 continue;
             }
             ModuleElement module = elements.getModuleOf(owner);
-            String name = prefix(segments, top + 1);
-            TypeElement found = members(members, topLevel(module == null ? elements.getTypeElement(name)
-                    : elements.getTypeElement(module, name), segments, top), segments, top);
+            TypeName name = typeName(segments, top);
+            TypeElement found = members(members, topLevel(module == null ? elements.getTypeElement(name.value())
+                    : elements.getTypeElement(module, name.value()), segments, top), segments, top);
             if (found != null) {
                 return found;
             }
@@ -184,7 +184,7 @@ final class CanonicalNames {
      */
     private static TypeElement topLevel(TypeElement candidate, List<SimpleName> segments, int top) {
         return candidate != null && candidate.getEnclosingElement() instanceof PackageElement owner
-                && owner.getQualifiedName().contentEquals(prefix(segments, top))
+                && owner.getQualifiedName().contentEquals(packageName(segments, top).value())
                 && candidate.getSimpleName().contentEquals(segments.get(top).value()) ? candidate : null;
     }
 
@@ -208,8 +208,13 @@ final class CanonicalNames {
         return found.isEmpty() ? null : found.get(0);
     }
 
-    /** The first {@code count} segments, joined by dots: a package or a type name, empty for none. */
-    private static String prefix(List<SimpleName> segments, int count) {
-        return PackageName.of(segments.subList(0, count)).value();
+    /** The package the segments before {@code top} name, the unnamed one when there is none. */
+    private static PackageName packageName(List<SimpleName> segments, int top) {
+        return PackageName.of(segments.subList(0, top));
+    }
+
+    /** The top-level type the segments up to {@code top} name, whose simple name is the one at {@code top}. */
+    private static TypeName typeName(List<SimpleName> segments, int top) {
+        return packageName(segments, top).type(segments.get(top));
     }
 }

@@ -183,9 +183,9 @@ public final class SetGenerator {
         MachineGenerator.openCompanion(out, names, companion, "Generated set of {@link " + set
                 + "}: builds the registry once and hands out the facades.", set);
         fieldsAndConstructor(model, names, variables, companion.simpleName(), out);
-        List<String> parameters = parameters(names, variables);
-        builderFactory(model, variables, parameters, out);
-        builder(model, names, invocations, variables, parameters, out);
+        List<String> parameterDeclarations = parameters(names, variables);
+        builderFactory(model, variables, parameterDeclarations, out);
+        builder(model, names, invocations, variables, parameterDeclarations, out);
         overrides(model, names, variables, out);
         variables.rethrow().ifPresent((Rethrow rethrow) -> rethrow.write(out, names));
         out.close();
@@ -228,8 +228,11 @@ public final class SetGenerator {
         return parameters;
     }
 
-    /** The static {@code builder(...)}, which declares {@code parameters} and starts a {@code Builder} over them. */
-    private static void builderFactory(SetModel model, Variables variables, List<String> parameters,
+    /**
+     * The static {@code builder(...)}, which declares {@code parameterDeclarations} and starts a {@code Builder} over
+     * them.
+     */
+    private static void builderFactory(SetModel model, Variables variables, List<String> parameterDeclarations,
                                        SourceWriter out) {
         List<String> tags = new ArrayList<>();
         for (Map.Entry<TypeName, VariableName> parameter : variables.parameters().entrySet()) {
@@ -241,7 +244,8 @@ public final class SetGenerator {
         tags.add("@return a new builder of the set");
         out.javadoc("Starts a builder of the set over every class with instance members the machines use"
                 + (model.hasAsync() ? ", after the timeout shared by the asynchronous machines" : "") + ".", tags);
-        out.open("public static " + BUILDER + " " + BUILDER_FACTORY + "(" + String.join(", ", parameters) + ")");
+        out.open("public static " + BUILDER + " " + BUILDER_FACTORY + "("
+                + String.join(", ", parameterDeclarations) + ")");
         out.line("return new " + BUILDER + "(" + VariableNames.joinNames(variables.parameters().values()) + ");");
         out.close();
         out.blank();
@@ -264,11 +268,11 @@ public final class SetGenerator {
     }
 
     /**
-     * The public {@code Builder}: its fields, its constructor, which takes {@code parameters}, and its methods, in
-     * the order the companion declares them.
+     * The public {@code Builder}: its fields, its constructor, which takes {@code parameterDeclarations}, and its
+     * methods, in the order the companion declares them.
      */
     private static void builder(SetModel model, Names names, BoundInvocation invocations, Variables variables,
-                                List<String> parameters, SourceWriter out) {
+                                List<String> parameterDeclarations, SourceWriter out) {
         SpelledName objects = names.qualifier(CompanionTypes.OBJECTS);
         out.line("/**");
         out.line(" * Mirrors MachineRegistry.Builder and StateMachines.Builder, which it creates with itself and "
@@ -280,7 +284,7 @@ public final class SetGenerator {
         out.open("public static final class " + BUILDER);
         out.blank();
         builderFields(model, names, variables, out);
-        builderConstructor(model, names, invocations, variables, objects, parameters, out);
+        builderConstructor(model, names, invocations, variables, objects, parameterDeclarations, out);
         if (model.hasAsync()) {
             asyncTimeout(model, names, variables, objects, out);
         }
@@ -308,14 +312,14 @@ public final class SetGenerator {
     }
 
     /**
-     * The constructor of the {@code Builder}, which declares {@code parameters} and refuses a null one through
-     * {@code objects}, builds the definition of each machine another machine binds, children first, and then the
-     * builder of each machine.
+     * The constructor of the {@code Builder}, which declares {@code parameterDeclarations} and refuses a null one
+     * through {@code objects}, builds the definition of each machine another machine binds, children first, and then
+     * the builder of each machine.
      */
     private static void builderConstructor(SetModel model, Names names, BoundInvocation invocations,
-                                           Variables variables, SpelledName objects, List<String> parameters,
-                                           SourceWriter out) {
-        out.open("private " + BUILDER + "(" + String.join(", ", parameters) + ")");
+                                           Variables variables, SpelledName objects,
+                                           List<String> parameterDeclarations, SourceWriter out) {
+        out.open("private " + BUILDER + "(" + String.join(", ", parameterDeclarations) + ")");
         for (VariableName name : variables.parameters().values()) {
             out.line(objects + ".requireNonNull(" + name + ", " + MachineGenerator.quote(name.value()) + ");");
         }

@@ -1,7 +1,6 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
-import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Definition;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -32,7 +31,6 @@ import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeMirror;
 
 /**
@@ -189,18 +187,17 @@ final class TypedMachineModelBuilder {
      */
     private Optional<MachineModel> model(TypeElement type, MachineTypes types, AnnotationMirror definition,
                                          int before) {
-        Optional<AnnotationValue> declaredInitial = annotations.find(definition, Definition.INITIAL);
-        Optional<AnnotationValue> declaredState = annotations.find(definition, Definition.STATE);
-        Optional<AnnotationValue> declaredId = annotations.find(definition, Definition.ID);
+        Annotations.Values<Definition> written = annotations.values(definition);
+        Optional<AnnotationValue> declaredInitial = written.find(Definition.INITIAL);
+        Optional<AnnotationValue> declaredState = written.find(Definition.STATE);
+        Optional<AnnotationValue> declaredId = written.find(Definition.ID);
         if (declaredInitial.isEmpty() || declaredState.isEmpty() || declaredId.isEmpty()) {
             // javac refuses a Definition that omits an element it requires, and leaves that element out.
             return Optional.empty();
         }
         Optional<StateName> initial = TypedValues.state(declaredInitial.get(), types);
-        Optional<List<StateName>> terminals = TypedValues.states(
-                annotations.array(definition, Definition.TERMINALS), types);
-        Optional<List<StateName>> cycleAllowed = TypedValues.states(
-                annotations.array(definition, Definition.ALLOWS_CYCLE), types);
+        Optional<List<StateName>> terminals = TypedValues.states(written.array(Definition.TERMINALS), types);
+        Optional<List<StateName>> cycleAllowed = TypedValues.states(written.array(Definition.ALLOWS_CYCLE), types);
         if (initial.isEmpty() || terminals.isEmpty() || cycleAllowed.isEmpty()) {
             return Optional.empty();
         }
@@ -233,7 +230,7 @@ final class TypedMachineModelBuilder {
                 : Optional.of(new MachineModel(types, ElementNames.packageOf(type), initial.get(), terminals.get(),
                         cycleAllowed.get(), state.get().reader(), state.get().writer(), id.get(), statePolicies,
                         rejections, declared, executed, watched, bound, declaredChecks, declaredChoices, orders,
-                        automaticChain(definition)));
+                        TypedPolicies.automaticChain(written)));
     }
 
     /**
@@ -249,18 +246,6 @@ final class TypedMachineModelBuilder {
         watched.addAll(watches.read(type, types, peers, used));
         pairs.checkUsed(type, peers, used);
         return bound;
-    }
-
-    /**
-     * The chain {@code definition} declares, and the default when javac could not read the value, which it has already
-     * reported.
-     */
-    private AutomaticChain automaticChain(AnnotationMirror definition) {
-        return annotations.find(definition, Definition.AUTOMATIC_CHAIN)
-                .filter((AnnotationValue value) -> value.getValue() instanceof VariableElement)
-                .map((AnnotationValue value) ->
-                        AutomaticChain.valueOf(TypedValues.enumConstant(value).getSimpleName().toString()))
-                .orElse(AutomaticChain.AFTER_COMMIT);
     }
 
     /**

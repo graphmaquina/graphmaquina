@@ -140,7 +140,7 @@ final class ExportValidator {
         if (!declared) {
             diagnostics.error(DiagnosticCode.SG604,
                     symbol.qualifiedName() + " exports " + candidate.declaringType() + '.'
-                    + candidate.name() + " as " + name(candidate.role()) + ", which it no longer declares",
+                    + candidate.name() + " as " + describe(candidate.role()) + ", which it no longer declares",
                     declaring);
             return false;
         }
@@ -177,20 +177,20 @@ final class ExportValidator {
         DiagnosticAnchor anchor = DiagnosticAnchor.of(method, effective.marker(method).orElseThrow().mirror());
         String name = declaring.getQualifiedName() + "." + method.getSimpleName();
         if (!method.getModifiers().contains(Modifier.PUBLIC)) {
-            anchor.report(diagnostics, DiagnosticCode.SG604, name + " is exported as " + name(role)
+            anchor.report(diagnostics, DiagnosticCode.SG604, name + " is exported as " + describe(role)
                     + ", so it must be public: generated code calls it from another package");
         }
         if (!structure(method, role)) {
-            anchor.report(diagnostics, DiagnosticCode.SG604, name + " does not have the signature of " + name(role)
+            anchor.report(diagnostics, DiagnosticCode.SG604, name + " does not have the signature of " + describe(role)
                     + ": expected " + shape(role));
         }
         for (ExecutableElement contract : effective.overridden(method, declaring)) {
             SymbolKind inherited = effective.marker(contract).orElseThrow().role();
             if (inherited != role) {
                 anchor.report(diagnostics, DiagnosticCode.SG604,
-                        name + " is exported as " + name(role) + ", but it overrides "
+                        name + " is exported as " + describe(role) + ", but it overrides "
                         + ((TypeElement) contract.getEnclosingElement()).getQualifiedName() + '.'
-                        + contract.getSimpleName() + ", whose contract is " + name(inherited));
+                        + contract.getSimpleName() + ", whose contract is " + describe(inherited));
             }
         }
         return diagnostics.errors() == before;
@@ -319,8 +319,7 @@ final class ExportValidator {
     }
 
     /** {@code role} as a diagnostic names one: an action, a guard. */
-    static String name(SymbolKind role) {
-        String spelled = role.name().toLowerCase(Locale.ROOT);
-        return (role == SymbolKind.ACTION ? "an " : "a ") + spelled;
+    static String describe(SymbolKind role) {
+        return (role == SymbolKind.ACTION ? "an " : "a ") + role.name().toLowerCase(Locale.ROOT);
     }
 }

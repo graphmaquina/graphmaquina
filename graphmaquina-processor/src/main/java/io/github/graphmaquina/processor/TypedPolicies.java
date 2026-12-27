@@ -1,6 +1,8 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.AutomaticOrder;
+import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Definition;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Reject;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.StatePolicy;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -20,13 +22,15 @@ import java.util.Set;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 /**
  * Reads what a facade declares about its states rather than about its edges: the policy that words the refusals of a
- * state, the identifiers a state refuses for a reason of their own, and the order in which a state tries its automatic
- * edges. Each is read from {@code declarations}, the annotations of that kind the facade carries of its own vocabulary.
+ * state, the identifiers a state refuses for a reason of their own, the order in which a state tries its automatic
+ * edges, and the chain in which those edges follow one another. All but the chain, which the {@code Definition} holds,
+ * are read from {@code declarations}, the annotations of that kind the facade carries of its own vocabulary.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class TypedPolicies {
@@ -44,12 +48,13 @@ final class TypedPolicies {
         List<StatePolicyModel> policies = new ArrayList<>();
         Set<StateName> declared = new LinkedHashSet<>();
         for (AnnotationMirror policy : declarations) {
-            Optional<AnnotationValue> declaredReason = annotations.find(policy, StatePolicy.OTHERWISE);
-            if (annotations.find(policy, StatePolicy.STATE).isEmpty() || declaredReason.isEmpty()) {
+            Annotations.Values<StatePolicy> written = annotations.values(policy);
+            Optional<AnnotationValue> declaredReason = written.find(StatePolicy.OTHERWISE);
+            if (written.find(StatePolicy.STATE).isEmpty() || declaredReason.isEmpty()) {
                 // javac refuses a StatePolicy that omits an element it requires, and leaves that element out.
                 continue;
             }
-            List<AnnotationValue> values = annotations.array(policy, StatePolicy.STATE);
+            List<AnnotationValue> values = written.array(StatePolicy.STATE);
             Optional<List<StateName>> states = TypedValues.states(values, types);
             if (states.isEmpty() || !(declaredReason.get().getValue() instanceof String reason)) {
                 continue;
@@ -80,14 +85,15 @@ final class TypedPolicies {
     List<AutomaticOrderModel> automaticOrders(List<AnnotationMirror> declarations, MachineTypes types) {
         List<AutomaticOrderModel> orders = new ArrayList<>();
         for (AnnotationMirror order : declarations) {
-            Optional<AnnotationValue> declaredFrom = annotations.find(order, AutomaticOrder.FROM);
-            Optional<AnnotationValue> declaredTransitions = annotations.find(order, AutomaticOrder.TRANSITIONS);
+            Annotations.Values<AutomaticOrder> written = annotations.values(order);
+            Optional<AnnotationValue> declaredFrom = written.find(AutomaticOrder.FROM);
+            Optional<AnnotationValue> declaredTransitions = written.find(AutomaticOrder.TRANSITIONS);
             if (declaredFrom.isEmpty() || declaredTransitions.isEmpty()) {
                 continue;
             }
             Optional<StateName> from = TypedValues.state(declaredFrom.get(), types);
             Optional<List<TransitionName>> identifiers = TypedValues.transitions(
-                    annotations.array(order, AutomaticOrder.TRANSITIONS), types);
+                    written.array(AutomaticOrder.TRANSITIONS), types);
             if (from.isPresent() && identifiers.isPresent()) {
                 orders.add(new AutomaticOrderModel(from.get(), identifiers.get(), order));
             }
@@ -95,14 +101,26 @@ final class TypedPolicies {
         return orders;
     }
 
+    /**
+     * The chain the {@code Definition} whose values are {@code written} declares, and the default when javac could not
+     * read the value, which it has already reported.
+     */
+    static AutomaticChain automaticChain(Annotations.Values<Definition> written) {
+        return written.find(Definition.AUTOMATIC_CHAIN)
+                .filter((AnnotationValue value) -> value.getValue() instanceof VariableElement)
+                .map((AnnotationValue value) -> TypedValues.enumConstant(value, AutomaticChain.class))
+                .orElse(AutomaticChain.AFTER_COMMIT);
+    }
+
     /** The identifiers the facade refuses from a state, each with the reason it is refused for. */
     List<RejectionModel> rejections(TypeElement type, List<AnnotationMirror> declarations, MachineTypes types) {
         List<RejectionModel> rejections = new ArrayList<>();
         Set<EdgeKey> declared = new LinkedHashSet<>();
         for (AnnotationMirror reject : declarations) {
-            Optional<AnnotationValue> declaredFrom = annotations.find(reject, Reject.FROM);
-            Optional<AnnotationValue> declaredTransition = annotations.find(reject, Reject.TRANSITION);
-            Optional<AnnotationValue> declaredReason = annotations.find(reject, Reject.REASON);
+            Annotations.Values<Reject> written = annotations.values(reject);
+            Optional<AnnotationValue> declaredFrom = written.find(Reject.FROM);
+            Optional<AnnotationValue> declaredTransition = written.find(Reject.TRANSITION);
+            Optional<AnnotationValue> declaredReason = written.find(Reject.REASON);
             if (declaredFrom.isEmpty() || declaredTransition.isEmpty() || declaredReason.isEmpty()) {
                 continue;
             }

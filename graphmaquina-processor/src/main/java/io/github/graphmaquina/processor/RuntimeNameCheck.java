@@ -177,15 +177,15 @@ final class RuntimeNameCheck {
      * default file system or that cannot be examined, as one a file manager keeps in memory.
      */
     private Optional<String> caseBlindVolume() {
-        Map<String, StandardLocation> outputs = new LinkedHashMap<>();
-        outputs.put("the generated sources ", StandardLocation.SOURCE_OUTPUT);
-        outputs.put("the class output ", StandardLocation.CLASS_OUTPUT);
-        for (Map.Entry<String, StandardLocation> output : outputs.entrySet()) {
+        Map<StandardLocation, String> descriptions = new LinkedHashMap<>();
+        descriptions.put(StandardLocation.SOURCE_OUTPUT, "the generated sources ");
+        descriptions.put(StandardLocation.CLASS_OUTPUT, "the class output ");
+        for (Map.Entry<StandardLocation, String> output : descriptions.entrySet()) {
             try {
-                FileObject probe = environment.getFiler().getResource(output.getValue(), "", "graphmaquina-case");
+                FileObject probe = environment.getFiler().getResource(output.getKey(), "", "graphmaquina-case");
                 Path directory = Path.of(probe.toUri()).getParent();
                 if (directory != null && CaseFolding.folds(directory)) {
-                    return Optional.of(output.getKey() + directory);
+                    return Optional.of(output.getValue() + directory);
                 }
             } catch (IOException | IllegalArgumentException | FileSystemNotFoundException | SecurityException unknown) {
                 // An output that is no directory, or that cannot be examined, is not known to hold two names as one.

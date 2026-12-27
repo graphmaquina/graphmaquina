@@ -30,7 +30,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
@@ -71,7 +70,7 @@ final class ManifestChecks {
      * The first reason {@code manifest} cannot be trusted, phrased to follow the manifest's own path in a
      * diagnostic, or empty when every claim it makes holds. {@code types} walks the supertypes of a facade.
      */
-    static Optional<String> verify(CompileManifest manifest, Elements elements, Types types) {
+    static Optional<String> distrustReason(CompileManifest manifest, Elements elements, Types types) {
         Optional<String> versions = versions(manifest);
         if (versions.isPresent()) {
             return versions;
@@ -82,7 +81,7 @@ final class ManifestChecks {
         }
         Annotations annotations = new Annotations(elements);
         MemberIndex members = new MemberIndex(elements);
-        for (ExportIndex index : indexes(manifest)) {
+        for (ExportIndex index : manifest.indexes()) {
             Optional<String> problem = index(index, members, annotations, types);
             if (problem.isPresent()) {
                 return problem;
@@ -102,7 +101,7 @@ final class ManifestChecks {
             return Optional.of("was written by StateGraph " + manifest.toolVersion()
                 + ", but this processor is StateGraph " + tool);
         }
-        for (ExportIndex index : indexes(manifest)) {
+        for (ExportIndex index : manifest.indexes()) {
             if (index.schemaVersion() != GenerationFiles.SCHEMA_VERSION) {
                 return Optional.of("carries the index of " + index.compilationId() + " at schema version "
                     + index.schemaVersion() + ", but this processor reads version " + GenerationFiles.SCHEMA_VERSION);
@@ -120,7 +119,7 @@ final class ManifestChecks {
         Set<TypeName> annotationTypes = new HashSet<>();
         Set<TypeName> facades = new HashSet<>();
         Set<TypeName> symbols = new HashSet<>();
-        for (ExportIndex index : indexes(manifest)) {
+        for (ExportIndex index : manifest.indexes()) {
             for (TypeName type : index.annotationTypes()) {
                 if (!annotationTypes.add(type)) {
                     return Optional.of("lists the annotation type " + type + " twice");
@@ -237,12 +236,13 @@ final class ManifestChecks {
             return Optional.of("lists the annotation type " + type
                 + ", which this compilation does not declare as an annotation");
         }
-        Optional<AnnotationMirror> metadata = annotations.find(element.get(), GeneratedVocabulary.class);
+        Optional<Annotations.Values<AnnotationElement.GeneratedVocabulary>> metadata =
+                annotations.vocabulary(element.get());
         if (metadata.isEmpty()) {
             return Optional.of("lists " + type + " as generated vocabulary, but that type carries no"
                 + " @GeneratedVocabulary metadata");
         }
-        Optional<TypeName> machine = typeName(annotations.value(metadata.get(),
+        Optional<TypeName> machine = typeName(metadata.get().value(
                 AnnotationElement.GeneratedVocabulary.MACHINE));
         if (machine.isEmpty()) {
             return Optional.of("lists " + type + ", whose machine this compilation does not declare");
@@ -251,7 +251,7 @@ final class ManifestChecks {
         if (graph.isEmpty()) {
             return Optional.of("lists " + type + ", whose machine " + machine.get() + " it does not describe");
         }
-        for (AnnotationValue peer : annotations.array(metadata.get(),
+        for (AnnotationValue peer : metadata.get().array(
                 AnnotationElement.GeneratedVocabulary.PEER)) {
             Optional<TypeName> name = typeName(peer);
             if (name.isEmpty()) {
@@ -283,31 +283,30 @@ final class ManifestChecks {
             return Optional.of("describes the symbol " + symbol.qualifiedName()
                 + ", which this compilation does not declare");
         }
-        Optional<AnnotationMirror> metadata = annotations.find(element.get(), GeneratedSymbol.class);
+        Optional<Annotations.Values<AnnotationElement.GeneratedSymbol>> metadata = annotations.symbol(element.get());
         if (metadata.isEmpty()) {
             return Optional.of("describes " + symbol.qualifiedName() + " as a generated symbol, but that type"
                 + " carries no @GeneratedSymbol metadata");
         }
-        Optional<TypeName> host = typeName(annotations.value(metadata.get(),
-                AnnotationElement.GeneratedSymbol.HOST));
+        Optional<TypeName> host = typeName(metadata.get().value(AnnotationElement.GeneratedSymbol.HOST));
         Optional<TypeElement> hostType =
                 Optional.ofNullable(CanonicalNames.type(members, symbol.host(), hostPackage));
         if (host.isPresent() && !host.get().equals(symbol.host())) {
             return Optional.of("describes " + symbol.qualifiedName() + " on the host " + symbol.host()
                 + ", but that type names " + host.get());
         }
-        MemberName member =
-                new MemberName(annotations.string(metadata.get(), AnnotationElement.GeneratedSymbol.MEMBER));
+        MemberName member = new MemberName(
+                (String) metadata.get().value(AnnotationElement.GeneratedSymbol.MEMBER).getValue());
         if (!member.equals(symbol.member())) {
             return Optional.of("describes " + symbol.qualifiedName() + " as the member " + symbol.member()
                 + ", but that type names " + member);
         }
-        Set<String> declared = new LinkedHashSet<>();
-        for (AnnotationValue kind : annotations.array(metadata.get(), AnnotationElement.GeneratedSymbol.KINDS)) {
-            declared.add(TypedValues.enumConstant(kind).getSimpleName().toString());
+        Set<SymbolKind> declared = new LinkedHashSet<>();
+        for (AnnotationValue kind : metadata.get().array(AnnotationElement.GeneratedSymbol.KINDS)) {
+            declared.add(TypedValues.enumConstant(kind, SymbolKind.class));
         }
-        if (!declared.equals(names(symbol.kinds()))) {
-            return Optional.of("gives " + symbol.qualifiedName() + " the roles " + names(symbol.kinds())
+        if (!declared.equals(symbol.kinds())) {
+            return Optional.of("gives " + symbol.qualifiedName() + " the roles " + symbol.kinds()
                 + ", but that type declares " + declared);
         }
         if (host.isEmpty() || hostType.isEmpty()) {
@@ -366,22 +365,6 @@ final class ManifestChecks {
             Predicate<Element> wanted) {
         TypeElement type = CanonicalNames.declaring(members, host, declaringType, name, wanted);
         return type != null && members.declared(type, name).stream().anyMatch(wanted);
-    }
-
-    private static Set<String> names(Set<SymbolKind> kinds) {
-        Set<String> names = new LinkedHashSet<>();
-        for (SymbolKind kind : kinds) {
-            names.add(kind.name());
-        }
-        return names;
-    }
-
-    /** The local index first, then the ones the classpath publishes, so a local claim is reported first. */
-    private static List<ExportIndex> indexes(CompileManifest manifest) {
-        List<ExportIndex> indexes = new ArrayList<>();
-        indexes.add(manifest.local());
-        indexes.addAll(manifest.dependencies());
-        return indexes;
     }
 
     /** The canonical name of a type an annotation value or a type argument names. */

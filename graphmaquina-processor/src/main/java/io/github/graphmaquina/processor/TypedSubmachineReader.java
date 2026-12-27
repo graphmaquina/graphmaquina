@@ -108,8 +108,9 @@ final class TypedSubmachineReader {
     private Optional<SubmachineModel> read(TypeElement facade, AnnotationMirror submachine, MachineTypes machine,
             TypeElement childElement, List<OperationModel> operations) {
         int before = diagnostics.errors();
-        Optional<AnnotationValue> declaredState = annotations.find(submachine, Submachine.STATE);
-        if (declaredState.isEmpty() || annotations.find(submachine, Submachine.EXITS).isEmpty()) {
+        Annotations.Values<Submachine> declared = annotations.values(submachine);
+        Optional<AnnotationValue> declaredState = declared.find(Submachine.STATE);
+        if (declaredState.isEmpty() || declared.find(Submachine.EXITS).isEmpty()) {
             // javac refuses a Submachine that omits an element it requires, and leaves that element out.
             return Optional.empty();
         }
@@ -123,9 +124,9 @@ final class TypedSubmachineReader {
         if (!reachable(facade, submachine, child)) {
             return Optional.empty();
         }
-        Optional<AnnotationValue> childValue = single(facade, submachine, Submachine.CHILD);
-        Optional<AnnotationValue> parentValue = single(facade, submachine, Submachine.PARENT);
-        Optional<AnnotationValue> lookupValue = single(facade, submachine, Submachine.PARENT_LOOKUP);
+        Optional<AnnotationValue> childValue = single(facade, submachine, declared, Submachine.CHILD);
+        Optional<AnnotationValue> parentValue = single(facade, submachine, declared, Submachine.PARENT);
+        Optional<AnnotationValue> lookupValue = single(facade, submachine, declared, Submachine.PARENT_LOOKUP);
         if (diagnostics.errors() > before) {
             return Optional.empty();
         }
@@ -142,7 +143,7 @@ final class TypedSubmachineReader {
                 TypedValues.symbol(value).flatMap((TypeMirror lookup) -> symbols.resolve(lookup,
                         Bindings.Role.LOOKUP, machine, Optional.of(child), DiagnosticAnchor.of(facade, submachine,
                                 value))));
-        List<AnnotationMirror> declaredExits = annotations.annotations(submachine, Submachine.EXITS);
+        List<AnnotationMirror> declaredExits = declared.annotations(Submachine.EXITS);
         List<SubmachineModel.Exit> exits = exits(facade, declaredExits, machine, child, state.get(), operations);
         Optional<List<StateName>> terminals = terminals(child);
         if (childOf.isPresent() != childValue.isPresent() || parentOf.isPresent() != parentValue.isPresent()
@@ -180,16 +181,17 @@ final class TypedSubmachineReader {
     }
 
     /**
-     * The one value of {@code element}: none is empty, one is that value, and more is empty after
-     * {@code SG607} at that element.
+     * The one value of {@code element} in {@code declared}, the values of {@code submachine}: none is empty, one is
+     * that value, and more is empty after {@code SG607} at that element.
      */
-    private Optional<AnnotationValue> single(TypeElement facade, AnnotationMirror submachine, Submachine element) {
-        Optional<AnnotationValue> declared = annotations.find(submachine, element);
-        if (declared.isEmpty()) {
+    private Optional<AnnotationValue> single(TypeElement facade, AnnotationMirror submachine,
+            Annotations.Values<Submachine> declared, Submachine element) {
+        Optional<AnnotationValue> array = declared.find(element);
+        if (array.isEmpty()) {
             return Optional.empty();
         }
-        return TypedValues.optional(annotations.values(submachine), element, DiagnosticAnchor.of(facade, submachine,
-                declared.get()), diagnostics);
+        return TypedValues.optional(declared, element, DiagnosticAnchor.of(facade, submachine, array.get()),
+                diagnostics);
     }
 
     /**
@@ -226,8 +228,9 @@ final class TypedSubmachineReader {
             MachineTypes child, StateName state, List<OperationModel> operations) {
         List<SubmachineModel.Exit> exits = new ArrayList<>();
         for (AnnotationMirror exit : declared) {
-            Optional<AnnotationValue> declaredOn = annotations.find(exit, Exit.ON);
-            Optional<AnnotationValue> declaredTransition = annotations.find(exit, Exit.TRANSITION);
+            Annotations.Values<Exit> values = annotations.values(exit);
+            Optional<AnnotationValue> declaredOn = values.find(Exit.ON);
+            Optional<AnnotationValue> declaredTransition = values.find(Exit.TRANSITION);
             if (declaredOn.isEmpty() || declaredTransition.isEmpty()) {
                 // javac refuses an Exit that omits an element it requires, and leaves that element out.
                 continue;
@@ -260,7 +263,7 @@ final class TypedSubmachineReader {
                 continue;
             }
             Optional<List<StateName>> declared = TypedValues.states(
-                    annotations.array(definition, Definition.TERMINALS), child);
+                    annotations.<Definition>values(definition).array(Definition.TERMINALS), child);
             return declared.map((List<StateName> names) ->
                     child.stateNames().stream().filter(names::contains).toList());
         }
@@ -312,7 +315,8 @@ final class TypedSubmachineReader {
     private List<Hop> hops(TypeElement machine) {
         List<Hop> hops = new ArrayList<>();
         for (AnnotationMirror submachine : vocabulary.findAll(machine, VocabularyKind.SUBMACHINE)) {
-            Optional<AnnotationValue> state = annotations.find(submachine, Submachine.STATE);
+            Optional<AnnotationValue> state = annotations.<Submachine>values(submachine)
+                    .find(Submachine.STATE);
             Optional<TypeElement> child = pairs.peerOf(submachine);
             if (!pairs.generatedFor(submachine, machine) || child.isEmpty() || state.isEmpty()
                     || !(state.get().getValue() instanceof VariableElement constant)) {

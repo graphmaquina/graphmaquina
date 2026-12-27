@@ -92,9 +92,10 @@ final class TypedWatchReader {
     private Optional<WatchModel> read(TypeElement facade, AnnotationMirror watch, MachineTypes machine,
             TypeElement peerElement, Set<StateName> states) {
         int before = diagnostics.errors();
-        Optional<AnnotationValue> declaredState = annotations.find(watch, Watch.STATE);
-        Optional<AnnotationValue> declaredPeers = annotations.find(watch, Watch.PEERS);
-        Optional<AnnotationValue> declaredRules = annotations.find(watch, Watch.RULES);
+        Annotations.Values<Watch> values = annotations.values(watch);
+        Optional<AnnotationValue> declaredState = values.find(Watch.STATE);
+        Optional<AnnotationValue> declaredPeers = values.find(Watch.PEERS);
+        Optional<AnnotationValue> declaredRules = values.find(Watch.RULES);
         if (declaredState.isEmpty() || declaredPeers.isEmpty() || declaredRules.isEmpty()) {
             // javac refuses a Watch that omits an element it requires, and leaves that element out.
             return Optional.empty();
@@ -118,7 +119,7 @@ final class TypedWatchReader {
         Optional<Property> peersOf = TypedValues.symbol(declaredPeers.get()).flatMap((TypeMirror property) ->
                 properties.peers(property, machine, peer, DiagnosticAnchor.of(facade, watch, declaredPeers.get())));
         Optional<WatchOwner> owner = owners.read(facade, watch, state.get(), machine, peer);
-        List<AnnotationMirror> declared = annotations.annotations(watch, Watch.RULES);
+        List<AnnotationMirror> declared = values.annotations(Watch.RULES);
         if (declared.isEmpty()) {
             DiagnosticAnchor.of(facade, watch, declaredRules.get()).report(diagnostics, DiagnosticCode.SG404,
                     "the watch of " + state.get() + " declares no rule");
@@ -163,14 +164,15 @@ final class TypedWatchReader {
     private Optional<RuleModel> rule(TypeElement facade, AnnotationMirror rule, MachineTypes machine,
             MachineTypes peer) {
         int before = diagnostics.errors();
-        Optional<AnnotationValue> declaredTransition = annotations.find(rule, When.TRANSITION);
+        Annotations.Values<When> declared = annotations.values(rule);
+        Optional<AnnotationValue> declaredTransition = declared.find(When.TRANSITION);
         if (declaredTransition.isEmpty()) {
             // javac refuses a When that omits the transition it requires, and leaves that element out.
             return Optional.empty();
         }
         List<When> given = new ArrayList<>();
         for (When alternative : ALTERNATIVES) {
-            if (!values(rule, alternative).isEmpty()) {
+            if (!values(declared, alternative).isEmpty()) {
                 given.add(alternative);
             }
         }
@@ -182,7 +184,7 @@ final class TypedWatchReader {
         }
         Optional<TransitionName> executed = TypedValues.transition(declaredTransition.get(), machine);
         When alternative = given.get(0);
-        Optional<AnnotationValue> value = TypedValues.optional(annotations.values(rule), alternative,
+        Optional<AnnotationValue> value = TypedValues.optional(declared, alternative,
                 DiagnosticAnchor.of(facade, rule), diagnostics);
         if (executed.isEmpty() || value.isEmpty()) {
             return Optional.empty();
@@ -211,8 +213,8 @@ final class TypedWatchReader {
     }
 
     /** The values of an array element of {@code rule}, and none when it does not declare that element at all. */
-    private List<AnnotationValue> values(AnnotationMirror rule, When element) {
-        return annotations.find(rule, element).isEmpty() ? List.of() : annotations.array(rule, element);
+    private static List<AnnotationValue> values(Annotations.Values<When> rule, When element) {
+        return rule.find(element).isEmpty() ? List.of() : rule.array(element);
     }
 
     private static RuleKind kind(When alternative) {

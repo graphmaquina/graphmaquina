@@ -57,14 +57,14 @@ final class VariableNames {
         return unique(prefix, MemberName::new, (MemberName candidate) -> !methods.contains(candidate));
     }
 
-    private static <N> N unique(String prefix, Function<String, N> name, Predicate<N> free) {
+    private static <N> N unique(String prefix, Function<String, N> fromText, Predicate<N> free) {
         String candidate = prefix;
         int suffix = 1;
-        while (!SourceVersion.isName(candidate) || !free.test(name.apply(candidate))) {
+        while (!SourceVersion.isName(candidate) || !free.test(fromText.apply(candidate))) {
             suffix++;
             candidate = prefix + suffix;
         }
-        return name.apply(candidate);
+        return fromText.apply(candidate);
     }
 
     /**

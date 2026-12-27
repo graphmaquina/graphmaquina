@@ -107,7 +107,7 @@ final class CompanionScope {
     private record WrittenCompanion(TypeName name, TypeName declaration, Written written) {
 
         /** {@code the companion <simple name> of <declaration>}, as a diagnostic names it. */
-        String described() {
+        String describe() {
             return "the companion " + name.simpleName() + " of " + declaration;
         }
 
@@ -149,7 +149,7 @@ final class CompanionScope {
             Optional<String> taken = earlier.describeTakenBy(simple);
             if (taken.isPresent()) {
                 boolean root = earlier.written().roots().containsKey(simple);
-                diagnostics.error(DiagnosticCode.SG603, earlier.described() + ", written in an earlier round, writes "
+                diagnostics.error(DiagnosticCode.SG603, earlier.describe() + ", written in an earlier round, writes "
                         + taken.get() + ", but in its scope " + simple + " would name the companion " + name + " of "
                         + declaration.getQualifiedName() + ", which this round reserves" + (root
                         ? ", not a package: rename " + declaration.getQualifiedName() + " or the package " + simple
@@ -189,7 +189,7 @@ final class CompanionScope {
                     }
                     boolean root = earlier.written().roots().containsKey(simple);
                     diagnostics.error(DiagnosticCode.SG603,
-                            earlier.described() + ", written in an earlier round, writes "
+                            earlier.describe() + ", written in an earlier round, writes "
                             + taken.get() + ", but in its scope " + simple + " now names the type "
                             + type.getQualifiedName() + ", new in a later round" + (root
                             ? ", not a package: rename that type or the package " + simple : ": rename that type"),

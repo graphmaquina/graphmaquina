@@ -113,7 +113,7 @@ public final class TypedProcessors {
 
         @Override
         public Set<String> getSupportedOptions() {
-            return Set.of(ManifestRegistry.OPTION);
+            return Set.of(ProcessorOption.ANNOTATION_MANIFEST.toString());
         }
 
         @Override

@@ -17,6 +17,7 @@ import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
 
 /**
  * The processors {@link ManifestDiscoveryTest} runs instead of, or beside, the real one. Each is a public static
@@ -69,7 +70,7 @@ public final class ManifestProcessors {
 
         @Override
         public Set<String> getSupportedOptions() {
-            return Set.of(ManifestRegistry.OPTION);
+            return Set.of(ProcessorOption.ANNOTATION_MANIFEST.toString());
         }
 
         @Override
@@ -105,8 +106,9 @@ public final class ManifestProcessors {
                 return;
             }
             for (AnnotationMirror policy : vocabulary.findAll(type, VocabularyKind.STATE_POLICY)) {
-                for (javax.lang.model.element.AnnotationValue state : values.array(policy, StatePolicy.STATE)) {
-                    POLICIES.add(TypedValues.enumConstant(state).getSimpleName().toString());
+                for (javax.lang.model.element.AnnotationValue state : values.<StatePolicy>values(policy)
+                        .array(StatePolicy.STATE)) {
+                    POLICIES.add(((VariableElement) state.getValue()).getSimpleName().toString());
                 }
             }
             recordActionsOfMembers(values, vocabulary, type);
@@ -124,7 +126,8 @@ public final class ManifestProcessors {
         private static void recordActionsOfMethod(Annotations values, VocabularyRegistry vocabulary,
                 ExecutableElement method) {
             for (AnnotationMirror transition : vocabulary.findAll(method, VocabularyKind.TRANSITION)) {
-                for (javax.lang.model.element.AnnotationValue action : values.array(transition, Transition.ACTION)) {
+                for (javax.lang.model.element.AnnotationValue action : values.<Transition>values(transition)
+                        .array(Transition.ACTION)) {
                     ACTIONS.add(TypedValues.classLiteral(action).toString());
                 }
             }

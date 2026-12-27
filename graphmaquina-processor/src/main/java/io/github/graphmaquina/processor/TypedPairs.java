@@ -81,7 +81,8 @@ final class TypedPairs {
         if (mirror.isEmpty()) {
             return new Peers(mirror, Map.of(), Set.of());
         }
-        for (AnnotationValue value : annotations.array(mirror.get(), AnnotationElement.GraphPeers.VALUE)) {
+        Annotations.Values<AnnotationElement.GraphPeers> pairs = annotations.values(mirror.get());
+        for (AnnotationValue value : pairs.array(AnnotationElement.GraphPeers.VALUE)) {
             Optional<TypeElement> peer = element(value);
             if (peer.isEmpty()) {
                 // javac has already refused a value it could not read as the machine the element declares.
@@ -178,20 +179,18 @@ final class TypedPairs {
 
     /** The one peer the pair of {@code declared} names, or empty when it names none or several. Reports nothing. */
     Optional<TypeElement> peerOf(AnnotationMirror declared) {
-        List<AnnotationValue> pair = annotations.array(metadata(declared),
-                AnnotationElement.GeneratedVocabulary.PEER);
+        List<AnnotationValue> pair = metadata(declared).array(AnnotationElement.GeneratedVocabulary.PEER);
         return pair.size() == 1 ? element(pair.get(0)) : Optional.empty();
     }
 
     /** The machine the vocabulary {@code declared} was generated for, as its metadata names it. */
     private TypeMirror machine(AnnotationMirror declared) {
-        return TypedValues.classLiteral(annotations.value(metadata(declared),
+        return TypedValues.classLiteral(metadata(declared).value(
                 AnnotationElement.GeneratedVocabulary.MACHINE));
     }
 
-    private AnnotationMirror metadata(AnnotationMirror declared) {
-        TypeElement declaration = (TypeElement) declared.getAnnotationType().asElement();
-        return annotations.find(declaration, GeneratedVocabulary.class).orElseThrow();
+    private Annotations.Values<AnnotationElement.GeneratedVocabulary> metadata(AnnotationMirror declared) {
+        return annotations.vocabulary((TypeElement) declared.getAnnotationType().asElement()).orElseThrow();
     }
 
     /** The type {@code value} names, or empty when javac could not read it as a declared type. */

@@ -73,7 +73,7 @@ final class TypedTransitions {
      * {@code machine}.
      */
     Optional<TransitionName> identifier(AnnotationMirror mirror, MachineTypes machine) {
-        return annotations.find(mirror, Transition.ID)
+        return annotations.<Transition>values(mirror).find(Transition.ID)
                 .flatMap((AnnotationValue value) -> TypedValues.transition(value, machine));
     }
 
@@ -221,8 +221,9 @@ final class TypedTransitions {
      */
     private List<AnnotationValue> propagates(Binding guard) {
         return annotations.find(guard.method(), GraphGuard.class)
-                .map((AnnotationMirror marker) -> classValues(annotations.array(marker,
-                        AnnotationElement.GraphGuard.PROPAGATES)))
+                .map((AnnotationMirror marker) -> classValues(
+                        annotations.<AnnotationElement.GraphGuard>values(marker)
+                                .array(AnnotationElement.GraphGuard.PROPAGATES)))
                 .orElse(List.of());
     }
 

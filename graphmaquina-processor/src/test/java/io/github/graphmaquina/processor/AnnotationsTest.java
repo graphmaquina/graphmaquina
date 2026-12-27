@@ -26,7 +26,7 @@ class AnnotationsTest {
                             .getAnnotationMirrors().get(0);
                     Annotations annotations = new Annotations(environment.getElementUtils());
                     refusals.add(assertThrows(IllegalArgumentException.class,
-                            () -> annotations.value(annotation, Definition.TERMINALS)).getMessage());
+                            () -> annotations.<Definition>values(annotation).value(Definition.TERMINALS)).getMessage());
                 }));
 
         assertEquals(List.of("java.lang.SuppressWarnings has no element terminals"), refusals, result.describe());

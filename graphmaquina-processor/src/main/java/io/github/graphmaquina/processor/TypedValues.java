@@ -27,13 +27,14 @@ final class TypedValues {
     private TypedValues() { }
 
     /**
-     * The enum constant {@code value} holds.
+     * The constant of {@code type}, an enum of the library, that {@code value} holds.
      *
-     * @throws IllegalArgumentException if the element it comes from is not declared with an enum type
+     * @throws IllegalArgumentException if the element it comes from is not declared with an enum type, or if
+     *     {@code type} has no such constant
      */
-    static VariableElement enumConstant(AnnotationValue value) {
+    static <E extends Enum<E>> E enumConstant(AnnotationValue value, Class<E> type) {
         if (value.getValue() instanceof VariableElement constant) {
-            return constant;
+            return Enum.valueOf(type, constant.getSimpleName().toString());
         }
         throw new IllegalArgumentException("the annotation value " + value + " is not an enum constant");
     }
@@ -83,17 +84,18 @@ final class TypedValues {
         return constants(values, machine.transitionsElement(), TransitionName::new);
     }
 
-    private static <N> Optional<N> constant(AnnotationValue value, TypeElement declaring, Function<String, N> name) {
+    private static <N> Optional<N> constant(AnnotationValue value, TypeElement declaring,
+            Function<String, N> fromText) {
         return value.getValue() instanceof VariableElement constant
                 && constant.getEnclosingElement().equals(declaring)
-                ? Optional.of(name.apply(constant.getSimpleName().toString())) : Optional.empty();
+                ? Optional.of(fromText.apply(constant.getSimpleName().toString())) : Optional.empty();
     }
 
     private static <N> Optional<List<N>> constants(List<AnnotationValue> values, TypeElement declaring,
-            Function<String, N> name) {
+            Function<String, N> fromText) {
         List<N> names = new ArrayList<>();
         for (AnnotationValue value : values) {
-            Optional<N> read = constant(value, declaring, name);
+            Optional<N> read = constant(value, declaring, fromText);
             if (read.isEmpty()) {
                 return Optional.empty();
             }

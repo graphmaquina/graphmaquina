@@ -82,7 +82,7 @@ final class TypedChecks {
         for (ExecutableElement method : declared) {
             Optional<AnnotationMirror> check = own(method, VocabularyKind.CHECK, facade).stream().findFirst();
             Optional<AnnotationValue> id = check.flatMap((AnnotationMirror mirror) ->
-                    annotations.find(mirror, Check.ID));
+                    annotations.<Check>values(mirror).find(Check.ID));
             Optional<TransitionName> identifier = id.flatMap((AnnotationValue value) ->
                     TypedValues.transition(value, types));
             if (identifier.isEmpty()) {
@@ -140,7 +140,8 @@ final class TypedChecks {
     boolean declaredOnAMethod(TypeElement facade, TransitionName identifier, MachineTypes types) {
         for (ExecutableElement method : ElementFilter.methodsIn(facade.getEnclosedElements())) {
             for (AnnotationMirror transition : own(method, VocabularyKind.TRANSITION, facade)) {
-                Optional<TransitionName> named = annotations.find(transition, Transition.ID)
+                Optional<TransitionName> named = annotations.<Transition>values(transition)
+                        .find(Transition.ID)
                         .flatMap((AnnotationValue value) -> TypedValues.transition(value, types));
                 if (named.isPresent() && named.get().equals(identifier)) {
                     return true;
@@ -155,9 +156,8 @@ final class TypedChecks {
         List<AnnotationMirror> own = new ArrayList<>();
         for (AnnotationMirror mirror : vocabulary.findAll(element, kind)) {
             TypeElement declaration = (TypeElement) mirror.getAnnotationType().asElement();
-            AnnotationMirror metadata = annotations.find(declaration, GeneratedVocabulary.class).orElseThrow();
-            TypeMirror machine = TypedValues.classLiteral(annotations.value(metadata,
-                    AnnotationElement.GeneratedVocabulary.MACHINE));
+            TypeMirror machine = TypedValues.classLiteral(annotations.vocabulary(declaration).orElseThrow()
+                    .value(AnnotationElement.GeneratedVocabulary.MACHINE));
             if (machine instanceof DeclaredType declared && declared.asElement().equals(facade)) {
                 own.add(mirror);
             }

@@ -11,6 +11,7 @@ import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.MachineHeaders;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.MachineOutlineValidator;
@@ -21,6 +22,7 @@ import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.Binding;
+import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.RecoveryModel;
@@ -93,12 +95,12 @@ final class StructuralChecks {
                 constants(transitionsElement, TransitionName::new)));
     }
 
-    /** The constants of an enum, each named by {@code name}, in the order it declares them. */
-    private static <N> List<N> constants(TypeElement type, Function<String, N> name) {
+    /** The constants of an enum, each made what {@code fromText} makes of its name, in the order it declares them. */
+    private static <N> List<N> constants(TypeElement type, Function<String, N> fromText) {
         List<N> names = new ArrayList<>();
         for (Element member : type.getEnclosedElements()) {
             if (member.getKind() == ElementKind.ENUM_CONSTANT) {
-                names.add(name.apply(member.getSimpleName().toString()));
+                names.add(fromText.apply(member.getSimpleName().toString()));
             }
         }
         return names;
@@ -178,7 +180,7 @@ final class StructuralChecks {
      */
     void checkInheritedOperations(TypeElement facade) {
         for (ExecutableElement method : signatures.inheritedAbstract(facade, BUILT_IN)) {
-            String from = ((TypeElement) method.getEnclosingElement()).getQualifiedName().toString();
+            TypeName from = ElementNames.type((TypeElement) method.getEnclosingElement());
             Optional<ExecutableElement> builtIn = signatures.redeclared(method, facade, BUILT_IN);
             if (builtIn.isPresent()) {
                 String owner = ((TypeElement) builtIn.get().getEnclosingElement()).getSimpleName() + "."
@@ -448,11 +450,12 @@ final class StructuralChecks {
 
     /**
      * SG504 for the first instance method of the facade of {@code model} that the static method {@code declared} of its
-     * companion, which takes {@code parameters} and is described as taking {@code takes}, would clash with: at the
-     * first such method the facade declares, or else at the facade, naming the interface it inherits the first one
-     * from. Nothing when none clashes.
+     * companion, which takes {@code parameters} and is described as taking {@code takenDescription}, would clash with:
+     * at the first such method the facade declares, or else at the facade, naming the interface it inherits the first
+     * one from. Nothing when none clashes.
      */
-    private void refuseClash(MachineModel model, CompanionMethod declared, List<TypeMirror> parameters, String takes) {
+    private void refuseClash(MachineModel model, CompanionMethod declared, List<TypeMirror> parameters,
+            String takenDescription) {
         TypeElement facade = model.types().facade();
         MemberName name = new MemberName(declared.toString());
         List<ExecutableElement> clashing = signatures.clashing(facade, name, parameters);
@@ -464,13 +467,14 @@ final class StructuralChecks {
         for (ExecutableElement method : clashing) {
             if (method.getEnclosingElement().equals(facade)) {
                 diagnostics.error(DiagnosticCode.SG504, factory + " is the static " + factory + " " + companion
-                        + " declares, which takes " + takes + ": give the method another name", method);
+                        + " declares, which takes " + takenDescription + ": give the method another name", method);
                 return;
             }
         }
         diagnostics.error(DiagnosticCode.SG504, facade.getSimpleName() + " inherits " + factory + " from "
                 + ((TypeElement) clashing.get(0).getEnclosingElement()).getQualifiedName() + ", but " + companion
-                + " declares a static " + factory + ", which takes " + takes + ": give that method another name",
+                + " declares a static " + factory + ", which takes " + takenDescription
+                + ": give that method another name",
                 facade);
     }
 

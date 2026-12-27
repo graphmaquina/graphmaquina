@@ -50,7 +50,8 @@ class DiagnosticsTest {
             starts.add(diagnostics.sourceStart(DiagnosticAnchor.of(type)));
             starts.add(diagnostics.sourceStart(DiagnosticAnchor.of(type, annotation)));
             starts.add(diagnostics.sourceStart(DiagnosticAnchor.of(type, annotation,
-                    new Annotations(environment.getElementUtils()).value(annotation, Container.VALUE))));
+                    new Annotations(environment.getElementUtils()).<Container>values(annotation)
+                            .value(Container.VALUE))));
         }));
 
         assertEquals(List.of(OptionalLong.empty(), OptionalLong.empty(),

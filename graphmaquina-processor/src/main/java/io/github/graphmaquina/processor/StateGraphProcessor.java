@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.annotation.processing.RoundEnvironment;
@@ -119,12 +120,13 @@ public final class StateGraphProcessor extends AbstractProcessor {
     private Set<TypeName> handed;
     private Set<TypeName> deferred;
     private Set<TypeName> deferredSets;
-    private Map<TypeName, String> generated;
+    private Map<TypeName, Emitted> generated;
     private Set<TypeName> verified;
 
     @Override
     public Set<String> getSupportedOptions() {
-        return Set.of(ManifestRegistry.OPTION);
+        return Stream.of(ProcessorOption.values()).map(ProcessorOption::toString)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -271,7 +273,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
             return;
         }
         reportedManifest = true;
-        manifests.failure().ifPresent((String reason) -> diagnostics.error(DiagnosticCode.SG602, reason));
+        manifests.failureReason().ifPresent((String reason) -> diagnostics.error(DiagnosticCode.SG602, reason));
     }
 
     /**
@@ -327,7 +329,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
                     + " implicitly, from the source path, so pass every source of the compilation to javac", set);
             return Optional.empty();
         }
-        Optional<String> unlisted = manifests.isListed(name) ? Optional.empty() : missingIndex.unlisted(machine);
+        Optional<String> unlisted = manifests.isListed(name) ? Optional.empty() : missingIndex.unlistedReason(machine);
         if (unlisted.isPresent()) {
             diagnostics.error(DiagnosticCode.SG602,
                     set.getQualifiedName() + " holds " + name + ", but " + name + unlisted.get(),
@@ -456,9 +458,9 @@ public final class StateGraphProcessor extends AbstractProcessor {
      * for makes it another one.
      */
     private void write(TypeName qualifiedName, Emitted companion, TypeElement origin) {
-        String ahead = generated.putIfAbsent(qualifiedName, companion.source());
+        Emitted ahead = generated.putIfAbsent(qualifiedName, companion);
         if (ahead != null) {
-            if (!ahead.equals(companion.source())) {
+            if (!ahead.source().equals(companion.source())) {
                 diagnostics.error(DiagnosticCode.SG599, "could not write " + qualifiedName + " again: a type it depends"
                         + " on came after it was written", origin);
             }

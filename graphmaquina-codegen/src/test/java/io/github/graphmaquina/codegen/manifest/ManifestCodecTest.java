@@ -549,6 +549,21 @@ class ManifestCodecTest {
         assertEquals(manifest, ManifestCodec.readCompile(file));
     }
 
+    /** The index of the compilation itself comes first, so what is reported of an index starts with its own. */
+    @Test
+    void aCompileManifestListsItsOwnIndexAndItsAnnotationTypesBeforeTheOnesOfItsClasspath() {
+        ExportIndex local = new ExportIndex(2, TOOL, DEMO, new GenerationModel(List.of(), List.of()),
+            List.of(new TypeName("fx.Own"), new TypeName("fx.Shared")));
+        ExportIndex dependency = new ExportIndex(2, TOOL, new CompilationId("fx:peer:main"),
+            new GenerationModel(List.of(), List.of()), List.of(new TypeName("fx.Shared"), new TypeName("ax.Peer")));
+        CompileManifest manifest = new CompileManifest(2, TOOL, local, List.of(dependency),
+            Path.of("processor-inventory.json"), List.of());
+
+        assertEquals(List.of(local, dependency), manifest.indexes());
+        assertEquals(List.of(new TypeName("fx.Own"), new TypeName("fx.Shared"), new TypeName("ax.Peer")),
+            List.copyOf(manifest.annotationTypes()));
+    }
+
     @Test
     void rejectsOwnedSourcePathEscapingRootOnWrite() {
         ExportIndex local = new ExportIndex(2, TOOL, DEMO, new GenerationModel(List.of(), List.of()), List.of());

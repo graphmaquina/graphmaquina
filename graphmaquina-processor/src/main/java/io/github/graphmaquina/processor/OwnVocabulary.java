@@ -42,9 +42,8 @@ final class OwnVocabulary {
             return true;
         }
         TypeElement declaration = (TypeElement) mirror.getAnnotationType().asElement();
-        AnnotationMirror metadata = annotations.find(declaration, GeneratedVocabulary.class).orElseThrow();
-        TypeMirror machine = TypedValues.classLiteral(annotations.value(metadata,
-                AnnotationElement.GeneratedVocabulary.MACHINE));
+        TypeMirror machine = TypedValues.classLiteral(annotations.vocabulary(declaration).orElseThrow()
+                .value(AnnotationElement.GeneratedVocabulary.MACHINE));
         DiagnosticAnchor.of(element, mirror).report(diagnostics, DiagnosticCode.SG606, declaration.getQualifiedName()
                 + " is the vocabulary of " + machine + ", not of " + facade.getQualifiedName());
         return false;
