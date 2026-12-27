@@ -42,7 +42,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -99,11 +98,7 @@ class AutomaticChainCompositionTest {
 
         /** Identified by its number, which the id writes after {@code j}. */
         Job(int number, JobStatus status) {
-            this("j" + number, status);
-        }
-
-        Job(String id, JobStatus status) {
-            this.id = id;
+            this.id = "j" + number;
             this.status = status;
         }
 
@@ -120,11 +115,7 @@ class AutomaticChainCompositionTest {
 
         /** Identified by its number, which the id writes after {@code b}. */
         Board(int number, Job... jobs) {
-            this("b" + number, jobs);
-        }
-
-        Board(String id, Job... jobs) {
-            this.id = id;
+            this.id = "b" + number;
             for (Job job : jobs) {
                 this.jobs.add(job);
                 job.board = Optional.of(this);
@@ -136,7 +127,6 @@ class AutomaticChainCompositionTest {
 
     /** A lot and its seal, two states of one entity. */
     @Getter(AccessLevel.PACKAGE)
-    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Lot {
 
         private final String id;
@@ -145,7 +135,7 @@ class AutomaticChainCompositionTest {
 
         /** Identified by its number, which the id writes after {@code l}. */
         Lot(int number) {
-            this("l" + number);
+            this.id = "l" + number;
         }
 
         void setStage(LotStage stage) { this.stage = stage; }

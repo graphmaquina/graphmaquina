@@ -29,7 +29,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
@@ -73,7 +72,6 @@ class SubmachineRecoveryTest {
 
     /** A job: its id and its state. */
     @Getter(AccessLevel.PACKAGE)
-    @AllArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Job {
 
         private final String id;
@@ -81,7 +79,8 @@ class SubmachineRecoveryTest {
 
         /** Identified by its number, which the id writes after {@code j}. */
         Job(int number, JobState state) {
-            this("j" + number, state);
+            this.id = "j" + number;
+            this.state = state;
         }
 
         void setState(JobState state) { this.state = state; }
@@ -103,11 +102,7 @@ class SubmachineRecoveryTest {
 
         /** Identified by its number, which the id writes after {@code b}. */
         Batch(int number, BatchState state) {
-            this("b" + number, state);
-        }
-
-        Batch(String id, BatchState state) {
-            this.id = id;
+            this.id = "b" + number;
             this.state = state;
         }
 

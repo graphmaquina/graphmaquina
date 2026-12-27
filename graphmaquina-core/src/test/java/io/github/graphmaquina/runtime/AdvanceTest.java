@@ -106,11 +106,7 @@ class AdvanceTest {
 
         /** Identified by its number, which the id writes after {@code l}. */
         Lane(int number, LaneStatus status) {
-            this("l" + number, status);
-        }
-
-        Lane(String id, LaneStatus status) {
-            this.id = id;
+            this.id = "l" + number;
             this.status = status;
         }
 
@@ -130,11 +126,7 @@ class AdvanceTest {
 
         /** Identified by its number, which the id writes after {@code h}. */
         Holder(int number, HolderStatus status, Lane lane) {
-            this("h" + number, status, lane);
-        }
-
-        Holder(String id, HolderStatus status, Lane lane) {
-            this.id = id;
+            this.id = "h" + number;
             this.status = status;
             this.lane = lane;
         }

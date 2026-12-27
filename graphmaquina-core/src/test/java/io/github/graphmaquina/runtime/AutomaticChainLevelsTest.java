@@ -90,7 +90,6 @@ class AutomaticChainLevelsTest {
 
     /** A relay: an id, its level and the relay it answers. */
     @Getter(AccessLevel.PACKAGE)
-    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Relay {
 
         private final String id;
@@ -99,7 +98,7 @@ class AutomaticChainLevelsTest {
 
         /** Identified by its number, which the id writes after {@code r}. */
         Relay(int number) {
-            this("r" + number);
+            this.id = "r" + number;
         }
 
         void setLevel(Level level) { this.level = level; }

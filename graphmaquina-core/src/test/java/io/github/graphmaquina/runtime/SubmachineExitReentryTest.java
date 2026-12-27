@@ -693,7 +693,6 @@ class SubmachineExitReentryTest {
     }
 
     /** A token, its stamp, and how many times its exit SERVE has run. */
-    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Token {
         private final String name;
         private final Stamp stamp;
@@ -702,7 +701,8 @@ class SubmachineExitReentryTest {
 
         /** Identified by its number, which the id writes after {@code t}. */
         Token(int number, Stamp stamp) {
-            this("t" + number, stamp);
+            this.name = "t" + number;
+            this.stamp = stamp;
         }
 
         @Override
@@ -718,14 +718,13 @@ class SubmachineExitReentryTest {
     }
 
     /** A stamp. */
-    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Stamp {
         private final String name;
         private StampState state = StampState.STAMPED;
 
         /** Identified by its number, which the id writes after {@code s}. */
         Stamp(int number) {
-            this("s" + number);
+            this.name = "s" + number;
         }
 
         @Override
@@ -772,7 +771,6 @@ class SubmachineExitReentryTest {
     }
 
     /** A member with its own state and its leaf's, and the holding it belongs to. */
-    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Member {
         private final String id;
         private MemberState state = MemberState.READY;
@@ -781,7 +779,7 @@ class SubmachineExitReentryTest {
 
         /** Identified by its number, which the id writes after {@code m}. */
         Member(int number) {
-            this("m" + number);
+            this.id = "m" + number;
         }
 
         @Override

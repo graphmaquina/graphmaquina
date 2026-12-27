@@ -60,11 +60,7 @@ class AutomaticChainLimitTest {
 
         /** Identified by its number, which the id writes after {@code c}. */
         Climber(int number, Rung rung) {
-            this("c" + number, rung);
-        }
-
-        Climber(String id, Rung rung) {
-            this.id = id;
+            this.id = "c" + number;
             this.rung = rung;
         }
 

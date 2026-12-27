@@ -89,11 +89,7 @@ class SubmachineBindingTest {
 
         /** Identified by its number, which the id writes after {@code l}. */
         Ledger(int number, LedgerStatus status) {
-            this("l" + number, status);
-        }
-
-        Ledger(String id, LedgerStatus status) {
-            this.id = id;
+            this.id = "l" + number;
             this.status = status;
         }
 

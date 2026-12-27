@@ -351,7 +351,6 @@ class ResolveFailureTest {
     enum ReviewStep { APPROVE }
 
     /** An entity two machines govern, one its stage and one its review, whose equals and hashCode throw. */
-    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class Ticket {
 
         private final String id;
@@ -360,7 +359,7 @@ class ResolveFailureTest {
 
         /** Identified by its number, which the id writes after {@code t}. */
         Ticket(int number) {
-            this("t" + number);
+            this.id = "t" + number;
         }
 
         @Override

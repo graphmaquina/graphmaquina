@@ -111,11 +111,7 @@ class EligibilityLogTest {
 
         /** Identified by its number, which the id writes after {@code T-}. */
         Ticket(int number, Optional<String> title) {
-            this("T-" + number, title);
-        }
-
-        Ticket(String id, Optional<String> title) {
-            this.id = id;
+            this.id = "T-" + number;
             this.title = title;
         }
 

@@ -62,7 +62,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
-import lombok.AllArgsConstructor;
 import lombok.Getter;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -93,7 +92,6 @@ class NestedCheckTest {
 
     /** A folder and the doc it holds while it is FILING. */
     @Getter
-    @AllArgsConstructor
     static final class Folder {
 
         private final String id;
@@ -102,7 +100,9 @@ class NestedCheckTest {
 
         /** Identified by its number, which the id writes after {@code f}. */
         Folder(int number, FolderStatus status, Doc doc) {
-            this("f" + number, status, doc);
+            this.id = "f" + number;
+            this.status = status;
+            this.doc = doc;
         }
 
         void setStatus(FolderStatus status) { this.status = status; }

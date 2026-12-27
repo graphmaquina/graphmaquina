@@ -17,11 +17,7 @@ public final class Account {
 
     /** Identified by its number, which the id writes after {@code a}. */
     public Account(int number, AccountStatus status) {
-        this("a" + number, status);
-    }
-
-    public Account(String id, AccountStatus status) {
-        this.id = id;
+        this.id = "a" + number;
         this.status = status;
     }
 

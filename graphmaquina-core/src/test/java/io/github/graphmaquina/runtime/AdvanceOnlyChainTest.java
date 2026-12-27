@@ -99,11 +99,7 @@ class AdvanceOnlyChainTest {
 
         /** Identified by its number, which the id writes after {@code d}. */
         Desk(int number, Account... accounts) {
-            this("d" + number, accounts);
-        }
-
-        Desk(String id, Account... accounts) {
-            this.id = id;
+            this.id = "d" + number;
             this.accounts.addAll(List.of(accounts));
         }
 

@@ -65,11 +65,7 @@ class AutomaticChainAsyncTest {
 
         /** Identified by its number, which the id writes after {@code r}. */
         Runner(int number) {
-            this("r" + number);
-        }
-
-        Runner(String id) {
-            this.id = id;
+            this.id = "r" + number;
         }
 
         void setLeg(Leg leg) { this.leg = leg; }

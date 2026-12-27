@@ -84,7 +84,6 @@ class AutomaticChainTest {
 
     /** A task: an id and its status. */
     @Getter(AccessLevel.PACKAGE)
-    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Task {
 
         private final String id;
@@ -92,7 +91,7 @@ class AutomaticChainTest {
 
         /** Identified by its number, which the id writes after {@code t}. */
         Task(int number) {
-            this("t" + number);
+            this.id = "t" + number;
         }
 
         void setStatus(TaskStatus status) { this.status = status; }
