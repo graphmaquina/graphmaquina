@@ -102,8 +102,8 @@ class SubmachineStructureTest {
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = PageStatus.DONE, transition = COMPLETE))
                 """);
-        sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS), ", onFailure = COMPLETE,\n"
-                + "        recoveries = @DocsGraph.Recovery(kind = Lost.class, transition = COMPLETE)"));
+        sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
+                EdgeElements.EXIT_AS_ROUTES));
         sources.put(new TypeName("fx.Lost"), """
                 package fx;
                 import io.github.graphmaquina.api.FailureKind;

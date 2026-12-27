@@ -8,7 +8,6 @@ import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.processor.DefaultHookFixtures.DefaultHook;
-import io.github.graphmaquina.processor.DefaultHookFixtures.EdgeElements;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;

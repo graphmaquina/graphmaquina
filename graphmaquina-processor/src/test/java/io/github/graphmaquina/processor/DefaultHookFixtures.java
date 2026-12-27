@@ -29,24 +29,6 @@ final class DefaultHookFixtures {
         private final String element;
     }
 
-    /** What the edge of {@code PUBLISH} declares after its action. */
-    @Getter
-    @RequiredArgsConstructor
-    enum EdgeElements {
-
-        NONE(""),
-        EMPTY_HOOK(", afterCommit = {}"),
-        NOTIFIED(FacadeTexts.NOTIFIED_HOOK),
-        NOTIFIED_TWICE(", afterCommit = {DocActionsRefs.Notified.class, DocActionsRefs.Notified.class}"),
-        NOTIFIED_AND_FAILURE_ROUTE(FacadeTexts.NOTIFIED_HOOK + ", onFailure = RETURN"),
-        GUARD(", guards = DocActionsRefs.Approved.class"),
-
-        /** Two guards of one member name, the second of a host the test adds to the sources. */
-        GUARDS_OF_ONE_NAME(", guards = {DocActionsRefs.Approved.class, ReviewsRefs.Approved.class}");
-
-        private final String elements;
-    }
-
     private DefaultHookFixtures() { }
 
     static Map<TypeName, String> sources(DefaultHook defaultHook, EdgeElements publish) {
@@ -56,13 +38,7 @@ final class DefaultHookFixtures {
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "review first")
             @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish or return")
             @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
-            """.formatted(defaultHook.element())), new FacadeMembers("""
-                @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,
-                    action = DocActionsRefs.Publish.class%s)
-                Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-            """.formatted(publish.elements())));
+            """.formatted(defaultHook.element())), TypedFixtures.operations(publish));
         sources.put(FxTypes.RECORDER, """
             package fx;
             import io.github.graphmaquina.annotation.GraphHook;

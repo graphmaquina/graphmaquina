@@ -216,7 +216,7 @@ class OperationInputProcessorTest {
         String announce = "    @DocsGraph.Transition(id = AUTO_PUBLISH, from = DRAFT, to = PUBLISHED,"
                 + " action = DocActionsRefs.Publish.class, guards = DocActionsRefs.Eligible.class)\n"
                 + "    Outcome<Doc, DocStatus, DocTransition> announce(Doc doc);\n";
-        String docs = Fixtures.withPublishElements(src.get(FxTypes.DOCS), ", guards = DocActionsRefs.Eligible.class")
+        String docs = Fixtures.withPublishElements(src.get(FxTypes.DOCS), EdgeElements.GUARD_ELIGIBLE)
                 .replace("    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc, external.Verdict value);\n",
                         "    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc, external.Verdict value);\n"
                                 + announce);

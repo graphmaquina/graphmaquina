@@ -40,7 +40,7 @@ class TypedCheckDiagnosticsTest {
         sources.put(FxTypes.UNAVAILABLE, Fixtures.PACKAGE
                 + "public record Unavailable() implements io.github.graphmaquina.api.FailureKind { }\n");
         String docs = Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
-                ", recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = FAIL)");
+                EdgeElements.FAIL_AS_RECOVERY);
         sources.put(FxTypes.DOCS, docs
                 .replace(FacadeTexts.ENDS_PUBLISHED, "terminals = {PUBLISHED, FAILED}")
                 .replace(FacadeTexts.DECLARATION,
@@ -96,7 +96,7 @@ class TypedCheckDiagnosticsTest {
         Map<TypeName, String> sources = minimal(Parameters.ENTITY,
                 check(TypedFixtures.PUBLISH, CAN_PUBLISH, Parameters.ENTITY));
         sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
-                ", failsOn = Exception.class"));
+                EdgeElements.FAILS_ON_EXCEPTION));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

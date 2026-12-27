@@ -353,11 +353,12 @@ final class Fixtures {
     }
 
     /**
-     * {@code docs}, a facade of {@link TypedFixtures}, with {@code elements}, which start with a comma, after the
-     * action {@code publish} of its edge.
+     * {@code docsSource}, a facade of {@link TypedFixtures}, with {@code elements} after the action {@code publish} of
+     * its edge.
      */
-    static String withPublishElements(String docs, String elements) {
-        return docs.replace(FacadeTexts.PUBLISH_ACTION + ")", FacadeTexts.PUBLISH_ACTION + elements + ")");
+    static String withPublishElements(String docsSource, EdgeElements elements) {
+        return docsSource.replace(FacadeTexts.PUBLISH_ACTION + ")",
+                FacadeTexts.PUBLISH_ACTION + elements.elements() + ")");
     }
 
     /** The shop domain, whose orders are paid with {@link #SHOP_CHARGE}. */

@@ -21,7 +21,7 @@ class TypedTimeoutTest {
     @Test
     void keepsANanosecondOfTimeout() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                TypedFixtures.archive(", timeout = @Timeout(nanos = 1)")));
+                TypedFixtures.archive(EdgeElements.NANOSECOND_TIMEOUT)));
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(".timeout(Duration.parse(\"PT0.000000001S\"))"),
@@ -31,7 +31,7 @@ class TypedTimeoutTest {
     @Test
     void keepsTheLongestTimeoutTheDurationHolds() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                TypedFixtures.archive(", timeout = @Timeout(seconds = Long.MAX_VALUE, nanos = 999999999)")));
+                TypedFixtures.archive(EdgeElements.LONGEST_TIMEOUT)));
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME)
@@ -42,7 +42,7 @@ class TypedTimeoutTest {
     @Test
     void refusesATimeoutOfZero() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                TypedFixtures.archive(", timeout = @Timeout")));
+                TypedFixtures.archive(EdgeElements.ZERO_TIMEOUT)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG511), result.describe());
@@ -51,7 +51,7 @@ class TypedTimeoutTest {
     @Test
     void refusesANegativeTimeout() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                TypedFixtures.archive(", timeout = @Timeout(seconds = -1)")));
+                TypedFixtures.archive(EdgeElements.NEGATIVE_TIMEOUT)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG511), result.describe());
@@ -60,13 +60,13 @@ class TypedTimeoutTest {
     @Test
     void refusesANanosecondAdjustmentOutOfRange() {
         Compilation.Result above = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                TypedFixtures.archive(", timeout = @Timeout(seconds = 1, nanos = 1000000000)")));
+                TypedFixtures.archive(EdgeElements.TIMEOUT_WITH_A_SECOND_OF_NANOS)));
 
         assertFalse(above.success(), above.describe());
         assertTrue(above.hasError(DiagnosticCode.SG511), above.describe());
 
         Compilation.Result below = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                TypedFixtures.archive(", timeout = @Timeout(seconds = 1, nanos = -1)")));
+                TypedFixtures.archive(EdgeElements.TIMEOUT_WITH_NEGATIVE_NANOS)));
 
         assertFalse(below.success(), below.describe());
         assertTrue(below.hasError(DiagnosticCode.SG511), below.describe());
@@ -82,7 +82,7 @@ class TypedTimeoutTest {
         assertThrows(ArithmeticException.class, () -> Duration.ofSeconds(Long.MAX_VALUE, 1_000_000_000));
 
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                TypedFixtures.archive(", timeout = @Timeout(seconds = Long.MAX_VALUE, nanos = 1000000000)")));
+                TypedFixtures.archive(EdgeElements.OVERFLOWING_TIMEOUT)));
 
         assertFalse(result.success(), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG511
@@ -94,14 +94,7 @@ class TypedTimeoutTest {
     @Test
     void refusesATimeoutOnASynchronousAction() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                new FacadeMembers("""
-                    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Publish.class,
-                        timeout = @Timeout(seconds = 1))
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """)));
+                TypedFixtures.operations(EdgeElements.ONE_SECOND_TIMEOUT)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG507), result.describe());

@@ -345,7 +345,7 @@ class TypedCheckGenerationTest {
     private static Map<TypeName, String> primitive() {
         Map<TypeName, String> sources = withCheck("Doc doc, int value");
         sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
-                ", guards = DocActionsRefs.Observe.class"));
+                EdgeElements.GUARD_OBSERVE));
         sources.put(FxTypes.DOC_ACTIONS, INPUT_HOST);
         sources.put(FxTypes.CONSUMER, INPUT_CONSUMER);
         return sources;

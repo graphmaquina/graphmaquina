@@ -79,7 +79,7 @@ class CompanionNamesTest {
                 }
                 """);
         sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
-                ", afterCommit = hooks.DocRefs.Notified.class"));
+                EdgeElements.HOOK_OF_ANOTHER_DOC));
         sources.put(FxTypes.CONSUMER, CONSUMER.formatted(HOST_NAMED_DOC, HOST_NAMED_DOC,
                 "new DocActions(), host"));
 

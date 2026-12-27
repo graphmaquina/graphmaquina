@@ -19,68 +19,74 @@ class TypedCardinalityTest {
 
     @Test
     void readsNoneOneAndRefusesTwoFailureTargets() {
-        Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER, publish("")));
+        Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+                TypedFixtures.operations(EdgeElements.NONE)));
         assertTrue(none.success(), none.describe());
         assertFalse(none.generated(FxTypes.DOCS_RUNTIME).contains(".onFailure("), none.generated(FxTypes.DOCS_RUNTIME));
 
-        Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(HEADER, publish(", onFailure = RETURN")));
+        Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+                TypedFixtures.operations(EdgeElements.FAILURE_ROUTE)));
         assertTrue(one.success(), one.describe());
         assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(".onFailure(DocTransition.RETURN)"),
                 one.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(HEADER,
-                publish(", onFailure = {RETURN, SUBMIT}")));
+                TypedFixtures.operations(EdgeElements.TWO_FAILURE_ROUTES)));
         assertFalse(many.success(), many.describe());
         assertTrue(many.hasError(DiagnosticCode.SG607), many.describe());
     }
 
     @Test
     void readsNoneOneAndRefusesTwoCommitHooks() {
-        Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER, publish("")));
+        Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+                TypedFixtures.operations(EdgeElements.NONE)));
         assertTrue(none.success(), none.describe());
         assertFalse(none.generated(FxTypes.DOCS_RUNTIME).contains(".afterCommit("),
                 none.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(HEADER,
-                publish(FacadeTexts.NOTIFIED_HOOK)));
+                TypedFixtures.operations(EdgeElements.NOTIFIED)));
         assertTrue(one.success(), one.describe());
         assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(".afterCommit(new HookName(\"notified\")"),
                 one.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(HEADER,
-                publish(", afterCommit = {DocActionsRefs.Notified.class, DocActionsRefs.Notified.class}")));
+                TypedFixtures.operations(EdgeElements.NOTIFIED_TWICE)));
         assertFalse(many.success(), many.describe());
         assertTrue(many.hasError(DiagnosticCode.SG607), many.describe());
     }
 
     @Test
     void readsNoneOneAndRefusesTwoTimeouts() {
-        Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER, TypedFixtures.archive("")));
+        Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+                TypedFixtures.archive(EdgeElements.NONE)));
         assertTrue(none.success(), none.describe());
         assertFalse(none.generated(FxTypes.DOCS_RUNTIME).contains(".timeout("), none.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(HEADER,
-                TypedFixtures.archive(", timeout = @Timeout(seconds = 2)")));
+                TypedFixtures.archive(EdgeElements.TWO_SECOND_TIMEOUT)));
         assertTrue(one.success(), one.describe());
         assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(".timeout(Duration.parse(\"PT2S\"))"),
                 one.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(HEADER,
-                TypedFixtures.archive(", timeout = {@Timeout(seconds = 1), @Timeout(seconds = 2)}")));
+                TypedFixtures.archive(EdgeElements.TWO_TIMEOUTS)));
         assertFalse(many.success(), many.describe());
         assertTrue(many.hasError(DiagnosticCode.SG607), many.describe());
     }
 
     @Test
     void readsNoneOneAndRefusesTwoActionsOfATransition() {
-        Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER, publish("")));
+        Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+                TypedFixtures.operations(EdgeElements.NONE)));
         assertTrue(none.success(), none.describe());
         assertTrue(none.generated(FxTypes.DOCS_RUNTIME).contains(
                 ".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition()"),
                 none.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(
-                HEADER.replace("to = DRAFT)", "to = DRAFT, action = DocActionsRefs.Publish.class)"), publish("")));
+                HEADER.replace("to = DRAFT)", "to = DRAFT, action = DocActionsRefs.Publish.class)"),
+                TypedFixtures.operations(EdgeElements.NONE)));
         assertTrue(one.success(), one.describe());
         assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(
                 ".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT)"
@@ -90,19 +96,8 @@ class TypedCardinalityTest {
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(
                 HEADER.replace("to = DRAFT)",
                         "to = DRAFT, action = {DocActionsRefs.Publish.class, DocActionsRefs.Publish.class})"),
-                publish("")));
+                TypedFixtures.operations(EdgeElements.NONE)));
         assertFalse(many.success(), many.describe());
         assertTrue(many.hasError(DiagnosticCode.SG607), many.describe());
-    }
-
-    /** The operations of the fixture, publishing with the synchronous action and {@code extra} declared on it. */
-    private static FacadeMembers publish(String extra) {
-        return new FacadeMembers("""
-                    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Publish.class%s)
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """.formatted(extra));
     }
 }

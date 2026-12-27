@@ -101,7 +101,7 @@ class DeclaredCheckedExceptionTest {
 
         /** The action {@code publish} of a host named {@code Failure}. */
         PUBLISH_OF_FAILURE(", action = FailureRefs.Publish.class"),
-        APPROVED(", guards = DocActionsRefs.Approved.class"),
+        APPROVED(EdgeElements.GUARD.elements()),
         REVIEWED(", guards = DocActionsRefs.Reviewed.class"),
         NOTIFIED(FacadeTexts.NOTIFIED_HOOK),
         RECORDED(", afterCommit = DocActionsRefs.Recorded.class");

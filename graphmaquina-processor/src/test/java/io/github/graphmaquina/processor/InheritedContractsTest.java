@@ -82,8 +82,7 @@ class InheritedContractsTest {
         sources.put(new TypeName("fx.MiddleActions"), MIDDLE_ACTIONS);
         sources.put(FxTypes.DOC_ACTIONS, DOC_ACTIONS);
         sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
-                ",\n        guards = DocActionsRefs.Approved.class,"
-                + " afterCommit = DocActionsRefs.Notified.class"));
+                EdgeElements.GUARD_AND_NOTIFIED));
 
         PinnedCompanions.assertGenerated(PinnedCompanions.Scenario.CONTRACTS, Compilation.compileTyped(sources));
     }

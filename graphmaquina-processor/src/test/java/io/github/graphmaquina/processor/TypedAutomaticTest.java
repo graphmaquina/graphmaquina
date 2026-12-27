@@ -180,22 +180,21 @@ class TypedAutomaticTest {
             @DocsGraph.Transition(id = FAST, from = DRAFT, to = PUBLISHED, automatic = true)
             """;
 
-    /** The operation of {@link #CONTINUING} that submits, and the one that publishes with {@code extra}. */
-    private static FacadeMembers continuing(String extra) {
+    /** The operation of {@link #CONTINUING} that submits, and the one that publishes with {@code elements}. */
+    private static FacadeMembers continuing(EdgeElements elements) {
         return new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, automatic = true,
-                    action = DocActionsRefs.Publish.class, %s)
+                    action = DocActionsRefs.Publish.class%s)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """.formatted(extra));
+                """.formatted(elements.elements()));
     }
 
     @Test
     void continueChainGeneratesRecoverAndContinue() {
-        Compilation.Result result = compile(TypedFixtures.RETURNING_HEADER.with(CONTINUING), continuing("""
-                recoveries = {
-                    @DocsGraph.Recovery(kind = Busy.class, transition = RETURN, continueChain = true)}"""));
+        Compilation.Result result = compile(TypedFixtures.RETURNING_HEADER.with(CONTINUING),
+                continuing(EdgeElements.CONTINUING_RECOVERY));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -206,7 +205,7 @@ class TypedAutomaticTest {
     @Test
     void onFailureContinuesGeneratesOnFailureAndContinue() {
         Compilation.Result result = compile(TypedFixtures.RETURNING_HEADER.with(CONTINUING),
-                continuing("onFailure = RETURN, onFailureContinues = true"));
+                continuing(EdgeElements.CONTINUING_FAILURE_ROUTE));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -247,7 +246,7 @@ class TypedAutomaticTest {
     @Test
     void sg305OnFailureContinuesWithoutOnFailure() {
         Compilation.Result result = compile(TypedFixtures.RETURNING_HEADER.with(CONTINUING),
-                continuing("onFailureContinues = true"));
+                continuing(EdgeElements.CONTINUING_WITHOUT_FAILURE_ROUTE));
 
         assertEquals(List.of("[" + DiagnosticCode.SG305
                 + "] onFailureContinues needs an onFailure on REVIEW -PUBLISH-> PUBLISHED"), result.errors(),
@@ -292,7 +291,7 @@ class TypedAutomaticTest {
     @Test
     void sg305ContinuingIntoAStateWithoutAutomaticEdgesReachesTheProcessor() {
         Compilation.Result result = compile(TypedFixtures.RETURNING_HEADER.with(FacadeTexts.RETURN_EDGE + "\n"),
-                continuing("onFailure = RETURN, onFailureContinues = true"));
+                continuing(EdgeElements.CONTINUING_FAILURE_ROUTE));
 
         assertEquals(List.of("[" + DiagnosticCode.SG305 + "] the failure route RETURN of REVIEW -PUBLISH-> PUBLISHED"
                 + " continues the chain, but DRAFT has no automatic transition"), result.errors(), result.describe());

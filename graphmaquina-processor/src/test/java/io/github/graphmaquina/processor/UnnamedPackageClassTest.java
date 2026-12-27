@@ -188,7 +188,7 @@ class UnnamedPackageClassTest {
     void aClassNamedLikeTheFirstSegmentOfTheLibrarysPackagesTakesNoneOfItsTypes() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
-                ",\n        failsOn = java.io.UncheckedIOException.class"));
+                EdgeElements.FAILS_ON_UNCHECKED_IO));
 
         assertCompiled(Compilation.compileTyped(beside(sources, new TypeName("io"), "")), FxTypes.DOCS_RUNTIME);
     }

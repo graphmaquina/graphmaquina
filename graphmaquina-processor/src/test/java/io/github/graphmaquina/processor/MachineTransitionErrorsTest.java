@@ -32,10 +32,10 @@ class MachineTransitionErrorsTest {
                 Outcome<Doc, DocStatus, DocTransition> archive(Doc doc);
             """;
 
-    private static String publish(String elements) {
+    private static String publish(EdgeElements elements) {
         return "    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,"
                 + " action = DocActionsRefs.Publish.class"
-                + elements + ")\n    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);\n";
+                + elements.elements() + ")\n    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);\n";
     }
 
     /** {@link #ARCHIVE} with the name and the parameters {@code signature} in the place of its own. */
@@ -44,15 +44,15 @@ class MachineTransitionErrorsTest {
     }
 
     /** The header with {@code elements} appended to its type-level transition. */
-    private static FacadeHeader declared(String elements) {
+    private static FacadeHeader declared(EdgeElements elements) {
         return Fixtures.DOCS_HEADER.replace(FacadeTexts.RETURN_EDGE,
-                "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT" + elements + ")");
+                "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT" + elements.elements() + ")");
     }
 
     @Test
     void sg504OperationSignatureAndMissingAnnotation() {
         assertTrue(body(SUBMIT + "    Outcome<Doc, DocStatus, DocTransition> orphan(Doc doc);\n"
-                + publish("") + ARCHIVE).hasError(DiagnosticCode.SG504));
+                + publish(EdgeElements.NONE) + ARCHIVE).hasError(DiagnosticCode.SG504));
         assertTrue(body(SUBMIT
                 + "    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,"
                 + " action = DocActionsRefs.Publish.class)\n"
@@ -62,7 +62,7 @@ class MachineTransitionErrorsTest {
                 + "    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,"
                 + " action = DocActionsRefs.Publish.class)\n"
                 + "    void publish(Doc doc);\n" + ARCHIVE).hasError(DiagnosticCode.SG504));
-        Compilation.Result defaults = body(SUBMIT + publish("") + ARCHIVE
+        Compilation.Result defaults = body(SUBMIT + publish(EdgeElements.NONE) + ARCHIVE
                 + "    default Outcome<Doc, DocStatus, DocTransition> publishTwice(Doc doc) {"
                 + " publish(doc); return publish(doc); }\n");
         assertTrue(defaults.success(), defaults.describe());
@@ -75,14 +75,14 @@ class MachineTransitionErrorsTest {
      */
     @Test
     void sg504ForAnOperationOverridingAMachineMethodButRedeclarationsAreNoOperations() {
-        Compilation.Result redeclared = body(SUBMIT + publish("") + ARCHIVE
+        Compilation.Result redeclared = body(SUBMIT + publish(EdgeElements.NONE) + ARCHIVE
                 + "    @Override io.github.graphmaquina.api.GraphDefinition<Doc, DocStatus, DocTransition>"
                 + " definition();\n"
                 + "    @Override String toString();\n"
                 + "    @Override boolean equals(Object other);\n");
         assertTrue(redeclared.success(), redeclared.describe());
 
-        Compilation.Result overriding = body(SUBMIT + publish("")
+        Compilation.Result overriding = body(SUBMIT + publish(EdgeElements.NONE)
                 + archiveAs("reevaluate(Doc doc)"));
         assertEquals(1, overriding.countError(DiagnosticCode.SG504), overriding.describe());
         assertTrue(overriding.errors().get(0).contains("reevaluate") && overriding.errors().get(0).contains("Machine"),
@@ -96,7 +96,7 @@ class MachineTransitionErrorsTest {
      */
     @Test
     void anAdvanceOperationIsSg504() {
-        Compilation.Result overriding = body(SUBMIT + publish("")
+        Compilation.Result overriding = body(SUBMIT + publish(EdgeElements.NONE)
                 + archiveAs("advance(Doc doc)"));
         assertEquals(1, overriding.countError(DiagnosticCode.SG504), overriding.describe());
         assertTrue(overriding.errors().get(0).contains("advance overrides Machine.advance, which the generated"
@@ -110,7 +110,7 @@ class MachineTransitionErrorsTest {
      */
     @Test
     void anAdvanceOverloadWithInputIsAccepted() {
-        Compilation.Result overload = body(SUBMIT + publish("")
+        Compilation.Result overload = body(SUBMIT + publish(EdgeElements.NONE)
                 + archiveAs("advance(Doc doc, String value)"));
         assertTrue(overload.success(), overload.describe());
         String companion = overload.generated(FxTypes.DOCS_RUNTIME);
@@ -124,13 +124,13 @@ class MachineTransitionErrorsTest {
      */
     @Test
     void aSymbolUsedAsARoleItDoesNotExportIsAJavacTypeError() {
-        Compilation.Result guard = body(SUBMIT + publish(", guards = DocActionsRefs.Publish.class") + ARCHIVE);
+        Compilation.Result guard = body(SUBMIT + publish(EdgeElements.ACTION_AS_GUARD) + ARCHIVE);
         assertFalse(guard.success(), guard.describe());
         assertEquals(List.of(), guard.codedErrors(), guard.describe());
         assertTrue(guard.errors().stream().anyMatch(error ->
                 error.contains("io.github.graphmaquina.symbol.GuardSymbol")), guard::describe);
 
-        Compilation.Result hook = body(SUBMIT + publish(", afterCommit = DocActionsRefs.Approved.class") + ARCHIVE);
+        Compilation.Result hook = body(SUBMIT + publish(EdgeElements.GUARD_AS_HOOK) + ARCHIVE);
         assertFalse(hook.success(), hook.describe());
         assertTrue(hook.errors().stream().anyMatch(error ->
                 error.contains("io.github.graphmaquina.symbol.HookSymbol")), hook::describe);
@@ -138,17 +138,16 @@ class MachineTransitionErrorsTest {
 
     @Test
     void sg507WhatOnlyAnActionCanUse() {
-        assertTrue(header(declared(", onFailure = PUBLISH")).hasError(DiagnosticCode.SG507));
-        assertTrue(header(declared(", failsOn = java.io.IOException.class")).hasError(DiagnosticCode.SG507));
-        assertTrue(header(declared(", timeout = @Timeout(seconds = 1)")).hasError(DiagnosticCode.SG507));
+        assertTrue(header(declared(EdgeElements.PUBLISH_AS_FAILURE_ROUTE)).hasError(DiagnosticCode.SG507));
+        assertTrue(header(declared(EdgeElements.FAILS_ON_IO)).hasError(DiagnosticCode.SG507));
+        assertTrue(header(declared(EdgeElements.ONE_SECOND_TIMEOUT)).hasError(DiagnosticCode.SG507));
     }
 
     @Test
     void sg105DuplicateGuardAndSg302ForbiddenFailsOn() {
-        assertTrue(body(SUBMIT + publish(", guards = {DocActionsRefs.Approved.class, DocActionsRefs.Approved.class}")
-                + ARCHIVE).hasError(DiagnosticCode.SG105));
-        assertTrue(body(SUBMIT + publish(", failsOn = RuntimeException.class")
-                + ARCHIVE).hasError(DiagnosticCode.SG302));
+        assertTrue(body(SUBMIT + publish(EdgeElements.GUARD_TWICE) + ARCHIVE).hasError(DiagnosticCode.SG105));
+        assertTrue(body(SUBMIT + publish(EdgeElements.FAILS_ON_RUNTIME_EXCEPTION) + ARCHIVE)
+                .hasError(DiagnosticCode.SG302));
     }
 
     /**
@@ -159,10 +158,7 @@ class MachineTransitionErrorsTest {
     @Test
     void sg302RefusesWhatTheRuntimeNeverMatchesAsADomainFailure() {
         java.util.Map<TypeName, String> refused = Fixtures.withDocs(Fixtures.DOCS_HEADER, new FacadeMembers(SUBMIT
-                + publish(", failsOn = {java.util.concurrent.CancellationException.class, Halted.class,"
-                        + " java.util.concurrent.CompletionException.class,"
-                        + " java.util.concurrent.ExecutionException.class}")
-                + ARCHIVE));
+                + publish(EdgeElements.FAILS_ON_WHAT_NEVER_MATCHES) + ARCHIVE));
         refused.put(new TypeName("fx.Halted"), """
                 package fx;
                 public class Halted extends java.util.concurrent.CancellationException { }
@@ -184,7 +180,7 @@ class MachineTransitionErrorsTest {
                 result.describe());
 
         java.util.Map<TypeName, String> accepted = Fixtures.withDocs(Fixtures.DOCS_HEADER, new FacadeMembers(SUBMIT
-                + publish(", failsOn = {IllegalStateException.class, Wrapped.class}") + ARCHIVE));
+                + publish(EdgeElements.FAILS_ON_A_SUBTYPE_OF_A_WRAPPER) + ARCHIVE));
         accepted.put(new TypeName("fx.Wrapped"), """
                 package fx;
                 public class Wrapped extends java.util.concurrent.CompletionException { }
@@ -206,13 +202,12 @@ class MachineTransitionErrorsTest {
                 Fixtures.DOCS_HEADER.with(
                         "@DocsGraph.Reject(from = DRAFT, transition = ARCHIVE,"
                         + " reason = \"a draft is never archived\")\n"),
-                new FacadeMembers(SUBMIT
-                        + publish(", guards = {DocActionsRefs.Ready.class, DocActionsRefs.Approved.class},"
-                        + " failsOn = IOException.class") + ARCHIVE)));
+                new FacadeMembers(SUBMIT + publish(EdgeElements.TWO_GUARDS_AND_FAILS_ON_IO) + ARCHIVE)));
         assertTrue(result.success(), result.describe());
         Compilation.Result guardedMove = body("    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW,"
                 + " guards = DocActionsRefs.Ready.class)\n"
-                + "    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n" + publish("") + ARCHIVE);
+                + "    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n"
+                + publish(EdgeElements.NONE) + ARCHIVE);
         assertTrue(guardedMove.success(), guardedMove.describe());
     }
 
@@ -220,9 +215,7 @@ class MachineTransitionErrorsTest {
     @Test
     void errorsAreCountedOncePerProblem() {
         Compilation.Result result = body(SUBMIT
-                + publish(", guards = {DocActionsRefs.Approved.class, DocActionsRefs.Approved.class},"
-                        + " failsOn = RuntimeException.class")
-                + ARCHIVE);
+                + publish(EdgeElements.GUARD_TWICE_AND_FAILS_ON_RUNTIME_EXCEPTION) + ARCHIVE);
         assertEquals(1, result.countError(DiagnosticCode.SG105), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG302), result.describe());
     }

@@ -18,13 +18,7 @@ import org.junit.jupiter.api.Test;
 class TypedMachineProcessorTest {
 
     /** The operations of that fixture: a move into the review and the action that publishes it. */
-    private static final FacadeMembers OPERATIONS = new FacadeMembers("""
-                @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-            action = DocActionsRefs.Publish.class)
-                Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-            """);
+    private static final FacadeMembers OPERATIONS = TypedFixtures.operations(EdgeElements.NONE);
 
     /**
      * The companion keeps the operations of the facade and implements the selector every facade inherits,
@@ -49,14 +43,7 @@ class TypedMachineProcessorTest {
     @Test
     void reportsMoreThanOneFailureTargetAsInvalidCardinality() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                new FacadeMembers("""
-                    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Publish.class,
-                        onFailure = {SUBMIT, RETURN})
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """)));
+                TypedFixtures.operations(EdgeElements.TWO_FAILURE_ROUTES)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG607), result.describe());
@@ -143,14 +130,7 @@ class TypedMachineProcessorTest {
     @Test
     void keepsTheOriginalNamesOfTheMembersItCalls() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                new FacadeMembers("""
-                    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Publish.class,
-                        guards = DocActionsRefs.Approved.class, afterCommit = DocActionsRefs.Notified.class)
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """)));
+                TypedFixtures.operations(EdgeElements.GUARD_AND_NOTIFIED)));
 
         assertTrue(result.success(), result.describe());
         String companion = result.generated(FxTypes.DOCS_RUNTIME);
@@ -163,14 +143,7 @@ class TypedMachineProcessorTest {
     @Test
     void reportsAGuardAskedTwice() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                new FacadeMembers("""
-                    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Publish.class,
-                        guards = {DocActionsRefs.Approved.class, DocActionsRefs.Approved.class})
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """)));
+                TypedFixtures.operations(EdgeElements.GUARD_TWICE)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG105), result.describe());
@@ -179,14 +152,7 @@ class TypedMachineProcessorTest {
     @Test
     void keepsTheFailsOnRestrictions() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                new FacadeMembers("""
-                    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Publish.class,
-                        failsOn = RuntimeException.class)
-                    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """)));
+                TypedFixtures.operations(EdgeElements.FAILS_ON_RUNTIME_EXCEPTION)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG302), result.describe());

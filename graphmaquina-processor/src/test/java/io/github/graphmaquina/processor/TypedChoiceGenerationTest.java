@@ -201,7 +201,7 @@ class TypedChoiceGenerationTest {
         sources.put(FxTypes.UNAVAILABLE, Fixtures.PACKAGE
                 + "public record Unavailable() implements io.github.graphmaquina.api.FailureKind { }\n");
         String docs = Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
-                ", recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = FAIL)");
+                EdgeElements.FAIL_AS_RECOVERY);
         sources.put(FxTypes.DOCS, docs
                 .replace("terminals = {PUBLISHED, REJECTED}", "terminals = {PUBLISHED, REJECTED, FAILED}")
                 .replace(FacadeTexts.DECLARATION,

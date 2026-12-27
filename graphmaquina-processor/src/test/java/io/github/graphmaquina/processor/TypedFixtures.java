@@ -369,14 +369,19 @@ final class TypedFixtures {
                 + members + "}\n";
     }
 
-    /** The operations of the fixture, publishing with the asynchronous action and {@code extra} declared on it. */
-    static FacadeMembers archive(String extra) {
+    /** The operations of the fixture, publishing with the synchronous action and {@code elements} after it. */
+    static FacadeMembers operations(EdgeElements elements) {
         return new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
-                action = DocActionsRefs.Archive.class%s)
+                action = DocActionsRefs.Publish.class%s)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """.formatted(extra));
+                """.formatted(elements.elements()));
+    }
+
+    /** The same operations, publishing with the asynchronous action. */
+    static FacadeMembers archive(EdgeElements elements) {
+        return operations(elements).replace(FacadeTexts.PUBLISH_ACTION, "action = DocActionsRefs.Archive.class");
     }
 }
