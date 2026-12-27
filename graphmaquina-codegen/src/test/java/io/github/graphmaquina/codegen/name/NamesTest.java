@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.fixture.Fx;
+import io.github.graphmaquina.codegen.fixture.Unnamed;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
@@ -82,11 +83,9 @@ class NamesTest {
 
     @Test
     void aTopLevelTypeOfTheUnnamedPackageIsItsOwnFirstSegment() {
-        TypeName orders = new TypeName("Orders");
-
-        assertEquals(ORDERS, orders.firstSegment());
-        assertEquals(ORDERS, orders.simpleName());
-        assertEquals(PackageName.UNNAMED, orders.topLevelPackage());
+        assertEquals(ORDERS, Unnamed.ORDERS.firstSegment());
+        assertEquals(ORDERS, Unnamed.ORDERS.simpleName());
+        assertEquals(PackageName.UNNAMED, Unnamed.ORDERS.topLevelPackage());
     }
 
     @Test

@@ -46,8 +46,9 @@ class BootstrapTest {
 
     /** {@link #HELPERS} as the walk exposes it from the source root {@code root}, which is {@code src}. */
     private static Bootstrap.OriginalSource helpersUnder(Path root) {
-        return new Bootstrap.OriginalSource(root.resolve("fx/Helpers.java"), new SourcePath("src/fx/Helpers.java"),
-                new RelativePath("fx/Helpers.java"), List.of(Fx.HELPERS, Fx.DOC_REFS));
+        return new Bootstrap.OriginalSource(SourceFiles.source(root, Fx.HELPERS),
+                new SourcePath("src/fx/Helpers.java"), new RelativePath("fx/Helpers.java"),
+                List.of(Fx.HELPERS, Fx.DOC_REFS));
     }
 
     /** A file of a source directory stands at its path below that directory; only its top-level types count. */
@@ -82,7 +83,7 @@ class BootstrapTest {
         Path shared = Folder.SHARED.in(project);
         SourceFiles.write(shared, Map.of(Fx.HELPERS, HELPERS));
         Path root = Files.createDirectories(Folder.SRC.in(project));
-        SymbolicLinks.create(root.resolve("fx"), shared.resolve("fx"));
+        SymbolicLinks.create(root.resolve(Fx.DIRECTORY), shared.resolve(Fx.DIRECTORY));
 
         List<Bootstrap.OriginalSource> sources = Bootstrap.read(request(List.of(root))).sources();
 

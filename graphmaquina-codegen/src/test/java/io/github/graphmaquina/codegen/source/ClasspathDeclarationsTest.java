@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
 import io.github.graphmaquina.codegen.fixture.Jdk;
@@ -139,11 +140,11 @@ class ClasspathDeclarationsTest {
      */
     @Test
     void findsTheTypesOfTheUnnamedPackageApartFromThoseOfNamedOnes() {
+        TypeName model = new TypeName("Model");
         Path jar = SourceFiles.compileToJar(directory,
-                Map.of(new TypeName("Model"), "public class Model { public static class Order {} }"),
-                directory.resolve("model.jar"));
+                Map.of(model, "public class Model { public static class Order {} }"));
         try (ClasspathDeclarations declarations = ClasspathDeclarations.open(List.of(jar))) {
-            for (TypeName name : List.of(new TypeName("Model"), new TypeName("Model.Order"))) {
+            for (TypeName name : List.of(model, new TypeName("Model.Order"))) {
                 TypeHeader found = declarations.find(name).orElseThrow();
                 assertEquals(name, found.canonicalName());
                 assertEquals(new PackageName(""), declarations.packageOf(found));
@@ -200,7 +201,7 @@ class ClasspathDeclarationsTest {
                     """);
         MemberName firstMethod = new MemberName("first");
         MemberName secondMethod = new MemberName("second");
-        Path jar = SourceFiles.compileToJar(directory, sources, directory.resolve("model.jar"));
+        Path jar = SourceFiles.compileToJar(directory, sources);
         List<SourceUnit> units = SourceDeclarations.parse(directory, SourceFiles.write(directory, sources));
         try (DeclarationIndex read = DeclarationIndex.open(units, List.of());
                 DeclarationIndex compiled = DeclarationIndex.open(List.of(), List.of(jar))) {
@@ -265,7 +266,7 @@ class ClasspathDeclarationsTest {
                 Fx.DOC_TRANSITION, FxSources.DOC_TRANSITION,
                 Fx.ORDER, FxSources.ORDER,
                 Fx.ORDERS, FxSources.ORDERS_THROUGH_BASE);
-        Path project = directory.resolve("project");
+        Path project = Folder.PROJECT.in(directory);
         List<Path> files = SourceFiles.write(project, sources);
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(jar);
@@ -293,7 +294,7 @@ class ClasspathDeclarationsTest {
                     """,
                     new TypeName("p.Child"), "package p; public class Child extends Base {}"),
                 directory.resolve("hierarchy.jar"));
-        Path project = directory.resolve("project");
+        Path project = Folder.PROJECT.in(directory);
         List<Path> files = SourceFiles.write(project,
                 Map.of(probe, "package fx; import p.Child; public class Probe { Child held; }"));
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());

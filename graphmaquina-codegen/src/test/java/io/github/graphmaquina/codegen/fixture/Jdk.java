@@ -16,6 +16,6 @@ public final class Jdk {
     public static final TypeName LIST = new TypeName("java.util.List");
 
     /** {@link #STRING} as a parameter or an entity renders it. */
-    public static final RenderedType RENDERED_STRING = new RenderedType("java.lang.String");
+    public static final RenderedType RENDERED_STRING = new RenderedType(STRING.value());
     public static final RenderedType VOID = new RenderedType("void");
 }

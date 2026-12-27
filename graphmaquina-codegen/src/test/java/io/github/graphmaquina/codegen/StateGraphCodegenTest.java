@@ -42,7 +42,7 @@ class StateGraphCodegenTest {
         Path root = Folder.SOURCES.in(project);
         SourceFiles.write(root, Map.of(Fx.UNNAMEABLE, FxSources.UNNAMEABLE));
         Path jar = ProducerJars.archived(project.resolve("libs/other.jar"), OutputFile.PUBLISHED_INDEX,
-                new ExportIndex(GenerationFiles.SCHEMA_VERSION, new ToolVersion("0.0.0-other"),
+                new ExportIndex(GenerationFiles.SCHEMA_VERSION, Fx.OTHER_TOOL,
                 OtherPackages.LIBRARY, new GenerationModel(List.of(), List.of()), List.of()));
         CodegenException control = assertThrows(CodegenException.class,
                 () -> StateGraphCodegen.generate(request(root, List.of())));

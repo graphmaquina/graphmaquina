@@ -8,6 +8,7 @@ import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.TypeParameterName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import java.nio.file.Path;
@@ -25,7 +26,7 @@ public final class Fx {
 
     public static final PackageName PACKAGE = new PackageName("fx");
     /** The directory of the package below a root of sources. */
-    public static final Path DIRECTORY = Path.of("fx");
+    public static final Path DIRECTORY = Path.of(PACKAGE.value());
     /** The compilation of most fixtures of the package. */
     public static final CompilationId COMPILATION = new CompilationId("fx:test:main");
     /** The compilation of the fixtures that are read and never published. */
@@ -33,6 +34,8 @@ public final class Fx {
 
     /** The version of the tool in the manifests a test makes up, which is not the version of the tool under test. */
     public static final ToolVersion TOOL = new ToolVersion("2.0.0-test");
+    /** The version of a tool that is neither {@link #TOOL} nor the one under test. */
+    public static final ToolVersion OTHER_TOOL = new ToolVersion("0.0.0-other");
 
     /** The property under which an entity holds its state. */
     public static final MemberName STATUS_PROPERTY = new MemberName("status");
@@ -40,7 +43,7 @@ public final class Fx {
     /** The entity of the machine {@link #ORDERS}. */
     public static final TypeName ORDER = new TypeName("fx.Order");
     /** {@link #ORDER} as a parameter or an entity renders it. */
-    public static final RenderedType RENDERED_ORDER = new RenderedType("fx.Order");
+    public static final RenderedType RENDERED_ORDER = new RenderedType(ORDER.value());
     /** The state enum of {@link #ORDERS}, of {@link #NEW} and {@link #DONE}. */
     public static final TypeName STATUS = new TypeName("fx.Status");
     public static final TypeName ORDERS = new TypeName("fx.Orders");
@@ -51,7 +54,7 @@ public final class Fx {
     /** The entity of the machine {@link #DOCS}. */
     public static final TypeName DOC = new TypeName("fx.Doc");
     /** {@link #DOC} as a parameter or an entity renders it. */
-    public static final RenderedType RENDERED_DOC = new RenderedType("fx.Doc");
+    public static final RenderedType RENDERED_DOC = new RenderedType(DOC.value());
     public static final TypeName DOC_STATUS = new TypeName("fx.DocStatus");
     /** The transition enum of both machines, of {@link #SUBMIT}, {@link #PUBLISH} and {@link #ARCHIVE}. */
     public static final TypeName DOC_TRANSITION = new TypeName("fx.DocTransition");
@@ -106,6 +109,8 @@ public final class Fx {
     public static final TypeName ORDER_LOOKUPS = new TypeName("fx.OrderLookups");
     public static final TypeName OUTER = new TypeName("fx.Outer");
     public static final TypeName PAYMENT_ACTIONS = new TypeName("fx.PaymentActions");
+    /** The action of {@link #PAYMENT_ACTIONS}, and of {@link #BASE_ACTIONS} in some fixtures. */
+    public static final MemberName AUTHORIZE = new MemberName("authorize");
     public static final TypeName PAYMENT = new TypeName("fx.Payment");
     public static final TypeName RULES = new TypeName("fx.Rules");
     /** The symbol generated for the guard {@code usable} of {@link #RULES}. */
@@ -113,6 +118,9 @@ public final class Fx {
     public static final TypeName SHOP = new TypeName("fx.Shop");
     /** The source that uses what was generated for the others. */
     public static final TypeName USAGE = new TypeName("fx.Usage");
+
+    /** The type parameter of the generic types that declare one. */
+    public static final TypeParameterName T = new TypeParameterName("T");
 
     /** Types named like the first segment of a package, which each obscures in the sources of {@code fx}. */
     public static final TypeName NAMED_IO = new TypeName("fx.io");

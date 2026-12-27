@@ -8,11 +8,11 @@ import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.Tree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.JavacTask;
+import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.Jdk;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
-import io.github.graphmaquina.codegen.name.TypeParameterName;
 import io.github.graphmaquina.codegen.source.SourceFiles.JavacOption;
 import java.io.IOException;
 import java.net.URI;
@@ -40,9 +40,8 @@ import org.junit.jupiter.api.Test;
 class TypeUsesTest {
 
     private static final TypeName TYPES = new TypeName("p.Types");
-    private static final TypeParameterName T = new TypeParameterName("T");
     private static final TypeParameterKey KEY_OF_T = new TypeParameterKey(new TypeParameterKey.OfType(TYPES), 0);
-    private static final TypeUse USE_OF_T = new TypeUse.Variable(T, KEY_OF_T);
+    private static final TypeUse USE_OF_T = new TypeUse.Variable(Fx.T, KEY_OF_T);
 
     private static final TypeName MAP = new TypeName("java.util.Map");
 
@@ -186,7 +185,7 @@ class TypeUsesTest {
         }
 
         TypeUse treeUse() {
-            return TreeTypeUses.type(tree, Map.of(T, KEY_OF_T));
+            return TreeTypeUses.type(tree, Map.of(Fx.T, KEY_OF_T));
         }
 
         String treeSpelling() {

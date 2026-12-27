@@ -23,8 +23,6 @@ import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SourceFiles.JavacCode;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.name.StateName;
-import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -51,7 +49,6 @@ class WatchVocabularyTest {
     private static final TypeName NOTES = new TypeName("fx.Notes");
     /** A machine of another package, which only a dependency can declare. */
     private static final TypeName BILLS = new TypeName("other.Bills");
-    private static final StateName OPEN = new StateName("OPEN");
 
     @TempDir
     Path directory;
@@ -282,8 +279,8 @@ class WatchVocabularyTest {
         GraphDescriptor owner = graph(Fx.DOCS, List.of(BILLS));
         GraphDescriptor bills = new GraphDescriptor(BILLS, new PackageName("other"),
                 new RenderedType("other.Bill"), new TypeName("other.BillStatus"),
-                List.of(OPEN, new StateName("PAID")), new TypeName("other.BillTransition"),
-                List.of(new TransitionName("PAY")), List.of(),
+                List.of(Fx.NEW, Fx.DONE), new TypeName("other.BillTransition"),
+                List.of(Fx.SUBMIT), List.of(),
                 new SourceLocation(new SourcePath("src/main/java/other/Bills.java"), 3L, 1L));
         GenerationModel model = new GenerationModel(List.of(owner), List.of());
 
@@ -320,8 +317,8 @@ class WatchVocabularyTest {
     /** The machine {@code facade}, of package {@code fx}, over enums of its own, declaring {@code peers}. */
     private static GraphDescriptor graph(TypeName facade, List<TypeName> peers) {
         return new GraphDescriptor(facade, Fx.PACKAGE, new RenderedType(facade + "Entity"),
-                new TypeName(facade + "Status"), List.of(OPEN),
-                new TypeName(facade + "Transition"), List.of(new TransitionName("CLOSE")), peers,
+                new TypeName(facade + "Status"), List.of(Fx.DRAFT),
+                new TypeName(facade + "Transition"), List.of(Fx.SUBMIT), peers,
                 new SourceLocation(SourcePath.of(SourceFiles.source(Path.of(""), facade)), 1L, 1L));
     }
 

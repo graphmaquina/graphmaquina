@@ -11,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public enum Folder {
 
+    /** The project itself, in the tests that keep other files beside it. */
+    PROJECT("project"),
     /** A root of original sources. */
     SOURCES("sources"),
     /** A root of original sources, named as a build names it. */

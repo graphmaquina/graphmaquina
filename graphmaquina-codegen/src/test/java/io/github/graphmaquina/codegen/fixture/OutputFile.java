@@ -13,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 public enum OutputFile {
 
     ANNOTATION_MANIFEST("annotation-manifest.json"),
+    /** Where the annotation manifest of a compilation that has not completed is first written. */
+    UNFINISHED_ANNOTATION_MANIFEST("annotation-manifest.pending.json.tmp"),
     PROCESSOR_INVENTORY("processor-inventory.json"),
     OWNED_OUTPUTS("owned-outputs.json"),
     PENDING_OWNED_OUTPUTS("owned-outputs.pending.json"),
