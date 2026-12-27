@@ -77,17 +77,17 @@ class GraphDiffTest {
     void aGuardATimeoutAHookAndAFailureClassDifferWhileTheDiagramIsIdentical() {
         assertInvisibleToTheDiagram(SnapshotGraphs.variant().build(),
                 SnapshotGraphs.variant().timeout(LONG).build(),
-                List.of(change(path(EDGE + "/timeout"), SHORT.toString(), LONG.toString())));
+                List.of(change(path(EDGE + "/timeout"), SHORT.toString()).to(LONG.toString())));
         assertInvisibleToTheDiagram(SnapshotGraphs.variant().build(),
                 SnapshotGraphs.variant().hookName(NOTIFY_HOOK).build(),
-                List.of(change(path(EDGE + "/afterCommit"), AUDIT_HOOK.value(), NOTIFY_HOOK.value())));
+                List.of(change(path(EDGE + "/afterCommit"), AUDIT_HOOK.value()).to(NOTIFY_HOOK.value())));
         assertInvisibleToTheDiagram(SnapshotGraphs.variant().build(),
                 SnapshotGraphs.variant().failsOn(IllegalStateException.class).build(),
                 List.of(change(path(EDGE + "/failsOn/0"),
-                        IOException.class.getName(), IllegalStateException.class.getName())));
+                        IOException.class.getName()).to(IllegalStateException.class.getName())));
         assertInvisibleToTheDiagram(SnapshotGraphs.variant().build(),
                 SnapshotGraphs.variant().asyncSecondGuard(true).build(),
-                List.of(change(path(EDGE + "/guards/1/async"), FALSE, TRUE)));
+                List.of(change(path(EDGE + "/guards/1/async"), FALSE).to(TRUE)));
     }
 
     /**
@@ -120,29 +120,29 @@ class GraphDiffTest {
 
     @Test
     void theNameOfAnActionIsOneChange() {
-        assertEquals(List.of(change(path(EDGE + "/action/name"), PREPARE_ACTION.value(), START_ACTION.value())),
+        assertEquals(List.of(change(path(EDGE + "/action/name"), PREPARE_ACTION.value()).to(START_ACTION.value())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().actionName(START_ACTION).build()));
     }
 
     @Test
     void theModeOfAGuardIsOneChange() {
-        assertEquals(List.of(change(path(EDGE + "/guards/1/async"), FALSE, TRUE)),
+        assertEquals(List.of(change(path(EDGE + "/guards/1/async"), FALSE).to(TRUE)),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().asyncSecondGuard(true).build()));
     }
 
     @Test
     void theOrderOfTheGuardsIsVisible() {
-        assertEquals(List.of(change(path(EDGE + "/guards/0/name"), FIRST_GUARD.value(), SECOND_GUARD.value()),
-                        change(path(EDGE + "/guards/1/name"), SECOND_GUARD.value(), FIRST_GUARD.value())),
+        assertEquals(List.of(change(path(EDGE + "/guards/0/name"), FIRST_GUARD.value()).to(SECOND_GUARD.value()),
+                        change(path(EDGE + "/guards/1/name"), SECOND_GUARD.value()).to(FIRST_GUARD.value())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().reversedGuards(true).build()));
     }
 
     @Test
     void theRecoveryIdentifierIsOneChange() {
-        assertEquals(List.of(change(path(EDGE + "/onFailure"), Id.RECOVER.name(), Id.FINISH.name())),
+        assertEquals(List.of(change(path(EDGE + "/onFailure"), Id.RECOVER.name()).to(Id.FINISH.name())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().onFailure(Id.FINISH).build()));
     }
@@ -150,21 +150,21 @@ class GraphDiffTest {
     @Test
     void theExceptionClassThatTriggersTheRouteIsOneChange() {
         assertEquals(List.of(change(path(EDGE + "/failsOn/0"),
-                        IOException.class.getName(), IllegalStateException.class.getName())),
+                        IOException.class.getName()).to(IllegalStateException.class.getName())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().failsOn(IllegalStateException.class).build()));
     }
 
     @Test
     void theAfterCommitHookIsOneChange() {
-        assertEquals(List.of(change(path(EDGE + "/afterCommit"), AUDIT_HOOK.value(), NOTIFY_HOOK.value())),
+        assertEquals(List.of(change(path(EDGE + "/afterCommit"), AUDIT_HOOK.value()).to(NOTIFY_HOOK.value())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().hookName(NOTIFY_HOOK).build()));
     }
 
     @Test
     void theDefaultReasonOfAStateIsOneChange() {
-        assertEquals(List.of(change(path("/policies/READY/otherwise"), Policy.ONLY_PREPARE.text(), "no way back")),
+        assertEquals(List.of(change(path("/policies/READY/otherwise"), Policy.ONLY_PREPARE.text()).to("no way back")),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().policyReason("no way back").build()));
     }
@@ -172,15 +172,15 @@ class GraphDiffTest {
     @Test
     void theReasonDeclaredForOneIdentifierIsOneChange() {
         assertEquals(List.of(change(path("/policies/READY/rejects/PREPARE"),
-                        Policy.PREPARE_BELONGS_TO_NEW.text(), "already prepared")),
+                        Policy.PREPARE_BELONGS_TO_NEW.text()).to("already prepared")),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().rejectReason("already prepared").build()));
     }
 
     @Test
     void aPeerWithTheSameSimpleNameIsStillADifferentPeer() {
-        assertEquals(List.of(change(path("/watches/READY/peer/entity"), java.util.Date.class.getName(),
-                java.sql.Date.class.getName())),
+        assertEquals(List.of(change(path("/watches/READY/peer/entity"), java.util.Date.class.getName())
+                .to(java.sql.Date.class.getName())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().sqlPeer(true).build()));
     }
@@ -188,12 +188,12 @@ class GraphDiffTest {
     @Test
     void theOrderOfTheWatchRulesIsVisible() {
         assertEquals(List.of(
-                        change(path("/watches/READY/rules/0/condition"), READY_CONDITION.value(),
-                                STALLED_CONDITION.value()),
-                        change(path("/watches/READY/rules/0/transition"), Id.FINISH.name(), Id.ABANDON.name()),
-                        change(path("/watches/READY/rules/1/condition"), STALLED_CONDITION.value(),
-                                READY_CONDITION.value()),
-                        change(path("/watches/READY/rules/1/transition"), Id.ABANDON.name(), Id.FINISH.name())),
+                        change(path("/watches/READY/rules/0/condition"), READY_CONDITION.value())
+                                .to(STALLED_CONDITION.value()),
+                        change(path("/watches/READY/rules/0/transition"), Id.FINISH.name()).to(Id.ABANDON.name()),
+                        change(path("/watches/READY/rules/1/condition"), STALLED_CONDITION.value())
+                                .to(READY_CONDITION.value()),
+                        change(path("/watches/READY/rules/1/transition"), Id.ABANDON.name()).to(Id.FINISH.name())),
                 diff(SnapshotGraphs.variant().build(),
                         SnapshotGraphs.variant().reversedRules(true).build()));
     }
@@ -217,7 +217,7 @@ class GraphDiffTest {
 
     @Test
     void theInitialStateIsOneChange() {
-        assertEquals(List.of(change(path("/initial"), Step.A.name(), Step.B.name())),
+        assertEquals(List.of(change(path("/initial"), Step.A.name()).to(Step.B.name())),
                 diff(SnapshotGraphs.cycleGraph(Step.A), SnapshotGraphs.cycleGraph(Step.B)));
     }
 
@@ -225,7 +225,7 @@ class GraphDiffTest {
     void terminalityChangesWithTheExitItRemoves() {
         assertEquals(List.of(
                         change(path("/policies/B/otherwise"),
-                                "terminal state B accepts no transitions", "b does not go back"),
+                                "terminal state B accepts no transitions").to("b does not go back"),
                         removed(path("/terminals/B"), TRUE),
                         added(path("/transitions/B/SKIP/failsOn/count"), "0"),
                         added(path("/transitions/B/SKIP/guards/count"), "0"),

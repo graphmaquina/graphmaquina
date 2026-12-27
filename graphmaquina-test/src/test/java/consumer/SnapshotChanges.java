@@ -26,20 +26,21 @@ final class SnapshotChanges {
 
     private SnapshotChanges() { }
 
-    static SnapshotPath path(String text) {
-        return new SnapshotPath(text);
+    static SnapshotPath path(String pathText) {
+        return new SnapshotPath(pathText);
     }
 
-    static GraphDiff.Change change(SnapshotPath path, String expected, String actual) {
-        return new GraphDiff.Change(path, Optional.of(expected), Optional.of(actual));
+    /** The start of a change of the value at {@code path}, which was {@code expectedText}. */
+    static From change(SnapshotPath path, String expectedText) {
+        return new From(path, expectedText);
     }
 
-    static GraphDiff.Change removed(SnapshotPath path, String expected) {
-        return new GraphDiff.Change(path, Optional.of(expected), Optional.empty());
+    static GraphDiff.Change removed(SnapshotPath path, String expectedText) {
+        return new GraphDiff.Change(path, Optional.of(expectedText), Optional.empty());
     }
 
-    static GraphDiff.Change added(SnapshotPath path, String actual) {
-        return new GraphDiff.Change(path, Optional.empty(), Optional.of(actual));
+    static GraphDiff.Change added(SnapshotPath path, String actualText) {
+        return new GraphDiff.Change(path, Optional.empty(), Optional.of(actualText));
     }
 
     static List<GraphDiff.Change> diff(GraphDefinition<?, ?, ?> before, GraphDefinition<?, ?, ?> after) {
@@ -48,5 +49,13 @@ final class SnapshotChanges {
 
     static <E, S extends Enum<S>, T extends Enum<T>> String render(GraphDefinition<E, S, T> definition) {
         return GraphvizExporter.render(GraphView.of(definition));
+    }
+
+    /** A change that still lacks its new value, so that the old and the new one cannot be swapped in one call. */
+    record From(SnapshotPath path, String expectedText) {
+
+        GraphDiff.Change to(String actualText) {
+            return new GraphDiff.Change(path, Optional.of(expectedText), Optional.of(actualText));
+        }
     }
 }

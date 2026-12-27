@@ -343,8 +343,8 @@ class GraphSnapshotTest {
     @Test
     void theKindOfARuleIsOneChange() {
         assertEquals(List.of(change(path(PUBLISH + "/recoveries/0/kind"),
-                        PublicationFailures.Unavailable.class.getName(),
-                        PublicationFailures.Throttled.class.getName())),
+                        PublicationFailures.Unavailable.class.getName())
+                        .to(PublicationFailures.Throttled.class.getName())),
                 diff(SnapshotGraphs.publication().build(), firstRule(new RecoveryRule<>(
                         PublicationFailures.Throttled.class, TicketChange.SCHEDULE_RETRY,
                         List.of(ServiceUnavailableException.class), false))));
@@ -352,8 +352,8 @@ class GraphSnapshotTest {
 
     @Test
     void theRecoveryIdentifierOfARuleIsOneChange() {
-        assertEquals(List.of(change(path(PUBLISH + "/recoveries/0/transition"), TicketChange.SCHEDULE_RETRY.name(),
-                        TicketChange.MARK_INTEGRATION_FAILED.name())),
+        assertEquals(List.of(change(path(PUBLISH + "/recoveries/0/transition"), TicketChange.SCHEDULE_RETRY.name())
+                        .to(TicketChange.MARK_INTEGRATION_FAILED.name())),
                 diff(SnapshotGraphs.publication().build(), firstRule(new RecoveryRule<>(
                         PublicationFailures.Unavailable.class, TicketChange.MARK_INTEGRATION_FAILED,
                         List.of(ServiceUnavailableException.class), false))));
@@ -372,17 +372,17 @@ class GraphSnapshotTest {
                 List.of(TimeoutException.class), false));
         assertEquals(render(before), render(replaced), "a rule's throwable type must not be drawn");
         assertEquals(List.of(change(path(PUBLISH + "/recoveries/0/failsOn/0"),
-                        ServiceUnavailableException.class.getName(),
-                        TimeoutException.class.getName())),
+                        ServiceUnavailableException.class.getName())
+                        .to(TimeoutException.class.getName())),
                 diff(before, replaced));
         assertEquals(List.of(added(path(PUBLISH + "/recoveries/0/failsOn/1"), TimeoutException.class.getName()),
-                        change(path(PUBLISH + "/recoveries/0/failsOn/count"), "1", "2")),
+                        change(path(PUBLISH + "/recoveries/0/failsOn/count"), "1").to("2")),
                 diff(before, firstRule(new RecoveryRule<>(PublicationFailures.Unavailable.class,
                         TicketChange.SCHEDULE_RETRY,
                         List.of(ServiceUnavailableException.class, TimeoutException.class), false))));
         assertEquals(List.of(removed(path(PUBLISH + "/recoveries/0/failsOn/0"),
                                 ServiceUnavailableException.class.getName()),
-                        change(path(PUBLISH + "/recoveries/0/failsOn/count"), "1", "0")),
+                        change(path(PUBLISH + "/recoveries/0/failsOn/count"), "1").to("0")),
                 diff(before, firstRule(new RecoveryRule<>(PublicationFailures.Unavailable.class,
                         TicketChange.SCHEDULE_RETRY, List.of(), false))));
     }
@@ -428,18 +428,18 @@ class GraphSnapshotTest {
     @Test
     void reorderedRulesDifferAtTheirIndexPathsOnly() {
         assertEquals(List.of(
-                        change(path(PUBLISH + "/recoveries/0/failsOn/0"), ServiceUnavailableException.class.getName(),
-                                ProviderRejectedException.class.getName()),
-                        change(path(PUBLISH + "/recoveries/0/kind"), PublicationFailures.Unavailable.class.getName(),
-                                PublicationFailures.Rejected.class.getName()),
-                        change(path(PUBLISH + "/recoveries/0/transition"), TicketChange.SCHEDULE_RETRY.name(),
-                                TicketChange.RECORD_REJECTION.name()),
-                        change(path(PUBLISH + "/recoveries/1/failsOn/0"), ProviderRejectedException.class.getName(),
-                                ServiceUnavailableException.class.getName()),
-                        change(path(PUBLISH + "/recoveries/1/kind"), PublicationFailures.Rejected.class.getName(),
-                                PublicationFailures.Unavailable.class.getName()),
-                        change(path(PUBLISH + "/recoveries/1/transition"), TicketChange.RECORD_REJECTION.name(),
-                                TicketChange.SCHEDULE_RETRY.name())),
+                        change(path(PUBLISH + "/recoveries/0/failsOn/0"), ServiceUnavailableException.class.getName())
+                                .to(ProviderRejectedException.class.getName()),
+                        change(path(PUBLISH + "/recoveries/0/kind"), PublicationFailures.Unavailable.class.getName())
+                                .to(PublicationFailures.Rejected.class.getName()),
+                        change(path(PUBLISH + "/recoveries/0/transition"), TicketChange.SCHEDULE_RETRY.name())
+                                .to(TicketChange.RECORD_REJECTION.name()),
+                        change(path(PUBLISH + "/recoveries/1/failsOn/0"), ProviderRejectedException.class.getName())
+                                .to(ServiceUnavailableException.class.getName()),
+                        change(path(PUBLISH + "/recoveries/1/kind"), PublicationFailures.Rejected.class.getName())
+                                .to(PublicationFailures.Unavailable.class.getName()),
+                        change(path(PUBLISH + "/recoveries/1/transition"), TicketChange.RECORD_REJECTION.name())
+                                .to(TicketChange.SCHEDULE_RETRY.name())),
                 diff(SnapshotGraphs.publication().build(), SnapshotGraphs.publication()
                         .rules(List.of(SnapshotGraphs.REJECTED_RULE, SnapshotGraphs.UNAVAILABLE_RULE)).build()));
     }
@@ -480,7 +480,8 @@ class GraphSnapshotTest {
     /** Mapping one terminal state to another identifier differs at that exit's path and nowhere else. */
     @Test
     void theExitOfOneTerminalStateIsOneChange() {
-        assertEquals(List.of(change(path("/submachines/REVIEW/exits/C"), Verdict.DROP.name(), Verdict.ACCEPT.name())),
+        assertEquals(List.of(
+                        change(path("/submachines/REVIEW/exits/C"), Verdict.DROP.name()).to(Verdict.ACCEPT.name())),
                 diff(SnapshotGraphs.submachineGraph(Verdict.DROP), SnapshotGraphs.submachineGraph(Verdict.ACCEPT)));
     }
 
@@ -496,7 +497,8 @@ class GraphSnapshotTest {
                 .transition(Move.ADVANCE, Step.A, Step.B).endTransition()
                 .transition(Move.SKIP, Step.A, Step.C).endTransition()
                 .build();
-        assertEquals(List.of(change(path("/policies/A/otherwise"), "a branches", "a moves on")), diff(child, reworded));
+        assertEquals(List.of(change(path("/policies/A/otherwise"), "a branches").to("a moves on")),
+                diff(child, reworded));
         assertEquals(GraphSnapshot.capture(SnapshotGraphs.submachineGraph(Verdict.DROP, child)).serialize(),
                 GraphSnapshot.capture(SnapshotGraphs.submachineGraph(Verdict.DROP, reworded)).serialize());
     }
