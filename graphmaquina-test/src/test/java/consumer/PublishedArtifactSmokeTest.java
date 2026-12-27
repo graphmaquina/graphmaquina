@@ -774,14 +774,14 @@ class PublishedArtifactSmokeTest {
     @RequiredArgsConstructor
     private enum Program {
 
-        FACADE("PublishedConsumer", CONSUMER_SOURCE, "public API ok"),
-        RECOVERY("published.recovery.RecoveryConsumer", RECOVERY_CONSUMER_SOURCE, "typed recovery ok"),
-        SUBMACHINES("published.submachines.SubmachineConsumer", SUBMACHINE_CONSUMER_SOURCE,
+        FACADE(new ClassName("PublishedConsumer"), CONSUMER_SOURCE, "public API ok"),
+        RECOVERY(new ClassName("published.recovery.RecoveryConsumer"), RECOVERY_CONSUMER_SOURCE, "typed recovery ok"),
+        SUBMACHINES(new ClassName("published.submachines.SubmachineConsumer"), SUBMACHINE_CONSUMER_SOURCE,
                 "submachine assertions ok"),
         /** Waits until it is stopped, so it never gets to a last line. */
-        WAITING("published.recovery.WaitingConsumer", INTERRUPTED_CONSUMER_SOURCE, "never printed");
+        WAITING(new ClassName("published.recovery.WaitingConsumer"), INTERRUPTED_CONSUMER_SOURCE, "never printed");
 
-        private final String mainClass;
+        private final ClassName mainClass;
         private final String source;
         private final String marker;
     }
@@ -1019,10 +1019,7 @@ class PublishedArtifactSmokeTest {
 
     /** Compiles {@code program}, written to a file named after its class, with the jars as its entire classpath. */
     private static Javac.Compilation compile(Path workDir, ClassPath jars, Program program) throws IOException {
-        String simpleName = program.mainClass.substring(program.mainClass.lastIndexOf('.') + 1);
-        Path file = Files.writeString(
-                workDir.resolve(simpleName + JavaFileObject.Kind.SOURCE.extension), program.source);
-        return Javac.compile(file, jars);
+        return Javac.compile(program.mainClass.write(workDir, program.source), jars);
     }
 
     /** Each dependency of the POM as {@code group:artifact:version:scope}, in declaration order. */

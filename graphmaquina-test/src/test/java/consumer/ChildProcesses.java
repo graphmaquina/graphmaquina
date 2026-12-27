@@ -23,11 +23,11 @@ final class ChildProcesses {
     private ChildProcesses() { }
 
     /** Prepares a JVM that sees {@code classPath} alone and runs {@code mainClass} with {@code arguments}. */
-    static ProcessBuilder jvm(ClassPath classPath, String mainClass, Path... arguments) {
+    static ProcessBuilder jvm(ClassPath classPath, ClassName mainClass, Path... arguments) {
         List<String> command = new ArrayList<>();
         command.add(Path.of(JDK, "bin", "java").toString());
         command.addAll(classPath.option());
-        command.add(mainClass);
+        command.add(mainClass.value());
         Stream.of(arguments).map(Path::toString).forEach(command::add);
         return new ProcessBuilder(command);
     }

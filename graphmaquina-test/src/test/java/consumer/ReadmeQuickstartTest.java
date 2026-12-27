@@ -25,7 +25,7 @@ class ReadmeQuickstartTest {
     @Test
     void documentedTicketQuickstartCompilesAndRunsItsJUnitTest(@TempDir Path directory) throws Exception {
         GuideProject project = new GuideProject(directory);
-        List<String> quickstart = GuideProject.quickstart();
+        List<String> quickstart = GuidePage.QUICKSTART.lines();
         project.writeBuildScripts();
 
         Path mainSources = Files.createDirectories(directory.resolve("src/main/java/com/example/tickets"));

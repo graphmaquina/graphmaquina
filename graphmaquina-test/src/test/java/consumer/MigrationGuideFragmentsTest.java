@@ -45,8 +45,6 @@ import org.w3c.dom.NodeList;
  */
 class MigrationGuideFragmentsTest {
 
-    private static final String CONCEPTS = "migrate-from-another-library.md";
-    private static final String PATTERNS = "migration-patterns.md";
     /** The Java blocks of both migration pages, all on the patterns page; each one is built below. */
     private static final int MIGRATION_BLOCKS = 12;
 
@@ -911,15 +909,15 @@ class MigrationGuideFragmentsTest {
     static Path project;
 
     /** The class files of the types that hold the guide's blocks, relative to the project's main classes. */
-    private static final List<String> BLOCK_CLASSES = new ArrayList<>();
+    private static final List<Path> BLOCK_CLASSES = new ArrayList<>();
     /** The project's JUnit test classes, by fully qualified name, and the names of their test methods. */
-    private static final Map<String, List<String>> TESTS = new LinkedHashMap<>();
+    private static final Map<ClassName, List<String>> TESTS = new LinkedHashMap<>();
     private static Path transcript;
     private static int exitValue;
 
     @BeforeAll
     static void buildThePatternsAndRunTheirTests() throws IOException, InterruptedException {
-        List<String> patterns = GuideProject.page(PATTERNS);
+        List<String> patterns = GuidePage.MIGRATION_PATTERNS.lines();
         for (Section section : SECTIONS) {
             assertBlockCount(patterns, section.heading(), section.blocks());
         }
@@ -935,8 +933,8 @@ class MigrationGuideFragmentsTest {
 
     @Test
     void everyJavaBlockIsCompiled() throws IOException {
-        int onThePages = MarkdownPage.allBlocks(GuideProject.page(CONCEPTS), Language.JAVA).size()
-                + MarkdownPage.allBlocks(GuideProject.page(PATTERNS), Language.JAVA).size();
+        int onThePages = MarkdownPage.allBlocks(GuidePage.MIGRATE_FROM_ANOTHER_LIBRARY.lines(), Language.JAVA).size()
+                + MarkdownPage.allBlocks(GuidePage.MIGRATION_PATTERNS.lines(), Language.JAVA).size();
         int built = SECTIONS.stream().mapToInt(Section::blocks).sum();
         assertEquals(MIGRATION_BLOCKS, onThePages, "the migration pages hold " + onThePages
                 + " java blocks; this test builds exactly " + MIGRATION_BLOCKS + ": update it to match the pages");
@@ -948,7 +946,7 @@ class MigrationGuideFragmentsTest {
         String output = Files.readString(transcript, UTF_8);
         Path classes = project.resolve("build/classes/java/main");
         assertFalse(BLOCK_CLASSES.isEmpty(), "no type of the guide's blocks was written");
-        for (String type : BLOCK_CLASSES) {
+        for (Path type : BLOCK_CLASSES) {
             assertTrue(Files.isRegularFile(classes.resolve(type)),
                     "the guide's block that declares " + type + " did not compile:\n" + output);
         }
@@ -958,7 +956,7 @@ class MigrationGuideFragmentsTest {
     void eachPatternBehavesAsTheGuideSays() throws Exception {
         String output = Files.readString(transcript, UTF_8);
         assertTrue(output.lines().anyMatch((String line) -> line.startsWith("> Task :test")), output);
-        for (Map.Entry<String, List<String>> suite : TESTS.entrySet()) {
+        for (Map.Entry<ClassName, List<String>> suite : TESTS.entrySet()) {
             assertSuitePassed(suite.getKey(), suite.getValue());
         }
         assertEquals(0, exitValue, output);
@@ -984,41 +982,41 @@ class MigrationGuideFragmentsTest {
      */
     private static void write(Example example, String blocks) throws IOException {
         String name = example.packageName;
-        Map<String, String> main = topLevelTypes(example.fixtures + blocks);
-        List<String> enums = main.entrySet().stream()
-                .filter((Map.Entry<String, String> type) -> type.getValue().contains("public enum "))
+        Map<ClassName, String> main = topLevelTypes(example.fixtures + blocks);
+        List<ClassName> enums = main.entrySet().stream()
+                .filter((Map.Entry<ClassName, String> type) -> type.getValue().contains("public enum "))
                 .map(Map.Entry::getKey)
                 .toList();
         writeFiles(project.resolve("src/main/java/" + BASE + name), example, enums, IMPORTS, main);
-        Map<String, String> tests = topLevelTypes(example.test);
+        Map<ClassName, String> tests = topLevelTypes(example.test);
         writeFiles(project.resolve("src/test/java/" + BASE + name), example, enums, TEST_IMPORTS + IMPORTS, tests);
-        topLevelTypes(blocks).keySet().forEach((String type) ->
-                BLOCK_CLASSES.add(BASE + name + "/" + type + JavaFileObject.Kind.CLASS.extension));
-        tests.forEach((String type, String source) -> {
+        topLevelTypes(blocks).keySet().forEach((ClassName type) ->
+                BLOCK_CLASSES.add(Path.of(BASE, name, type + JavaFileObject.Kind.CLASS.extension)));
+        tests.forEach((ClassName type, String source) -> {
             List<String> methods = TEST_METHOD.matcher(source).results()
                     .map((MatchResult method) -> method.group(1))
                     .toList();
             if (!methods.isEmpty()) {
-                TESTS.put("com.example.migration." + name + "." + type, methods);
+                TESTS.put(new ClassName("com.example.migration." + name + "." + type), methods);
             }
         });
     }
 
     /** Writes each type to its own file, after the package and static imports of the other enums' constants. */
-    private static void writeFiles(Path directory, Example example, List<String> enums, String imports,
-            Map<String, String> types) throws IOException {
+    private static void writeFiles(Path directory, Example example, List<ClassName> enums, String imports,
+            Map<ClassName, String> types) throws IOException {
         String name = example.packageName;
         Files.createDirectories(directory);
-        for (Map.Entry<String, String> type : types.entrySet()) {
+        for (Map.Entry<ClassName, String> type : types.entrySet()) {
             StringBuilder source = new StringBuilder("package com.example.migration." + name + ";\n\n");
-            for (String constants : enums) {
+            for (ClassName constants : enums) {
                 if (!constants.equals(type.getKey())) {
                     source.append("import static com.example.migration.").append(name).append('.')
                             .append(constants).append(".*;\n");
                 }
             }
             source.append('\n').append(imports).append('\n').append(type.getValue());
-            Files.writeString(directory.resolve(type.getKey() + JavaFileObject.Kind.SOURCE.extension), source, UTF_8);
+            type.getKey().write(directory, source);
         }
     }
 
@@ -1027,15 +1025,15 @@ class MigrationGuideFragmentsTest {
      * a line that is a lone closing brace, the only kind a top-level type closes with, or at a one-line enum. Fails on
      * source left after the last type.
      */
-    private static Map<String, String> topLevelTypes(String source) {
-        Map<String, String> types = new LinkedHashMap<>();
+    private static Map<ClassName, String> topLevelTypes(String source) {
+        Map<ClassName, String> types = new LinkedHashMap<>();
         StringBuilder current = new StringBuilder();
         for (String line : source.lines().toList()) {
             current.append(line).append('\n');
             if (line.equals("}") || ONE_LINE_ENUM.matcher(line).matches()) {
                 Matcher type = TYPE.matcher(current);
                 assertTrue(type.find(), "no type declaration in:\n" + current);
-                types.put(type.group(1), current.toString());
+                types.put(new ClassName(type.group(1)), current.toString());
                 current.setLength(0);
             }
         }
@@ -1070,7 +1068,7 @@ class MigrationGuideFragmentsTest {
      * Fails unless the JUnit report of {@code suite} lists exactly {@code methods}, each one passed; a failure quotes
      * the messages of the report's failed tests.
      */
-    private static void assertSuitePassed(String suite, List<String> methods) throws Exception {
+    private static void assertSuitePassed(ClassName suite, List<String> methods) throws Exception {
         Path report = project.resolve("build/test-results/test/TEST-" + suite + ".xml");
         assertTrue(Files.isRegularFile(report), "no JUnit report for " + suite + ": " + report);
         Element root = XmlFile.root(report);

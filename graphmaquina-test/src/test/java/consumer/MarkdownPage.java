@@ -1,12 +1,8 @@
 package consumer;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -98,11 +94,6 @@ final class MarkdownPage {
         assertFalse(block.isBlank(), "no non-blank java block number " + n + " after the heading '" + heading + "' of "
                 + title.text);
         return block;
-    }
-
-    /** Reads the page {@code name} of the directory {@code docs}, as lines. */
-    static List<String> read(Path docs, String name) throws IOException {
-        return Files.readAllLines(docs.resolve(name), UTF_8);
     }
 
     /** Returns the blocks of {@code language} anywhere on the page, in order. */

@@ -16,22 +16,12 @@ import java.util.List;
  */
 record GuideProject(Path directory) {
 
-    /** The page {@code name} of the guide, from the directory that the build names. */
-    static List<String> page(String name) throws IOException {
-        return MarkdownPage.read(Path.of(PublishedProperty.DOCS_PATH.value()), name);
-    }
-
-    /** The page with the sources and the test dependencies of the quickstart. */
-    static List<String> quickstart() throws IOException {
-        return page("quickstart.md");
-    }
-
     /**
      * Writes the installation page's settings and build scripts, the build script followed by the quickstart's test
      * dependencies, and {@code gradle.properties} with the staged version.
      */
     void writeBuildScripts() throws IOException {
-        List<String> installation = page("installation.md");
+        List<String> installation = GuidePage.INSTALLATION.lines();
         String repository = Path.of(PublishedProperty.ARTIFACT_REPOSITORY.value()).toUri().toASCIIString();
         String settings = fenceAfter(installation, "### settings.gradle.kts", Language.KOTLIN)
                 .replace("mavenCentral()", "maven { url = uri(\"" + repository + "\") }\n        mavenCentral()");
@@ -39,7 +29,7 @@ record GuideProject(Path directory) {
         Files.writeString(directory.resolve("gradle.properties"),
                 "graphmaquinaVersion=" + PublishedProperty.ARTIFACT_VERSION.value() + "\n", UTF_8);
         String build = fenceAfter(installation, "### build.gradle.kts", Language.KOTLIN);
-        String testDependencies = fenceAfter(quickstart(), "## Test your machines", Language.KOTLIN);
+        String testDependencies = fenceAfter(GuidePage.QUICKSTART.lines(), "## Test your machines", Language.KOTLIN);
         Files.writeString(directory.resolve("build.gradle.kts"), build + "\n" + testDependencies, UTF_8);
     }
 

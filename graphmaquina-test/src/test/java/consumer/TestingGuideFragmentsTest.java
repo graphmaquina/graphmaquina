@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import javax.tools.JavaFileObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.CleanupMode;
@@ -35,7 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
 class TestingGuideFragmentsTest {
 
     /** The class that {@link #HEADER} declares, and the last line its {@code main} prints. */
-    private static final String SAMPLES_CLASS = "TestingFragments";
+    private static final ClassName SAMPLES_CLASS = new ClassName("TestingFragments");
     private static final String SAMPLES_MARKER = "testing guide ok";
 
     private static final String RECOVERY = "## Failure kinds and recovery rules";
@@ -471,7 +470,7 @@ class TestingGuideFragmentsTest {
     void theSamplesOfTheTestingGuideRunAgainstThePublishedJars(
             @TempDir(cleanup = CleanupMode.ON_SUCCESS) Path workDir)
             throws IOException, InterruptedException {
-        List<String> page = MarkdownPage.read(Path.of(PublishedProperty.DOCS_PATH.value()), "testing-advanced.md");
+        List<String> page = GuidePage.TESTING_ADVANCED.lines();
         ClassPath jars = ClassPath.of(publishedJar(PublishedModule.CORE), publishedJar(PublishedModule.TEST));
 
         assertBlockCount(page, RECOVERY, 4);
@@ -483,9 +482,7 @@ class TestingGuideFragmentsTest {
         appendSubmachineSamples(source, page);
         appendFlowSample(source, page);
 
-        Path file = Files.writeString(
-                workDir.resolve(SAMPLES_CLASS + JavaFileObject.Kind.SOURCE.extension), source);
-        Javac.Compilation compilation = Javac.compile(file, jars);
+        Javac.Compilation compilation = Javac.compile(SAMPLES_CLASS.write(workDir, source), jars);
         List<String> diagnostics = compilation.report();
         assertTrue(diagnostics.isEmpty(), "the testing guide's samples must compile against the published "
                 + "jars:\n" + String.join("\n", diagnostics) + "\n--- generated TestingFragments.java ---\n" + source);

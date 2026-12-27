@@ -264,8 +264,7 @@ class PublicApiCompilationTest {
     }
 
     private static Javac.Compilation compile(Path workDir, String source) throws IOException {
-        Path file = Files.writeString(workDir.resolve("Use" + JavaFileObject.Kind.SOURCE.extension), source);
-        return Javac.compile(file, publishedClasses());
+        return Javac.compile(new ClassName("Use").write(workDir, source), publishedClasses());
     }
 
     private static long lineOf(String source, String text) {
