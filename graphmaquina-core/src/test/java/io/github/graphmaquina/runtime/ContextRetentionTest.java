@@ -11,6 +11,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.FlowKeys.LARGE;
 import static io.github.graphmaquina.runtime.GarbageCollection.assumeCollectingJvm;
 import static io.github.graphmaquina.runtime.GarbageCollection.collected;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,7 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.FlowContext;
-import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
@@ -43,7 +43,6 @@ import org.junit.jupiter.api.Test;
  */
 class ContextRetentionTest {
 
-    private static final FlowKey<Object> LARGE = FlowKey.of("large", Object.class);
     /** What a callback that hands out nothing of its context gives to keep. */
     private static final String NOTHING = "nothing";
 

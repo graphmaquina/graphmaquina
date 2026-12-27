@@ -37,6 +37,12 @@ final class DocParts {
     static final GuardName ASKS_GUARD = new GuardName("asks");
     static final GuardName WAITS_GUARD = new GuardName("waits");
 
+    /** The guards of an edge that has several, by the order they are declared in. */
+    static final GuardName A_GUARD = new GuardName("a");
+    static final GuardName B_GUARD = new GuardName("b");
+    static final GuardName C_GUARD = new GuardName("c");
+    static final GuardName D_GUARD = new GuardName("d");
+
     static final HookName PERSIST_HOOK = new HookName("Persist");
     static final HookName NOTIFY_HOOK = new HookName("Notify");
     static final HookName AUDIT_HOOK = new HookName("Audit");

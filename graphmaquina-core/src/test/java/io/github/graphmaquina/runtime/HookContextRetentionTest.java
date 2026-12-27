@@ -11,6 +11,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.FlowKeys.LARGE;
 import static io.github.graphmaquina.runtime.GarbageCollection.assumeCollectingJvm;
 import static io.github.graphmaquina.runtime.GarbageCollection.collected;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -41,7 +42,6 @@ import org.junit.jupiter.api.Test;
  */
 class HookContextRetentionTest {
 
-    private static final FlowKey<Object> LARGE = FlowKey.of("large", Object.class);
     private static final FlowKey<String> BETWEEN = FlowKey.of("between", String.class);
 
     @Test

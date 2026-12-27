@@ -12,6 +12,10 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.A_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.B_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.C_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.D_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,11 +57,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 class EligibilityParityTest {
 
     private static final Duration ASYNC_TIMEOUT = Duration.ofSeconds(10);
-
-    private static final GuardName A = new GuardName("a");
-    private static final GuardName B = new GuardName("b");
-    private static final GuardName C = new GuardName("c");
-    private static final GuardName D = new GuardName("d");
 
     /** What the guard c rejects with. */
     private static final String NO_C = "no c";
@@ -133,7 +132,7 @@ class EligibilityParityTest {
             TransitionGuard<Doc, DocStatus, DocTransition> second,
             TransitionGuard<Doc, DocStatus, DocTransition> third) {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard(A.value(), first).guard(B.value(), second).guard(C.value(), third);
+                .guard(A_GUARD.value(), first).guard(B_GUARD.value(), second).guard(C_GUARD.value(), third);
     }
 
     /** SUBMIT with a guard that passes and an asynchronous one, remote, that rejects. */
@@ -177,9 +176,9 @@ class EligibilityParityTest {
         StateMachine<Doc, DocStatus, DocTransition> note = registered(docs(needsNote()));
         return Stream.of(
                 question("first synchronous guard rejects", first, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, A.value(), "no a")),
+                        Refusal.byGuard(DRAFT, SUBMIT, A_GUARD.value(), "no a")),
                 question("last synchronous guard rejects", last, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, C.value(), NO_C)),
+                        Refusal.byGuard(DRAFT, SUBMIT, C_GUARD.value(), NO_C)),
                 question("every guard passes", allPass, DRAFT, SUBMIT, Optional.empty()),
                 question("asynchronous guard rejects", registered(docs(remoteRejects())), DRAFT, SUBMIT,
                         Refusal.byGuard(DRAFT, SUBMIT, REMOTE_GUARD.value(), "remote said no")),
@@ -197,7 +196,7 @@ class EligibilityParityTest {
                 question("standalone terminal state with no policy", bare, ARCHIVED, SUBMIT,
                         Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, "terminal state ARCHIVED accepts no transitions")),
                 question("standalone guard rejects", rejecting, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, B.value(), "no b")));
+                        Refusal.byGuard(DRAFT, SUBMIT, B_GUARD.value(), "no b")));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -227,22 +226,22 @@ class EligibilityParityTest {
     /** SUBMIT with the guards a, b (asynchronous), c and d, which note their names in {@code seen}. */
     private static StateMachine<Doc, DocStatus, DocTransition> noters(List<GuardName> seen,
                                                                        Optional<GuardName> rejecting) {
-        GuardProbe<Doc, DocStatus, DocTransition> b = noting(B, seen, rejecting);
+        GuardProbe<Doc, DocStatus, DocTransition> b = noting(B_GUARD, seen, rejecting);
         return registered(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard(A.value(), noting(A, seen, rejecting))
-                .asyncGuard(B.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .guard(A_GUARD.value(), noting(A_GUARD, seen, rejecting))
+                .asyncGuard(B_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         CompletableFuture.completedFuture(b.test(ctx)))
-                .guard(C.value(), noting(C, seen, rejecting))
-                .guard(D.value(), noting(D, seen, rejecting))));
+                .guard(C_GUARD.value(), noting(C_GUARD, seen, rejecting))
+                .guard(D_GUARD.value(), noting(D_GUARD, seen, rejecting))));
     }
 
     static Stream<Arguments> rejectingGuards() {
         return Stream.of(
-                Arguments.of(Optional.empty(), List.of(A, B, C, D)),
-                Arguments.of(Optional.of(A), List.of(A)),
-                Arguments.of(Optional.of(B), List.of(A, B)),
-                Arguments.of(Optional.of(C), List.of(A, B, C)),
-                Arguments.of(Optional.of(D), List.of(A, B, C, D)));
+                Arguments.of(Optional.empty(), List.of(A_GUARD, B_GUARD, C_GUARD, D_GUARD)),
+                Arguments.of(Optional.of(A_GUARD), List.of(A_GUARD)),
+                Arguments.of(Optional.of(B_GUARD), List.of(A_GUARD, B_GUARD)),
+                Arguments.of(Optional.of(C_GUARD), List.of(A_GUARD, B_GUARD, C_GUARD)),
+                Arguments.of(Optional.of(D_GUARD), List.of(A_GUARD, B_GUARD, C_GUARD, D_GUARD)));
     }
 
     /** The guards run in declaration order and the first that rejects stops the rest, in the check and in execute. */

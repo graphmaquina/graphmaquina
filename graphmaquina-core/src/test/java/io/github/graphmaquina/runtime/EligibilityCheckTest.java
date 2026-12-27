@@ -11,6 +11,9 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
+import static io.github.graphmaquina.runtime.DocParts.A_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.B_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.C_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.docStates;
@@ -77,10 +80,6 @@ import org.junit.jupiter.params.provider.MethodSource;
  * watch or observer runs, it records no trail, and a context a guard kept is stale once the check ends.
  */
 class EligibilityCheckTest {
-
-    private static final GuardName A = new GuardName("a");
-    private static final GuardName B = new GuardName("b");
-    private static final GuardName C = new GuardName("c");
 
     /** What a call runs and a check does not. */
     private enum Effect { SETTER, ACTION, HOOK, WATCH, OBSERVER }
@@ -173,9 +172,9 @@ class EligibilityCheckTest {
         Doc doc = new Doc("1", DRAFT);
         Eligibility<Doc, DocStatus, DocTransition> answer = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard(A.value(), a).guard(B.value(), b).guard(C.value(), c))
+                        .guard(A_GUARD.value(), a).guard(B_GUARD.value(), b).guard(C_GUARD.value(), c))
                 .eligibility(doc, SUBMIT);
-        assertEquals(refusedBy(doc, B, "missing document"), answer);
+        assertEquals(refusedBy(doc, B_GUARD, "missing document"), answer);
         assertEquals(List.of(1, 1, 0), List.of(a.calls, b.calls, c.calls));
     }
 
@@ -185,8 +184,8 @@ class EligibilityCheckTest {
         GuardProbe<Doc, DocStatus, DocTransition> b = new GuardProbe<>();
         Doc doc = new Doc("1", DRAFT);
         Eligibility<Doc, DocStatus, DocTransition> answer = machine(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(A.value(), a).guard(B.value(),
-                        b))
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
+                        .guard(A_GUARD.value(), a).guard(B_GUARD.value(), b))
                 .eligibility(doc, SUBMIT);
         assertEquals(new Eligibility.Eligible<>(doc, DRAFT, SUBMIT), answer);
         assertEquals(List.of(1, 1), List.of(a.calls, b.calls));
