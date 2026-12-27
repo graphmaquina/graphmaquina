@@ -199,7 +199,7 @@ class CodegenProcessTest {
      */
     @Test
     void writesAStrictUtf8DocumentTheGeneratorCanRead() throws IOException {
-        Path file = tempDirectory.resolve("request.json");
+        Path file = tempDirectory.resolve(PluginFixture.REQUEST_FILE);
         String identity = "gröup \"x\":näme\\y:main\twith a tab";
 
         CodegenProcess.write(file, compiledAt(new CodegenProcess.Request(new File(SPACED),

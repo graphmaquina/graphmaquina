@@ -54,9 +54,6 @@ class CrossModuleFunctionalTest {
      */
     private static final String BOTH_SCENARIOS = "CONFIRMED CAPTURED / PAID SHIPPED";
 
-    /** Where the consumer of a jar keeps the producer's jar: under {@code lib}, which every fixture depends on. */
-    private static final Path PRODUCER_JAR = Path.of("lib/producer.jar");
-
     /** The packages of the producer, which no source root of the consumer of its jar may hold. */
     private static final List<String> PRODUCER_PACKAGES = List.of("pay", "stock");
 
@@ -248,8 +245,8 @@ class CrossModuleFunctionalTest {
 
         assertEquals(TaskOutcome.FAILED, result.task(GENERATE.path()).getOutcome());
         assertTrue(result.getOutput().contains("[" + DiagnosticCode.SG602 + "]"), result::getOutput);
-        assertTrue(result.getOutput().contains(consumer.projectDirectory().resolve(PRODUCER_JAR).toRealPath()
-                + ", which carries no export index"), result::getOutput);
+        Path producerJar = consumer.projectDirectory().resolve(PluginFixture.PRODUCER_JAR).toRealPath();
+        assertTrue(result.getOutput().contains(producerJar + ", which carries no export index"), result::getOutput);
     }
 
     /**
@@ -280,15 +277,15 @@ class CrossModuleFunctionalTest {
     }
 
     /**
-     * The consumer's own sources, with {@code producerJar} as {@value #PRODUCER_JAR}, under another group than the
-     * producer's, so the two compilations keep two identities.
+     * The consumer's own sources, with {@code producerJar} as {@link PluginFixture#PRODUCER_JAR}, under another group
+     * than the producer's, so the two compilations keep two identities.
      */
     private PluginFixture consumerOf(byte[] producerJar) throws IOException {
         Path directory = Files.createDirectories(tempDirectory.resolve(CONSUMER.directory()));
         PluginFixture consumer = PluginFixture.project(directory, FIXTURE_REPOSITORY,
                 PluginFixture.crossModuleSources(CONSUMER));
-        consumer.replaceInBuildScript("group = \"fx.build\"", "group = \"cx.build\"");
-        consumer.writeFile(PRODUCER_JAR, producerJar);
+        consumer.moveToTheGroupOfAConsumer();
+        consumer.writeFile(PluginFixture.PRODUCER_JAR, producerJar);
         return consumer;
     }
 

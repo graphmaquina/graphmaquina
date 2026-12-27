@@ -79,9 +79,9 @@ class StateGraphPluginFunctionalTest {
         producer.run(JAR);
         PluginFixture fixture = PluginFixture.basic(
                 Files.createDirectories(tempDirectory.resolve("consumer")), FIXTURE_REPOSITORY);
-        fixture.replaceInBuildScript("group = \"fx.build\"", "group = \"cx.build\"");
+        fixture.moveToTheGroupOfAConsumer();
         fixture.writeSources(testDomain());
-        fixture.writeFile(Path.of("lib/producer.jar"), Files.readAllBytes(producer.jar()));
+        fixture.writeFile(PluginFixture.PRODUCER_JAR, Files.readAllBytes(producer.jar()));
 
         BuildResult result = fixture.run(FixtureTask.CLEAN, JAR, STACKTRACE);
 
@@ -132,7 +132,8 @@ class StateGraphPluginFunctionalTest {
 
         List<String> roots = fixture.mainSourceRoots();
 
-        assertTrue(roots.stream().anyMatch(root -> root.endsWith("/src/main/java")), roots.toString());
+        assertTrue(roots.stream().anyMatch(root ->
+                Path.of(root).endsWith(PluginFixture.MAIN_SOURCES)), roots.toString());
         assertTrue(roots.stream().anyMatch(root ->
                 root.endsWith("/build/generated/sources/graphmaquina/main")), roots.toString());
 
@@ -144,7 +145,7 @@ class StateGraphPluginFunctionalTest {
             requested.add(source.getAsString());
         }
         assertEquals(1, requested.size(), requested.toString());
-        assertTrue(requested.get(0).endsWith("/src/main/java"), requested.toString());
+        assertTrue(Path.of(requested.get(0)).endsWith(PluginFixture.MAIN_SOURCES), requested.toString());
         assertTrue(fixture.jarContains(ORDERS_GRAPH));
     }
 
@@ -472,8 +473,7 @@ class StateGraphPluginFunctionalTest {
                     fallbackFirst ? "fallback first" : "rules first"));
             PluginFixture fixture = PluginFixture.publishedPlugin(project, FIXTURE_REPOSITORY);
             Map<TypeName, String> sources = PluginFixture.recoverySources();
-            TypeName tickets = new TypeName("fxr.Tickets");
-            String original = sources.get(tickets);
+            String original = sources.get(OrderNames.TICKETS);
             String source = fallbackFirst
                     ? original.replace("recoveries = {", "failsOn = ServiceUnavailableException.class,\n"
                             + "                        recoveries = {")
@@ -481,7 +481,7 @@ class StateGraphPluginFunctionalTest {
                     : original.replace("failsOn = InvalidResponseException.class,",
                             "failsOn = ServiceUnavailableException.class,");
             assertFalse(original.equals(source), "the fallback type must be replaced");
-            sources.put(tickets, source);
+            sources.put(OrderNames.TICKETS, source);
             fixture.writeSources(sources);
 
             String token = "ServiceUnavailableException.class";
@@ -675,7 +675,7 @@ class StateGraphPluginFunctionalTest {
     @Test
     void readsTheGroupTheBuildScriptSettlesOn() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.replaceInBuildScript("group = \"fx.build\"", """
+        fixture.replaceInBuildScript(PluginFixture.GROUP, """
                 tasks.withType<GenerateGraphApi> {
                     group = "graphmaquina"
                 }

@@ -95,7 +95,16 @@ public final class PluginFixture {
     static final Path SETTINGS_SCRIPT = Path.of("settings.gradle.kts");
 
     /** The directory of the original main sources of a project, relative to its directory. */
-    private static final Path MAIN_SOURCES = Path.of("src/main/java");
+    static final Path MAIN_SOURCES = Path.of("src/main/java");
+
+    /** The file, in the work directory of a source set, of the request its generation task writes. */
+    static final Path REQUEST_FILE = Path.of("request.json");
+
+    /** Where a project keeps the jar of another build: every fixture depends on the jars of {@code lib}. */
+    static final Path PRODUCER_JAR = Path.of("lib/producer.jar");
+
+    /** The line of the build script that names the group of the project. */
+    static final String GROUP = "group = \"fx.build\"";
 
     /** The system property that names the directory of the cross-module scenarios. */
     private static final String CROSS_MODULE = "graphmaquina.crossModule";
@@ -436,6 +445,11 @@ public final class PluginFixture {
         }
         Files.writeString(script, content.substring(0, index) + replacement
                 + content.substring(index + target.length()), StandardCharsets.UTF_8);
+    }
+
+    /** Gives the project another group than every other fixture has, so that its compilations are not theirs. */
+    void moveToTheGroupOfAConsumer() throws IOException {
+        replaceInBuildScript(GROUP, "group = \"cx.build\"");
     }
 
     /**
@@ -973,7 +987,7 @@ public final class PluginFixture {
 
     /** The machine whose PUBLISH declares the recoveries. */
     private static void addPublicationMachine(Map<TypeName, String> sources) {
-        sources.put(new TypeName("fxr.Tickets"), """
+        sources.put(OrderNames.TICKETS, """
                 package fxr;
 
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -1773,7 +1787,7 @@ public final class PluginFixture {
      * @return the parsed request
      */
     public JsonObject request(FixtureSourceSet sourceSet) {
-        return readJson(workDirectory(sourceSet).resolve("request.json"));
+        return readJson(workDirectory(sourceSet).resolve(REQUEST_FILE));
     }
 
     private Path workDirectory(FixtureSourceSet sourceSet) {
