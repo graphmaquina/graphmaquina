@@ -3,6 +3,7 @@ package io.github.graphmaquina.test;
 import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.List;
 import java.util.Optional;
 import lombok.NonNull;
@@ -19,7 +20,7 @@ import lombok.NonNull;
  */
 public final class FlowAssert {
 
-    private static final ViewContext ROOT = new ViewContext("flow");
+    private static final ViewContext ROOT = RootView.FLOW.context();
 
     private final ViewContext context;
     private final Optional<FlowView> actual;

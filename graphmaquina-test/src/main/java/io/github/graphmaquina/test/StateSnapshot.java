@@ -2,6 +2,7 @@ package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -22,7 +23,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class StateSnapshot {
 
-    private static final ViewContext CONTEXT = new ViewContext("state snapshot");
+    private static final ViewContext CONTEXT = RootView.STATE_SNAPSHOT.context();
 
     private final List<Captured> captured;
 

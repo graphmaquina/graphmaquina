@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.test.internal.CheckedTypes;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.List;
 import lombok.AccessLevel;
 import lombok.NonNull;
@@ -21,7 +22,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class RecordedTransitionsAssert {
 
-    private static final ViewContext CONTEXT = new ViewContext("recorded transitions");
+    private static final ViewContext CONTEXT = RootView.RECORDED_TRANSITIONS.context();
 
     private final List<RecordedTransition> actual;
 

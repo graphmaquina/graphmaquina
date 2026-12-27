@@ -3,6 +3,7 @@ package io.github.graphmaquina.test;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 
 /**
  * Chainable, typed assertion over an {@link Outcome} of unknown variant. The four narrowing methods
@@ -21,7 +22,7 @@ import io.github.graphmaquina.test.internal.Checks;
 public final class OutcomeAssert<E, S extends Enum<S>, T extends Enum<T>>
         extends BaseOutcomeAssert<E, S, T, OutcomeAssert<E, S, T>> {
 
-    private static final ViewContext ROOT = new ViewContext("outcome");
+    private static final ViewContext ROOT = RootView.OUTCOME.context();
 
     private OutcomeAssert(Outcome<E, S, T> actual) {
         super(ROOT, actual);

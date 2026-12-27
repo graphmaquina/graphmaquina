@@ -2,8 +2,8 @@ package io.github.graphmaquina.test.probe;
 
 import io.github.graphmaquina.test.FixedProperty;
 import io.github.graphmaquina.test.GraphAssertionError;
-import io.github.graphmaquina.test.ViewContext;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -84,7 +84,7 @@ public final class StateWriteProbe<E, S extends Enum<S>> implements BiConsumer<E
     public StateWriteProbe<E, S> assertCount(int expected) {
         List<StateWrite<E, S>> writes = writes();
         if (writes.size() != expected) {
-            Checks.fail(new ViewContext("state writes"), FixedProperty.COUNT, expected, writes.size());
+            Checks.fail(RootView.STATE_WRITES.context(), FixedProperty.COUNT, expected, writes.size());
         }
         return this;
     }

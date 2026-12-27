@@ -7,6 +7,7 @@ import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import lombok.NonNull;
 
 /**
@@ -23,7 +24,7 @@ public final class TransitionFailureAssert extends BaseFailureAssert<TransitionF
     static final String EXCEPTION_TEXT = "an exception";
 
     private TransitionFailureAssert(Throwable actual) {
-        super(new ViewContext("failure"), actual);
+        super(RootView.FAILURE.context(), actual);
     }
 
     public static TransitionFailureAssert assertThat(Throwable actual) {
@@ -48,7 +49,7 @@ public final class TransitionFailureAssert extends BaseFailureAssert<TransitionF
             return failure;
         }
         throw new GraphAssertionError(
-                new ViewContext("operation"), FixedProperty.FAILURE, EXCEPTION_TEXT, "completed normally");
+                RootView.OPERATION.context(), FixedProperty.FAILURE, EXCEPTION_TEXT, "completed normally");
     }
 
     @Override
@@ -61,27 +62,27 @@ public final class TransitionFailureAssert extends BaseFailureAssert<TransitionF
      * {@link TransitionAbortedException}, and narrowing here does not contradict that hierarchy.
      */
     public AbortAssert isAbort() {
-        return new AbortAssert(new ViewContext("abort"), narrow(TransitionAbortedException.class));
+        return new AbortAssert(RootView.ABORT.context(), narrow(TransitionAbortedException.class));
     }
 
     /** The aggregate a COLLECT cascade raises, narrowed to the {@link CascadeException} it is. */
     public CascadeAbortAssert isCascadeAbort() {
-        return new CascadeAbortAssert(new ViewContext("cascade abort"), narrow(CascadeException.class));
+        return new CascadeAbortAssert(RootView.CASCADE_ABORT.context(), narrow(CascadeException.class));
     }
 
     /** A commit that stopped in phase COMMIT, narrowed to the {@link CommitFailedException} it is. */
     public CommitFailureAssert isCommitFailure() {
-        return new CommitFailureAssert(new ViewContext("commit failure"), narrow(CommitFailedException.class));
+        return new CommitFailureAssert(RootView.COMMIT_FAILURE.context(), narrow(CommitFailedException.class));
     }
 
     /** A hook that threw after the states were written, narrowed to the {@link AfterCommitException} it is. */
     public AfterCommitAssert isAfterCommit() {
-        return new AfterCommitAssert(new ViewContext("after-commit failure"), narrow(AfterCommitException.class));
+        return new AfterCommitAssert(RootView.AFTER_COMMIT_FAILURE.context(), narrow(AfterCommitException.class));
     }
 
     /** Any failure of a call, read through what every kind shares: phase, states written, call, journal and flow. */
     public CallFailureAssert isCallFailure() {
-        return new CallFailureAssert(new ViewContext("call failure"), narrow(CallFailedException.class));
+        return new CallFailureAssert(RootView.CALL_FAILURE.context(), narrow(CallFailedException.class));
     }
 
     /**

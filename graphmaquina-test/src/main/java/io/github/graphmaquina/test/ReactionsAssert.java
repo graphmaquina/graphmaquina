@@ -4,6 +4,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,7 +28,7 @@ import lombok.NonNull;
  */
 public final class ReactionsAssert {
 
-    private static final ViewContext ROOT = new ViewContext("reactions");
+    private static final ViewContext ROOT = RootView.REACTIONS.context();
 
     private final ViewContext context;
     private final List<Reaction> actual;

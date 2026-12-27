@@ -2,6 +2,7 @@ package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.ChoiceEligibility;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NonNull;
@@ -29,7 +30,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ChoiceEligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
-    private static final ViewContext CONTEXT = new ViewContext("choice eligibility");
+    private static final ViewContext CONTEXT = RootView.CHOICE_ELIGIBILITY.context();
 
     private final ChoiceEligibility<E, S, T> actual;
 

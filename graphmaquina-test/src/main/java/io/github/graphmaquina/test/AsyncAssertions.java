@@ -2,6 +2,7 @@ package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import io.github.graphmaquina.test.internal.Waits;
 import java.time.Duration;
 import java.util.concurrent.CancellationException;
@@ -32,7 +33,7 @@ import java.util.concurrent.TimeoutException;
  */
 public final class AsyncAssertions {
 
-    private static final ViewContext CONTEXT = new ViewContext("async test");
+    private static final ViewContext CONTEXT = RootView.ASYNC_TEST.context();
 
     private AsyncAssertions() { }
 

@@ -2,6 +2,7 @@ package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.InputTypes;
+import io.github.graphmaquina.test.internal.RootView;
 import io.github.graphmaquina.test.probe.ActionCall;
 import io.github.graphmaquina.test.probe.GuardCall;
 import java.util.Objects;
@@ -18,11 +19,11 @@ public final class CallInputAssert {
     private final Optional<?> input;
 
     public static CallInputAssert assertThat(GuardCall<?, ?, ?> actual) {
-        return new CallInputAssert(new ViewContext("guard call"), actual == null ? null : actual.input());
+        return new CallInputAssert(RootView.GUARD_CALL.context(), actual == null ? null : actual.input());
     }
 
     public static CallInputAssert assertThat(ActionCall<?, ?, ?> actual) {
-        return new CallInputAssert(new ViewContext("action call"), actual == null ? null : actual.input());
+        return new CallInputAssert(RootView.ACTION_CALL.context(), actual == null ? null : actual.input());
     }
 
     /** Expects no argument (including a null argument) to have reached this callback. */

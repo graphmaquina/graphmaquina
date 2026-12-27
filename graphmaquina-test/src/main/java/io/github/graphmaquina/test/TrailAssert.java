@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.FlowEntry;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +29,7 @@ import lombok.NonNull;
  */
 public final class TrailAssert {
 
-    private static final ViewContext ROOT = new ViewContext("trail");
+    private static final ViewContext ROOT = RootView.TRAIL.context();
 
     private final ViewContext context;
     private final Optional<List<FlowEntry>> actual;

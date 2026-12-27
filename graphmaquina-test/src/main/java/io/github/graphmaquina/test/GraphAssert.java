@@ -7,6 +7,7 @@ import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.LabelStyle;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -245,7 +246,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
     private ViewContext context() {
         if (actual == null) {
-            return new ViewContext("graph");
+            return RootView.GRAPH.context();
         }
         MachineKey<E, S, T> key = actual.key();
         return new ViewContext(key.entity().getName() + "/" + key.states().getName());

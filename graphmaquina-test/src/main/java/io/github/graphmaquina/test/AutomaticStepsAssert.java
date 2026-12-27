@@ -4,6 +4,7 @@ import io.github.graphmaquina.api.AutomaticStep;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,7 +28,7 @@ import lombok.NonNull;
  */
 public final class AutomaticStepsAssert {
 
-    private static final ViewContext ROOT = new ViewContext("automatic steps");
+    private static final ViewContext ROOT = RootView.AUTOMATIC_STEPS.context();
 
     private final ViewContext context;
     private final List<AutomaticStep> actual;

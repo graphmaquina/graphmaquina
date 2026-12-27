@@ -3,6 +3,7 @@ package io.github.graphmaquina.test;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.SubmachineStart;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.List;
 import java.util.Optional;
 import lombok.NonNull;
@@ -18,7 +19,7 @@ import lombok.NonNull;
  */
 public final class StartsAssert {
 
-    private static final ViewContext ROOT = new ViewContext("starts");
+    private static final ViewContext ROOT = RootView.STARTS.context();
 
     private final ViewContext context;
     private final Optional<List<SubmachineStart<?, ?, ?>>> actual;
