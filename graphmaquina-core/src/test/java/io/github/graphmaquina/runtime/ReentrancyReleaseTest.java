@@ -3,24 +3,32 @@ package io.github.graphmaquina.runtime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.PeerView;
+import io.github.graphmaquina.api.TransitionGuard;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The holders of a scope release what they claimed with stores before their finally makes any call or allocation, on
  * both ways out of the try: the copy of the finally that follows the try and the handler of any throwable. A
  * StackOverflowError that strikes the release can then not leave the thread's cell claimed, nor a guard count changed.
  * The overflow sweeps of {@link ReentrancyOverflowTest} show it only when an overflow happens to strike there; the
- * bytecode that {@code javap -c -p} prints shows it every time. Each row names the method, the call its try makes,
- * and the fields its release stores, by the ends of their names.
+ * bytecode that {@code javap -c -p} prints shows it every time. Each {@link Holder} is a method, the call its try
+ * makes, and the fields its release stores.
  */
 class ReentrancyReleaseTest {
 
     private static final Pattern ANY_HANDLER = Pattern.compile("\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+any");
+    /** The call that reads the identity of an entity. */
+    private static final Member REF_OF = new Member(DefaultStateMachine.class, "refOf");
 
     /** An instruction: its offset, and its mnemonic followed by javap's comment on its operands, if any. */
     private record Instruction(int offset, String text) {
@@ -29,43 +37,98 @@ class ReentrancyReleaseTest {
         boolean callsAllocatesOrThrows() {
             return Javap.callsOrAllocates(text) || text.startsWith("athrow");
         }
+
+        /** Whether its operands are {@code member}, in the listing of {@code reader}. */
+        boolean names(Member member, Class<?> reader) {
+            return text.endsWith(" " + member.in(reader));
+        }
     }
 
-    @ParameterizedTest(name = "{0}.{1}")
-    @CsvSource(delimiter = '|', value = {
-            "Checks | admitted( | runtime/Steps.admit | Reentrancy$Cell.active Reentrancy$Cell.top",
-            "RootCall | stepAndCommit( | java/util/function/Function.apply"
-                    + " | Reentrancy$Cell.active Reentrancy$Cell.top",
-            "Steps | syncVerdict( | api/TransitionGuard.test | UnitOfWork.guards",
-            "Checks | check( | admitted | UnitOfWork.guards",
-            "Reentrancy | requireCheckMayStart( | runtime/DefaultStateMachine.refOf | UnitOfWork.guards",
-            "DefaultPeerView | stateOf( | runtime/DefaultStateMachine.refOf | UnitOfWork.guards",
-            "DefaultPeerView$Committed | stateOf( | runtime/DefaultStateMachine.refOf | UnitOfWork.guards",
-            "DefaultTransitionContext | cascade(io.github.graphmaquina.api.MachineKey | runtime/Cascades.cascade"
-                    + " | UnitOfWork.guards",
-            "DefaultTransitionContext | cascadeAll(io.github.graphmaquina.api.MachineKey | runtime/Cascades.cascadeAll"
-                    + " | UnitOfWork.guards",
-            "DefaultTransitionContext | cascade(java.lang.Class | runtime/Transaction.cascadeKeyFor"
-                    + " | UnitOfWork.guards",
-            "DefaultTransitionContext | cascadeAll(java.lang.Class | runtime/Cascades.cascadeAll | UnitOfWork.guards"})
-    void theReleaseStoresBeforeItCallsOnBothWaysOut(String type, String method, String call, String fields)
-            throws Exception {
-        List<String> lines = Javap.code(Class.forName("io.github.graphmaquina.runtime." + type));
+    /** A field or a method of a class. */
+    private record Member(Class<?> owner, String nameText) {
+
+        /** How javap names it in the listing of {@code reader}: without its class, when that is {@code reader}. */
+        String in(Class<?> reader) {
+            return owner == reader ? nameText : owner.getName().replace('.', '/') + "." + nameText;
+        }
+    }
+
+    /** A field that a release stores. */
+    @RequiredArgsConstructor
+    private enum Stored {
+        ACTIVE(new Member(Reentrancy.Cell.class, "active")),
+        TOP(new Member(Reentrancy.Cell.class, "top")),
+        GUARDS(new Member(UnitOfWork.class, "guards"));
+
+        private final Member field;
+
+        /** Whether {@code instruction}, of the listing of {@code reader}, stores it. */
+        boolean isStoredBy(Instruction instruction, Class<?> reader) {
+            return instruction.text().startsWith("putfield ") && instruction.names(field, reader);
+        }
+    }
+
+    /** A method whose finally releases a scope: its class, the call its try makes and what the release stores. */
+    private enum Holder {
+        ADMITTED(Checks.class, "admitted(", new Member(Steps.class, "admit"), Stored.ACTIVE, Stored.TOP),
+        STEP_AND_COMMIT(RootCall.class, "stepAndCommit(", new Member(Function.class, "apply"),
+                Stored.ACTIVE, Stored.TOP),
+        SYNC_VERDICT(Steps.class, "syncVerdict(", new Member(TransitionGuard.class, "test"), Stored.GUARDS),
+        CHECK(Checks.class, "check(", new Member(Checks.class, "admitted"), Stored.GUARDS),
+        REQUIRE_CHECK_MAY_START(Reentrancy.class, "requireCheckMayStart(", REF_OF, Stored.GUARDS),
+        STATE_OF(DefaultPeerView.class, "stateOf(", REF_OF, Stored.GUARDS),
+        COMMITTED_STATE_OF(committedPeerView(), "stateOf(", REF_OF, Stored.GUARDS),
+        CASCADE_BY_KEY(DefaultTransitionContext.class, "cascade(" + MachineKey.class.getName(),
+                new Member(Cascades.class, "cascade"), Stored.GUARDS),
+        CASCADE_ALL_BY_KEY(DefaultTransitionContext.class, "cascadeAll(" + MachineKey.class.getName(),
+                new Member(Cascades.class, "cascadeAll"), Stored.GUARDS),
+        CASCADE_BY_CLASS(DefaultTransitionContext.class, "cascade(" + Class.class.getName(),
+                new Member(Transaction.class, "cascadeKeyFor"), Stored.GUARDS),
+        CASCADE_ALL_BY_CLASS(DefaultTransitionContext.class, "cascadeAll(" + Class.class.getName(),
+                new Member(Cascades.class, "cascadeAll"), Stored.GUARDS);
+
+        private final Class<?> type;
+        /** The method's name and an opening parenthesis, then the type of its first parameter for an overload. */
+        private final String declarationText;
+        private final Member call;
+        private final List<Stored> stored;
+
+        Holder(Class<?> type, String declarationText, Member call, Stored... stored) {
+            this.type = type;
+            this.declarationText = declarationText;
+            this.call = call;
+            this.stored = List.of(stored);
+        }
+
+        /** The class of the view that a watch condition gets, which is private. */
+        private static Class<?> committedPeerView() {
+            return Stream.of(DefaultPeerView.class.getDeclaredClasses()).filter(PeerView.class::isAssignableFrom)
+                    .findFirst().orElseThrow();
+        }
+
+        @Override
+        public String toString() {
+            return type.getName().substring(type.getPackageName().length() + 1) + "." + declarationText;
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource
+    void theReleaseStoresBeforeItCallsOnBothWaysOut(Holder holder) throws Exception {
         List<Instruction> code = new ArrayList<>();
         List<int[]> handlers = new ArrayList<>();
-        parse(lines, method, code, handlers);
-        int offset = code.stream().filter((Instruction each) -> each.text().contains(call)).findFirst()
-                .orElseThrow(() -> new AssertionError(method + " no longer calls " + call)).offset();
+        parse(Javap.code(holder.type), holder.declarationText, code, handlers);
+        int offset = code.stream().filter((Instruction each) -> each.names(holder.call, holder.type)).findFirst()
+                .orElseThrow(() -> new AssertionError(holder + " no longer calls " + holder.call)).offset();
         int[] release = handlers.stream().filter((int[] row) -> row[0] <= offset && offset < row[1]).findFirst()
-                .orElseThrow(() -> new AssertionError("no finally covers " + call + " in " + method));
-        List<String> expected = List.of(fields.split(" "));
-        assertEquals(expected, storedBeforeTheFirstCall(code, release[1], expected), "after the try of " + method);
-        assertEquals(expected, storedBeforeTheFirstCall(code, release[2], expected), "in the handler of " + method);
+                .orElseThrow(() -> new AssertionError("no finally covers " + holder.call + " in " + holder));
+        assertEquals(holder.stored, storedBeforeTheFirstCall(code, release[1], holder), "after the try of " + holder);
+        assertEquals(holder.stored, storedBeforeTheFirstCall(code, release[2], holder), "in the handler of " + holder);
     }
 
-    /** Which of {@code fields}, in their order, the instructions from {@code start} store before one calls. */
-    private static List<String> storedBeforeTheFirstCall(List<Instruction> code, int start, List<String> fields) {
-        List<String> stored = new ArrayList<>();
+    /** Which fields of {@code holder}, in their order, the instructions from {@code start} store before one calls. */
+    private static List<Stored> storedBeforeTheFirstCall(List<Instruction> code, int start, Holder holder) {
+        List<Stored> stored = new ArrayList<>();
         for (Instruction instruction : code) {
             if (instruction.offset() < start) {
                 continue;
@@ -73,33 +136,35 @@ class ReentrancyReleaseTest {
             if (instruction.callsAllocatesOrThrows()) {
                 break;
             }
-            fields.stream().filter((String field) -> instruction.text().startsWith("putfield ")
-                    && instruction.text().endsWith("/" + field)).forEach(stored::add);
+            holder.stored.stream().filter((Stored field) -> field.isStoredBy(instruction, holder.type))
+                    .forEach(stored::add);
         }
-        return fields.stream().filter(stored::contains).toList();
+        return holder.stored.stream().filter(stored::contains).toList();
     }
 
     /**
-     * The line that declares the only method whose declaration holds {@code method}, its name and an opening
-     * parenthesis, followed by the start of its first parameter's type for an overload, as the listing indents a
+     * The line that declares the only method whose declaration holds {@code declarationText}, as the listing indents a
      * member.
      */
-    private static int declarationOf(List<String> lines, String method) {
+    private static int declarationOf(List<String> lines, String declarationText) {
         List<Integer> declarations = new ArrayList<>();
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index);
-            if (line.startsWith("  ") && !line.startsWith("   ") && line.contains(" " + method)) {
+            if (line.startsWith("  ") && !line.startsWith("   ") && line.contains(" " + declarationText)) {
                 declarations.add(index);
             }
         }
-        assertEquals(1, declarations.size(), "methods named " + method);
+        assertEquals(1, declarations.size(), "methods named " + declarationText);
         return declarations.get(0);
     }
 
-    /** Adds the instructions of the only method {@code method} to {@code code}, and its finally rows to {@code any}. */
-    private static void parse(List<String> lines, String method, List<Instruction> code, List<int[]> any) {
-        for (int index = declarationOf(lines, method) + 1; index < lines.size() && !lines.get(index).isEmpty();
-                index++) {
+    /**
+     * Adds the instructions of the only method declared by {@code declarationText} to {@code code}, and its finally
+     * rows to {@code any}.
+     */
+    private static void parse(List<String> lines, String declarationText, List<Instruction> code, List<int[]> any) {
+        for (int index = declarationOf(lines, declarationText) + 1;
+                index < lines.size() && !lines.get(index).isEmpty(); index++) {
             Matcher instruction = Javap.INSTRUCTION.matcher(lines.get(index));
             Matcher handler = ANY_HANDLER.matcher(lines.get(index));
             if (handler.matches()) {
@@ -110,7 +175,7 @@ class ReentrancyReleaseTest {
                         instruction.group(2) + named(instruction.group(3))));
             }
         }
-        assertTrue(!code.isEmpty(), "no code for " + method);
+        assertTrue(!code.isEmpty(), "no code for " + declarationText);
     }
 
     /** What javap's comment on an instruction's operands names, without its kind and descriptor, after a space. */
