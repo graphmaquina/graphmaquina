@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.RelativePath;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -32,16 +33,17 @@ final class PinnedCompanions {
             generated = walk.filter(Files::isRegularFile).sorted().toList();
         }
         List<String> names = generated.stream().map((Path file) -> file.getFileName().toString()).toList();
-        assertEquals(pinned(scenario, "companions.txt").lines().toList(), names,
+        assertEquals(pinned(scenario, new RelativePath("companions.txt")).lines().toList(), names,
                 "the companions generated for " + scenario);
         for (Path file : generated) {
-            assertEquals(pinned(scenario, file.getFileName() + ".txt"), Files.readString(file, StandardCharsets.UTF_8),
-                    "the companion " + file.getFileName());
+            assertEquals(pinned(scenario, new RelativePath(file.getFileName() + ".txt")),
+                    Files.readString(file, StandardCharsets.UTF_8), "the companion " + file.getFileName());
         }
     }
 
-    private static String pinned(String scenario, String name) throws IOException {
-        String resource = "/characterization/" + scenario + "/" + name;
+    /** The text of {@code file} in the directory of {@code scenario}. */
+    private static String pinned(String scenario, RelativePath file) throws IOException {
+        String resource = "/characterization/" + scenario + "/" + file;
         try (InputStream in = PinnedCompanions.class.getResourceAsStream(resource)) {
             assertNotNull(in, "nothing is pinned at " + resource);
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
