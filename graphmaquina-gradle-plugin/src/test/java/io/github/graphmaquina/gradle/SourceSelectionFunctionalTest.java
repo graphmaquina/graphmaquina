@@ -19,8 +19,15 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static io.github.graphmaquina.gradle.FixtureSourceSet.MAIN;
+import static io.github.graphmaquina.gradle.FixtureTask.COMPILE_JAVA;
+import static io.github.graphmaquina.gradle.FixtureTask.GENERATE;
+import static io.github.graphmaquina.gradle.FixtureTask.JAR;
+import static io.github.graphmaquina.gradle.OrderNames.ORDERS_GRAPH;
 import static io.github.graphmaquina.gradle.PluginFixture.FIXTURE_REPOSITORY;
 import static io.github.graphmaquina.gradle.PluginFixture.MAIN_PENDING_INVENTORY;
+import static io.github.graphmaquina.gradle.PluginFixture.PREPARATION_NEVER_RAN;
+import static io.github.graphmaquina.gradle.RequestField.SOURCES;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,6 +38,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * excludes leave out, and the refusals that say how to give a source to the source set instead.
  */
 class SourceSelectionFunctionalTest {
+
+    /** A type of a draft that does not parse, in a package a build leaves out. */
+    private static final TypeName DRAFT = new TypeName("fx.drafts.Draft");
+
+    /** A machine of the package {@code fx} that a build leaves out. */
+    private static final TypeName LEGACY = new TypeName("fx.Legacy");
+
+    /** A hand-written type named like the generated {@code fx.OrderRefs}, in a package that ends like its own. */
+    private static final TypeName HAND_WRITTEN_REFS = new TypeName("legacy.fx.OrderRefs");
+
+    /** The line of a refusal that says what to write in a build script in Kotlin. */
+    private static final Pattern REMEDY = Pattern.compile("Kotlin DSL: (.+)");
 
     @TempDir
     Path tempDirectory;
@@ -44,7 +63,7 @@ class SourceSelectionFunctionalTest {
     @Test
     void generatesAfterAnotherTaskThatGeneratesIntoTheSourceSet() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.writeFile("other-generator/fx/other/Helper.java", """
+        fixture.writeFile(Path.of("other-generator/fx/other/Helper.java"), """
                 package fx.other;
 
                 import fx.Order;
@@ -73,12 +92,12 @@ class SourceSelectionFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateOther").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(FixtureTask.GENERATE_OTHER.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
         assertTrue(fixture.localExports().contains("fx.other.HelperRefs.Ship"), fixture.localExports()::toString);
-        assertTrue(fixture.jarContains("fx/other/HelperRefs$Ship.class"));
+        assertTrue(fixture.jarContains(new ArchiveEntry("fx/other/HelperRefs$Ship.class")));
     }
 
     /**
@@ -89,17 +108,9 @@ class SourceSelectionFunctionalTest {
     @Test
     void parsesOnlyTheSourcesTheSourceSetIncludes() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        Map<String, String> sources = PluginFixture.domainSources();
-        sources.put("fx.drafts.Draft", """
-                package fx.drafts;
-
-                /** A draft the build leaves out; it does not parse. */
-                public final class Draft {
-
-                    this is not a declaration
-                }
-                """);
-        sources.put("fx.legacy.OldOrders", legacyOldOrders());
+        Map<TypeName, String> sources = PluginFixture.domainSources();
+        sources.put(DRAFT, draft(DRAFT));
+        sources.put(new TypeName("fx.legacy.OldOrders"), legacyOldOrders());
         fixture.writeSources(sources);
         fixture.appendToBuildScript("""
                 sourceSets.named("main") {
@@ -110,18 +121,18 @@ class SourceSelectionFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        List<String> requested = requestedSources(fixture.request("main"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        List<String> requested = requestedSources(fixture.request(MAIN));
         assertFalse(requested.stream().anyMatch((String source) -> source.startsWith("fx/drafts/")),
                 requested::toString);
         assertFalse(requested.stream().anyMatch((String source) -> source.startsWith("fx/legacy/")),
                 requested::toString);
         assertTrue(requested.contains("fx/Orders.java"), requested::toString);
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertFalse(fixture.jarContains("fx/legacy/OldOrdersGraph.class"));
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
+        assertFalse(fixture.jarContains(new ArchiveEntry("fx/legacy/OldOrdersGraph.class")));
         assertFalse(fixture.localExports().contains("fx.legacy.OldOrders"));
     }
 
@@ -136,19 +147,19 @@ class SourceSelectionFunctionalTest {
         for (String exclusion : List.of("\"**/Draft.java\"", "{ element -> element.file.name == \"Draft.java\" }")) {
             PluginFixture fixture = PluginFixture.basic(Files.createDirectories(
                     tempDirectory.resolve(exclusion.startsWith("{") ? "spec" : "pattern")), FIXTURE_REPOSITORY);
-            Map<String, String> sources = PluginFixture.domainSources();
-            sources.put("fx.drafts.Draft", draft("fx.drafts"));
+            Map<TypeName, String> sources = PluginFixture.domainSources();
+            sources.put(DRAFT, draft(DRAFT));
             fixture.writeSources(sources);
             fixture.appendToBuildScript("sourceSets.named(\"main\") {\n    java.filter.exclude(" + exclusion
                     + ")\n}\n");
 
-            BuildResult result = fixture.run("jar");
+            BuildResult result = fixture.run(JAR);
 
-            assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome(), exclusion);
-            List<String> requested = requestedSources(fixture.request("main"));
+            assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome(), exclusion);
+            List<String> requested = requestedSources(fixture.request(MAIN));
             assertTrue(requested.contains("fx/Orders.java"), requested::toString);
             assertFalse(requested.contains("fx/drafts/Draft.java"), requested::toString);
-            assertTrue(fixture.jarContains("fx/OrdersGraph.class"), exclusion);
+            assertTrue(fixture.jarContains(ORDERS_GRAPH), exclusion);
         }
     }
 
@@ -162,30 +173,21 @@ class SourceSelectionFunctionalTest {
     @Test
     void aWholeSourceDirectoryStaysADirectoryOfTheRequest() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        Map<String, String> sources = PluginFixture.domainSources();
-        sources.put("legacy.fx.OrderRefs", """
-                package legacy.fx;
-
-                /** A hand-written type named like the generated fx.OrderRefs, in another package. */
-                public final class OrderRefs {
-
-                    private OrderRefs() {
-                    }
-                }
-                """);
+        Map<TypeName, String> sources = PluginFixture.domainSources();
+        sources.put(HAND_WRITTEN_REFS, handWrittenRefs());
         fixture.writeSources(sources);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
         List<String> requested = new ArrayList<>();
-        for (JsonElement source : fixture.request("main").getAsJsonArray("sources")) {
+        for (JsonElement source : fixture.request(MAIN).getAsJsonArray(SOURCES.key())) {
             requested.add(source.getAsString());
         }
         assertEquals(1, requested.size(), requested.toString());
         assertTrue(requested.get(0).endsWith("/src/main/java"), requested.toString());
-        assertTrue(fixture.jarContains("fx/OrderRefs$Status.class"));
-        assertTrue(fixture.jarContains("legacy/fx/OrderRefs.class"));
+        assertTrue(fixture.jarContains(OrderNames.STATUS_CLASS));
+        assertTrue(fixture.jarContains(new ArchiveEntry("legacy/fx/OrderRefs.class")));
     }
 
     /**
@@ -197,8 +199,8 @@ class SourceSelectionFunctionalTest {
     @Test
     void compilesEverythingGeneratedWhateverTheSourceSetIncludes() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        Map<String, String> sources = PluginFixture.domainSources();
-        sources.put("other.Draft", """
+        Map<TypeName, String> sources = PluginFixture.domainSources();
+        sources.put(new TypeName("other.Draft"), """
                 package other;
 
                 /** A draft outside the included package; it does not parse. */
@@ -214,14 +216,14 @@ class SourceSelectionFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.inventoryIsSealed(MAIN));
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
         assertFalse(fixture.jarContainsGraphCompilationCarrier());
         assertTrue(fixture.localExports().contains("fx.Orders"));
-        List<String> requested = requestedSources(fixture.request("main"));
+        List<String> requested = requestedSources(fixture.request(MAIN));
         assertTrue(requested.contains("fx/Orders.java"), requested::toString);
         assertFalse(requested.stream().anyMatch((String source) -> source.startsWith("other/")),
                 requested::toString);
@@ -237,10 +239,11 @@ class SourceSelectionFunctionalTest {
     @Test
     void parsesOnlyTheSourcesTheCompilationTaskIncludes() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        Map<String, String> sources = PluginFixture.domainSources();
-        sources.put("other.Draft", draft("other"));
-        sources.put("fx.drafts.Draft", draft("fx.drafts"));
-        sources.put("fx.Legacy", PluginFixture.orders("Legacy", "Approve", "approve"));
+        Map<TypeName, String> sources = PluginFixture.domainSources();
+        TypeName otherDraft = new TypeName("other.Draft");
+        sources.put(otherDraft, draft(otherDraft));
+        sources.put(DRAFT, draft(DRAFT));
+        sources.put(LEGACY, PluginFixture.orders(LEGACY, BoundAction.APPROVE));
         fixture.writeSources(sources);
         fixture.appendToBuildScript("""
                 tasks.named<JavaCompile>("compileJava") {
@@ -249,19 +252,19 @@ class SourceSelectionFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        List<String> requested = requestedSources(fixture.request("main"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        List<String> requested = requestedSources(fixture.request(MAIN));
         assertTrue(requested.contains("fx/Orders.java"), requested::toString);
         assertFalse(requested.stream().anyMatch((String source) -> source.startsWith("other/")),
                 requested::toString);
         assertFalse(requested.stream().anyMatch((String source) -> source.startsWith("fx/drafts/")),
                 requested::toString);
         assertFalse(requested.contains("fx/Legacy.java"), requested::toString);
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertFalse(fixture.jarContains("fx/LegacyGraph.class"));
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
+        assertFalse(fixture.jarContains(new ArchiveEntry("fx/LegacyGraph.class")));
         assertFalse(fixture.localExports().contains("fx.Legacy"), fixture.localExports()::toString);
     }
 
@@ -274,8 +277,8 @@ class SourceSelectionFunctionalTest {
     @Test
     void refusesAFilterOfTheCompilationTaskBeforeTheGeneratorRuns() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        Map<String, String> sources = PluginFixture.domainSources();
-        sources.put("fx.drafts.Draft", draft("fx.drafts"));
+        Map<TypeName, String> sources = PluginFixture.domainSources();
+        sources.put(DRAFT, draft(DRAFT));
         fixture.writeSources(sources);
         fixture.appendToBuildScript("""
                 tasks.named<JavaCompile>("compileJava") {
@@ -283,25 +286,25 @@ class SourceSelectionFunctionalTest {
                 }
                 """);
 
-        BuildResult refused = fixture.runFailing("jar");
+        BuildResult refused = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, refused.task(":generateStateGraphApi").getOutcome());
+        assertEquals(TaskOutcome.FAILED, refused.task(GENERATE.path()).getOutcome());
         assertTrue(refused.getOutput().contains(
                 "fx/drafts/Draft.java, which task ':compileJava' does not compile"), refused::getOutput);
         assertTrue(refused.getOutput().contains("When task ':compileJava' is given such a filter, give it to the java"
                 + " sources of the source set instead"),
                 refused::getOutput);
         assertFalse(refused.getOutput().contains("[" + DiagnosticCode.SG601 + "]"), refused::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         fixture.replaceInBuildScript("tasks.named<JavaCompile>(\"compileJava\") {\n    exclude {",
                 "sourceSets.named(\"main\") {\n    java.exclude {");
 
-        BuildResult moved = fixture.run("jar");
+        BuildResult moved = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, moved.task(":compileJava").getOutcome());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertEquals(TaskOutcome.SUCCESS, moved.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.inventoryIsSealed(MAIN));
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
     }
 
     /**
@@ -315,53 +318,53 @@ class SourceSelectionFunctionalTest {
     @Test
     void refusesAFilterOrASourceOfTheCompilationTaskBeforeThePreparation() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        Map<String, String> sources = PluginFixture.domainSources();
-        sources.put("fx.Legacy", PluginFixture.orders("Legacy", "Approve", "approve"));
+        Map<TypeName, String> sources = PluginFixture.domainSources();
+        sources.put(LEGACY, PluginFixture.orders(LEGACY, BoundAction.APPROVE));
         fixture.writeSources(sources);
-        fixture.writeFile("src/extra/java/extra/Helper.java", extraHelper());
-        fixture.run("jar");
-        assertTrue(fixture.jarContains("fx/LegacyGraph.class"));
+        fixture.writeFile(Path.of("src/extra/java/extra/Helper.java"), extraHelper());
+        fixture.run(JAR);
+        assertTrue(fixture.jarContains(new ArchiveEntry("fx/LegacyGraph.class")));
         fixture.appendToBuildScript("""
                 tasks.named<JavaCompile>("compileJava") {
                     exclude { element -> element.file.name == "Legacy.java" }
                 }
                 """);
 
-        BuildResult filtered = fixture.runFailing("jar");
+        BuildResult filtered = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.UP_TO_DATE, filtered.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.FAILED, filtered.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, filtered.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.FAILED, filtered.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(filtered.getOutput().contains("fx/Legacy.java, which task ':compileJava' does not compile"),
                 filtered::getOutput);
         assertFalse(filtered.getOutput().contains("cannot find symbol"), "javac never ran");
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         fixture.replaceInBuildScript("exclude { element -> element.file.name == \"Legacy.java\" }",
                 "source(\"src/extra/java\")");
 
-        BuildResult added = fixture.runFailing("jar");
+        BuildResult added = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.UP_TO_DATE, added.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.FAILED, added.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, added.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.FAILED, added.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(added.getOutput().contains("task ':compileJava' compiles "), added::getOutput);
         assertTrue(added.getOutput().contains(
                 "extra/Helper.java, which the StateGraph generation generateStateGraphApi does not read"),
                 added::getOutput);
         assertTrue(added.getOutput().contains("/src/extra/java, the directory task ':compileJava' takes that file"
                 + " from, to the java sources of the source set instead, with java.srcDir(...)"), added::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         fixture.replaceInBuildScript("source(\"src/extra/java\")", "setSource(fileTree(\"src/extra/java\"))");
 
-        BuildResult replaced = fixture.runFailing("jar");
+        BuildResult replaced = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.UP_TO_DATE, replaced.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.FAILED, replaced.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, replaced.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.FAILED, replaced.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(replaced.getOutput().contains(", which task ':compileJava' does not compile."),
                 replaced::getOutput);
         assertTrue(replaced.getOutput().contains("/src/extra/java, in place of its own, add the generated directory"
                 + " back after them, and remove that source from task ':compileJava'"), replaced::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
     }
 
     /**
@@ -374,9 +377,9 @@ class SourceSelectionFunctionalTest {
     @Test
     void refusesASourcePutInPlaceOfTheSourceSetsWithAFixThatBuilds() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.writeSources(Map.of("legacy.Old", legacyOld()));
-        for (Map.Entry<String, String> source : PluginFixture.domainSources().entrySet()) {
-            fixture.writeFile("src/other/java/" + source.getKey().replace('.', '/') + ".java", source.getValue());
+        fixture.writeSources(Map.of(new TypeName("legacy.Old"), legacyOld()));
+        for (Map.Entry<TypeName, String> source : PluginFixture.domainSources().entrySet()) {
+            fixture.writeFile(Path.of("src/other/java").resolve(source.getKey().sourceFile()), source.getValue());
         }
         fixture.appendToBuildScript("""
                 tasks.named<JavaCompile>("compileJava") {
@@ -384,23 +387,23 @@ class SourceSelectionFunctionalTest {
                 }
                 """);
 
-        BuildResult refused = fixture.runFailing("jar");
+        BuildResult refused = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, refused.task(":generateStateGraphApi").getOutcome());
+        assertEquals(TaskOutcome.FAILED, refused.task(GENERATE.path()).getOutcome());
         assertTrue(refused.getOutput().contains("legacy/Old.java, which task ':compileJava' does not compile"),
                 refused::getOutput);
-        Matcher remedy = Pattern.compile("Kotlin DSL: (.+)").matcher(refused.getOutput());
+        Matcher remedy = REMEDY.matcher(refused.getOutput());
         assertTrue(remedy.find(), refused::getOutput);
         assertTrue(remedy.group(1).contains("/src/other/java"), remedy.group(1));
         fixture.replaceInBuildScript("setSource(fileTree(\"src/other/java\"))", "");
         fixture.appendToBuildScript("sourceSets.named(\"main\") {\n    " + remedy.group(1).strip() + "\n}\n");
 
-        BuildResult fixed = fixture.run("jar");
+        BuildResult fixed = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, fixed.task(":compileJava").getOutcome());
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertFalse(fixture.jarContains("legacy/Old.class"));
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertEquals(TaskOutcome.SUCCESS, fixed.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
+        assertFalse(fixture.jarContains(new ArchiveEntry("legacy/Old.class")));
+        assertTrue(fixture.inventoryIsSealed(MAIN));
 
         PluginFixture nothing = PluginFixture.basic(
                 Files.createDirectories(tempDirectory.resolve("nothing")), FIXTURE_REPOSITORY);
@@ -410,18 +413,18 @@ class SourceSelectionFunctionalTest {
                 }
                 """);
 
-        BuildResult refusedNothing = nothing.runFailing("jar");
+        BuildResult refusedNothing = nothing.runFailing(JAR);
 
-        Matcher noDirectory = Pattern.compile("Kotlin DSL: (.+)").matcher(refusedNothing.getOutput());
+        Matcher noDirectory = REMEDY.matcher(refusedNothing.getOutput());
         assertTrue(noDirectory.find(), refusedNothing::getOutput);
         nothing.replaceInBuildScript("setSource(files())", "");
         nothing.appendToBuildScript("sourceSets.named(\"main\") {\n    " + noDirectory.group(1).strip() + "\n}\n");
 
-        BuildResult fixedNothing = nothing.run("jar");
+        BuildResult fixedNothing = nothing.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, fixedNothing.task(":compileJava").getOutcome());
-        assertFalse(nothing.jarContains("fx/OrdersGraph.class"));
-        assertTrue(nothing.inventoryIsSealed("main"));
+        assertEquals(TaskOutcome.SUCCESS, fixedNothing.task(COMPILE_JAVA.path()).getOutcome());
+        assertFalse(nothing.jarContains(ORDERS_GRAPH));
+        assertTrue(nothing.inventoryIsSealed(MAIN));
     }
 
     /**
@@ -440,25 +443,25 @@ class SourceSelectionFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.runFailing("jar");
+        BuildResult result = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, result.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, result.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(result.getOutput().contains("does not compile"), result::getOutput);
         assertTrue(result.getOutput().contains("java.setSrcDirs"), result::getOutput);
         assertFalse(result.getOutput().contains("package OrdersGraph does not exist"), result::getOutput);
 
-        Matcher remedy = Pattern.compile("Kotlin DSL: (.+)").matcher(result.getOutput());
+        Matcher remedy = REMEDY.matcher(result.getOutput());
         assertTrue(remedy.find(), result::getOutput);
         fixture.appendToBuildScript("sourceSets.named(\"main\") {\n"
                 + "    java { include(\"fx/**\") }\n"
                 + "    " + remedy.group(1).strip() + "\n"
                 + "}\n");
 
-        BuildResult remedied = fixture.run("jar");
+        BuildResult remedied = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, remedied.task(":compileJava").getOutcome());
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertEquals(TaskOutcome.SUCCESS, remedied.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
+        assertTrue(fixture.inventoryIsSealed(MAIN));
     }
 
     /**
@@ -474,16 +477,16 @@ class SourceSelectionFunctionalTest {
         for (String filter : List.of("exclude(\"fx/drafts/**\")", "")) {
             PluginFixture fixture = PluginFixture.basic(Files.createDirectories(
                     tempDirectory.resolve(filter.isEmpty() ? "whole" : "filtered")), FIXTURE_REPOSITORY);
-            fixture.writeFile("src/main/java/fx/._Orders.java", appleDouble);
-            fixture.writeFile("src/main/java/fx/CVS/Junk.java", appleDouble);
+            fixture.writeFile(Path.of("src/main/java/fx/._Orders.java"), appleDouble);
+            fixture.writeFile(Path.of("src/main/java/fx/CVS/Junk.java"), appleDouble);
             if (!filter.isEmpty()) {
                 fixture.appendToBuildScript("sourceSets.named(\"main\") {\n    java { " + filter + " }\n}\n");
             }
 
-            BuildResult result = fixture.run("jar");
+            BuildResult result = fixture.run(JAR);
 
-            assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome(), filter);
-            assertTrue(fixture.jarContains("fx/OrdersGraph.class"), filter);
+            assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome(), filter);
+            assertTrue(fixture.jarContains(ORDERS_GRAPH), filter);
         }
     }
 
@@ -502,17 +505,17 @@ class SourceSelectionFunctionalTest {
         for (String directory : List.of("~", "old~", "#old#", ".#old", "%old%", "._old", ".DS_Store", ".cvsignore",
                 "vssver.scc", ".gitattributes", ".gitignore", ".gitmodules", ".hgignore", ".hgsub", ".hgsubstate",
                 ".hgtags", ".bzrignore", "CVS", "SCCS", ".svn", ".git", ".hg", ".bzr")) {
-            fixture.writeFile("src/main/java/fx/" + directory + "/Junk.java", junk);
+            fixture.writeFile(Path.of("src/main/java/fx", directory, "Junk.java"), junk);
         }
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        JsonArray requested = fixture.request("main").getAsJsonArray("sources");
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        JsonArray requested = fixture.request(MAIN).getAsJsonArray(SOURCES.key());
         assertEquals(1, requested.size(), requested::toString);
         assertTrue(Path.of(requested.get(0).getAsString()).endsWith(Path.of("src", "main", "java")),
                 requested::toString);
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
     }
 
     /**
@@ -524,20 +527,20 @@ class SourceSelectionFunctionalTest {
     @Test
     void leavesOutWhatADefaultExcludeOfTheBuildLeavesOut() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        Map<String, String> sources = PluginFixture.domainSources();
-        sources.put("fx.drafts.Draft", draft("fx.drafts"));
+        Map<TypeName, String> sources = PluginFixture.domainSources();
+        sources.put(DRAFT, draft(DRAFT));
         fixture.writeSources(sources);
-        Path settings = fixture.projectDirectory().resolve("settings.gradle.kts");
+        Path settings = fixture.projectDirectory().resolve(PluginFixture.SETTINGS_SCRIPT);
         Files.writeString(settings, Files.readString(settings)
                 + "\norg.apache.tools.ant.DirectoryScanner.addDefaultExclude(\"**/Draft.java\")\n");
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        List<String> requested = requestedSources(fixture.request("main"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        List<String> requested = requestedSources(fixture.request(MAIN));
         assertTrue(requested.contains("fx/Orders.java"), requested::toString);
         assertFalse(requested.contains("fx/drafts/Draft.java"), requested::toString);
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
     }
 
     /**
@@ -548,17 +551,8 @@ class SourceSelectionFunctionalTest {
     @Test
     void aHandWrittenTypeNamedLikeAGeneratedOneIsNoCollisionInAFilteredSourceSet() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        Map<String, String> sources = PluginFixture.domainSources();
-        sources.put("legacy.fx.OrderRefs", """
-                package legacy.fx;
-
-                /** A hand-written type named like the generated fx.OrderRefs, in another package. */
-                public final class OrderRefs {
-
-                    private OrderRefs() {
-                    }
-                }
-                """);
+        Map<TypeName, String> sources = PluginFixture.domainSources();
+        sources.put(HAND_WRITTEN_REFS, handWrittenRefs());
         fixture.writeSources(sources);
         fixture.appendToBuildScript("""
                 sourceSets.named("main") {
@@ -566,13 +560,13 @@ class SourceSelectionFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
-        List<String> requested = requestedSources(fixture.request("main"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
+        List<String> requested = requestedSources(fixture.request(MAIN));
         assertTrue(requested.contains("legacy/fx/OrderRefs.java"), requested::toString);
-        assertTrue(fixture.jarContains("fx/OrderRefs$Status.class"));
-        assertTrue(fixture.jarContains("legacy/fx/OrderRefs.class"));
+        assertTrue(fixture.jarContains(OrderNames.STATUS_CLASS));
+        assertTrue(fixture.jarContains(new ArchiveEntry("legacy/fx/OrderRefs.class")));
     }
 
     /**
@@ -588,9 +582,9 @@ class SourceSelectionFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.runFailing("jar");
+        BuildResult result = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, result.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, result.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(result.getOutput().contains("does not compile"), result::getOutput);
         assertTrue(result.getOutput().contains("remove that setting from task ':compileJava'"), result::getOutput);
     }
@@ -654,8 +648,25 @@ class SourceSelectionFunctionalTest {
                 """;
     }
 
-    /** A class of {@code packageName} that does not parse, so the generator fails with {@code SG601} if it reads it. */
-    private static String draft(String packageName) {
+    /** The source of {@link #HAND_WRITTEN_REFS}. */
+    private static String handWrittenRefs() {
+        return """
+                package legacy.fx;
+
+                /** A hand-written type named like the generated fx.OrderRefs, in another package. */
+                public final class OrderRefs {
+
+                    private OrderRefs() {
+                    }
+                }
+                """;
+    }
+
+    /**
+     * The source of {@code type}, a class named {@code Draft} that does not parse, so the generator fails with
+     * {@code SG601} if it reads it.
+     */
+    private static String draft(TypeName type) {
         return """
                 package %s;
 
@@ -664,7 +675,7 @@ class SourceSelectionFunctionalTest {
 
                     this is not a declaration
                 }
-                """.formatted(packageName);
+                """.formatted(type.packageName());
     }
 
     /**
@@ -677,7 +688,7 @@ class SourceSelectionFunctionalTest {
     private static List<String> requestedSources(JsonObject request) {
         String root = "/src/main/java/";
         List<String> requested = new ArrayList<>();
-        for (JsonElement source : request.getAsJsonArray("sources")) {
+        for (JsonElement source : request.getAsJsonArray(SOURCES.key())) {
             String path = source.getAsString();
             int index = path.indexOf(root);
             assertTrue(index >= 0, path);

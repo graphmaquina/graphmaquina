@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static io.github.graphmaquina.gradle.FixtureTask.EXPORT_DOT;
+import static io.github.graphmaquina.gradle.FixtureTask.EXPORT_TEST_DOT;
 import static io.github.graphmaquina.gradle.PluginFixture.FIXTURE_REPOSITORY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -64,16 +66,16 @@ class ExportDotFunctionalTest {
     @Test
     void exportStateGraphDotCompilesTheSourceSetAndWritesTheDiagramOfEveryMachine() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.writeFile("src/main/java/fx/Reference.java", REFERENCE);
+        fixture.writeFile(Path.of("src/main/java/fx/Reference.java"), REFERENCE);
         fixture.appendToBuildScript(RUN_REFERENCE);
 
-        BuildResult result = fixture.run("exportStateGraphDot", "--stacktrace");
+        BuildResult result = fixture.run(EXPORT_DOT, GradleOption.STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":exportStateGraphDot").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(FixtureTask.COMPILE_JAVA.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(EXPORT_DOT.path()).getOutcome());
         Path diagram = fixture.projectDirectory().resolve(ORDERS_DIAGRAM);
         assertTrue(result.getOutput().contains(diagram.toRealPath().toString()), result.getOutput());
-        fixture.run("reference");
+        fixture.run(FixtureTask.REFERENCE);
         assertEquals(
                 Files.readString(fixture.projectDirectory().resolve("build/reference.dot"), StandardCharsets.UTF_8),
                 Files.readString(diagram, StandardCharsets.UTF_8));
@@ -83,33 +85,34 @@ class ExportDotFunctionalTest {
     void anExportOfUnchangedClassesIsUpToDateAndReusesTheConfigurationCache() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
 
-        fixture.run("exportStateGraphDot", "--configuration-cache");
-        BuildResult again = fixture.run("exportStateGraphDot", "--configuration-cache");
+        fixture.run(EXPORT_DOT, GradleOption.CONFIGURATION_CACHE);
+        BuildResult again = fixture.run(EXPORT_DOT, GradleOption.CONFIGURATION_CACHE);
 
         assertTrue(again.getOutput().contains("Reusing configuration cache."), again.getOutput());
-        assertEquals(TaskOutcome.UP_TO_DATE, again.task(":exportStateGraphDot").getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, again.task(EXPORT_DOT.path()).getOutcome());
     }
 
     @Test
     void aDiagramRemovedByHandIsWrittenAgain() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.run("exportStateGraphDot");
+        fixture.run(EXPORT_DOT);
         Files.delete(fixture.projectDirectory().resolve(ORDERS_DIAGRAM));
 
-        BuildResult again = fixture.run("exportStateGraphDot");
+        BuildResult again = fixture.run(EXPORT_DOT);
 
-        assertEquals(TaskOutcome.SUCCESS, again.task(":exportStateGraphDot").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, again.task(EXPORT_DOT.path()).getOutcome());
         assertTrue(Files.isRegularFile(fixture.projectDirectory().resolve(ORDERS_DIAGRAM)));
     }
 
     @Test
     void exportTestStateGraphDotWritesTheDiagramsOfTheTestSourceSet() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.writeTestSource("fx.Audits", PluginFixture.orders("Audits", "Approve", "approve"));
+        TypeName audits = new TypeName("fx.Audits");
+        fixture.writeTestSource(audits, PluginFixture.orders(audits, BoundAction.APPROVE));
 
-        BuildResult result = fixture.run("exportTestStateGraphDot");
+        BuildResult result = fixture.run(EXPORT_TEST_DOT);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":exportTestStateGraphDot").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(EXPORT_TEST_DOT.path()).getOutcome());
         Path diagrams = fixture.projectDirectory().resolve("build/graphmaquina/test/dot");
         assertTrue(Files.isRegularFile(diagrams.resolve("fx.Audits.dot")), result.getOutput());
         assertFalse(Files.exists(diagrams.resolve("fx.Orders.dot")), result.getOutput());
@@ -124,7 +127,7 @@ class ExportDotFunctionalTest {
                 }
                 """);
 
-        fixture.run("exportStateGraphDot");
+        fixture.run(EXPORT_DOT);
 
         assertTrue(Files.isRegularFile(fixture.projectDirectory().resolve("build/moved-work/export-request.json")));
         assertTrue(Files.isRegularFile(fixture.projectDirectory().resolve(ORDERS_DIAGRAM)));
@@ -134,9 +137,9 @@ class ExportDotFunctionalTest {
     void aSourceSetWithoutTheProcessorSkipsItsExport() throws IOException {
         PluginFixture fixture = PluginFixture.plainJUnitTests(tempDirectory, FIXTURE_REPOSITORY);
 
-        BuildResult result = fixture.run("exportTestStateGraphDot", "--info");
+        BuildResult result = fixture.run(EXPORT_TEST_DOT, GradleOption.INFO);
 
-        assertEquals(TaskOutcome.SKIPPED, result.task(":exportTestStateGraphDot").getOutcome());
+        assertEquals(TaskOutcome.SKIPPED, result.task(EXPORT_TEST_DOT.path()).getOutcome());
         assertTrue(result.getOutput().contains("Skipping task ':exportTestStateGraphDot' as task onlyIf 'the test"
                 + " source set declares io.github.graphmaquina:graphmaquina-processor in testAnnotationProcessor'"
                 + " is false."), result.getOutput());
@@ -147,10 +150,14 @@ class ExportDotFunctionalTest {
     void theExportTasksAreListedInTheirGroup() throws IOException {
         PluginFixture fixture = PluginFixture.applicationOnly(tempDirectory);
 
-        BuildResult result = fixture.run("tasks", "--group", "graphmaquina");
+        BuildResult result = fixture.run(FixtureTask.TASKS, GradleOption.GROUP, new TaskGroup("graphmaquina"));
 
         assertTrue(result.getOutput().contains("exportStateGraphDot - Writes the Graphviz DOT of every StateGraph"
                 + " machine of the 'main' source set."), result.getOutput());
         assertTrue(result.getOutput().contains("exportTestStateGraphDot"), result.getOutput());
+    }
+
+    /** The group of tasks that {@link GradleOption#GROUP} lists. */
+    private record TaskGroup(String argument) implements BuildArgument {
     }
 }
