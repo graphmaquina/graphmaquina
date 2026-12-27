@@ -17,20 +17,35 @@ final class TypedFixtures {
     static final TransitionName ARCHIVE = new TransitionName("ARCHIVE");
 
     /** The header of a machine that takes a draft to review and publishes it: three states, one of them terminal. */
-    static final String REVIEW_HEADER = """
+    static final FacadeHeader REVIEW_HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
             @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
-            """;
+            """);
 
     /** The two operations of that machine, which run nothing. */
-    static final String REVIEW_OPERATIONS = """
+    static final FacadeMembers REVIEW_OPERATIONS = new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-            """;
+            """);
+
+    /**
+     * The header of a machine whose review is published or sent back to the draft, by an edge a test adds: the review
+     * allows that cycle.
+     */
+    static final FacadeHeader RETURNING_HEADER = new FacadeHeader("""
+            @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
+                state = DocRefs.Status.class, id = DocRefs.Id.class)
+            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
+            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or sent back")
+            """);
+
+    /** The same header without the cycle, for the machines whose review sends nothing back to the draft. */
+    static final FacadeHeader STRAIGHT_HEADER =
+            RETURNING_HEADER.replace(" " + FacadeTexts.REVIEW_CYCLE + ",", "");
 
     private TypedFixtures() { }
 
@@ -330,7 +345,7 @@ final class TypedFixtures {
     }
 
     /** The domain with a facade carrying {@code header} over its declaration and {@code members} inside it. */
-    static Map<TypeName, String> graph(String header, String members) {
+    static Map<TypeName, String> graph(FacadeHeader header, FacadeMembers members) {
         Map<TypeName, String> sources = domain();
         sources.put(FxTypes.DOCS, docs(header, members));
         return sources;
@@ -340,7 +355,7 @@ final class TypedFixtures {
      * One facade. The states and the identifiers are imported by name so the header reads as the declaration
      * does, and the vocabulary generated for it is always spelled {@code DocsGraph}.
      */
-    static String docs(String header, String members) {
+    static String docs(FacadeHeader header, FacadeMembers members) {
         return """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -355,13 +370,13 @@ final class TypedFixtures {
     }
 
     /** The operations of the fixture, publishing with the asynchronous action and {@code extra} declared on it. */
-    static String archive(String extra) {
-        return """
+    static FacadeMembers archive(String extra) {
+        return new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
                 action = DocActionsRefs.Archive.class%s)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """.formatted(extra);
+                """.formatted(extra));
     }
 }

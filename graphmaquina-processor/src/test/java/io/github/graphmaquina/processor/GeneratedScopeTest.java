@@ -103,14 +103,15 @@ class GeneratedScopeTest {
     @Test
     void memberTypesOfTheFacadeNamedLikeTheNamesOfCallbacksCaptureNothing() {
         List<Class<?>> names = List.of(ActionName.class, GuardName.class, HookName.class, ConditionName.class);
-        StringBuilder members = new StringBuilder(Fixtures.DOCS_BODY);
+        StringBuilder members = new StringBuilder(Fixtures.DOCS_BODY.source());
         for (Class<?> name : names) {
             members.append("    record ").append(name.getSimpleName()).append("(String value) { }\n");
         }
 
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH.replace("allIn = PageStatus.DONE",
-                        "condition = DocActionsRefs.AllPagesDone.class"), members.toString(), Fixtures.LIBRARY));
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH.replace("allIn = PageStatus.DONE",
+                        "condition = DocActionsRefs.AllPagesDone.class")), new FacadeMembers(members.toString()),
+                Fixtures.LIBRARY));
 
         assertTrue(result.success(), result.describe());
         String companion = result.generated(FxTypes.DOCS_RUNTIME);

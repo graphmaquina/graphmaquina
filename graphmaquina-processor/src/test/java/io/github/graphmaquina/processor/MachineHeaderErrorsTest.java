@@ -74,9 +74,9 @@ class MachineHeaderErrorsTest {
                         "@DocsGraph.Transition(id = RETURNN"), new TransitionName("RETURNN")));
         for (MistypedConstant constant : mistyped) {
             Typo typo = constant.typo();
-            assertTrue(Fixtures.DOCS_HEADER.contains(typo.written()), typo.written());
-            Map<TypeName, String> sources =
-                    Fixtures.withDocs(typo.in(Fixtures.DOCS_HEADER), Fixtures.DOCS_BODY);
+            assertTrue(Fixtures.DOCS_HEADER.source().contains(typo.written()), typo.written());
+            Map<TypeName, String> sources = Fixtures.withDocs(
+                    Fixtures.DOCS_HEADER.replace(typo.written(), typo.mistyped()), Fixtures.DOCS_BODY);
             long start = sources.get(FxTypes.DOCS).indexOf(typo.mistyped())
                     + typo.mistyped().lastIndexOf(constant.name());
 
@@ -116,7 +116,7 @@ class MachineHeaderErrorsTest {
                     failsOn = Broken.class,
                     recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = RETURN),
                     onFailure = RETURN,""";
-        Map<TypeName, String> valid = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> valid = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY.replace(FacadeTexts.RETURN_ROUTE, publish), Fixtures.LIBRARY);
         valid.put(FxTypes.UNAVAILABLE, Fixtures.UNAVAILABLE);
         valid.put(FxTypes.BROKEN, Fixtures.BROKEN);
@@ -205,7 +205,7 @@ class MachineHeaderErrorsTest {
      */
     @Test
     void sg502NotAnInterfaceIsToldSoWhetherOrNotItAppliesItsDefinition() {
-        for (String header : List.of("", Fixtures.DOCS_HEADER)) {
+        for (FacadeHeader header : List.of(new FacadeHeader(""), Fixtures.DOCS_HEADER)) {
             Map<TypeName, String> sources = Fixtures.domain();
             sources.put(FxTypes.DOCS, Fixtures.DOCS_IMPORTS + header
                     + "public abstract class Docs implements Machine<Doc, DocStatus, DocTransition> {\n}\n");
@@ -259,7 +259,7 @@ class MachineHeaderErrorsTest {
         assertTrue(missing.errors().get(0).contains("PUBLISHED"), missing.describe());
 
         Compilation.Result duplicate = Compilation.compileTyped(Fixtures.withDocs(
-                Fixtures.DOCS_HEADER + "@DocsGraph.StatePolicy(state = DRAFT, otherwise = \"again\")\n",
+                Fixtures.DOCS_HEADER.with("@DocsGraph.StatePolicy(state = DRAFT, otherwise = \"again\")\n"),
                 Fixtures.DOCS_BODY));
         assertTrue(duplicate.hasError(DiagnosticCode.SG102), duplicate.describe());
 
@@ -273,8 +273,8 @@ class MachineHeaderErrorsTest {
     @Test
     void terminalMayCarryAPolicyWithACustomReason() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withDocs(
-                Fixtures.DOCS_HEADER
-                        + "@DocsGraph.StatePolicy(state = ARCHIVED, otherwise = \"archived docs are frozen\")\n",
+                Fixtures.DOCS_HEADER.with(
+                        "@DocsGraph.StatePolicy(state = ARCHIVED, otherwise = \"archived docs are frozen\")\n"),
                 Fixtures.DOCS_BODY));
         assertTrue(result.success(), result.describe());
     }

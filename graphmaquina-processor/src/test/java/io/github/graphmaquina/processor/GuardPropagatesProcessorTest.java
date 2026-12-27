@@ -31,20 +31,20 @@ class GuardPropagatesProcessorTest {
             }
             """;
 
-    private static final String HEADER = """
+    private static final FacadeHeader HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "review first")
             @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish or return")
             @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
-            """;
+            """);
 
-    private static final String MEMBERS = """
+    private static final FacadeMembers MEMBERS = new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, guards = KycRefs.KycReady.class)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-            """;
+            """);
 
     /** The guard host, whose marker carries {@code propagates}, such as {@code (propagates = X.class)}, or nothing. */
     private static String kyc(String propagates) {

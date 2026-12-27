@@ -97,8 +97,8 @@ class StaticFactoryClashTest {
                 result.describe());
         assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
 
-        Map<TypeName, String> generic = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY
-                + "    default <T extends DocActions> String graph(T actions) { return \"docs\"; }\n");
+        Map<TypeName, String> generic = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY.with(
+                "    default <T extends DocActions> String graph(T actions) { return \"docs\"; }\n"));
         Compilation.Result erased = Compilation.compileTyped(generic);
         assertEquals(List.of("[" + DiagnosticCode.SG504
                 + "] graph(DocActions) is the static graph(DocActions) the generated DocsRuntime"

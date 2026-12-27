@@ -17,14 +17,15 @@ import org.junit.jupiter.api.Test;
  */
 class StatePolicyArrayTest {
 
-    private static final String DEFINITION = """
+    private static final FacadeHeader DEFINITION = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = RETIRED,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
             @DocsGraph.Transition(id = RETIRE, from = PUBLISHED, to = RETIRED)
-            """;
+            """);
 
     private static Map<TypeName, String> sources(String policies) {
-        Map<TypeName, String> sources = TypedFixtures.graph(DEFINITION + policies, TypedFixtures.REVIEW_OPERATIONS);
+        Map<TypeName, String> sources = TypedFixtures.graph(DEFINITION.with(policies),
+                TypedFixtures.REVIEW_OPERATIONS);
         sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
         sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;

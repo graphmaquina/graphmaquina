@@ -168,16 +168,16 @@ final class Fixtures {
     /** The line the diagnostics of a header are anchored at, counted from the first line of the facade. */
     static final int HEADER_LINE = 11;
 
-    static final String DOCS_HEADER = """
+    static final FacadeHeader DOCS_HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = ARCHIVED, allowsCycle = REVIEW, \
             state = DocRefs.Status.class, id = DocRefs.Id.class)
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
             @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or sent back")
             @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published doc can only be archived")
             @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
-            """;
+            """);
 
-    static final String DOCS_BODY = """
+    static final FacadeMembers DOCS_BODY = new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
@@ -188,7 +188,7 @@ final class Fixtures {
                 @DocsGraph.Transition(id = ARCHIVE, from = PUBLISHED, to = ARCHIVED, \
             action = DocActionsRefs.ArchiveAsync.class, timeout = @Timeout(seconds = 2))
                 Outcome<Doc, DocStatus, DocTransition> archive(Doc doc);
-            """;
+            """);
 
     /** A second operation reaching PUBLISHED from REVIEW through its own identifier, never through PUBLISH's. */
     static final String AUTO_PUBLISH = """
@@ -198,7 +198,7 @@ final class Fixtures {
             """;
 
     /** {@link #DOCS_HEADER} with a blank reason in the policy of the drafts. */
-    static final String DOCS_HEADER_WITH_A_BLANK_REASON =
+    static final FacadeHeader DOCS_HEADER_WITH_A_BLANK_REASON =
             DOCS_HEADER.replace("otherwise = \"a draft is sent to review\"", "otherwise = \" \"");
 
     /** {@link #PAGES} with a blank reason in its one policy. */
@@ -320,30 +320,30 @@ final class Fixtures {
         return sources;
     }
 
-    /** A Docs interface with the given type-level annotations and member declarations. */
-    static String docs(String typeAnnotations, String members) {
-        return DOCS_IMPORTS + typeAnnotations
+    /** A Docs interface with {@code header} over its declaration and {@code members} inside it. */
+    static String docs(FacadeHeader header, FacadeMembers members) {
+        return DOCS_IMPORTS + header
                 + FacadeTexts.OPENING + members + "}\n";
     }
 
     /** The domain plus a Docs interface. */
-    static Map<TypeName, String> withDocs(String typeAnnotations, String members) {
+    static Map<TypeName, String> withDocs(FacadeHeader header, FacadeMembers members) {
         Map<TypeName, String> sources = domain();
-        sources.put(FxTypes.DOCS, docs(typeAnnotations, members));
+        sources.put(FxTypes.DOCS, docs(header, members));
         return sources;
     }
 
     /** The domain, Pages, and a Docs interface. */
-    static Map<TypeName, String> withPages(String typeAnnotations, String members) {
-        Map<TypeName, String> sources = withDocs(typeAnnotations, members);
+    static Map<TypeName, String> withPages(FacadeHeader header, FacadeMembers members) {
+        Map<TypeName, String> sources = withDocs(header, members);
         sources.put(FxTypes.PAGES, PAGES);
         return sources;
     }
 
     /** Domain, Pages, Docs and a set interface. */
-    static Map<TypeName, String> withLibrary(String typeAnnotations, String members, String library) {
-        Map<TypeName, String> sources = withPages(typeAnnotations, members);
-        sources.put(FxTypes.LIBRARY, library);
+    static Map<TypeName, String> withLibrary(FacadeHeader header, FacadeMembers members, String librarySource) {
+        Map<TypeName, String> sources = withPages(header, members);
+        sources.put(FxTypes.LIBRARY, librarySource);
         return sources;
     }
 

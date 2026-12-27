@@ -18,13 +18,13 @@ import org.junit.jupiter.api.Test;
 class TypedMachineProcessorTest {
 
     /** The operations of that fixture: a move into the review and the action that publishes it. */
-    private static final String OPERATIONS = """
+    private static final FacadeMembers OPERATIONS = new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
             action = DocActionsRefs.Publish.class)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-            """;
+            """);
 
     /**
      * The companion keeps the operations of the facade and implements the selector every facade inherits,
@@ -48,14 +48,15 @@ class TypedMachineProcessorTest {
 
     @Test
     void reportsMoreThanOneFailureTargetAsInvalidCardinality() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
                 action = DocActionsRefs.Publish.class,
                         onFailure = {SUBMIT, RETURN})
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+                """)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG607), result.describe());
@@ -78,8 +79,8 @@ class TypedMachineProcessorTest {
 
     @Test
     void refusesTheVocabularyOfAnotherMachine() {
-        Map<TypeName, String> sources = TypedFixtures.graph(TypedFixtures.REVIEW_HEADER
-                + "@DraftsGraph.StatePolicy(state = PUBLISHED, otherwise = \"borrowed from another machine\")\n",
+        Map<TypeName, String> sources = TypedFixtures.graph(TypedFixtures.REVIEW_HEADER.with(
+                "@DraftsGraph.StatePolicy(state = PUBLISHED, otherwise = \"borrowed from another machine\")\n"),
                 OPERATIONS);
         sources.put(new TypeName("fx.Drafts"), """
                 package fx;
@@ -114,12 +115,13 @@ class TypedMachineProcessorTest {
      */
     @Test
     void leavesATransitionWithoutItsIdentifierToJavac() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(from = REVIEW, to = PUBLISHED, action = DocActionsRefs.Publish.class)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+                """)));
 
         assertFalse(result.success(), result.describe());
         assertEquals(List.of(), result.codedErrors(), result.describe());
@@ -129,13 +131,8 @@ class TypedMachineProcessorTest {
 
     @Test
     void readsATransitionWithoutAnActionAsAMove() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph("""
-                @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
-                    state = DocRefs.Status.class, id = DocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-                @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or sent back")
-                @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
-                """, OPERATIONS));
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
+                TypedFixtures.RETURNING_HEADER.with(FacadeTexts.RETURN_EDGE + "\n"), OPERATIONS));
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME)
@@ -145,14 +142,15 @@ class TypedMachineProcessorTest {
 
     @Test
     void keepsTheOriginalNamesOfTheMembersItCalls() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
                 action = DocActionsRefs.Publish.class,
                         guards = DocActionsRefs.Approved.class, afterCommit = DocActionsRefs.Notified.class)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+                """)));
 
         assertTrue(result.success(), result.describe());
         String companion = result.generated(FxTypes.DOCS_RUNTIME);
@@ -164,14 +162,15 @@ class TypedMachineProcessorTest {
 
     @Test
     void reportsAGuardAskedTwice() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
                 action = DocActionsRefs.Publish.class,
                         guards = {DocActionsRefs.Approved.class, DocActionsRefs.Approved.class})
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+                """)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG105), result.describe());
@@ -179,14 +178,15 @@ class TypedMachineProcessorTest {
 
     @Test
     void keepsTheFailsOnRestrictions() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
                 action = DocActionsRefs.Publish.class,
                         failsOn = RuntimeException.class)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+                """)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG302), result.describe());
@@ -194,11 +194,11 @@ class TypedMachineProcessorTest {
 
     @Test
     void reportsAStateWithoutAPolicy() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph("""
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(new FacadeHeader("""
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
                 @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-                """, OPERATIONS));
+                """), OPERATIONS));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG701), result.describe());
@@ -236,8 +236,8 @@ class TypedMachineProcessorTest {
     @Test
     void reportsARejectionOfAnIdentifierThatIsAlsoDeclared() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
-                TypedFixtures.REVIEW_HEADER
-                        + "@DocsGraph.Reject(from = DRAFT, transition = SUBMIT, reason = \"already a move\")\n",
+                TypedFixtures.REVIEW_HEADER.with(
+                        "@DocsGraph.Reject(from = DRAFT, transition = SUBMIT, reason = \"already a move\")\n"),
                 OPERATIONS));
 
         assertFalse(result.success(), result.describe());
@@ -246,11 +246,12 @@ class TypedMachineProcessorTest {
 
     @Test
     void reportsAnUnreachableState() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                new FacadeMembers("""
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
                 action = DocActionsRefs.Publish.class)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+                """)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG203), result.describe());
@@ -259,10 +260,10 @@ class TypedMachineProcessorTest {
     @Test
     void reportsAnUndeclaredCycle() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
-                OPERATIONS + """
+                OPERATIONS.with("""
                     @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
                     Outcome<Doc, DocStatus, DocTransition> reject(Doc doc);
-                """));
+                """)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG204), result.describe());

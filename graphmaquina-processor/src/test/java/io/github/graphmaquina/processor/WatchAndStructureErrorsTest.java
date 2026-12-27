@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class WatchAndStructureErrorsTest {
 
     private static Compilation.Result watch(String watchLines) {
-        return Compilation.compileTyped(Fixtures.withPages(Fixtures.DOCS_HEADER + watchLines, Fixtures.DOCS_BODY));
+        return Compilation.compileTyped(Fixtures.withPages(Fixtures.DOCS_HEADER.with(watchLines), Fixtures.DOCS_BODY));
     }
 
     @Test
@@ -52,7 +52,7 @@ class WatchAndStructureErrorsTest {
      */
     @Test
     void sg503RawPeersAndOwnerReaders() {
-        Map<TypeName, String> rawPeers = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> rawPeers = Fixtures.withPages(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY);
         rawPeers.put(FxTypes.DOC, rawPeers.get(FxTypes.DOC).replace("public List<Page> getPages()",
                 "@SuppressWarnings(\"rawtypes\") public List getPages()"));
@@ -60,7 +60,7 @@ class WatchAndStructureErrorsTest {
         assertEquals(List.of("[" + DiagnosticCode.SG503 + "] Doc has no public reader for property 'pages' returning"
                 + " Collection<? extends Page>"), peers.codedErrors(), peers.describe());
 
-        Map<TypeName, String> rawOwner = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> rawOwner = Fixtures.withPages(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY);
         rawOwner.put(FxTypes.PAGE, rawOwner.get(FxTypes.PAGE).replace("@GraphProperty public Optional<Doc> doc()",
                 "@SuppressWarnings(\"rawtypes\") @GraphProperty public Optional doc()"));

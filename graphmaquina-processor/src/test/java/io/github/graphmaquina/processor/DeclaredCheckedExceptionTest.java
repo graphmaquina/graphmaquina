@@ -115,18 +115,18 @@ class DeclaredCheckedExceptionTest {
      * the two operations' edges bind.
      */
     private static Map<TypeName, String> docs(Bound submit, Bound publish) {
-        Map<TypeName, String> sources = TypedFixtures.graph("""
+        Map<TypeName, String> sources = TypedFixtures.graph(new FacadeHeader("""
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
                 @DocsGraph.StatePolicy(state = DRAFT, otherwise = "review first")
                 @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish or return")
                 @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
-                """, """
+                """), new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW%s)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED%s)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """.formatted(submit.elements, publish.elements));
+                """.formatted(submit.elements, publish.elements)));
         sources.put(FxTypes.DOC_ACTIONS, THROWING_ACTIONS);
         sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         return sources;

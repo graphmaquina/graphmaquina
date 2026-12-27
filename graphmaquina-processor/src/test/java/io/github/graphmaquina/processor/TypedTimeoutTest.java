@@ -93,14 +93,15 @@ class TypedTimeoutTest {
 
     @Test
     void refusesATimeoutOnASynchronousAction() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
                 action = DocActionsRefs.Publish.class,
                         timeout = @Timeout(seconds = 1))
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+                """)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG507), result.describe());

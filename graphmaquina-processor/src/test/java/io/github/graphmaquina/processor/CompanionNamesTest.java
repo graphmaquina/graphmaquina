@@ -41,7 +41,7 @@ class CompanionNamesTest {
 
     @Test
     void sg603AnInputOnlyTheCheckOfAGateTakes() {
-        Map<TypeName, String> sources = TypedFixtures.graph("""
+        Map<TypeName, String> sources = TypedFixtures.graph(new FacadeHeader("""
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
                 @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
@@ -49,11 +49,11 @@ class CompanionNamesTest {
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
                 @DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW, gate = true)
-                """, """
+                """), new FacadeMembers("""
                     @DocsGraph.Check(id = RETURN)
                     io.github.graphmaquina.api.Eligibility<Doc, DocStatus, DocTransition> canReturn(Doc doc, \
                 Verdict verdict);
-                """);
+                """));
 
         assertHidden(sources);
     }

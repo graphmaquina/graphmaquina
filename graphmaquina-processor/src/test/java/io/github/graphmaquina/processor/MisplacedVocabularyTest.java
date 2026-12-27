@@ -34,14 +34,14 @@ class MisplacedVocabularyTest {
     @Test
     void sg504VocabularyOnADefaultStaticOrPrivateMethodOfTheFacade() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
-                Fixtures.DOCS_BODY + """
+                Fixtures.DOCS_BODY.with("""
                     @DocsGraph.Transition(id = RETURN, from = PUBLISHED, to = REVIEW)
                     default Outcome<Doc, DocStatus, DocTransition> reopen(Doc doc) { return submit(doc); }
                     @DocsGraph.Transition(id = SUBMIT, from = ARCHIVED, to = DRAFT)
                     static void revive() { }
                     @DocsGraph.Transition(id = PUBLISH, from = DRAFT, to = PUBLISHED)
                     private Outcome<Doc, DocStatus, DocTransition> rush(Doc doc) { return submit(doc); }
-                """));
+                """)));
 
         assertEquals(3, result.countError(DiagnosticCode.SG504), result.describe());
         assertTrue(result.errors().stream().anyMatch(
@@ -159,10 +159,10 @@ class MisplacedVocabularyTest {
      */
     @Test
     void sg606VocabularyOnAnythingButTheFacade() {
-        Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY + """
+        Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY.with("""
                     @DocsGraph.StatePolicy(state = ARCHIVED, otherwise = "nested")
                     interface Nested { }
-                """);
+                """));
         sources.put(new TypeName("fx.DocService"), """
                 package fx;
                 import io.github.graphmaquina.api.Outcome;

@@ -156,7 +156,7 @@ class LaterRoundValuesTest {
      */
     @Test
     void aMachineWaitsForTheRoundThatBringsATypeItsDeclarationsName() {
-        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY.replace(FacadeTexts.RETURN_ROUTE, """
                     failsOn = Broken.class,
                     recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = RETURN),
@@ -183,9 +183,9 @@ class LaterRoundValuesTest {
      */
     @Test
     void aMachineNoRoundResolvesIsStillCheckedDeclarationByDeclaration() {
-        String header = Fixtures.DOCS_HEADER.replace("id = DocRefs.Id.class", "id = DocRefs.Ids.class")
-                + "@DocsGraph.StatePolicy(state = DRAFT, otherwise = \"a draft again\")\n";
-        Map<TypeName, String> sources = Fixtures.withLibrary(header + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY,
+        FacadeHeader header = Fixtures.DOCS_HEADER.replace("id = DocRefs.Id.class", "id = DocRefs.Ids.class")
+                .with("@DocsGraph.StatePolicy(state = DRAFT, otherwise = \"a draft again\")\n");
+        Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -207,8 +207,8 @@ class LaterRoundValuesTest {
      */
     @Test
     void aMachineWaitsForTheRoundThatBringsTheConstantOfAText() {
-        String header = Fixtures.DOCS_HEADER.replace(POLICIES, CONTAINED_POLICIES) + NEVER_ARCHIVED;
-        Map<TypeName, String> sources = Fixtures.withLibrary(header + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY,
+        FacadeHeader header = Fixtures.DOCS_HEADER.replace(POLICIES, CONTAINED_POLICIES).with(NEVER_ARCHIVED);
+        Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
         AnotherProcessor.generates(Map.of(TEXTS_NAME, TEXTS));
 
@@ -232,8 +232,8 @@ class LaterRoundValuesTest {
      */
     @Test
     void javacRefusesAnUnresolvedConstantInAnAnnotationRepeatedWithoutItsContainer() {
-        String header = Fixtures.DOCS_HEADER.replace("\"a draft is sent to review\"", "Texts.DRAFT");
-        Map<TypeName, String> sources = Fixtures.withLibrary(header + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY,
+        FacadeHeader header = Fixtures.DOCS_HEADER.replace("\"a draft is sent to review\"", "Texts.DRAFT");
+        Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
         AnotherProcessor.generates(Map.of(TEXTS_NAME, TEXTS));
 
@@ -253,9 +253,9 @@ class LaterRoundValuesTest {
      */
     @Test
     void javacRefusesAStateThatIsNotAnEnumConstant() {
-        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER
-                + "@DocsGraph.Reject(from = States.FIRST, transition = ARCHIVE, reason = \"never\")\n"
-                + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY);
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(
+                "@DocsGraph.Reject(from = States.FIRST, transition = ARCHIVE, reason = \"never\")\n"
+                + Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY);
         AnotherProcessor.generates(Map.of(new TypeName("fx.States"), """
                 package fx;
                 public final class States {
@@ -277,7 +277,7 @@ class LaterRoundValuesTest {
     /** The seconds and the nanos of a timeout are constants of a class another processor generates. */
     @Test
     void aMachineWaitsForTheRoundThatBringsTheConstantOfATimeout() {
-        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY.replace("@Timeout(seconds = 2)",
                         "@Timeout(seconds = Limits.SECONDS, nanos = Limits.NANOS)"), Fixtures.LIBRARY);
         AnotherProcessor.generates(Map.of(new TypeName("fx.Limits"), """
@@ -306,8 +306,8 @@ class LaterRoundValuesTest {
      */
     @Test
     void aTextThatReadsLikeAnUnresolvedValueIsStillAText() {
-        String header = Fixtures.DOCS_HEADER.replace("\"a draft is sent to review\"", "\"<error>\"");
-        Map<TypeName, String> sources = Fixtures.withLibrary(header + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY,
+        FacadeHeader header = Fixtures.DOCS_HEADER.replace("\"a draft is sent to review\"", "\"<error>\"");
+        Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
 
         Compilation.Prepared prepared = Compilation.prepare(sources);
@@ -329,7 +329,7 @@ class LaterRoundValuesTest {
     @Test
     void aTextNoRoundResolvesLeavesTheMachineWithoutACompanion() {
         Map<TypeName, String> sources = Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + NEVER_ARCHIVED + Fixtures.DOCS_WATCH,
+                Fixtures.DOCS_HEADER.with(NEVER_ARCHIVED + Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY, Fixtures.LIBRARY);
 
         Compilation.Prepared prepared = Compilation.prepare(sources);

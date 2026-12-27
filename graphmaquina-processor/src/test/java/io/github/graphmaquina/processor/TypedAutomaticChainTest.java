@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -16,36 +17,48 @@ import org.junit.jupiter.api.Test;
  */
 class TypedAutomaticChainTest {
 
-    /** The element written as an author does, by the qualified name, since the facade imports no such type. */
-    private static final String ON_ADVANCE = "automaticChain = io.github.graphmaquina.api.AutomaticChain.ON_ADVANCE, ";
+    /** The start of the {@code Definition}, which the element is written after. */
+    private static final String DEFINITION = "@DocsGraph.Definition(";
 
-    /** A graph from the draft, the initial state, to the published state, the terminal one. */
-    private static final String HEADER = """
-            @DocsGraph.Definition(%sinitial = DRAFT, terminals = PUBLISHED,
-                state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or sent back")
-            """;
+    /**
+     * What the {@code Definition} declares of the chain. The element is written as an author does, by the qualified
+     * name, since the facade imports no such type.
+     */
+    @RequiredArgsConstructor
+    private enum Chain {
+
+        OMITTED(""),
+        ON_ADVANCE("automaticChain = io.github.graphmaquina.api.AutomaticChain.ON_ADVANCE, "),
+        AFTER_COMMIT("automaticChain = io.github.graphmaquina.api.AutomaticChain.AFTER_COMMIT, ");
+
+        private final String element;
+
+        /** {@code header} with this element in its {@code Definition}. */
+        private FacadeHeader in(FacadeHeader header) {
+            return header.replace(DEFINITION, DEFINITION + element);
+        }
+    }
 
     /** The submit operation, and a publish that is automatic when {@code automatic} is true. */
-    private static String operations(boolean automatic) {
-        return """
+    private static FacadeMembers operations(boolean automatic) {
+        return new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, automatic = %b,
                     action = DocActionsRefs.Publish.class)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """.formatted(automatic);
+                """.formatted(automatic));
     }
 
-    /** The machine with the chain {@code element} written, and an automatic publish. */
-    private static Compilation.Result compile(String element) {
-        return Compilation.compileTyped(TypedFixtures.graph(HEADER.formatted(element), operations(true)));
+    /** The machine that declares {@code chain}, with an automatic publish. */
+    private static Compilation.Result compile(Chain chain) {
+        return Compilation.compileTyped(
+                TypedFixtures.graph(chain.in(TypedFixtures.STRAIGHT_HEADER), operations(true)));
     }
 
     @Test
     void onAdvanceGeneratesTheSetting() {
-        Compilation.Result result = compile(ON_ADVANCE);
+        Compilation.Result result = compile(Chain.ON_ADVANCE);
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -58,9 +71,8 @@ class TypedAutomaticChainTest {
 
     @Test
     void theDefaultGeneratesNothing() {
-        Compilation.Result implicit = compile("");
-        Compilation.Result explicit = compile("automaticChain = io.github.graphmaquina.api.AutomaticChain"
-                + ".AFTER_COMMIT, ");
+        Compilation.Result implicit = compile(Chain.OMITTED);
+        Compilation.Result explicit = compile(Chain.AFTER_COMMIT);
 
         assertTrue(implicit.success(), implicit.describe());
         assertTrue(explicit.success(), explicit.describe());
@@ -71,8 +83,7 @@ class TypedAutomaticChainTest {
     @Test
     void onAdvanceWithoutAutomaticEdgesIsReportedOnTheDefinition() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withDocs(
-                Fixtures.DOCS_HEADER.replace("@DocsGraph.Definition(", "@DocsGraph.Definition(" + ON_ADVANCE),
-                Fixtures.DOCS_BODY));
+                Chain.ON_ADVANCE.in(Fixtures.DOCS_HEADER), Fixtures.DOCS_BODY));
 
         assertTrue(result.hasError(DiagnosticCode.SG110), result.describe());
         assertEquals(Fixtures.HEADER_LINE, result.lineOf(DiagnosticCode.SG110), result.describe());
@@ -81,15 +92,15 @@ class TypedAutomaticChainTest {
     /** A manual publish whose failure route continues into the draft, whose submit is the automatic edge. */
     @Test
     void aContinuingRouteOnAManualEdgeIsReported() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER.formatted(ON_ADVANCE)
-                .replace(FacadeTexts.ENDS_PUBLISHED, FacadeTexts.ENDS_PUBLISHED + ", allowsCycle = REVIEW") + """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
+                Chain.ON_ADVANCE.in(TypedFixtures.RETURNING_HEADER).with("""
                 @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, automatic = true)
-                """, """
+                """), new FacadeMembers("""
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,
                     action = DocActionsRefs.Publish.class, onFailure = RETURN, onFailureContinues = true)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """));
+                """)));
 
         assertTrue(result.hasError(DiagnosticCode.SG306), result.describe());
     }
@@ -105,11 +116,11 @@ class TypedAutomaticChainTest {
 
     /** A set over a ladder of two automatic edges after the manual submit, and the scenario that runs it. */
     private static Map<TypeName, String> ladder() {
-        Map<TypeName, String> sources = TypedFixtures.graph(HEADER.formatted(ON_ADVANCE)
-                .replace(FacadeTexts.ENDS_PUBLISHED, FacadeTexts.ENDS_ARCHIVED) + """
+        Map<TypeName, String> sources = TypedFixtures.graph(Chain.ON_ADVANCE.in(TypedFixtures.STRAIGHT_HEADER)
+                .replace(FacadeTexts.ENDS_PUBLISHED, FacadeTexts.ENDS_ARCHIVED).with("""
                 @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published document is archived")
                 @DocsGraph.Transition(id = SLOW, from = PUBLISHED, to = ARCHIVED, automatic = true)
-                """, operations(true));
+                """), operations(true));
         sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 /** Identifiers of the ladder. */

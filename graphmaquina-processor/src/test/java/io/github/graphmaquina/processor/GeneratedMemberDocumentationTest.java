@@ -13,16 +13,16 @@ import org.junit.jupiter.api.Test;
  */
 class GeneratedMemberDocumentationTest {
 
-    private static final String HEADER = """
+    private static final FacadeHeader HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
             @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
             @DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW, gate = true)
             @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
-            """;
+            """);
 
-    private static final String MEMBERS = """
+    private static final FacadeMembers MEMBERS = new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc, String text);
                 @DocsGraph.Check(id = SUBMIT)
@@ -34,7 +34,7 @@ class GeneratedMemberDocumentationTest {
                 @DocsGraph.Choice({SUBMIT, PUBLISH})
                 io.github.graphmaquina.api.ChoiceEligibility<Doc, DocStatus, DocTransition> \
             canMove(Doc doc, String text);
-            """;
+            """);
 
     @Test
     void checksAndChoicesDocumentTheirInputAndTheirAnswer() {

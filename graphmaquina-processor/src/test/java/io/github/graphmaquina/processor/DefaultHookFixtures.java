@@ -50,19 +50,19 @@ final class DefaultHookFixtures {
     private DefaultHookFixtures() { }
 
     static Map<TypeName, String> sources(DefaultHook defaultHook, EdgeElements publish) {
-        Map<TypeName, String> sources = TypedFixtures.graph("""
+        Map<TypeName, String> sources = TypedFixtures.graph(new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
                 state = DocRefs.Status.class, id = DocRefs.Id.class%s)
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "review first")
             @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish or return")
             @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
-            """.formatted(defaultHook.element()), """
+            """.formatted(defaultHook.element())), new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,
                     action = DocActionsRefs.Publish.class%s)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-            """.formatted(publish.elements()));
+            """.formatted(publish.elements())));
         sources.put(FxTypes.RECORDER, """
             package fx;
             import io.github.graphmaquina.annotation.GraphHook;

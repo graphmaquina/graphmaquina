@@ -126,7 +126,7 @@ class MachineGenerationTest {
      */
     @Test
     void deprecatedMembersTheCompanionsCallKeepAStrictBuildGreen() {
-        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY, Fixtures.LIBRARY);
         sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS)
                 .replace("@GraphAction public ActionOutcome publish(",
@@ -225,7 +225,7 @@ class MachineGenerationTest {
         "fx.Pages | fx.Docs fx.Library"})
     void deprecatedTypesTheGeneratedFilesNameKeepAStrictBuildGreen(TypeName deprecated, String users) {
         for (String deprecation : List.of("@Deprecated", "@Deprecated(since = \"2\", forRemoval = true)")) {
-            Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+            Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                     Fixtures.DOCS_BODY, Fixtures.LIBRARY);
             sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("import static fx.DocStatus.*;\n", "")
                     .replaceAll("\\b(DRAFT|REVIEW|PUBLISHED|ARCHIVED)\\b", "DocStatus.$1"));
@@ -256,7 +256,7 @@ class MachineGenerationTest {
     @Test
     void twoOperationsReachingOneDestinationEachExecuteTheirOwnIdentifier() {
         Compilation.Result result = Compilation.compileTyped(
-                Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY + Fixtures.AUTO_PUBLISH));
+                Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY.with(Fixtures.AUTO_PUBLISH)));
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.DOCS_RUNTIME);
 
@@ -292,7 +292,7 @@ class MachineGenerationTest {
     @Test
     void autoPublishRunsItsOwnActionThroughTheGeneratedFacade() throws Exception {
         Compilation.Result result = Compilation.compileTyped(
-                Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY + Fixtures.AUTO_PUBLISH));
+                Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY.with(Fixtures.AUTO_PUBLISH)));
         assertTrue(result.success(), result.describe());
         LoadedDocs docs = LoadedDocs.of(result);
         assertInstanceOf(Outcome.Applied.class, docs.call(SUBMIT));
@@ -305,8 +305,8 @@ class MachineGenerationTest {
     @Test
     void staticGuardsNeedNoInstanceAndRejectAndWatchAreEmitted() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withPages(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH
-                        + "@DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = \"never\")\n",
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH
+                        + "@DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = \"never\")\n"),
                 Fixtures.DOCS_BODY.replace("guards = DocActionsRefs.Approved.class",
                         "guards = DocActionsRefs.Ready.class")));
         assertTrue(result.success(), result.describe());

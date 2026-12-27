@@ -12,12 +12,13 @@ import org.junit.jupiter.api.Test;
 /** What one transition of a machine must hold: its signature, its elements and the key it claims. */
 class MachineTransitionErrorsTest {
 
-    private static Compilation.Result body(String members) {
-        return Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER, members));
+    private static Compilation.Result body(String membersSource) {
+        return Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
+                new FacadeMembers(membersSource)));
     }
 
-    private static Compilation.Result header(String typeAnnotations) {
-        return Compilation.compileTyped(Fixtures.withDocs(typeAnnotations, Fixtures.DOCS_BODY));
+    private static Compilation.Result header(FacadeHeader header) {
+        return Compilation.compileTyped(Fixtures.withDocs(header, Fixtures.DOCS_BODY));
     }
 
     static final String SUBMIT = """
@@ -43,7 +44,7 @@ class MachineTransitionErrorsTest {
     }
 
     /** The header with {@code elements} appended to its type-level transition. */
-    private static String declared(String elements) {
+    private static FacadeHeader declared(String elements) {
         return Fixtures.DOCS_HEADER.replace(FacadeTexts.RETURN_EDGE,
                 "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT" + elements + ")");
     }
@@ -157,11 +158,11 @@ class MachineTransitionErrorsTest {
      */
     @Test
     void sg302RefusesWhatTheRuntimeNeverMatchesAsADomainFailure() {
-        java.util.Map<TypeName, String> refused = Fixtures.withDocs(Fixtures.DOCS_HEADER, SUBMIT
+        java.util.Map<TypeName, String> refused = Fixtures.withDocs(Fixtures.DOCS_HEADER, new FacadeMembers(SUBMIT
                 + publish(", failsOn = {java.util.concurrent.CancellationException.class, Halted.class,"
                         + " java.util.concurrent.CompletionException.class,"
                         + " java.util.concurrent.ExecutionException.class}")
-                + ARCHIVE);
+                + ARCHIVE));
         refused.put(new TypeName("fx.Halted"), """
                 package fx;
                 public class Halted extends java.util.concurrent.CancellationException { }
@@ -182,8 +183,8 @@ class MachineTransitionErrorsTest {
                 "[" + DiagnosticCode.SG302 + "] failsOn does not allow java.util.concurrent.ExecutionException;")),
                 result.describe());
 
-        java.util.Map<TypeName, String> accepted = Fixtures.withDocs(Fixtures.DOCS_HEADER, SUBMIT
-                + publish(", failsOn = {IllegalStateException.class, Wrapped.class}") + ARCHIVE);
+        java.util.Map<TypeName, String> accepted = Fixtures.withDocs(Fixtures.DOCS_HEADER, new FacadeMembers(SUBMIT
+                + publish(", failsOn = {IllegalStateException.class, Wrapped.class}") + ARCHIVE));
         accepted.put(new TypeName("fx.Wrapped"), """
                 package fx;
                 public class Wrapped extends java.util.concurrent.CompletionException { }
@@ -194,19 +195,20 @@ class MachineTransitionErrorsTest {
 
     @Test
     void sg102TheSameKeyClaimedByAnOperationAndByTheInterface() {
-        Compilation.Result result = header(Fixtures.DOCS_HEADER
-                + "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n");
+        Compilation.Result result = header(Fixtures.DOCS_HEADER.with(
+                "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n"));
         assertTrue(result.hasError(DiagnosticCode.SG102), result.describe());
     }
 
     @Test
     void staticGuardsSeveralGuardsAndRejectAreAccepted() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withDocs(
-                Fixtures.DOCS_HEADER
-                        + "@DocsGraph.Reject(from = DRAFT, transition = ARCHIVE,"
-                        + " reason = \"a draft is never archived\")\n",
-                SUBMIT + publish(", guards = {DocActionsRefs.Ready.class, DocActionsRefs.Approved.class},"
-                        + " failsOn = IOException.class") + ARCHIVE));
+                Fixtures.DOCS_HEADER.with(
+                        "@DocsGraph.Reject(from = DRAFT, transition = ARCHIVE,"
+                        + " reason = \"a draft is never archived\")\n"),
+                new FacadeMembers(SUBMIT
+                        + publish(", guards = {DocActionsRefs.Ready.class, DocActionsRefs.Approved.class},"
+                        + " failsOn = IOException.class") + ARCHIVE)));
         assertTrue(result.success(), result.describe());
         Compilation.Result guardedMove = body("    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW,"
                 + " guards = DocActionsRefs.Ready.class)\n"

@@ -14,13 +14,8 @@ import org.junit.jupiter.api.Test;
 class TypedCardinalityTest {
 
     /** A graph whose review returns to the draft, so a failure route out of the review has somewhere to go. */
-    private static final String HEADER = """
-            @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
-                state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or sent back")
-            @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
-            """;
+    private static final FacadeHeader HEADER =
+            TypedFixtures.RETURNING_HEADER.with(FacadeTexts.RETURN_EDGE + "\n");
 
     @Test
     void readsNoneOneAndRefusesTwoFailureTargets() {
@@ -101,13 +96,13 @@ class TypedCardinalityTest {
     }
 
     /** The operations of the fixture, publishing with the synchronous action and {@code extra} declared on it. */
-    private static String publish(String extra) {
-        return """
+    private static FacadeMembers publish(String extra) {
+        return new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
                 action = DocActionsRefs.Publish.class%s)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """.formatted(extra);
+                """.formatted(extra));
     }
 }

@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class TransitionValuesTest {
 
     /** The machine of the edge-kind fixtures, with an automatic edge, a gate, an external edge and a default hook. */
-    private static final String KINDS_HEADER = """
+    private static final FacadeHeader KINDS_HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = RETIRED, allowsCycle = REVIEW,
                 state = DocRefs.Status.class, id = DocRefs.Id.class, afterCommit = DocActionsRefs.Notified.class)
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
@@ -28,23 +28,23 @@ class TransitionValuesTest {
             @DocsGraph.Transition(id = FAST, from = DRAFT, to = PUBLISHED, automatic = true)
             @DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true)
             @DocsGraph.Transition(id = RETIRE, from = PUBLISHED, to = RETIRED, external = true)
-            """;
+            """);
 
     /** A plain operation, and one whose automatic edge continues the chain through its failure route. */
-    private static final String KINDS_OPERATIONS = """
+    private static final FacadeMembers KINDS_OPERATIONS = new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, automatic = true,
                     action = DocActionsRefs.Publish.class, guards = DocActionsRefs.Approved.class,
                     onFailure = RETURN, onFailureContinues = true, failsOn = IllegalStateException.class)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-            """;
+            """);
 
     /**
      * Edges each of whose values but its identifier and its states has something wrong, one problem after another in
      * the order an edge is read: the interface's own edge first, then each operation's.
      */
-    private static final String WRONG_VALUES = """
+    private static final FacadeMembers WRONG_VALUES = new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW,
                     action = {DocActionsRefs.Publish.class, DocActionsRefs.AutoPublish.class},
                     failsOn = IllegalStateException.class)
@@ -64,13 +64,13 @@ class TransitionValuesTest {
                     recoveries = {@DocsGraph.Recovery(kind = Busy.class, transition = RETURN),
                         @DocsGraph.Recovery(kind = Busy.class, transition = RETURN)})
                 Outcome<Doc, DocStatus, DocTransition> archive(Doc doc);
-            """;
+            """);
 
     /** A watching machine, its peer and the set that holds both: guards, hooks, a timeout and a failure route. */
     @Test
     void generatesTheWatchingMachinesOfASetAsPinned() throws IOException {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
 
         PinnedCompanions.assertGenerated(PinnedCompanions.Scenario.WATCHING, result);
     }

@@ -30,7 +30,7 @@ class SetErrorsTest {
     private static final String ACCESSORS = "    Docs docs();\n    Pages pages();\n";
 
     private static Compilation.Result library(String source) {
-        return Compilation.compileTyped(Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        return Compilation.compileTyped(Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY, source));
     }
 
@@ -49,7 +49,7 @@ class SetErrorsTest {
 
     @Test
     void sg502NestedSetIsRejectedAndGeneratesNothing() {
-        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY);
         sources.put(FxTypes.HOLDER, """
                 package fx;
@@ -230,7 +230,7 @@ class SetErrorsTest {
     @Test
     void aMachineWithErrorsDoesNotAddSetErrors() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY,
+                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY));
         assertEquals(1, result.errors().size(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG103), result.describe());

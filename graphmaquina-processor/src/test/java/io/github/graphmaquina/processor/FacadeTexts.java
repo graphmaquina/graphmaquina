@@ -63,6 +63,9 @@ final class FacadeTexts {
     /** The line of the shared set that holds the machine of the pages. */
     static final String PAGES_ACCESSOR = "    Pages pages();\n";
 
+    /** The element by which a definition allows the cycle its reviews take part in. */
+    static final String REVIEW_CYCLE = "allowsCycle = REVIEW";
+
     private FacadeTexts() { }
 
     /** {@link #PUBLISH_OPERATION} with an input of the type {@code input}. */

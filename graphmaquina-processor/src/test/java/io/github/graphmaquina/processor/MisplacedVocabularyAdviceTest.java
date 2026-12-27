@@ -14,10 +14,10 @@ class MisplacedVocabularyAdviceTest {
     @Test
     void anEdgeOnADefaultMethodBelongsOnAnOperationOrOnTheFacade() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
-                Fixtures.DOCS_BODY + """
+                Fixtures.DOCS_BODY.with("""
                     @DocsGraph.Transition(id = RETURN, from = PUBLISHED, to = REVIEW)
                     default Outcome<Doc, DocStatus, DocTransition> reopen(Doc doc) { return submit(doc); }
-                """));
+                """)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG504 + "] reopen is a default method, so its"
                 + " fx.DocsGraph.Transition is never read: an edge is declared on an abstract operation of Docs, or on"

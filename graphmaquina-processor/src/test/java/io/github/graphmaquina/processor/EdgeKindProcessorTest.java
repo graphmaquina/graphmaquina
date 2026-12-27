@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
  */
 class EdgeKindProcessorTest {
 
-    private static final String HEADER = """
+    private static final FacadeHeader HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = RETIRED, allowsCycle = REVIEW,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
@@ -27,11 +27,11 @@ class EdgeKindProcessorTest {
             @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a publication is retired by the archive")
             @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
             @DocsGraph.Transition(id = RETIRE, from = PUBLISHED, to = RETIRED, external = true)
-            """;
+            """);
 
     private static final String CHOICE = "io.github.graphmaquina.api.ChoiceEligibility<Doc, DocStatus, DocTransition>";
 
-    private static Map<TypeName, String> sources(String header, String members) {
+    private static Map<TypeName, String> sources(FacadeHeader header, FacadeMembers members) {
         Map<TypeName, String> sources = TypedFixtures.graph(header, members);
         sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
         sources.put(FxTypes.DOC_TRANSITION, """
@@ -65,9 +65,9 @@ class EdgeKindProcessorTest {
 
     @Test
     void theFlagsReachTheEdgesAndAGateTakesACheckWithoutOperation() throws Exception {
-        Compilation.Result result = Compilation.compileTyped(sources(HEADER + FacadeTexts.PEEK_GATE,
-                TypedFixtures.REVIEW_OPERATIONS + "    @DocsGraph.Check(id = PEEK)\n    " + FacadeTexts.ELIGIBILITY
-                        + " canPeek(Doc doc, String reader);\n"));
+        Compilation.Result result = Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
+                TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Check(id = PEEK)\n    " + FacadeTexts.ELIGIBILITY
+                        + " canPeek(Doc doc, String reader);\n")));
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of(true, true, false), result.run(FxTypes.CONSUMER));
@@ -75,57 +75,57 @@ class EdgeKindProcessorTest {
 
     @Test
     void anOperationOfAGateIsSg517() {
-        assertSg517(Compilation.compileTyped(sources(HEADER, TypedFixtures.REVIEW_OPERATIONS + """
+        assertSg517(Compilation.compileTyped(sources(HEADER, TypedFixtures.REVIEW_OPERATIONS.with("""
                     @DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true)
                     Outcome<Doc, DocStatus, DocTransition> peek(Doc doc);
-                """)), "peek");
+                """))), "peek");
     }
 
     @Test
     void anOperationOfAnExternalIdentifierIsSg517() {
         assertSg517(Compilation.compileTyped(sources(HEADER.replace(
                 "@DocsGraph.Transition(id = RETIRE, from = PUBLISHED, to = RETIRED, external = true)\n", ""),
-                TypedFixtures.REVIEW_OPERATIONS + """
+                TypedFixtures.REVIEW_OPERATIONS.with("""
                     @DocsGraph.Transition(id = RETIRE, from = PUBLISHED, to = RETIRED, external = true)
                     Outcome<Doc, DocStatus, DocTransition> retire(Doc doc);
-                """)), "retire");
+                """))), "retire");
     }
 
     @Test
     void aCheckOfAnExternalIdentifierIsSg517() {
-        assertSg517(Compilation.compileTyped(sources(HEADER + FacadeTexts.PEEK_GATE,
-                TypedFixtures.REVIEW_OPERATIONS + "    @DocsGraph.Check(id = RETIRE)\n    " + FacadeTexts.ELIGIBILITY
-                        + " canRetire(Doc doc);\n")), "RETIRE");
+        assertSg517(Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
+                TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Check(id = RETIRE)\n    " + FacadeTexts.ELIGIBILITY
+                        + " canRetire(Doc doc);\n"))), "RETIRE");
     }
 
     @Test
     void aGateAmongTheCandidatesOfARunningChoiceIsSg517() {
-        assertSg517(Compilation.compileTyped(sources(HEADER + FacadeTexts.PEEK_GATE,
-                TypedFixtures.REVIEW_OPERATIONS + "    @DocsGraph.Choice({PEEK, PUBLISH})\n"
-                        + "    Outcome<Doc, DocStatus, DocTransition> move(Doc doc);\n")), "PEEK");
+        assertSg517(Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
+                TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Choice({PEEK, PUBLISH})\n"
+                        + "    Outcome<Doc, DocStatus, DocTransition> move(Doc doc);\n"))), "PEEK");
     }
 
     @Test
     void anExternalIdentifierAmongTheCandidatesOfAChoiceCheckIsSg517() {
-        assertSg517(Compilation.compileTyped(sources(HEADER + FacadeTexts.PEEK_GATE,
-                TypedFixtures.REVIEW_OPERATIONS + "    @DocsGraph.Choice({RETIRE, PUBLISH})\n    " + CHOICE
-                        + " canMove(Doc doc);\n")), "RETIRE");
+        assertSg517(Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
+                TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Choice({RETIRE, PUBLISH})\n    " + CHOICE
+                        + " canMove(Doc doc);\n"))), "RETIRE");
     }
 
     @Test
     void aGateAmongTheCandidatesOfAChoiceCheckCompiles() {
-        Compilation.Result result = Compilation.compileTyped(sources(HEADER + FacadeTexts.PEEK_GATE,
-                TypedFixtures.REVIEW_OPERATIONS + "    @DocsGraph.Choice({PEEK, PUBLISH})\n    " + CHOICE
-                        + " canMove(Doc doc);\n"));
+        Compilation.Result result = Compilation.compileTyped(sources(HEADER.with(FacadeTexts.PEEK_GATE),
+                TypedFixtures.REVIEW_OPERATIONS.with("    @DocsGraph.Choice({PEEK, PUBLISH})\n    " + CHOICE
+                        + " canMove(Doc doc);\n")));
 
         assertTrue(result.success(), result.describe());
     }
 
     @Test
     void aGateWithAnActionIsSg111() {
-        Compilation.Result result = Compilation.compileTyped(sources(HEADER
-                + "@DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true,"
-                + " action = DocActionsRefs.Publish.class)\n", TypedFixtures.REVIEW_OPERATIONS));
+        Compilation.Result result = Compilation.compileTyped(sources(HEADER.with(
+                "@DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true,"
+                + " action = DocActionsRefs.Publish.class)\n"), TypedFixtures.REVIEW_OPERATIONS));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG111), result.describe());

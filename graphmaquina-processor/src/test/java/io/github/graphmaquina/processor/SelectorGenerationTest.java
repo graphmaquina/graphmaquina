@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
  */
 class SelectorGenerationTest {
 
-    private static final String HEADER = """
+    private static final FacadeHeader HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = RETIRED, allowsCycle = REVIEW,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
@@ -29,16 +29,16 @@ class SelectorGenerationTest {
             @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
             @DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true)
             @DocsGraph.Transition(id = RETIRE, from = PUBLISHED, to = RETIRED, external = true)
-            """;
+            """);
 
-    private static final String MEMBERS = """
+    private static final FacadeMembers MEMBERS = new FacadeMembers("""
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc, String note);
                 @DocsGraph.Check(id = PEEK)
                 io.github.graphmaquina.api.Eligibility<Doc, DocStatus, DocTransition> canPeek(Doc doc);
-            """;
+            """);
 
     /** A consumer that runs the selector of a new doc and lists what each call answered or threw. */
     private static final String CONSUMER = """
@@ -85,7 +85,7 @@ class SelectorGenerationTest {
             }
             """;
 
-    private static Map<TypeName, String> sources(String members) {
+    private static Map<TypeName, String> sources(FacadeMembers members) {
         Map<TypeName, String> sources = TypedFixtures.graph(HEADER, members);
         sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
         sources.put(FxTypes.DOC_TRANSITION, """
@@ -117,10 +117,10 @@ class SelectorGenerationTest {
 
     @Test
     void aFacadeOperationThatTakesTheSelectorsPlaceIsSg504() {
-        Compilation.Result result = Compilation.compileTyped(sources(MEMBERS + """
+        Compilation.Result result = Compilation.compileTyped(sources(MEMBERS.with("""
                 @DocsGraph.Transition(id = RETURN, from = PUBLISHED, to = DRAFT)
                 Outcome<Doc, DocStatus, DocTransition> execute(Doc doc, DocTransition transition);
-            """));
+            """)));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG504), result.describe());

@@ -240,7 +240,7 @@ class GeneratedNamingTest {
      */
     @Test
     void aRefusedRuntimeNameWithholdsOnlyWhatDependsOnIt() {
-        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY, Fixtures.LIBRARY);
         sources.put(FxTypes.PAGES_RUNTIME, WRITTEN_PAGES_RUNTIME);
 

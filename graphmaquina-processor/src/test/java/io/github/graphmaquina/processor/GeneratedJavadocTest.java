@@ -44,7 +44,7 @@ class GeneratedJavadocTest {
     @ParameterizedTest
     @EnumSource
     void aMachineItsPairAndItsSetDocumentEveryMemberTheyDeclare(Doclint doclint) {
-        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY, Fixtures.LIBRARY);
 
         assertEquals("", javadoc(sources, doclint));

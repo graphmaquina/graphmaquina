@@ -86,7 +86,7 @@ class SetGenerationTest {
     @Test
     void builderSignatureFollowsTheDependenciesAndAsyncness() {
         Compilation.Result async = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(async.success(), async.describe());
         String source = async.generated(FxTypes.LIBRARY_RUNTIME);
         assertTrue(source.contains("public static Builder builder(Duration asyncTimeout, DocActions docActions)"),
@@ -96,7 +96,7 @@ class SetGenerationTest {
         assertTrue(source.contains(".as(Pages.class)"), source);
 
         Compilation.Result sync = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY.replace(Fixtures.ASYNC_ARCHIVE, FacadeTexts.PUBLISH_ACTION),
                 Fixtures.LIBRARY));
         assertTrue(sync.success(), sync.describe());
@@ -113,7 +113,7 @@ class SetGenerationTest {
     @Test
     void redeclarationsOfWhatTheCompanionImplementsAreNoAccessors() {
         Compilation.Result redeclared = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY.replace(
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY.replace(
                         FacadeTexts.PAGES_ACCESSOR, FacadeTexts.PAGES_ACCESSOR + "    @Override void close();\n"
                                 + "    @Override String toString();\n    boolean equals(Object other);\n"
                                 + "    int hashCode();\n")));
@@ -122,7 +122,7 @@ class SetGenerationTest {
                 redeclared.generated(FxTypes.LIBRARY_RUNTIME));
 
         Compilation.Result overload = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY.replace(
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY.replace(
                         FacadeTexts.PAGES_ACCESSOR, FacadeTexts.PAGES_ACCESSOR + "    void close(boolean now);\n")));
         assertEquals(1, overload.countError(DiagnosticCode.SG510), overload.describe());
         assertTrue(overload.errors().get(0).contains("close must be a no-argument accessor"), overload.describe());
@@ -131,7 +131,7 @@ class SetGenerationTest {
     @Test
     void builtSetRunsCascadesWatchesHooksAndObservers() throws Exception {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
         Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
         Object actions = docActions.getConstructor().newInstance();
@@ -214,7 +214,7 @@ class SetGenerationTest {
     @Test
     void perMachineTimeoutOverrideRejectsMachinesWithoutAsyncTransitions() throws Exception {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
         Object builder = libraryBuilder(result);
         Method override = builder.getClass().getMethod("asyncTimeout", Class.class, Duration.class);
@@ -230,7 +230,7 @@ class SetGenerationTest {
     @Test
     void theGeneratedMaxWatchChainSaysThatACallAHookStartsIsNotCounted() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.LIBRARY_RUNTIME).replaceAll("\n\\s*\\* ?", " ");
         assertTrue(source.contains("Bounds how many watch reactions may follow one another; the default is 10, and a"
@@ -250,7 +250,7 @@ class SetGenerationTest {
     @Test
     void theGeneratedBuilderRefusesWhatTheBuildersItMirrorsRefuse() throws Exception {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
         Object builder = libraryBuilder(result);
         Method observer = builder.getClass().getMethod("observer", MachineObserver.class);
@@ -291,7 +291,7 @@ class SetGenerationTest {
     @Test
     void theBuilderHandsRecordTrailAndTheClockToEveryMachineAndDocumentsThem() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.LIBRARY_RUNTIME);
         String body = "\n" + " ".repeat(12);
@@ -333,7 +333,7 @@ class SetGenerationTest {
     @Test
     void recordTrailRecordsTheTrailOfEveryMachineOfTheSet() throws Exception {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
         Instant noon = Instant.parse("2026-10-10T12:00:00Z");
         Object builder = libraryBuilder(result);
@@ -359,7 +359,7 @@ class SetGenerationTest {
     @Test
     void recordTrailWithoutAClockReadsTheSystemClock() throws Exception {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY, Fixtures.LIBRARY));
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
         Object builder = libraryBuilder(result);
         assertSame(builder, builder.getClass().getMethod(RECORD_TRAIL.value()).invoke(builder));
@@ -442,7 +442,7 @@ class SetGenerationTest {
      */
     @Test
     void staticOverloadsOfTheStateAndIdentityAccessorsDoNotMakeTheSetAmbiguous() throws Exception {
-        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY, Fixtures.LIBRARY);
         sources.put(FxTypes.PAGE, sources.get(FxTypes.PAGE)
                 .replace("    public PageStatus status() { return status; }\n",
@@ -551,7 +551,7 @@ class SetGenerationTest {
     @Test
     void anAccessorNamedClockLeavesTheClockMethodAParameterOfAnotherName() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY,
+                Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY.replace(FacadeTexts.PAGES_ACCESSOR, "    Pages clock();\n")));
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.LIBRARY_RUNTIME);
@@ -566,7 +566,7 @@ class SetGenerationTest {
     @Test
     void setIsNotGeneratedWhenAMachineFailed() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON + Fixtures.DOCS_WATCH, Fixtures.DOCS_BODY,
+                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY));
         assertFalse(result.success());
         assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME));

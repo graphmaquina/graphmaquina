@@ -208,12 +208,12 @@ class CommitHookTest {
     }
 
     private static Map<TypeName, String> fixture(HookParameters parameters, String body) {
-        Map<TypeName, String> sources = TypedFixtures.graph("""
+        Map<TypeName, String> sources = TypedFixtures.graph(new FacadeHeader("""
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
                 @DocsGraph.StatePolicy(state = DRAFT, otherwise = "submit first")
                 @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish next")
-                """, """
+                """), new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, \
                 afterCommit = DocActionsRefs.Notified.class)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
@@ -221,7 +221,7 @@ class CommitHookTest {
                 action = DocActionsRefs.Publish.class,
                         afterCommit = DocActionsRefs.Notified.class)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """);
+                """));
         sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;

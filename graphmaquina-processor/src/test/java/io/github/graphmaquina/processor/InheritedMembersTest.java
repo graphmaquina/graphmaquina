@@ -246,9 +246,9 @@ class InheritedMembersTest {
         assertFalse(throughBase.hasGenerated(FxTypes.DOCS_RUNTIME), throughBase.describe());
 
         Compilation.Result declared = Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
-                Fixtures.DOCS_BODY
-                        + "    @Override io.github.graphmaquina.api.Outcome.Applied<Doc, DocStatus, DocTransition> "
-                        + "reevaluate(Doc doc);\n"));
+                Fixtures.DOCS_BODY.with(
+                        "    @Override io.github.graphmaquina.api.Outcome.Applied<Doc, DocStatus, DocTransition> "
+                        + "reevaluate(Doc doc);\n")));
         assertEquals(1, declared.countError(DiagnosticCode.SG504), declared.describe());
         assertTrue(declared.errors().get(0).contains("reevaluate redeclares Machine.reevaluate with a result the"
                 + " generated companion's reevaluate cannot return: declare it with the result Machine.reevaluate has,"
@@ -259,7 +259,7 @@ class InheritedMembersTest {
     /** A set inherits an accessor: it is not "no machine", it is an accessor the companion would not implement. */
     @Test
     void sg510AnAccessorTheSetInheritsFromAnotherInterface() {
-        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY);
         sources.put(HAS_PAGES, """
                 package fx;
