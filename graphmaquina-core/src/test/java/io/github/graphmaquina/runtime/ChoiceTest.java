@@ -49,6 +49,7 @@ import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -106,16 +107,16 @@ class ChoiceTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            seen.add("SUBMIT guard " + ctx.input());
+                            seen.add(ctx.transition() + " guard " + ctx.input());
                             return GuardResult.reject(DRAFT_NOT_READY);
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
                         .guard(new GuardName("unused"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            seen.add("DISCARD guard " + ctx.input());
+                            seen.add(ctx.transition() + " guard " + ctx.input());
                             return GuardResult.pass();
                         })
                         .action(DISCARD_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            seen.add("DISCARD action " + ctx.input());
+                            seen.add(ctx.transition() + " action " + ctx.input());
                             return ActionOutcome.ok();
                         }));
         Outcome<Doc, DocStatus, DocTransition> outcome =
@@ -197,9 +198,11 @@ class ChoiceTest {
                 .build();
     }
 
-    /** The size of the automatic steps of {@code outcome} and the state {@code doc} is left in. */
-    private static String chained(Outcome<Doc, DocStatus, DocTransition> outcome, Doc doc) {
-        return outcome.automaticSteps().size() + " " + doc.status();
+    /** What a commit chained: how many automatic steps it took and the state its doc is left in. */
+    private record Chained(int automaticSteps, DocStatus left) { }
+
+    private static Chained chained(Outcome<Doc, DocStatus, DocTransition> outcome, Doc doc) {
+        return new Chained(outcome.automaticSteps().size(), doc.status());
     }
 
     /**
@@ -209,15 +212,18 @@ class ChoiceTest {
      */
     @Test
     void aChoiceCommitChainsAsAnOperationDoes() {
-        List<String> chains = new ArrayList<>();
+        Map<AutomaticChain, List<Chained>> chains = new EnumMap<>(AutomaticChain.class);
         for (AutomaticChain chain : AutomaticChain.values()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = registry(publishing(chain)).of(DOCS);
             Doc chosen = new Doc("1", DRAFT);
             Doc executed = new Doc("2", DRAFT);
-            chains.add(chain + " " + chained(machine.choose(chosen, List.of(PUBLISH, SUBMIT)), chosen) + " / "
-                    + chained(machine.execute(executed, SUBMIT), executed));
+            chains.put(chain, List.of(chained(machine.choose(chosen, List.of(PUBLISH, SUBMIT)), chosen),
+                    chained(machine.execute(executed, SUBMIT), executed)));
         }
-        assertEquals(List.of("AFTER_COMMIT 1 PUBLISHED / 1 PUBLISHED", "ON_ADVANCE 0 REVIEW / 0 REVIEW"), chains);
+        Chained published = new Chained(1, PUBLISHED);
+        Chained inReview = new Chained(0, REVIEW);
+        assertEquals(Map.of(AutomaticChain.AFTER_COMMIT, List.of(published, published),
+                AutomaticChain.ON_ADVANCE, List.of(inReview, inReview)), chains);
     }
 
     /** The class and the message of what {@code call} throws. */

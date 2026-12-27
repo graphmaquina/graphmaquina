@@ -26,7 +26,6 @@ import static io.github.graphmaquina.runtime.GivenReasons.UPLOAD_FAILED;
 import static io.github.graphmaquina.runtime.Role.OBSERVER;
 import static io.github.graphmaquina.runtime.Role.OTHER;
 import static io.github.graphmaquina.runtime.Role.WATCHED;
-import static io.github.graphmaquina.runtime.ThrownNames.CAUSED_BY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -564,22 +563,29 @@ class CheckedExceptionTest {
                 .build();
     }
 
+    /**
+     * How a path ended: the class of what it threw, or the status of an outcome, the cause of what it threw, and the
+     * state its doc is left in.
+     */
+    private record PathEnd(String pathLabel, Object end, Optional<Throwable> cause, DocStatus left) { }
+
     /** Every path ends in the abort of its call, whose cause is the engine exception, and leaves the doc in DRAFT. */
     private static void assertEveryPathAbortsCausedByTheEngineException(
             Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths, StateMachineException engine) {
-        List<String> ends = new ArrayList<>();
-        List<String> expected = new ArrayList<>();
+        List<PathEnd> ends = new ArrayList<>();
+        List<PathEnd> expected = new ArrayList<>();
         for (Map.Entry<String, GraphDefinition<Doc, DocStatus, DocTransition>> path : paths.entrySet()) {
             Doc doc = new Doc("1", DRAFT);
-            String end;
+            Object end;
+            Optional<Throwable> cause = Optional.empty();
             try {
-                end = standalone(path.getValue()).execute(doc, SUBMIT).status().name();
+                end = standalone(path.getValue()).execute(doc, SUBMIT).status();
             } catch (StateMachineException thrown) {
-                end = thrown == engine ? "the engine exception itself" : thrown.getClass().getSimpleName()
-                        + CAUSED_BY + (thrown.getCause() == engine ? "the engine exception" : thrown.getCause());
+                end = thrown.getClass();
+                cause = Optional.ofNullable(thrown.getCause());
             }
-            ends.add(path.getKey() + ": " + end + ", " + doc.status());
-            expected.add(path.getKey() + ": TransitionAbortedException caused by the engine exception, DRAFT");
+            ends.add(new PathEnd(path.getKey(), end, cause, doc.status()));
+            expected.add(new PathEnd(path.getKey(), TransitionAbortedException.class, Optional.of(engine), DRAFT));
         }
         assertEquals(expected, ends);
     }

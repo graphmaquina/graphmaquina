@@ -1,5 +1,13 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.api.CallPhase.ACTION;
+import static io.github.graphmaquina.api.CallPhase.COMMIT;
+import static io.github.graphmaquina.api.CallPhase.GUARD;
+import static io.github.graphmaquina.api.CallPhase.HOOK;
+import static io.github.graphmaquina.api.CallPhase.RESOLVE;
+import static io.github.graphmaquina.api.StatesWritten.ALL;
+import static io.github.graphmaquina.api.StatesWritten.NONE;
+import static io.github.graphmaquina.api.StatesWritten.PARTIAL;
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocGraphs.plain;
@@ -51,10 +59,14 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.CallFailedException;
+import io.github.graphmaquina.error.CascadeCycleException;
+import io.github.graphmaquina.error.CascadeDepthExceededException;
+import io.github.graphmaquina.error.CascadeException;
 import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.error.ReentrantTransitionException;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.error.UnhandledFailureException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
@@ -79,8 +91,6 @@ import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -104,6 +114,15 @@ class CallInvariantTest {
         public synchronized void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
             failed.add(failure);
         }
+    }
+
+    /** How the call of a scenario ended: what it threw, the phase it reached and the states it had written. */
+    private record End(String scenarioLabel, Class<? extends CallFailedException> thrown, CallPhase phase,
+            StatesWritten written) { }
+
+    /** The end of a scenario whose call aborts in {@code phase} with nothing written. */
+    private static End aborted(String scenarioLabel, CallPhase phase) {
+        return new End(scenarioLabel, TransitionAbortedException.class, phase, NONE);
     }
 
     /** One way to end a call in an exception: the registry it runs on and the call it makes. */
@@ -217,47 +236,47 @@ class CallInvariantTest {
     @Test
     void everyExceptionACallThrowsIsAFailureOfThatCall() {
         assertEquals(List.of(
-                "identity throws: TransitionAbortedException RESOLVE NONE",
-                "getter returns null: TransitionAbortedException RESOLVE NONE",
-                "condition throws: TransitionAbortedException RESOLVE NONE",
-                "guard throws a library exception: TransitionAbortedException GUARD NONE",
-                "action starts a call: TransitionAbortedException ACTION NONE",
-                "cascade to an unknown machine: TransitionAbortedException ACTION NONE",
-                "pre-check getter throws: CommitFailedException COMMIT NONE",
-                "setter throws: CommitFailedException COMMIT PARTIAL",
-                "hook throws: AfterCommitException HOOK ALL",
-                "reevaluate getter throws: TransitionAbortedException RESOLVE NONE",
-                "reevaluate peersOf throws: TransitionAbortedException RESOLVE NONE",
-                "sync guard throws: TransitionAbortedException GUARD NONE",
-                "async guard throws: TransitionAbortedException GUARD NONE",
-                "guard returns null: TransitionAbortedException GUARD NONE",
-                "guard times out: TransitionAbortedException GUARD NONE",
-                "action throws: TransitionAbortedException ACTION NONE",
-                "action returns null: TransitionAbortedException ACTION NONE",
-                "action times out: TransitionAbortedException ACTION NONE",
-                "action fails with no route: UnhandledFailureException ACTION NONE",
-                "cascaded peer's guard throws: TransitionAbortedException ACTION NONE",
-                "cascaded peer's action throws: TransitionAbortedException ACTION NONE",
-                "cascade cycle: CascadeCycleException ACTION NONE",
-                "cascade depth exceeded: CascadeDepthExceededException ACTION NONE",
-                "COLLECT aggregate: CascadeException ACTION NONE",
-                "setter throws on the second entity: CommitFailedException COMMIT PARTIAL",
-                "hook throws in a multi-hop cascade: AfterCommitException HOOK ALL",
-                "another call's failure through an action's stage: TransitionAbortedException ACTION NONE",
-                "PoisonedUnitOfWorkException the action lets through: TransitionAbortedException ACTION NONE",
-                "unknown facade: TransitionAbortedException ACTION NONE",
-                "ambiguous identity: TransitionAbortedException ACTION NONE",
-                "null peer state: TransitionAbortedException ACTION NONE",
-                "root identity returns null: TransitionAbortedException RESOLVE NONE",
-                "root state getter throws: TransitionAbortedException RESOLVE NONE",
-                "pre-check finds another state: CommitFailedException COMMIT NONE",
-                "action joins an aborted call: TransitionAbortedException ACTION NONE",
-                "guard joins an aborted call: TransitionAbortedException GUARD NONE",
-                "action joins a call whose commit failed: TransitionAbortedException ACTION NONE",
-                "action joins a call whose hook failed: TransitionAbortedException ACTION NONE",
-                "action catches the abort that poisoned the call: TransitionAbortedException ACTION NONE",
-                "guard starts a call: TransitionAbortedException GUARD NONE",
-                "watch condition starts a call: TransitionAbortedException RESOLVE NONE"),
+                aborted("identity throws", RESOLVE),
+                aborted("getter returns null", RESOLVE),
+                aborted("condition throws", RESOLVE),
+                aborted("guard throws a library exception", GUARD),
+                aborted("action starts a call", ACTION),
+                aborted("cascade to an unknown machine", ACTION),
+                new End("pre-check getter throws", CommitFailedException.class, COMMIT, NONE),
+                new End("setter throws", CommitFailedException.class, COMMIT, PARTIAL),
+                new End("hook throws", AfterCommitException.class, HOOK, ALL),
+                aborted("reevaluate getter throws", RESOLVE),
+                aborted("reevaluate peersOf throws", RESOLVE),
+                aborted("sync guard throws", GUARD),
+                aborted("async guard throws", GUARD),
+                aborted("guard returns null", GUARD),
+                aborted("guard times out", GUARD),
+                aborted("action throws", ACTION),
+                aborted("action returns null", ACTION),
+                aborted("action times out", ACTION),
+                new End("action fails with no route", UnhandledFailureException.class, ACTION, NONE),
+                aborted("cascaded peer's guard throws", ACTION),
+                aborted("cascaded peer's action throws", ACTION),
+                new End("cascade cycle", CascadeCycleException.class, ACTION, NONE),
+                new End("cascade depth exceeded", CascadeDepthExceededException.class, ACTION, NONE),
+                new End("COLLECT aggregate", CascadeException.class, ACTION, NONE),
+                new End("setter throws on the second entity", CommitFailedException.class, COMMIT, PARTIAL),
+                new End("hook throws in a multi-hop cascade", AfterCommitException.class, HOOK, ALL),
+                aborted("another call's failure through an action's stage", ACTION),
+                aborted("PoisonedUnitOfWorkException the action lets through", ACTION),
+                aborted("unknown facade", ACTION),
+                aborted("ambiguous identity", ACTION),
+                aborted("null peer state", ACTION),
+                aborted("root identity returns null", RESOLVE),
+                aborted("root state getter throws", RESOLVE),
+                new End("pre-check finds another state", CommitFailedException.class, COMMIT, NONE),
+                aborted("action joins an aborted call", ACTION),
+                aborted("guard joins an aborted call", GUARD),
+                aborted("action joins a call whose commit failed", ACTION),
+                aborted("action joins a call whose hook failed", ACTION),
+                aborted("action catches the abort that poisoned the call", ACTION),
+                aborted("guard starts a call", GUARD),
+                aborted("watch condition starts a call", RESOLVE)),
                 assertEachScenarioFailsItsCallAndListTheEnds());
     }
 
@@ -265,7 +284,7 @@ class CallInvariantTest {
      * Runs every scenario, asserts that its call failed as the contract says and that its observer was told the same,
      * and lists how each call ended, in the order the scenarios are declared.
      */
-    private static List<String> assertEachScenarioFailsItsCallAndListTheEnds() {
+    private static List<End> assertEachScenarioFailsItsCallAndListTheEnds() {
         IllegalStateException boom = new IllegalStateException(BOOM);
         Map<String, Scenario> scenarios = new LinkedHashMap<>();
         addRootCallbackFailures(scenarios, boom);
@@ -274,7 +293,7 @@ class CallInvariantTest {
         addCascadeAndStageFailures(scenarios, boom);
         addWiringAndRootStateFailures(scenarios, boom);
         addJoinCatchAndReentrancyFailures(scenarios, boom);
-        List<String> ends = new ArrayList<>();
+        List<End> ends = new ArrayList<>();
         for (Map.Entry<String, Scenario> scenario : scenarios.entrySet()) {
             ends.add(assertTheScenarioFailsItsCallAndDescribeIt(scenario.getKey(), scenario.getValue()));
         }
@@ -285,7 +304,7 @@ class CallInvariantTest {
      * Runs the scenario and asserts that it throws a failure of its call, the one its observer saw start and was told
      * of with the same phase and states written, and the cause the scenario expects; returns how the call ended.
      */
-    private static String assertTheScenarioFailsItsCallAndDescribeIt(String name, Scenario scenario) {
+    private static End assertTheScenarioFailsItsCallAndDescribeIt(String name, Scenario scenario) {
         Recorder recorder = new Recorder();
         RuntimeException thrown = assertThrows(RuntimeException.class, () -> scenario.run(recorder));
         CallFailedException failure = assertInstanceOf(CallFailedException.class, thrown, name);
@@ -297,8 +316,7 @@ class CallInvariantTest {
         assertEquals(failure.phase(), told.phase(), name);
         assertEquals(failure.statesWritten(), told.statesWritten(), name);
         scenario.assertCause(name, failure);
-        return name + ": " + failure.getClass().getSimpleName() + " " + failure.phase() + " "
-                + failure.statesWritten();
+        return new End(name, failure.getClass(), failure.phase(), failure.statesWritten());
     }
 
     /**
@@ -720,7 +738,7 @@ class CallInvariantTest {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         Runnable startsATransition = () -> self.get().execute(other, DISCARD);
         AtomicInteger reads = new AtomicInteger();
-        List<String> ends = new ArrayList<>();
+        List<AccessorEnd> ends = new ArrayList<>();
         for (Accessor accessor : Accessor.values()) {
             reads.set(0);
             StateMachine<Doc, DocStatus, DocTransition> machine =
@@ -728,26 +746,28 @@ class CallInvariantTest {
             self.set(machine);
             CallFailedException failure = assertThrows(CallFailedException.class,
                     () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
-            ends.add(accessor.label + ": " + failure.getClass().getSimpleName() + " " + failure.phase() + " "
-                    + failure.statesWritten() + ThrownNames.causedBy(failure.getCause()));
+            ends.add(new AccessorEnd(accessor, failure.getClass(), failure.phase(), failure.statesWritten(),
+                    failure.getCause().getClass()));
         }
         assertEquals(List.of(
-                "identity: TransitionAbortedException RESOLVE NONE caused by ReentrantTransitionException",
-                "getter: TransitionAbortedException RESOLVE NONE caused by ReentrantTransitionException",
-                "check: CommitFailedException COMMIT NONE caused by ReentrantTransitionException",
-                "setter: CommitFailedException COMMIT PARTIAL caused by ReentrantTransitionException"), ends);
+                refused(Accessor.IDENTITY, TransitionAbortedException.class, RESOLVE, NONE),
+                refused(Accessor.GETTER, TransitionAbortedException.class, RESOLVE, NONE),
+                refused(Accessor.CHECK, CommitFailedException.class, COMMIT, NONE),
+                refused(Accessor.SETTER, CommitFailedException.class, COMMIT, PARTIAL)), ends);
         assertEquals(DRAFT, other.status());
     }
 
     /** What of a machine reads or writes the entity: the check is the getter's second read, by the commit. */
-    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-    private enum Accessor {
-        IDENTITY("identity"),
-        GETTER("getter"),
-        CHECK("check"),
-        SETTER("setter");
+    private enum Accessor { IDENTITY, GETTER, CHECK, SETTER }
 
-        private final String label;
+    /** How a call ended whose {@code accessor} started a transition: an {@link End} and the class of its cause. */
+    private record AccessorEnd(Accessor accessor, Class<? extends CallFailedException> thrown, CallPhase phase,
+            StatesWritten written, Class<? extends Throwable> cause) { }
+
+    /** The end of a call whose {@code accessor} was refused the transition it started. */
+    private static AccessorEnd refused(Accessor accessor, Class<? extends CallFailedException> thrown, CallPhase phase,
+            StatesWritten written) {
+        return new AccessorEnd(accessor, thrown, phase, written, ReentrantTransitionException.class);
     }
 
     /** A machine whose {@code accessor} starts a transition. */

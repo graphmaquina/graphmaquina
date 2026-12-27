@@ -27,6 +27,7 @@ import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
+import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AfterCommitException;
@@ -56,33 +57,41 @@ class CommitContextHooksTest {
 
     private static final HookName COMMITTED_HOOK = new HookName("committed");
 
+    /** A hop as its hook sees it: what the context says of it, and the state the entity is in when the hook runs. */
+    private record SeenHop<S, T>(S from, T transition, S to, TransitionKind kind, boolean terminal, S state) {
+
+        static <S extends Enum<S>, T extends Enum<T>> SeenHop<S, T> of(CommitContext<S, T> context, S state) {
+            return new SeenHop<>(context.from(), context.transition(), context.to(), context.kind(),
+                    context.isTerminal(), state);
+        }
+    }
+
     @Test
     void snapshotsTerminalDeclarationsMadeAfterTheHookAndBeforeBuild() {
-        List<String> seen = new ArrayList<>();
+        List<SeenHop<DocStatus, DocTransition>> seen = new ArrayList<>();
         GraphBuilder<Doc, DocStatus, DocTransition> builder = StateGraph.define(DOCS).initial(DRAFT)
                 .statePolicy(DRAFT, "a draft moves forward");
         builder.transition(SUBMIT, DRAFT, REVIEW)
                 .afterCommitWith(new HookName("review"),
-                        (doc, context) -> seen.add(context.to() + ":" + context.isTerminal()))
+                        (doc, context) -> seen.add(SeenHop.of(context, doc.status())))
                 .endTransition()
                 .transition(PUBLISH, DRAFT, PUBLISHED).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition();
         builder.terminal(REVIEW).terminal(PUBLISHED).terminal(ARCHIVED);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = builder.build();
         machine(graph).execute(new Doc("1", DRAFT), SUBMIT);
-        assertEquals(List.of("REVIEW:true"), seen);
+        assertEquals(List.of(new SeenHop<>(DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, true, REVIEW)), seen);
         assertTrue(graph.terminals().contains(REVIEW));
     }
 
     @Test
     void failureRouteReceivesItsOwnContextAndIgnoredOrRejectedCallsRunNoHook() {
-        List<String> seen = new ArrayList<>();
+        List<SeenHop<DocStatus, DocTransition>> seen = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph((doc, context) ->
-                seen.add(context.from() + ":" + context.transition() + ":" + context.to() + ":" + context.kind()
-                        + ":" + context.isTerminal() + ":" + doc.status()), true));
+                seen.add(SeenHop.of(context, doc.status())), true));
         Doc doc = new Doc("1", REVIEW);
         assertInstanceOf(Outcome.Failed.class, machine.execute(doc, PUBLISH));
-        assertEquals(List.of("REVIEW:SEND_BACK:ARCHIVED:MOVE:true:ARCHIVED"), seen);
+        assertEquals(List.of(new SeenHop<>(REVIEW, SEND_BACK, ARCHIVED, TransitionKind.MOVE, true, ARCHIVED)), seen);
         assertInstanceOf(Outcome.Ignored.class, machine.reevaluate(doc));
         assertInstanceOf(Outcome.Rejected.class, machine.execute(doc, SUBMIT));
         assertEquals(1, seen.size());
@@ -90,12 +99,11 @@ class CommitContextHooksTest {
 
     @Test
     void asyncActionDeliversItsContextAfterCommit() {
-        List<String> seen = new ArrayList<>();
+        List<SeenHop<DocStatus, DocTransition>> seen = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph((doc, context) ->
-                seen.add(context.from() + ":" + context.transition() + ":" + context.to() + ":" + context.kind()
-                        + ":" + context.isTerminal() + ":" + doc.status()), false));
+                seen.add(SeenHop.of(context, doc.status())), false));
         assertInstanceOf(Outcome.Applied.class, machine.async().execute(new Doc("1", REVIEW), PUBLISH).join());
-        assertEquals(List.of("REVIEW:PUBLISH:PUBLISHED:ACTION:false:PUBLISHED"), seen);
+        assertEquals(List.of(new SeenHop<>(REVIEW, PUBLISH, PUBLISHED, TransitionKind.ACTION, false, PUBLISHED)), seen);
     }
 
     @Test
@@ -124,10 +132,9 @@ class CommitContextHooksTest {
 
     @Test
     void cascadedHopsKeepTheirOwnContextEvenWhenTheEntityAlreadyHasItsFinalState() {
-        List<String> seen = new ArrayList<>();
-        BiConsumer<Item, CommitContext<ItemStatus, ItemTransition>> hook = (item, context) -> seen.add(
-                context.from() + ":" + context.transition() + ":" + context.to() + ":" + context.isTerminal()
-                        + ":" + item.status());
+        List<SeenHop<?, ?>> seen = new ArrayList<>();
+        BiConsumer<Item, CommitContext<ItemStatus, ItemTransition>> hook =
+                (item, context) -> seen.add(SeenHop.of(context, item.status()));
         GraphDefinition<Item, ItemStatus, ItemTransition> items = items(hook);
         Item item = new Item("1", ItemStatus.PENDING, Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> docs = docStates()
@@ -136,7 +143,7 @@ class CommitContextHooksTest {
                     context.cascade(ITEMS, item, ItemTransition.PACK);
                     return ActionOutcome.ok();
                 }).afterCommitWith(new HookName("root"),
-                        (doc, context) -> seen.add("root:" + context.isTerminal())).endTransition()
+                        (doc, context) -> seen.add(SeenHop.of(context, doc.status()))).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
@@ -144,17 +151,19 @@ class CommitContextHooksTest {
                 .add(StateMachines.from(docs).state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .add(StateMachines.from(items).state(Item::status, Item::setStatus).identity(Item::id)).build()) {
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
-            assertEquals(List.of("root:false", "PENDING:START_PACKING:PACKING:false:PACKED",
-                    "PACKING:PACK:PACKED:true:PACKED"), seen);
+            assertEquals(List.of(new SeenHop<>(DRAFT, SUBMIT, REVIEW, TransitionKind.ACTION, false, REVIEW),
+                    new SeenHop<>(ItemStatus.PENDING, ItemTransition.START_PACKING, ItemStatus.PACKING,
+                            TransitionKind.MOVE, false, ItemStatus.PACKED),
+                    new SeenHop<>(ItemStatus.PACKING, ItemTransition.PACK, ItemStatus.PACKED,
+                            TransitionKind.MOVE, true, ItemStatus.PACKED)), seen);
         }
     }
 
     @Test
     void actionEdgesReportTerminalDestinationsOnDirectHopsAndFailureRoutes() {
-        List<String> seen = new ArrayList<>();
-        BiConsumer<Doc, CommitContext<DocStatus, DocTransition>> hook = (doc, context) -> seen.add(
-                context.from() + ":" + context.transition() + ":" + context.to() + ":" + context.kind()
-                        + ":" + context.isTerminal());
+        List<SeenHop<DocStatus, DocTransition>> seen = new ArrayList<>();
+        BiConsumer<Doc, CommitContext<DocStatus, DocTransition>> hook =
+                (doc, context) -> seen.add(SeenHop.of(context, doc.status()));
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
@@ -168,7 +177,8 @@ class CommitContextHooksTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(graph);
         assertInstanceOf(Outcome.Failed.class, machine.execute(new Doc("1", REVIEW), PUBLISH));
         assertInstanceOf(Outcome.Applied.class, machine.execute(new Doc("2", PUBLISHED), ARCHIVE));
-        assertEquals(List.of("REVIEW:DISCARD:ARCHIVED:ACTION:true", "PUBLISHED:ARCHIVE:ARCHIVED:ACTION:true"), seen);
+        assertEquals(List.of(new SeenHop<>(REVIEW, DISCARD, ARCHIVED, TransitionKind.ACTION, true, ARCHIVED),
+                new SeenHop<>(PUBLISHED, ARCHIVE, ARCHIVED, TransitionKind.ACTION, true, ARCHIVED)), seen);
     }
 
     @Test
@@ -185,9 +195,9 @@ class CommitContextHooksTest {
      */
     @Test
     void aFailureRouteDiscardsTheCascadedHopsAndTheirHooks() {
-        List<String> seen = new ArrayList<>();
+        List<Object> seen = new ArrayList<>();
         BiConsumer<Item, CommitContext<ItemStatus, ItemTransition>> itemHook =
-                (item, context) -> seen.add("item:" + context.transition());
+                (item, context) -> seen.add(SeenHop.of(context, item.status()));
         GraphDefinition<Item, ItemStatus, ItemTransition> items = items(itemHook);
         Item item = new Item("1", ItemStatus.PENDING, Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> docs = docStates()
@@ -195,13 +205,14 @@ class CommitContextHooksTest {
                     context.cascade(ITEMS, item, ItemTransition.START_PACKING);
                     context.cascade(ITEMS, item, ItemTransition.PACK);
                     return ActionOutcome.failed("nothing to pack");
-                }).afterCommitWith(new HookName("submitted"), (doc, context) -> seen.add("submitted"))
+                }).afterCommitWith(new HookName("submitted"),
+                        (doc, context) -> seen.add(SeenHop.of(context, doc.status())))
                     .onFailure(DISCARD).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).action(new ActionName("close"), context -> {
-                    seen.add("peer:" + context.peer(ITEMS).stateOf(item));
+                    seen.add(context.peer(ITEMS).stateOf(item));
                     return ActionOutcome.ok();
                 }).afterCommitWith(new HookName("closed"),
-                        (doc, context) -> seen.add("closed:" + context.from() + ":" + context.to()))
+                        (doc, context) -> seen.add(SeenHop.of(context, doc.status())))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -214,7 +225,8 @@ class CommitContextHooksTest {
             assertInstanceOf(Outcome.Failed.class, outcome);
             Outcome.Failed<Doc, DocStatus, DocTransition> failed =
                     (Outcome.Failed<Doc, DocStatus, DocTransition>) outcome;
-            assertEquals(List.of("peer:PENDING", "closed:DRAFT:ARCHIVED"), seen);
+            assertEquals(List.of(ItemStatus.PENDING,
+                    new SeenHop<>(DRAFT, DISCARD, ARCHIVED, TransitionKind.ACTION, true, ARCHIVED)), seen);
             assertEquals(ItemStatus.PENDING, item.status());
             assertEquals(ARCHIVED, doc.status());
             assertEquals(List.of(DISCARD), failed.records().stream().map(record -> record.transition()).toList());
