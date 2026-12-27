@@ -139,7 +139,7 @@ class StartAssertionsTest {
                 2);
         assertFailure(assertThrows(GraphAssertionError.class, twice::single), FOR_PAYMENTS, Property.SIZE, 1, 2);
         assertFailure(assertThrows(GraphAssertionError.class, () -> twice.atIndex(1).atDepth(0)),
-                FOR_PAYMENTS.then("[1]"), Property.DEPTH, 0, 2);
+                FOR_PAYMENTS.at(1), Property.DEPTH, 0, 2);
     }
 
     @Test
@@ -147,7 +147,7 @@ class StartAssertionsTest {
         TypedStartsAssert<Payment, PaymentState, PaymentChange> once =
                 StartsAssert.assertThat(List.of(start(OrderState.PAYING, 0))).forChild(Checkout.PAYMENTS, payment);
         assertFailure(assertThrows(GraphAssertionError.class, () -> once.atIndex(1)),
-                FOR_PAYMENTS, Property.INDEX_1_PRESENT, Boolean.TRUE, Boolean.FALSE);
+                FOR_PAYMENTS, Property.indexPresent(1), Boolean.TRUE, Boolean.FALSE);
         assertEquals(ArgumentError.NEGATIVE_INDEX.message(),
                 assertThrows(IllegalArgumentException.class, () -> once.atIndex(-1)).getMessage());
     }
@@ -161,7 +161,7 @@ class StartAssertionsTest {
         assertSame(view, view.hadPrevious(PaymentState.DECLINED));
         assertSame(view, view.byParent(Checkout.ORDERS, order, OrderState.PAYING));
         assertSame(view, view.atDepth(1));
-        Context context = FOR_PAYMENTS.then("[0]");
+        Context context = FOR_PAYMENTS.at(0);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.startedAt(PaymentState.DECLINED)),
                 context, Property.INITIAL, PaymentState.DECLINED, PaymentState.AUTHORIZING);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hadPrevious(PaymentState.AUTHORIZING)),
@@ -176,7 +176,7 @@ class StartAssertionsTest {
     @Test
     void theParentIsComparedByKeyAndByReference() {
         StartAssert<Payment, PaymentState, PaymentChange> view = single(start(OrderState.PAYING, 0));
-        Context context = FOR_PAYMENTS.then("[0]");
+        Context context = FOR_PAYMENTS.at(0);
         MachineKey<Order, PaymentState, PaymentChange> otherKey =
                 MachineKey.of(Order.class, PaymentState.class, PaymentChange.class);
         assertFailure(assertThrows(GraphAssertionError.class,

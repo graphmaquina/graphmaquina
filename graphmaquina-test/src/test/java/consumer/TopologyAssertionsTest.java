@@ -66,10 +66,10 @@ class TopologyAssertionsTest {
         assertSame(topology, topology.hasPath(List.of(State.NEW, State.FAILED)));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> topology.hasPath(List.of(State.NEW, State.DONE))),
-                TOPOLOGY, new Property("path[1]"), Boolean.TRUE, Boolean.FALSE);
+                TOPOLOGY, Property.pathStep(1), Boolean.TRUE, Boolean.FALSE);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> topology.hasPath(List.of(State.NEW, State.READY, State.FAILED))),
-                TOPOLOGY, new Property("path[2]"), Boolean.TRUE, Boolean.FALSE);
+                TOPOLOGY, Property.pathStep(2), Boolean.TRUE, Boolean.FALSE);
     }
 
     /** Only a declared self-loop is a step from a node to itself; a state with no such edge has none. */
@@ -77,7 +77,7 @@ class TopologyAssertionsTest {
     void aStateWithoutASelfLoopIsNotAStepOfAPathToItself() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> topology().hasPath(List.of(State.DONE, State.DONE))),
-                TOPOLOGY, new Property("path[1]"), Boolean.TRUE, Boolean.FALSE);
+                TOPOLOGY, Property.pathStep(1), Boolean.TRUE, Boolean.FALSE);
         loopTopology().hasPath(List.of(Loop.A, Loop.A, Loop.B));
     }
 
@@ -97,11 +97,12 @@ class TopologyAssertionsTest {
         assertSame(topology, topology.hasNoPath(State.DONE, State.NEW));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> topology.hasNoPath(State.NEW, State.DONE)),
-                TOPOLOGY.then(" NEW -> DONE"), Property.PATH, Optional.empty(),
+                TOPOLOGY.state(State.NEW).pathTo(State.DONE), Property.PATH, Optional.empty(),
                 Optional.of(List.of(State.NEW, State.READY, State.DONE)));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> topology.hasNoPath(State.DONE, State.DONE)),
-                TOPOLOGY.then(" DONE -> DONE"), Property.PATH, Optional.empty(), Optional.of(List.of(State.DONE)));
+                TOPOLOGY.state(State.DONE).pathTo(State.DONE), Property.PATH, Optional.empty(),
+                Optional.of(List.of(State.DONE)));
     }
 
     @Test
@@ -112,12 +113,12 @@ class TopologyAssertionsTest {
         topology.hasShortestPath(State.DONE, State.DONE, List.of(State.DONE));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> topology.hasShortestPath(State.NEW, State.DONE, List.of(State.NEW, State.DONE))),
-                TOPOLOGY.then(" NEW -> DONE"), Property.SHORTEST_PATH,
+                TOPOLOGY.state(State.NEW).pathTo(State.DONE), Property.SHORTEST_PATH,
                 Optional.of(List.of(State.NEW, State.DONE)),
                 Optional.of(List.of(State.NEW, State.READY, State.DONE)));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> topology.hasShortestPath(State.DONE, State.NEW, List.of(State.DONE, State.NEW))),
-                TOPOLOGY.then(" DONE -> NEW"), Property.SHORTEST_PATH,
+                TOPOLOGY.state(State.DONE).pathTo(State.NEW), Property.SHORTEST_PATH,
                 Optional.of(List.of(State.DONE, State.NEW)), Optional.empty());
     }
 
@@ -143,11 +144,11 @@ class TopologyAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> topology.hasSuccessorsExactly(State.NEW,
                                 Set.of(State.READY, State.FAILED, State.DONE))),
-                TOPOLOGY.then(Part.NEW_STATE), Property.SUCCESSORS, Set.of(State.READY, State.FAILED, State.DONE),
+                TOPOLOGY.state(State.NEW), Property.SUCCESSORS, Set.of(State.READY, State.FAILED, State.DONE),
                 Set.of(State.READY, State.FAILED));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> topology.hasSuccessorsExactly(State.DONE, Set.of(State.DONE))),
-                TOPOLOGY.then(" DONE"), Property.SUCCESSORS, Set.of(State.DONE), Set.of());
+                TOPOLOGY.state(State.DONE), Property.SUCCESSORS, Set.of(State.DONE), Set.of());
     }
 
     // --- reachability ------------------------------------------------------------------------------
@@ -161,7 +162,7 @@ class TopologyAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> topology.hasReachableExactly(State.NEW,
                                 Set.of(State.NEW, State.READY, State.DONE, State.FAILED))),
-                TOPOLOGY.then(Part.NEW_STATE), Property.REACHABLE,
+                TOPOLOGY.state(State.NEW), Property.REACHABLE,
                 Set.of(State.NEW, State.READY, State.DONE, State.FAILED),
                 Set.of(State.READY, State.DONE, State.FAILED));
     }
@@ -271,14 +272,14 @@ class TopologyAssertionsTest {
     void nullGraphFailsHasSuccessorsExactlyWithContext() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> nullTopology().hasSuccessorsExactly(State.NEW, Set.of(State.READY))),
-                Context.GRAPH_TOPOLOGY.then(Part.NEW_STATE), Property.SUCCESSORS, Set.of(State.READY), null);
+                Context.GRAPH_TOPOLOGY.state(State.NEW), Property.SUCCESSORS, Set.of(State.READY), null);
     }
 
     @Test
     void nullGraphFailsHasReachableExactlyWithContext() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> nullTopology().hasReachableExactly(State.NEW, Set.of(State.READY))),
-                Context.GRAPH_TOPOLOGY.then(Part.NEW_STATE), Property.REACHABLE, Set.of(State.READY), null);
+                Context.GRAPH_TOPOLOGY.state(State.NEW), Property.REACHABLE, Set.of(State.READY), null);
     }
 
     @Test
@@ -292,7 +293,7 @@ class TopologyAssertionsTest {
     void nullGraphFailsHasNoPathWithContext() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> nullTopology().hasNoPath(State.DONE, State.NEW)),
-                Context.GRAPH_TOPOLOGY.then(" DONE -> NEW"), Property.PATH, Optional.empty(), null);
+                Context.GRAPH_TOPOLOGY.state(State.DONE).pathTo(State.NEW), Property.PATH, Optional.empty(), null);
     }
 
     @Test
@@ -300,7 +301,7 @@ class TopologyAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> nullTopology().hasShortestPath(State.NEW, State.READY,
                                 List.of(State.NEW, State.READY))),
-                Context.GRAPH_TOPOLOGY.then(" NEW -> READY"), Property.SHORTEST_PATH,
+                Context.GRAPH_TOPOLOGY.state(State.NEW).pathTo(State.READY), Property.SHORTEST_PATH,
                 Optional.of(List.of(State.NEW, State.READY)), null);
     }
 

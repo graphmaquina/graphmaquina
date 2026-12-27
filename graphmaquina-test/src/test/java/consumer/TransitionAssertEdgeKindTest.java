@@ -45,7 +45,8 @@ class TransitionAssertEdgeKindTest {
         TransitionAssert<Entity, State, Id> gate = GraphAssert.assertThat(graph()).transition(State.READY, Id.RECOVER);
 
         assertSame(gate, gate.isGate());
-        assertFailure(assertThrows(GraphAssertionError.class, gate::isExternal), GRAPH.then(" READY -RECOVER->"),
+        assertFailure(assertThrows(GraphAssertionError.class, gate::isExternal),
+                GRAPH.state(State.READY).edge(Id.RECOVER),
                 Property.EXTERNAL, Boolean.TRUE, Boolean.FALSE);
     }
 
@@ -55,7 +56,8 @@ class TransitionAssertEdgeKindTest {
                 GraphAssert.assertThat(graph()).transition(State.READY, Id.ABANDON);
 
         assertSame(external, external.isExternal());
-        assertFailure(assertThrows(GraphAssertionError.class, external::isGate), GRAPH.then(" READY -ABANDON->"),
+        assertFailure(assertThrows(GraphAssertionError.class, external::isGate),
+                GRAPH.state(State.READY).edge(Id.ABANDON),
                 Property.GATE, Boolean.TRUE, Boolean.FALSE);
     }
 
@@ -63,9 +65,10 @@ class TransitionAssertEdgeKindTest {
     void anOrdinaryEdgeIsNeither() {
         TransitionAssert<Entity, State, Id> edge = GraphAssert.assertThat(graph()).transition(State.NEW, Id.PREPARE);
 
-        assertFailure(assertThrows(GraphAssertionError.class, edge::isGate), GRAPH.then(Part.PREPARE_EDGE),
+        assertFailure(assertThrows(GraphAssertionError.class, edge::isGate), GRAPH.state(State.NEW).edge(Id.PREPARE),
                 Property.GATE, Boolean.TRUE, Boolean.FALSE);
-        assertFailure(assertThrows(GraphAssertionError.class, edge::isExternal), GRAPH.then(Part.PREPARE_EDGE),
+        assertFailure(assertThrows(GraphAssertionError.class, edge::isExternal),
+                GRAPH.state(State.NEW).edge(Id.PREPARE),
                 Property.EXTERNAL, Boolean.TRUE, Boolean.FALSE);
     }
 

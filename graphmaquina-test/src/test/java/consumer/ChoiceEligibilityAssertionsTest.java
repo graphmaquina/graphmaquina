@@ -114,7 +114,7 @@ class ChoiceEligibilityAssertionsTest {
     void theRefusalsOfAChosenAnswerAreNamedAfterItsRejectedComponent() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(chosen()).rejections().hasSize(2)),
-                Context.CHOICE_ELIGIBILITY.then(".rejected"), Property.SIZE, 2, 1,
+                Context.CHOICE_ELIGIBILITY.then(Part.REJECTED), Property.SIZE, 2, 1,
                 "choice eligibility.rejected: size expected <2> but was <1>");
     }
 
@@ -171,7 +171,7 @@ class ChoiceEligibilityAssertionsTest {
                         Variant.NONE_ADMITTED.text()),
                 Arguments.of(named("from", (ChoiceEligibilityAssert<Entity, State, Id> view) ->
                         view.from(State.NEW)), Property.FROM, State.NEW),
-                Arguments.of(named("rejections", ChoiceEligibilityAssert::rejections), new Property("rejections"),
+                Arguments.of(named("rejections", ChoiceEligibilityAssert::rejections), Property.REJECTIONS,
                         "an answer to read"));
     }
 

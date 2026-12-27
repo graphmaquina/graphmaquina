@@ -36,7 +36,7 @@ class CallInputAssertionsTest {
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
                     () -> view.hasInputSameAs(new String(ELIGIBLE_INPUT)));
             assertSame(value, error.actual());
-            assertEquals("input identity", error.property().label());
+            assertEquals(Property.INPUT_IDENTITY.text(), error.property().label());
         }
     }
 
@@ -50,7 +50,7 @@ class CallInputAssertionsTest {
             assertEquals(null, missing.actual());
             GraphAssertionError typed = assertThrows(GraphAssertionError.class,
                     () -> view.inputSatisfies(String.class, input -> { throw new AssertionError("unreached"); }));
-            assertEquals("input type", typed.property().label());
+            assertEquals(Property.INPUT_TYPE.text(), typed.property().label());
             assertEquals(String.class, typed.expected());
         }
         for (CallInputAssert view : views(Optional.of(7))) {
@@ -70,8 +70,10 @@ class CallInputAssertionsTest {
     void nullSubjectsFailAsAssertionsAndBadArgumentsRemainProgrammingErrors() {
         CallInputAssert guard = assertThat((GuardCall<Entity, State, Id>) null);
         CallInputAssert action = assertThat((ActionCall<Entity, State, Id>) null);
-        assertEquals("guard call", assertThrows(GraphAssertionError.class, guard::hasNoInput).context().value());
-        assertEquals("action call", assertThrows(GraphAssertionError.class, action::hasNoInput).context().value());
+        assertEquals(Context.GUARD_CALL.text(),
+                assertThrows(GraphAssertionError.class, guard::hasNoInput).context().value());
+        assertEquals(Context.ACTION_CALL.text(),
+                assertThrows(GraphAssertionError.class, action::hasNoInput).context().value());
         for (CallInputAssert view : List.of(guard, action, views(Optional.empty()).getFirst())) {
             assertThrows(NullPointerException.class, () -> view.hasInput(null));
             assertThrows(NullPointerException.class, () -> view.hasInputSameAs(null));

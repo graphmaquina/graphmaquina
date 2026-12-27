@@ -51,7 +51,7 @@ class TransitionAssertionsTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(1);
     private static final Context GRAPH = Context.TEST_DOMAIN;
-    private static final Context PREPARE = GRAPH.then(Part.PREPARE_EDGE);
+    private static final Context PREPARE = GRAPH.state(State.NEW).edge(Id.PREPARE);
 
     // --- declared metadata is the contract, independent of diagram formats -----------------------
 
@@ -162,7 +162,8 @@ class TransitionAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .transition(State.NEW, Id.RECOVER).isAction());
-        assertFailure(error, GRAPH.then(Part.RECOVER_EDGE), Property.KIND, TransitionKind.ACTION, TransitionKind.MOVE);
+        assertFailure(error, GRAPH.state(State.NEW).edge(Id.RECOVER), Property.KIND, TransitionKind.ACTION,
+                TransitionKind.MOVE);
     }
 
     @Test
@@ -221,10 +222,10 @@ class TransitionAssertionsTest {
         GraphAssert<Entity, State, Id> graph = GraphAssert.assertThat(TestDomain.graph(TIMEOUT));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> graph.transition(State.NEW, Id.RECOVER).hasAsyncAction()),
-                GRAPH.then(Part.RECOVER_EDGE), Property.ASYNC_ACTION, Boolean.TRUE, Boolean.FALSE);
+                GRAPH.state(State.NEW).edge(Id.RECOVER), Property.ASYNC_ACTION, Boolean.TRUE, Boolean.FALSE);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> graph.transition(State.NEW, Id.RECOVER).hasSyncAction()),
-                GRAPH.then(Part.RECOVER_EDGE), Property.SYNC_ACTION, Boolean.TRUE, Boolean.FALSE);
+                GRAPH.state(State.NEW).edge(Id.RECOVER), Property.SYNC_ACTION, Boolean.TRUE, Boolean.FALSE);
     }
 
     @Test
@@ -375,9 +376,9 @@ class TransitionAssertionsTest {
                 GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).transition(State.NEW, Id.ABANDON);
         GraphAssertionError error =
                 assertThrows(GraphAssertionError.class, () -> absent.hasTarget(State.READY));
-        assertFailure(error, GRAPH.then(Part.ABANDON_EDGE), Property.TARGET, State.READY, null);
+        assertFailure(error, GRAPH.state(State.NEW).edge(Id.ABANDON), Property.TARGET, State.READY, null);
         assertFailure(assertThrows(GraphAssertionError.class, absent::isMove),
-                GRAPH.then(Part.ABANDON_EDGE), Property.KIND, TransitionKind.MOVE, null);
+                GRAPH.state(State.NEW).edge(Id.ABANDON), Property.KIND, TransitionKind.MOVE, null);
     }
 
     // --- required expected values stay argument errors ---------------------------------------------
@@ -501,7 +502,7 @@ class TransitionAssertionsTest {
 
     // --- the automatic vocabulary ------------------------------------------------------------------
 
-    private static final Context READY_FINISH = GRAPH.then(" READY -FINISH->");
+    private static final Context READY_FINISH = GRAPH.state(State.READY).edge(Id.FINISH);
 
     @Test
     void anAutomaticEdgeMatchesIsAutomaticAndRefusesIsManual() {
@@ -517,7 +518,8 @@ class TransitionAssertionsTest {
         TransitionAssert<Entity, State, Id> edge =
                 GraphAssert.assertThat(AutomaticDomain.graph()).transition(State.NEW, Id.RECOVER);
         assertSame(edge, edge.isManual());
-        assertFailure(assertThrows(GraphAssertionError.class, edge::isAutomatic), GRAPH.then(Part.RECOVER_EDGE),
+        assertFailure(assertThrows(GraphAssertionError.class, edge::isAutomatic),
+                GRAPH.state(State.NEW).edge(Id.RECOVER),
                 Property.AUTOMATIC, Boolean.TRUE, Boolean.FALSE);
     }
 
@@ -605,7 +607,7 @@ class TransitionAssertionsTest {
         TransitionAssert<Entity, State, Id> edge =
                 GraphAssert.<Entity, State, Id>assertThat(null).transition(State.NEW, Id.PREPARE);
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> expectation.accept(edge));
-        assertFailure(error, Context.GRAPH.then(Part.PREPARE_EDGE), property, expected, null);
+        assertFailure(error, Context.GRAPH.state(State.NEW).edge(Id.PREPARE), property, expected, null);
     }
 
     private static GraphDefinition<Entity, State, Id> syncActionWithAsyncGuard() {

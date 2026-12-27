@@ -45,7 +45,7 @@ import org.junit.jupiter.api.Test;
 class RecoveryAssertionsTest {
 
     private static final Context GRAPH = Context.graph(Ticket.class, TicketState.class);
-    private static final Context PUBLISH_EDGE = GRAPH.then(Part.PUBLISH_EDGE);
+    private static final Context PUBLISH_EDGE = GRAPH.state(TicketState.READY).edge(TicketChange.PUBLISH);
 
     private static final RecoveryRule<TicketChange> UNAVAILABLE = new RecoveryRule<>(
             PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
@@ -262,7 +262,8 @@ class RecoveryAssertionsTest {
                 .transition(TicketState.READY, TicketChange.SCHEDULE_RETRY);
         assertSame(edge, edge.recoversExactly(List.of()));
         assertFailure(assertThrows(GraphAssertionError.class, () -> edge.recoversExactly(List.of(UNAVAILABLE))),
-                GRAPH.then(" READY -SCHEDULE_RETRY->"), Property.RECOVERY_RULES, List.of(UNAVAILABLE), List.of());
+                GRAPH.state(TicketState.READY).edge(TicketChange.SCHEDULE_RETRY), Property.RECOVERY_RULES,
+                List.of(UNAVAILABLE), List.of());
     }
 
     @Test
@@ -271,7 +272,8 @@ class RecoveryAssertionsTest {
                 GraphAssert.<Ticket, TicketState, TicketChange>assertThat(null)
                         .transition(TicketState.READY, TicketChange.PUBLISH);
         assertFailure(assertThrows(GraphAssertionError.class, () -> edge.recoversExactly(List.of(UNAVAILABLE))),
-                Context.GRAPH.then(Part.PUBLISH_EDGE), Property.RECOVERY_RULES, List.of(UNAVAILABLE), null);
+                Context.GRAPH.state(TicketState.READY).edge(TicketChange.PUBLISH), Property.RECOVERY_RULES,
+                List.of(UNAVAILABLE), null);
     }
 
     @Test

@@ -508,7 +508,7 @@ class FailureAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class, () -> cascade.journal().hasSize(2)),
                 Context.CASCADE_ABORT.then(Part.JOURNAL), Property.SIZE, 2, 1);
         assertFailure(assertThrows(GraphAssertionError.class, () -> cascade.error(0).journal().hasSize(2)),
-                Context.CASCADE_ABORT.then("[0].journal"), Property.SIZE, 2, 0);
+                Context.CASCADE_ABORT.at(0).then(Part.JOURNAL), Property.SIZE, 2, 0);
     }
 
     // --- what every failure of a call shares -------------------------------------------------------
@@ -621,7 +621,7 @@ class FailureAssertionsTest {
         view.error(1).at(OTHERS, second, Flag.OFF, Switch.FLIP, Flag.ON);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.error(0).at(OTHERS, second, Flag.OFF, Switch.FLIP, Flag.ON)),
-                Context.CASCADE_ABORT.then("[0]"), Property.ENTITY, second, first);
+                Context.CASCADE_ABORT.at(0), Property.ENTITY, second, first);
     }
 
     @Test
@@ -630,7 +630,7 @@ class FailureAssertionsTest {
                 new CascadeException(CALL, details(),
                         List.of(elementAbort(new Other(EntityId.ELEMENT.text()))))).isCascadeAbort();
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.error(1)),
-                Context.CASCADE_ABORT, Property.INDEX_1_PRESENT, true, false);
+                Context.CASCADE_ABORT, Property.indexPresent(1), true, false);
         assertThrows(IllegalArgumentException.class, () -> view.error(-1));
     }
 
@@ -664,9 +664,9 @@ class FailureAssertionsTest {
         assertSame(view, view.hasFailedEntity(failed));
         assertSame(view, view.hasPendingExactly(never));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasAppliedExactly(twin)),
-                Context.COMMIT_FAILURE.then("[0]"), Property.APPLIED, twin, written);
+                Context.COMMIT_FAILURE.at(0), Property.APPLIED, twin, written);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasPendingExactly(twin)),
-                Context.COMMIT_FAILURE.then("[0]"), Property.PENDING, twin, never);
+                Context.COMMIT_FAILURE.at(0), Property.PENDING, twin, never);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasFailedEntity(never)),
                 Context.COMMIT_FAILURE, Property.FAILED_ENTITY, Optional.of(never), Optional.of(failed));
         assertFailure(assertThrows(GraphAssertionError.class, view::hasNoFailedEntity),
@@ -692,7 +692,7 @@ class FailureAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasAppliedExactly(first)),
                 Context.COMMIT_FAILURE, Property.APPLIED_SIZE, 1, 2);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasAppliedExactly(second, first)),
-                Context.COMMIT_FAILURE.then("[0]"), Property.APPLIED, second, first);
+                Context.COMMIT_FAILURE.at(0), Property.APPLIED, second, first);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasPendingExactly(first)),
                 Context.COMMIT_FAILURE, Property.PENDING_SIZE, 1, 0);
     }

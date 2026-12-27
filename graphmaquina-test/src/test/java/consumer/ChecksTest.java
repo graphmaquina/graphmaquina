@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 /** The comparisons every view shares, asked directly: what they answer, and what a failure of each one carries. */
 class ChecksTest {
 
-    private static final ViewContext CONTEXT = new ViewContext("guard result");
+    private static final ViewContext CONTEXT = new ViewContext(Context.GUARD_RESULT.text());
 
     @Test
     void theVariantAViewRequiresComesBackAsItsType() {

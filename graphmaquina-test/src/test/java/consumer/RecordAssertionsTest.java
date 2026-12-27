@@ -118,7 +118,7 @@ class RecordAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(forwards).containsExactly(List.of(
                         hop(entity, State.READY, State.DONE, 1), hop(entity, State.NEW, State.READY, 0)))),
-                Context.TRANSITION_RECORDS.then("[0]"), Property.FROM, State.READY, State.NEW);
+                Context.TRANSITION_RECORDS.at(0), Property.FROM, State.READY, State.NEW);
     }
 
     @Test
@@ -131,7 +131,7 @@ class RecordAssertionsTest {
         assertSame(view, view.containsExactly(List.of(foreign(other))));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> view.containsExactly(List.of(foreign(twin))));
-        assertEquals(Context.TRANSITION_RECORDS.then("[0]").text(), error.context().value());
+        assertEquals(Context.TRANSITION_RECORDS.at(0).text(), error.context().value());
         assertEquals(Property.ENTITY.text(), error.property().label());
         assertSame(twin, error.expected());
         assertSame(other, error.actual());
@@ -161,23 +161,23 @@ class RecordAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.containsExactly(List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.DONE,
                         TransitionKind.ACTION, Optional.of(PREPARE_ACTION), 0)))),
-                Context.TRANSITION_RECORDS.then("[0]"), Property.TO, State.DONE, State.READY);
+                Context.TRANSITION_RECORDS.at(0), Property.TO, State.DONE, State.READY);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.containsExactly(List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY,
                         TransitionKind.MOVE, Optional.of(PREPARE_ACTION), 0)))),
-                Context.TRANSITION_RECORDS.then("[0]"), Property.KIND, TransitionKind.MOVE, TransitionKind.ACTION);
+                Context.TRANSITION_RECORDS.at(0), Property.KIND, TransitionKind.MOVE, TransitionKind.ACTION);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.containsExactly(List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY,
                         TransitionKind.ACTION, Optional.empty(), 0)))),
-                Context.TRANSITION_RECORDS.then("[0]"), Property.ACTION, Optional.empty(), Optional.of(PREPARE_ACTION));
+                Context.TRANSITION_RECORDS.at(0), Property.ACTION, Optional.empty(), Optional.of(PREPARE_ACTION));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.containsExactly(List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY,
                         TransitionKind.ACTION, Optional.of(PREPARE_ACTION), 3)))),
-                Context.TRANSITION_RECORDS.then("[0]"), Property.DEPTH, 3, 0);
+                Context.TRANSITION_RECORDS.at(0), Property.DEPTH, 3, 0);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.containsExactly(List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.FINISH, State.READY,
                         TransitionKind.ACTION, Optional.of(PREPARE_ACTION), 0)))),
-                Context.TRANSITION_RECORDS.then("[0]"), Property.TRANSITION, Id.FINISH, Id.PREPARE);
+                Context.TRANSITION_RECORDS.at(0), Property.TRANSITION, Id.FINISH, Id.PREPARE);
     }
 
     @Test
@@ -187,7 +187,7 @@ class RecordAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(List.of(foreign(other)))
                         .containsExactly(List.of(hop(entity, State.NEW, State.READY, 0)))),
-                Context.TRANSITION_RECORDS.then("[0]"), Property.KEY, TestDomain.KEY, OTHERS);
+                Context.TRANSITION_RECORDS.at(0), Property.KEY, TestDomain.KEY, OTHERS);
     }
 
     @Test
@@ -273,7 +273,7 @@ class RecordAssertionsTest {
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 0)))
                 .forEntity(TestDomain.KEY, entity);
         assertFailure(assertThrows(GraphAssertionError.class, () -> selected.atIndex(1)),
-                Context.TRANSITION_RECORDS.forKey(TestDomain.KEY), Property.INDEX_1_PRESENT, true, false);
+                Context.TRANSITION_RECORDS.forKey(TestDomain.KEY), Property.indexPresent(1), true, false);
         assertFailure(assertThrows(GraphAssertionError.class, () -> selected.hasSize(2)),
                 Context.TRANSITION_RECORDS.forKey(TestDomain.KEY), Property.SIZE, 2, 1);
     }
@@ -295,7 +295,7 @@ class RecordAssertionsTest {
         TransitionRecordAssert<Entity, State, Id> view = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 2)))
                 .forEntity(TestDomain.KEY, entity).single();
-        Context where = Context.TRANSITION_RECORDS.forKey(TestDomain.KEY).then("[0]");
+        Context where = Context.TRANSITION_RECORDS.forKey(TestDomain.KEY).at(0);
         assertSame(view, view.from(State.NEW).hasTransition(Id.PREPARE).to(State.READY)
                 .hasKind(TransitionKind.ACTION).hasActionNamed(PREPARE_ACTION).hasDepth(2));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.from(State.READY)),
@@ -321,7 +321,7 @@ class RecordAssertionsTest {
                 .assertThat(List.of(new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.RECOVER,
                         State.FAILED, TransitionKind.MOVE, Optional.empty(), 1)))
                 .forEntity(TestDomain.KEY, entity).single();
-        Context where = Context.TRANSITION_RECORDS.forKey(TestDomain.KEY).then("[0]");
+        Context where = Context.TRANSITION_RECORDS.forKey(TestDomain.KEY).at(0);
         assertSame(view, view.hasNoAction().hasTransition(Id.RECOVER).hasKind(TransitionKind.MOVE));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasActionNamed(PREPARE_ACTION)),
                 where, Property.ACTION, Optional.of(PREPARE_ACTION), Optional.empty());

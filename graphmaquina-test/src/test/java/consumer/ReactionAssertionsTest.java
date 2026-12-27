@@ -131,7 +131,7 @@ class ReactionAssertionsTest {
         ReactionsAssert view = ReactionsAssert.assertThat(List.of(done(entity, applied(entity)),
                 new Reaction.Aborted(TestDomain.KEY, entity, cause)));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, view::hasNoAborted);
-        assertEquals(Context.REACTIONS.then("[1]").text(), error.context().value());
+        assertEquals(Context.REACTIONS.at(1).text(), error.context().value());
         assertEquals(Property.ABORTED_REACTION.text(), error.property().label());
         assertEquals(Reported.NONE, error.expected());
         assertSame(cause, error.actual());
@@ -158,7 +158,7 @@ class ReactionAssertionsTest {
         ReactionsAssert view = ReactionsAssert.assertThat(List.of(done(entity, failed)));
         assertSame(view, view.hasNoAborted());
         assertFailure(assertThrows(GraphAssertionError.class, view::hasNoAbortedRecursively),
-                Context.REACTIONS.then(Part.NESTED_REACTION), Property.ABORTED_REACTION, Reported.NONE,
+                Context.REACTIONS.at(0).outcomeReactions().at(0), Property.ABORTED_REACTION, Reported.NONE,
                 deep.cause());
     }
 
@@ -175,7 +175,7 @@ class ReactionAssertionsTest {
                 List.of(), List.of(done(entity, grandchild)));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> ReactionsAssert.assertThat(List.of(done(entity, child))).hasNoAbortedRecursively()),
-                Context.REACTIONS.then("[0].outcome.reactions[0].outcome.reactions[0]"),
+                Context.REACTIONS.at(0).outcomeReactions().at(0).outcomeReactions().at(0),
                 Property.ABORTED_REACTION, Reported.NONE, deepest.cause());
     }
 
@@ -190,7 +190,7 @@ class ReactionAssertionsTest {
                 new Reaction.Aborted(TestDomain.KEY, entity, new IllegalStateException("shallow"));
         assertFailure(assertThrows(GraphAssertionError.class, () -> ReactionsAssert
                         .assertThat(List.of(done(entity, child), shallow)).hasNoAbortedRecursively()),
-                Context.REACTIONS.then("[1]"), Property.ABORTED_REACTION, Reported.NONE, shallow.cause());
+                Context.REACTIONS.at(1), Property.ABORTED_REACTION, Reported.NONE, shallow.cause());
     }
 
     @Test
@@ -207,7 +207,7 @@ class ReactionAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class, () -> ReactionsAssert
                         .assertThat(List.of(done(entity, left), done(entity, right)))
                         .hasNoAbortedRecursively()),
-                Context.REACTIONS.then(Part.NESTED_REACTION), Property.ABORTED_REACTION, Reported.NONE,
+                Context.REACTIONS.at(0).outcomeReactions().at(0), Property.ABORTED_REACTION, Reported.NONE,
                 underTheFirst.cause());
     }
 
@@ -232,7 +232,7 @@ class ReactionAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class, () -> ReactionsAssert
                         .assertThat(List.of(done(entity, shared), done(entity, shared)))
                         .hasNoAbortedRecursively()),
-                Context.REACTIONS.then(Part.NESTED_REACTION), Property.ABORTED_REACTION, Reported.NONE,
+                Context.REACTIONS.at(0).outcomeReactions().at(0), Property.ABORTED_REACTION, Reported.NONE,
                 deep.cause());
     }
 
@@ -328,7 +328,7 @@ class ReactionAssertionsTest {
         TypedReactionsAssert<Entity, State, Id> selected = ReactionsAssert
                 .assertThat(List.of(done(entity, applied(entity)))).forEntity(TestDomain.KEY, entity);
         assertFailure(assertThrows(GraphAssertionError.class, () -> selected.atIndex(1)),
-                Context.REACTIONS.forKey(TestDomain.KEY), Property.INDEX_1_PRESENT, true, false);
+                Context.REACTIONS.forKey(TestDomain.KEY), Property.indexPresent(1), true, false);
         assertFailure(assertThrows(GraphAssertionError.class, () -> selected.hasSize(2)),
                 Context.REACTIONS.forKey(TestDomain.KEY), Property.SIZE, 2, 1);
     }
@@ -347,7 +347,7 @@ class ReactionAssertionsTest {
     @Test
     void aReactionIsEitherDoneOrAborted() {
         Entity entity = entity(State.READY);
-        Context where = Context.REACTIONS.forKey(TestDomain.KEY).then("[0]");
+        Context where = Context.REACTIONS.forKey(TestDomain.KEY).at(0);
         ReactionAssert<Entity, State, Id> ok = single(done(entity, applied(entity)), entity);
         assertFailure(assertThrows(GraphAssertionError.class, ok::isAborted),
                 where, Property.KIND, Variant.ABORTED.text(), Variant.DONE.text());
@@ -379,7 +379,7 @@ class ReactionAssertionsTest {
         IllegalStateException twin = new IllegalStateException(Reason.DOWN.text());
         AbortedReactionAssert<Entity, State, Id> view =
                 single(new Reaction.Aborted(TestDomain.KEY, entity, cause), entity).isAborted();
-        Context where = Context.REACTIONS.forKey(TestDomain.KEY).then("[0]");
+        Context where = Context.REACTIONS.forKey(TestDomain.KEY).at(0);
         assertSame(view, view.hasCause(IllegalStateException.class));
         assertSame(view, view.hasCause(RuntimeException.class));
         assertSame(view, view.hasCauseSameAs(cause));
@@ -411,7 +411,7 @@ class ReactionAssertionsTest {
         assertSame(view, view.hasCauseSameAs(cause));
         GraphAssertionError error =
                 assertThrows(GraphAssertionError.class, () -> view.hasCauseSameAs(twin));
-        assertEquals(Context.REACTIONS.forKey(TestDomain.KEY).then("[0]").text(), error.context().value());
+        assertEquals(Context.REACTIONS.forKey(TestDomain.KEY).at(0).text(), error.context().value());
         assertEquals(Property.CAUSE.text(), error.property().label());
         assertSame(twin, error.expected());
         assertSame(cause, error.actual());
@@ -431,7 +431,7 @@ class ReactionAssertionsTest {
         view.hasCause(AfterCommitException.class).hasCauseSameAs(cause);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.hasCause(TransitionAbortedException.class)),
-                Context.REACTIONS.forKey(TestDomain.KEY).then("[0]"), Property.CAUSE,
+                Context.REACTIONS.forKey(TestDomain.KEY).at(0), Property.CAUSE,
                 TransitionAbortedException.class, cause);
     }
 
@@ -441,18 +441,18 @@ class ReactionAssertionsTest {
     void aNestedOutcomeNamesThePathToTheReactionItCameFrom() {
         Entity entity = entity(State.READY);
         ReactionAssert<Entity, State, Id> reaction = single(done(entity, applied(entity)), entity);
-        Context where = Context.REACTIONS.forKey(TestDomain.KEY).then("[0].outcome");
+        Context where = Context.REACTIONS.forKey(TestDomain.KEY).at(0).then(Part.OUTCOME);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> reaction.isDone().outcome().from(State.READY)), where, Property.FROM, State.READY, State.NEW);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> reaction.isDone().outcome().isApplied().movedTo(State.NEW)),
-                where.then(" (applied)"), Property.MOVED_TO, State.NEW, State.READY);
+                where.then(Part.AS_APPLIED), Property.MOVED_TO, State.NEW, State.READY);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> reaction.isDone().outcome().isApplied().reactions().hasSize(1)),
-                where.then(" (applied).reactions"), Property.SIZE, 1, 0);
+                where.then(Part.AS_APPLIED).then(Part.REACTIONS), Property.SIZE, 1, 0);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> reaction.isDone().outcome().isApplied().records().hasSize(1)),
-                where.then(" (applied).records"), Property.SIZE, 1, 0);
+                where.then(Part.AS_APPLIED).then(Part.RECORDS), Property.SIZE, 1, 0);
     }
 
     /**
@@ -469,14 +469,15 @@ class ReactionAssertionsTest {
         List<Reaction> root = List.of(
                 done(entity, new Outcome.Ignored<>(entity, State.READY, IgnoreReason.NO_RULE_MATCHED)),
                 done(entity, aborting));
-        Context nested = Context.REACTIONS.forKey(TestDomain.KEY).then("[1].outcome (applied).reactions");
+        Context nested = Context.REACTIONS.forKey(TestDomain.KEY).at(1).then(Part.OUTCOME).then(Part.AS_APPLIED)
+                .then(Part.REACTIONS);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> ReactionsAssert.assertThat(root).forEntity(TestDomain.KEY, entity).atIndex(1)
                                 .isDone().outcome().isApplied().reactions().hasNoAborted()),
-                nested.then("[0]"), Property.ABORTED_REACTION, Reported.NONE, cause);
+                nested.at(0), Property.ABORTED_REACTION, Reported.NONE, cause);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> ReactionsAssert.assertThat(root).hasNoAbortedRecursively()),
-                Context.REACTIONS.then("[1].outcome.reactions[0]"), Property.ABORTED_REACTION, Reported.NONE, cause);
+                Context.REACTIONS.at(1).outcomeReactions().at(0), Property.ABORTED_REACTION, Reported.NONE, cause);
     }
 
     @Test
@@ -491,7 +492,8 @@ class ReactionAssertionsTest {
                 .forEntity(TestDomain.KEY, entity).single().isDone().outcome().isApplied().reactions();
         assertFailure(assertThrows(GraphAssertionError.class, nested::hasNoAbortedRecursively),
                 Context.REACTIONS.forKey(TestDomain.KEY)
-                        .then("[0].outcome (applied).reactions[0].outcome.reactions[0]"),
+                        .at(0).then(Part.OUTCOME).then(Part.AS_APPLIED).then(Part.REACTIONS)
+                        .at(0).outcomeReactions().at(0),
                 Property.ABORTED_REACTION, Reported.NONE, cause);
     }
 

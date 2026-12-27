@@ -51,7 +51,7 @@ class WatchAssertionsTest {
     private static final ConditionName SECOND_CONDITION = new ConditionName("second");
 
     private static final Context WATCH =
-            Context.graph(String.class, WatchState.class).then(Part.WAITING_WATCH);
+            Context.graph(String.class, WatchState.class).watch(WatchState.WAITING);
 
     @Test
     void watchOrderIsCheckedWithoutEvaluatingConditions() {
@@ -179,7 +179,7 @@ class WatchAssertionsTest {
         WatchAssert<String, WatchState, WatchId> watch = GraphAssert
                 .assertThat(watchGraph(List.of(rule(READY_CONDITION, WatchId.FINISH))))
                 .watch(WatchState.DONE);
-        Context context = Context.graph(String.class, WatchState.class).then(" watch DONE");
+        Context context = Context.graph(String.class, WatchState.class).watch(WatchState.DONE);
         assertFailure(assertThrows(GraphAssertionError.class, () -> watch.hasPeer(TestDomain.KEY)),
                 context, Property.PEER, TestDomain.KEY, null);
         List<WatchRuleExpectation<WatchId>> expected = List.of(rule(READY_CONDITION, WatchId.FINISH));
@@ -221,7 +221,7 @@ class WatchAssertionsTest {
     void nullDefinitionFailsHasPeerWithContext() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> nullWatch().hasPeer(TestDomain.KEY)),
-                Context.GRAPH.then(Part.WAITING_WATCH), Property.PEER, TestDomain.KEY, null);
+                Context.GRAPH.watch(WatchState.WAITING), Property.PEER, TestDomain.KEY, null);
     }
 
     @Test
@@ -229,7 +229,7 @@ class WatchAssertionsTest {
         List<WatchRuleExpectation<WatchId>> expected = List.of(rule(READY_CONDITION, WatchId.FINISH));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> nullWatch().hasRulesExactly(expected)),
-                Context.GRAPH.then(Part.WAITING_WATCH), Property.RULES, expected, null);
+                Context.GRAPH.watch(WatchState.WAITING), Property.RULES, expected, null);
     }
 
     // --- helpers -----------------------------------------------------------------------------------

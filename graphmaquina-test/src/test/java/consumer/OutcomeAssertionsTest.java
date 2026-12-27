@@ -374,7 +374,8 @@ class OutcomeAssertionsTest {
         view.hasStatus(OutcomeStatus.REJECTED).hasCode(OutcomeCode.GUARD_REJECTED)
                 .hasExplanation(Reason.NOT_READY.text());
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCode(OutcomeCode.NO_TRANSITION)),
-                Context.REACTIONS.forKey(TestDomain.KEY).then("[0].outcome"), Property.CODE, OutcomeCode.NO_TRANSITION,
+                Context.REACTIONS.forKey(TestDomain.KEY).at(0).then(Part.OUTCOME), Property.CODE,
+                OutcomeCode.NO_TRANSITION,
                 OutcomeCode.GUARD_REJECTED);
     }
 

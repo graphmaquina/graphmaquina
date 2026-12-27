@@ -100,7 +100,7 @@ class AutomaticStepsAssertionsTest {
         AutomaticStepsAssert view = AutomaticStepsAssert.assertThat(List.of(done(entity, applied(entity)),
                 new AutomaticStep.Aborted(TestDomain.KEY, entity, cause)));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, view::hasNoAborted);
-        assertFailure(error, Context.AUTOMATIC_STEPS.then("[1]"), Property.ABORTED_AUTOMATIC_STEP, Reported.NONE,
+        assertFailure(error, Context.AUTOMATIC_STEPS.at(1), Property.ABORTED_AUTOMATIC_STEP, Reported.NONE,
                 cause);
         assertSame(cause, error.getCause());
     }
@@ -113,7 +113,7 @@ class AutomaticStepsAssertionsTest {
         Outcome<Entity, State, Id> inner = withSteps(entity, done(entity, applied(entity)), aborted);
         AutomaticStepsAssert view = AutomaticStepsAssert.assertThat(List.of(done(entity, inner)));
         GraphAssertionError error = assertThrows(GraphAssertionError.class, view::hasNoAbortedRecursively);
-        assertFailure(error, Context.AUTOMATIC_STEPS.then("[0].outcome.automaticSteps[1]"),
+        assertFailure(error, Context.AUTOMATIC_STEPS.at(0).then(Part.OUTCOME).then(Part.AUTOMATIC_STEPS).at(1),
                 Property.ABORTED_AUTOMATIC_STEP, Reported.NONE, cause);
         assertSame(cause, error.getCause());
     }
@@ -178,7 +178,7 @@ class AutomaticStepsAssertionsTest {
         Context context = Context.AUTOMATIC_STEPS.forKey(TestDomain.KEY);
         assertFailure(assertThrows(GraphAssertionError.class, two::single), context, Property.SIZE, 1, 2);
         assertFailure(assertThrows(GraphAssertionError.class, () -> two.atIndex(2)),
-                context, new Property("index 2 present"), Boolean.TRUE, Boolean.FALSE);
+                context, Property.indexPresent(2), Boolean.TRUE, Boolean.FALSE);
         assertEquals(ArgumentError.NEGATIVE_INDEX.message(),
                 assertThrows(IllegalArgumentException.class, () -> two.atIndex(-1)).getMessage());
     }
@@ -190,7 +190,7 @@ class AutomaticStepsAssertionsTest {
         AutomaticStepAssert<Entity, State, Id> aborted = single(
                 new AutomaticStep.Aborted(TestDomain.KEY, entity, new IllegalStateException(Reason.DOWN.text())),
                 entity);
-        Context context = Context.AUTOMATIC_STEPS.forKey(TestDomain.KEY).then("[0]");
+        Context context = Context.AUTOMATIC_STEPS.forKey(TestDomain.KEY).at(0);
         done.isDone();
         aborted.isAborted();
         assertFailure(assertThrows(GraphAssertionError.class, done::isAborted), context, Property.KIND,
@@ -215,7 +215,7 @@ class AutomaticStepsAssertionsTest {
         IllegalStateException cause = new IllegalStateException(Reason.DOWN.text());
         AbortedAutomaticStepAssert<Entity, State, Id> view =
                 single(new AutomaticStep.Aborted(TestDomain.KEY, entity, cause), entity).isAborted();
-        Context context = Context.AUTOMATIC_STEPS.forKey(TestDomain.KEY).then("[0]");
+        Context context = Context.AUTOMATIC_STEPS.forKey(TestDomain.KEY).at(0);
         assertSame(view, view.hasCause(IllegalStateException.class).hasCause(RuntimeException.class));
         assertSame(view, view.hasCauseSameAs(cause));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCause(IllegalArgumentException.class)),

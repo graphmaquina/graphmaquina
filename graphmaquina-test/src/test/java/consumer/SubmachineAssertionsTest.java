@@ -39,8 +39,8 @@ class SubmachineAssertionsTest {
 
     private static final MachineKey<String, Step, Move> STEPS = MachineKey.of(String.class, Step.class, Move.class);
     private static final Context GRAPH = Context.graph(String.class, Stage.class);
-    private static final Context REVIEW = GRAPH.then(Part.REVIEW_SUBMACHINE);
-    private static final Property EXIT_B = new Property("exit B");
+    private static final Context REVIEW = GRAPH.submachine(Stage.REVIEW);
+    private static final Property EXIT_B = Property.exit(Step.B);
 
     // --- the binding: its child and its exits -------------------------------------------------------
 
@@ -80,13 +80,13 @@ class SubmachineAssertionsTest {
         assertSame(view, view.hasExit(Step.C, Verdict.DROP));
         view.hasExit(Step.B, Verdict.ACCEPT);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasExit(Step.C, Verdict.ACCEPT)),
-                REVIEW, new Property("exit C"), Optional.of(Verdict.ACCEPT), Optional.of(Verdict.DROP));
+                REVIEW, Property.exit(Step.C), Optional.of(Verdict.ACCEPT), Optional.of(Verdict.DROP));
     }
 
     @Test
     void aStateOfTheChildThatIsNotTerminalHasNoExit() {
         assertFailure(assertThrows(GraphAssertionError.class, () -> review().hasExit(Step.A, Verdict.SUBMIT)),
-                REVIEW, new Property("exit A"), Optional.of(Verdict.SUBMIT), Optional.empty());
+                REVIEW, Property.exit(Step.A), Optional.of(Verdict.SUBMIT), Optional.empty());
     }
 
     /** The view is typed by the child the caller names, so a binding of another child fails before any exit is read. */
@@ -121,14 +121,14 @@ class SubmachineAssertionsTest {
         assertSame(graph, graph.hasNoSubmachine(Stage.DRAFT));
         graph.hasNoSubmachine(Stage.ACCEPTED);
         assertFailure(assertThrows(GraphAssertionError.class, () -> graph.hasNoSubmachine(Stage.REVIEW)),
-                GRAPH.then(" REVIEW"), Property.SUBMACHINE, Optional.empty(), Optional.of(STEPS));
+                GRAPH.state(Stage.REVIEW), Property.SUBMACHINE, Optional.empty(), Optional.of(STEPS));
     }
 
     @Test
     void aStateThatHoldsNoSubmachineHasNoSubject() {
         SubmachineAssert<String, Stage, Verdict, String, Step, Move> view =
                 GraphAssert.assertThat(parent()).submachine(Stage.DRAFT, STEPS);
-        Context context = GRAPH.then(" submachine DRAFT");
+        Context context = GRAPH.submachine(Stage.DRAFT);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasExit(Step.B, Verdict.ACCEPT)),
                 context, EXIT_B, Optional.of(Verdict.ACCEPT), null);
         assertFailure(assertThrows(GraphAssertionError.class,
@@ -156,7 +156,7 @@ class SubmachineAssertionsTest {
     void aTerminalOrAnExitOfAForeignEnumFailsAsAnAssertion() {
         SubmachineAssert raw = review();
         assertFailure(assertThrows(GraphAssertionError.class, () -> raw.hasExit(Foreign.OTHER, Verdict.ACCEPT)),
-                REVIEW, new Property("exit OTHER"), Optional.of(Verdict.ACCEPT), Optional.empty());
+                REVIEW, Property.exit(Foreign.OTHER), Optional.of(Verdict.ACCEPT), Optional.empty());
         assertFailure(assertThrows(GraphAssertionError.class, () -> raw.hasExit(Step.B, Foreign.OTHER)),
                 REVIEW, EXIT_B, Optional.of(Foreign.OTHER), Optional.of(Verdict.ACCEPT));
         ExitExpectation foreign = new ExitExpectation(Foreign.OTHER, Verdict.ACCEPT);
@@ -203,20 +203,20 @@ class SubmachineAssertionsTest {
     void nullDefinitionFailsHasNoSubmachineWithContext() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> GraphAssert.<String, Stage, Verdict>assertThat(null).hasNoSubmachine(Stage.DRAFT)),
-                Context.GRAPH.then(" DRAFT"), Property.SUBMACHINE, Optional.empty(), null);
+                Context.GRAPH.state(Stage.DRAFT), Property.SUBMACHINE, Optional.empty(), null);
     }
 
     @Test
     void nullDefinitionFailsHasExitWithContext() {
         assertFailure(assertThrows(GraphAssertionError.class, () -> nullReview().hasExit(Step.B, Verdict.ACCEPT)),
-                Context.GRAPH.then(Part.REVIEW_SUBMACHINE), EXIT_B, Optional.of(Verdict.ACCEPT), null);
+                Context.GRAPH.submachine(Stage.REVIEW), EXIT_B, Optional.of(Verdict.ACCEPT), null);
     }
 
     @Test
     void nullDefinitionFailsHasExitsExactlyWithContext() {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> nullReview().hasExitsExactly(exit(Step.B, Verdict.ACCEPT))),
-                Context.GRAPH.then(Part.REVIEW_SUBMACHINE), Property.EXITS, List.of(exit(Step.B, Verdict.ACCEPT)),
+                Context.GRAPH.submachine(Stage.REVIEW), Property.EXITS, List.of(exit(Step.B, Verdict.ACCEPT)),
                 null);
     }
 

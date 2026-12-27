@@ -179,7 +179,7 @@ class GraphAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .hasTransitionsExactly(State.NEW, Id.PREPARE));
-        assertFailure(error, GRAPH.then(Part.NEW_STATE), Property.TRANSITIONS, Set.of(Id.PREPARE),
+        assertFailure(error, GRAPH.state(State.NEW), Property.TRANSITIONS, Set.of(Id.PREPARE),
                 Set.of(Id.PREPARE, Id.RECOVER));
     }
 
@@ -188,7 +188,7 @@ class GraphAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .hasTransitionsExactly(State.DONE, Id.FINISH));
-        assertFailure(error, GRAPH.then(" DONE"), Property.TRANSITIONS, Set.of(Id.FINISH), Set.of());
+        assertFailure(error, GRAPH.state(State.DONE), Property.TRANSITIONS, Set.of(Id.FINISH), Set.of());
     }
 
     // --- absence -----------------------------------------------------------------------------------
@@ -207,7 +207,7 @@ class GraphAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT))
                         .hasNoTransition(State.NEW, Id.PREPARE));
-        assertFailure(error, GRAPH.then(Part.PREPARE_EDGE), Property.TRANSITION, Optional.empty(),
+        assertFailure(error, GRAPH.state(State.NEW).edge(Id.PREPARE), Property.TRANSITION, Optional.empty(),
                 Optional.of(State.READY));
     }
 
@@ -237,7 +237,7 @@ class GraphAssertionsTest {
                 .rejects(Id.FINISH, PREPARE_FIRST.text());
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(graph).policy(State.NEW).rejects(Id.ABANDON, PREPARE_FIRST.text()));
-        assertFailure(error, GRAPH.then(" policy NEW ABANDON"), Property.REASON, PREPARE_FIRST.text(),
+        assertFailure(error, GRAPH.policy(State.NEW).answerTo(Id.ABANDON), Property.REASON, PREPARE_FIRST.text(),
                 NEVER_ABANDONED);
     }
 
@@ -246,7 +246,7 @@ class GraphAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).policy(State.READY)
                         .hasDefaultReason(PREPARE_FIRST.text()));
-        assertFailure(error, GRAPH.then(" policy READY"), Property.DEFAULT_REASON, PREPARE_FIRST.text(),
+        assertFailure(error, GRAPH.policy(State.READY), Property.DEFAULT_REASON, PREPARE_FIRST.text(),
                 FINISH_ONLY.text());
     }
 
@@ -255,7 +255,7 @@ class GraphAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).policy(State.NEW)
                         .rejects(Id.PREPARE, PREPARE_FIRST.text()));
-        assertFailure(error, GRAPH.then(" policy NEW PREPARE"), Property.TRANSITION, Optional.empty(),
+        assertFailure(error, GRAPH.policy(State.NEW).answerTo(Id.PREPARE), Property.TRANSITION, Optional.empty(),
                 Optional.of(State.READY));
     }
 
@@ -291,7 +291,7 @@ class GraphAssertionsTest {
         assertSame(view, view.hasNoWatch(WatchState.DONE));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> view.hasNoWatch(WatchState.WAITING));
-        assertEquals(Context.graph(String.class, WatchState.class).then(" WAITING").text(),
+        assertEquals(Context.graph(String.class, WatchState.class).state(WatchState.WAITING).text(),
                 error.context().value());
         assertEquals(Property.WATCH.text(), error.property().label());
         assertEquals(Optional.empty(), error.expected());
@@ -377,13 +377,14 @@ class GraphAssertionsTest {
         graph.automaticFrom(State.DONE).containsExactly();
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> graph.automaticFrom(State.DONE).containsExactly(Id.FINISH)),
-                GRAPH.then(" DONE automatic"), Property.AUTOMATIC_TRANSITIONS, List.of(Id.FINISH), List.of());
+                GRAPH.state(State.DONE).then(Part.AUTOMATIC), Property.AUTOMATIC_TRANSITIONS, List.of(Id.FINISH),
+                List.of());
     }
 
     @Test
     void theOrderAndTheMembersAreBothPartOfTheExpectation() {
         GraphAssert<Entity, State, Id> graph = GraphAssert.assertThat(AutomaticDomain.graph());
-        Context context = GRAPH.then(" READY automatic");
+        Context context = GRAPH.state(State.READY).then(Part.AUTOMATIC);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> graph.automaticFrom(State.READY).containsExactly(Id.ABANDON, Id.FINISH)),
                 context, Property.AUTOMATIC_TRANSITIONS, List.of(Id.ABANDON, Id.FINISH),
@@ -393,7 +394,8 @@ class GraphAssertionsTest {
                 context, Property.AUTOMATIC_TRANSITIONS, List.of(Id.FINISH), List.of(Id.FINISH, Id.ABANDON));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> graph.automaticFrom(State.NEW).containsExactly(Id.PREPARE, Id.PREPARE)),
-                GRAPH.then(Part.NEW_AUTOMATIC), Property.AUTOMATIC_TRANSITIONS, List.of(Id.PREPARE, Id.PREPARE),
+                GRAPH.state(State.NEW).then(Part.AUTOMATIC), Property.AUTOMATIC_TRANSITIONS,
+                List.of(Id.PREPARE, Id.PREPARE),
                 List.of(Id.PREPARE));
     }
 
@@ -402,7 +404,8 @@ class GraphAssertionsTest {
         GraphAssert<Entity, State, Id> graph = GraphAssert.assertThat(AutomaticDomain.graph());
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> graph.automaticFrom(State.NEW).containsExactly(Id.PREPARE, Id.RECOVER)),
-                GRAPH.then(Part.NEW_AUTOMATIC), Property.AUTOMATIC_TRANSITIONS, List.of(Id.PREPARE, Id.RECOVER),
+                GRAPH.state(State.NEW).then(Part.AUTOMATIC), Property.AUTOMATIC_TRANSITIONS,
+                List.of(Id.PREPARE, Id.RECOVER),
                 List.of(Id.PREPARE));
     }
 
@@ -411,7 +414,7 @@ class GraphAssertionsTest {
         GraphAssert<Entity, State, Id> graph = GraphAssert.assertThat(AutomaticDomain.graph());
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> graph.automaticFrom(State.NEW).containsExactly(Id.PREPARE, null));
-        assertFailure(error, GRAPH.then(Part.NEW_AUTOMATIC), Property.AUTOMATIC_TRANSITIONS,
+        assertFailure(error, GRAPH.state(State.NEW).then(Part.AUTOMATIC), Property.AUTOMATIC_TRANSITIONS,
                 Arrays.asList(Id.PREPARE, null),
                 List.of(Id.PREPARE));
     }
@@ -432,7 +435,7 @@ class GraphAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.<Entity, State, Id>assertThat(null).automaticFrom(State.NEW)
                         .containsExactly(Id.PREPARE));
-        assertFailure(error, Context.GRAPH.then(Part.NEW_AUTOMATIC), Property.AUTOMATIC_TRANSITIONS,
+        assertFailure(error, Context.GRAPH.state(State.NEW).then(Part.AUTOMATIC), Property.AUTOMATIC_TRANSITIONS,
                 List.of(Id.PREPARE),
                 null);
     }
@@ -488,7 +491,7 @@ class GraphAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.<Entity, State, Id>assertThat(null)
                         .hasTransitionsExactly(State.NEW, Id.PREPARE));
-        assertFailure(error, Context.GRAPH.then(Part.NEW_STATE), Property.TRANSITIONS, Set.of(Id.PREPARE), null);
+        assertFailure(error, Context.GRAPH.state(State.NEW), Property.TRANSITIONS, Set.of(Id.PREPARE), null);
     }
 
     @Test
@@ -496,7 +499,8 @@ class GraphAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.<Entity, State, Id>assertThat(null)
                         .hasNoTransition(State.NEW, Id.PREPARE));
-        assertFailure(error, Context.GRAPH.then(Part.PREPARE_EDGE), Property.TRANSITION, Optional.empty(), null);
+        assertFailure(error, Context.GRAPH.state(State.NEW).edge(Id.PREPARE), Property.TRANSITION, Optional.empty(),
+                null);
     }
 
     @Test
@@ -513,7 +517,7 @@ class GraphAssertionsTest {
     void nullDefinitionFailsHasNoWatchWithContext() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.<Entity, State, Id>assertThat(null).hasNoWatch(State.NEW));
-        assertFailure(error, Context.GRAPH.then(Part.NEW_STATE), Property.WATCH, Optional.empty(), null);
+        assertFailure(error, Context.GRAPH.state(State.NEW), Property.WATCH, Optional.empty(), null);
     }
 
     @Test
@@ -521,7 +525,7 @@ class GraphAssertionsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.<Entity, State, Id>assertThat(null).policy(State.NEW)
                         .hasDefaultReason(PREPARE_FIRST.text()));
-        assertFailure(error, Context.GRAPH.then(" policy NEW"), Property.DEFAULT_REASON, PREPARE_FIRST.text(), null);
+        assertFailure(error, Context.GRAPH.policy(State.NEW), Property.DEFAULT_REASON, PREPARE_FIRST.text(), null);
     }
 
     // --- helpers -----------------------------------------------------------------------------------

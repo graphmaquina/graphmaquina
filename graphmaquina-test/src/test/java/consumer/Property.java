@@ -2,7 +2,7 @@ package consumer;
 
 /**
  * The property a failed assertion names, as the tests expect it. The words are what a user reads, so they are written
- * out here and never taken from the library; a label with an index or a name in it is created where a test needs it.
+ * out here and never taken from the library; a label with a type in it is created where a test needs it.
  */
 record Property(String text) {
 
@@ -60,15 +60,17 @@ record Property(String text) {
     static final Property HOOK = new Property("hook");
     static final Property HOPS = new Property("hops");
     static final Property IDENTITY = new Property("identity");
-    static final Property INDEX_1_PRESENT = new Property("index 1 present");
     static final Property INITIAL = new Property("initial");
     static final Property INPUT = new Property("input");
+    static final Property INPUT_IDENTITY = new Property("input identity");
+    static final Property INPUT_TYPE = new Property("input type");
     static final Property INVOCATION = new Property("invocation");
     static final Property KEY = new Property("key");
     static final Property KEYS = new Property("keys");
     static final Property KIND = new Property("kind");
     static final Property LAST_ENTRY = new Property("last entry");
     static final Property MOVED_TO = new Property("moved to");
+    static final Property NAMES = new Property("names");
     static final Property NODE = new Property("node");
     static final Property NODES = new Property("nodes");
     static final Property OUTCOME = new Property("outcome");
@@ -87,6 +89,7 @@ record Property(String text) {
     static final Property RECOVERY_CONTINUES = new Property("recovery continues");
     static final Property RECOVERY_RULE = new Property("recovery rule");
     static final Property RECOVERY_RULES = new Property("recovery rules");
+    static final Property REJECTIONS = new Property("rejections");
     static final Property REQUESTED_TRANSITION = new Property("requested transition");
     static final Property RULES = new Property("rules");
     static final Property SHORTEST_PATH = new Property("shortest path");
@@ -108,6 +111,26 @@ record Property(String text) {
     static final Property TYPE = new Property("type");
     static final Property VARIANT = new Property("variant");
     static final Property WATCH = new Property("watch");
+
+    /** Whether a list has an entry at {@code index}. */
+    static Property indexPresent(int index) {
+        return new Property("index " + index + " present");
+    }
+
+    /** The state at {@code index} of a path that was asked for. */
+    static Property pathStep(int index) {
+        return new Property("path[" + index + "]");
+    }
+
+    /** The exit of a submachine through {@code terminal}. */
+    static Property exit(Enum<?> terminal) {
+        return new Property("exit " + terminal.name());
+    }
+
+    /** What a probe was told to answer to its call number {@code call}, counted from 1. */
+    static Property scriptedResponse(int call) {
+        return new Property("scripted response for call " + call);
+    }
 
     @Override
     public String toString() { return text; }

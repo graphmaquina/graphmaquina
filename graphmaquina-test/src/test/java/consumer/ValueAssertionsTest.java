@@ -43,8 +43,8 @@ class ValueAssertionsTest {
     private static final String EXPECTED = "expected";
     private static final String ACTUAL = "actual";
 
-    private static final ViewContext ENTITY = new ViewContext("entity");
-    private static final CheckedProperty IDENTITY = () -> "identity";
+    private static final ViewContext ENTITY = new ViewContext(Context.ENTITY.text());
+    private static final CheckedProperty IDENTITY = Property.IDENTITY::text;
 
     @Test
     void failedActionDoesNotSatisfyOk() {

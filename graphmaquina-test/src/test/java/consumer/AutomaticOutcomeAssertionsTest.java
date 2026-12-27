@@ -242,13 +242,13 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = entity(State.READY);
         RejectionsAssert<Entity, State, Id> rejections = OutcomeAssert.assertThat(withSteps(entity,
                 done(entity, blockedAttempt(entity)))).automaticBlock().rejections();
-        Context context = Context.OUTCOME.then(".automaticBlock (ignored).rejections");
+        Context context = Context.OUTCOME.then(Part.AUTOMATIC_BLOCK).then(Part.AS_IGNORED).then(Part.REJECTIONS);
         assertSame(rejections, rejections.hasSize(1));
         rejections.atIndex(0).isIneligible();
         assertFailure(assertThrows(GraphAssertionError.class, () -> rejections.hasSize(2)), context, Property.SIZE, 2,
                 1);
         assertFailure(assertThrows(GraphAssertionError.class, () -> rejections.atIndex(1)),
-                context, Property.INDEX_1_PRESENT, Boolean.TRUE, Boolean.FALSE);
+                context, Property.indexPresent(1), Boolean.TRUE, Boolean.FALSE);
         assertEquals(ArgumentError.NEGATIVE_INDEX.message(),
                 assertThrows(IllegalArgumentException.class, () -> rejections.atIndex(-1)).getMessage());
         Outcome<Entity, State, Id> ignored =

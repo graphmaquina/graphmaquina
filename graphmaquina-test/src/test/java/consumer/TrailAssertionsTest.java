@@ -147,11 +147,11 @@ class TrailAssertionsTest {
                 .from(Spot.SHIPPED).hasTransition(Move.HOLD).to(Spot.HELD);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> hops.forEntity(Parcels.PARCELS, held).single().to(Spot.DELIVERED)),
-                Context.TRAIL.then(Part.FIRST_HOP), Property.TO, Spot.DELIVERED, Spot.HELD,
+                Context.TRAIL.then(Part.HOPS).forKey(Parcels.PARCELS).at(0), Property.TO, Spot.DELIVERED, Spot.HELD,
                 "trail.hops for Parcel/Spot[0]: to expected <DELIVERED> but was <HELD>");
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> hops.forEntity(Parcels.PARCELS, held).single().from(Spot.PACKED)),
-                Context.TRAIL.then(Part.FIRST_HOP), Property.FROM, Spot.PACKED, Spot.SHIPPED,
+                Context.TRAIL.then(Part.HOPS).forKey(Parcels.PARCELS).at(0), Property.FROM, Spot.PACKED, Spot.SHIPPED,
                 "trail.hops for Parcel/Spot[0]: from expected <PACKED> but was <SHIPPED>");
         TrailAssert.assertThat(delivering()).hasSize(1).hops().isEmpty();
     }
@@ -172,7 +172,7 @@ class TrailAssertionsTest {
         TrailAssert trail = TrailAssert.assertThat(holding(() -> Instant.ofEpochSecond(100 - reads.incrementAndGet())))
                 .hasSize(2);
         assertFailure(assertThrows(GraphAssertionError.class, trail::isInTimeOrder),
-                Context.TRAIL.then("[1]"), Property.AT, "not before 1970-01-01T00:01:39Z", Instant.ofEpochSecond(98),
+                Context.TRAIL.at(1), Property.AT, "not before 1970-01-01T00:01:39Z", Instant.ofEpochSecond(98),
                 "trail[1]: at expected <not before 1970-01-01T00:01:39Z> but was <1970-01-01T00:01:38Z>");
     }
 
@@ -185,7 +185,7 @@ class TrailAssertionsTest {
         assertSame(trail, trail.endsWithRejection(RejectionKind.GUARD));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> trail.endsWithRejection(RejectionKind.NO_TRANSITION)),
-                Context.TRAIL.then("[0]"), Property.KIND, RejectionKind.NO_TRANSITION, RejectionKind.GUARD,
+                Context.TRAIL.at(0), Property.KIND, RejectionKind.NO_TRANSITION, RejectionKind.GUARD,
                 "trail[0]: kind expected <NO_TRANSITION> but was <GUARD>");
         assertFailure(assertThrows(GraphAssertionError.class, () -> trail.endsWithFailure(CallPhase.GUARD)),
                 Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Failed.class, rejected.get(0),
@@ -198,7 +198,7 @@ class TrailAssertionsTest {
         TrailAssert trail = TrailAssert.assertThat(aborted);
         assertSame(trail, trail.endsWithFailure(CallPhase.ACTION));
         assertFailure(assertThrows(GraphAssertionError.class, () -> trail.endsWithFailure(CallPhase.COMMIT)),
-                Context.TRAIL.then("[1]"), Property.PHASE, CallPhase.COMMIT, CallPhase.ACTION,
+                Context.TRAIL.at(1), Property.PHASE, CallPhase.COMMIT, CallPhase.ACTION,
                 "trail[1]: phase expected <COMMIT> but was <ACTION>");
         assertFailure(assertThrows(GraphAssertionError.class, () -> trail.endsWithRejection(RejectionKind.GUARD)),
                 Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Rejected.class, aborted.get(1));
@@ -316,7 +316,7 @@ class TrailAssertionsTest {
     @Test
     void nullSubjectFailsHops() {
         assertFailure(assertThrows(GraphAssertionError.class, () -> TrailAssert.assertThat(null).hops().hasSize(0)),
-                Context.TRAIL.then(".hops"), Property.SIZE, 0, null);
+                Context.TRAIL.then(Part.HOPS), Property.SIZE, 0, null);
     }
 
     @Test
