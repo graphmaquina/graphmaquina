@@ -2,8 +2,9 @@ package io.github.graphmaquina.runtime;
 
 import io.github.graphmaquina.api.FlowKey;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
-/** The keys under which the tests of this package put values in the flow of a call. */
+/** The keys under which the tests of this package put values in the flow of a call, and the values they watch there. */
 final class FlowKeys {
 
     static final FlowKey<String> BATCH = FlowKey.of("batch", String.class);
@@ -19,5 +20,27 @@ final class FlowKeys {
     @SuppressWarnings("rawtypes")
     static final FlowKey<List> LINES = FlowKey.of("lines", List.class);
 
+    static final FlowKey<Odd> ODD = FlowKey.visible("odd", Odd.class);
+    static final FlowKey<Counted> COUNTED = FlowKey.visible("counted", Counted.class);
+
     private FlowKeys() { }
+
+    /** A value whose {@code toString()} throws. */
+    static final class Odd {
+        @Override
+        public String toString() {
+            throw new IllegalStateException("no text");
+        }
+    }
+
+    /** A value that counts how many times it was printed. */
+    static final class Counted {
+        final AtomicInteger printed = new AtomicInteger();
+
+        @Override
+        public String toString() {
+            printed.incrementAndGet();
+            return "counted";
+        }
+    }
 }

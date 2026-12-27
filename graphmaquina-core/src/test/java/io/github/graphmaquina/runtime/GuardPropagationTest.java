@@ -10,6 +10,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -30,13 +32,13 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -61,6 +63,7 @@ class GuardPropagationTest {
         }
     }
 
+    private static final GuardName KYC_READY = new GuardName("kycReady");
     private static final KycUnavailable DOWN = new KycUnavailable("kyc unavailable");
 
     private static final List<Class<? extends Throwable>> PROPAGATES = List.of(KycUnavailable.class);
@@ -72,7 +75,7 @@ class GuardPropagationTest {
 
     private static StateMachine<Doc, DocStatus, DocTransition> declaring() {
         return DocMachines.registry(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("kycReady", THROWING, PROPAGATES))).of(DOCS);
+                .guard(KYC_READY.value(), THROWING, PROPAGATES))).of(DOCS);
     }
 
     @Test
@@ -91,7 +94,7 @@ class GuardPropagationTest {
     void advanceRethrowsADeclaredTypeOfItsOwnAttempt() {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.automatic()
-                        .guard("kycReady", THROWING, PROPAGATES))).of(DOCS);
+                        .guard(KYC_READY.value(), THROWING, PROPAGATES))).of(DOCS);
 
         assertSame(DOWN, assertThrows(KycUnavailable.class, () -> machine.advance(new Doc("1", DRAFT))));
     }
@@ -112,7 +115,7 @@ class GuardPropagationTest {
     void anAsyncStageWithADeclaredCheckedTypeIsRethrown() {
         IOException offline = new IOException("offline");
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard("remote",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(REMOTE_GUARD.value(),
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.<GuardResult>failedFuture(offline),
                         List.of(IOException.class))), Duration.ofSeconds(10)).of(DOCS);
@@ -124,7 +127,7 @@ class GuardPropagationTest {
     void anUndeclaredTypeStaysWrapped() {
         IllegalStateException other = new IllegalStateException("other");
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("kycReady",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(KYC_READY.value(),
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw other;
                         }, PROPAGATES))).of(DOCS);
@@ -138,10 +141,7 @@ class GuardPropagationTest {
     @Test
     void aCascadedGuardStaysWrappedEvenWhenDeclared() {
         Doc peer = new Doc("2", REVIEW);
-        GraphBuilder<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived");
+        GraphBuilder<Doc, DocStatus, DocTransition> graph = docStates();
         GraphDefinition<Doc, DocStatus, DocTransition> definition = graph
                 .transition(SUBMIT, DRAFT, REVIEW)
                 .action("publishPeer", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -150,7 +150,7 @@ class GuardPropagationTest {
                 })
                 .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).guard("kycReady", THROWING, PROPAGATES).endTransition()
+                .transition(PUBLISH, REVIEW, PUBLISHED).guard(KYC_READY.value(), THROWING, PROPAGATES).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(definition).of(DOCS);
@@ -166,7 +166,7 @@ class GuardPropagationTest {
         List<CallFailure> heard = new ArrayList<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = MachineRegistry.builder()
                 .add(StateMachines.from(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("kycReady", THROWING, PROPAGATES)))
+                        .guard(KYC_READY.value(), THROWING, PROPAGATES)))
                         .state(Doc::status, Doc::setStatus).identity(Doc::id))
                 .observer(new MachineObserver() {
                     @Override
@@ -188,7 +188,7 @@ class GuardPropagationTest {
         AtomicInteger writes = new AtomicInteger();
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(
                 docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("kycReady", THROWING, PROPAGATES)),
+                        .guard(KYC_READY.value(), THROWING, PROPAGATES)),
                 (Doc doc, DocStatus status) -> {
                     writes.incrementAndGet();
                     doc.setStatus(status);
@@ -203,14 +203,10 @@ class GuardPropagationTest {
 
     @Test
     void aChainAttemptAfterACommitNeverThrows() {
-        GraphDefinition<Doc, DocStatus, DocTransition> definition = StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> definition = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
-                .transition(PUBLISH, REVIEW, PUBLISHED).automatic().guard("kycReady", THROWING, PROPAGATES)
+                .transition(PUBLISH, REVIEW, PUBLISHED).automatic().guard(KYC_READY.value(), THROWING, PROPAGATES)
                 .endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
                 .build();

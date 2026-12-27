@@ -10,6 +10,15 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
+import static io.github.graphmaquina.runtime.DocParts.ASKS_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.ASKS_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.WAITS_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
+import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -28,7 +37,6 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.EligibilityCheckException;
@@ -111,7 +119,7 @@ class EligibilityFailureTest {
     /** A machine whose asynchronous guard {@code remote} completes its stage exceptionally with {@code failure}. */
     private static StateMachine<Doc, DocStatus, DocTransition> asyncCompletingWith(Throwable failure) {
         return timed((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .asyncGuard("remote", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .asyncGuard(REMOTE_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         CompletableFuture.<GuardResult>failedFuture(failure)),
                 Duration.ofSeconds(10));
     }
@@ -141,7 +149,7 @@ class EligibilityFailureTest {
 
     @Test
     void guardThatThrowsFailsTheCheck() {
-        IllegalStateException boom = new IllegalStateException("boom");
+        IllegalStateException boom = new IllegalStateException(BOOM);
         Doc doc = new Doc("1", DRAFT);
         EligibilityCheckException error = assertThrows(EligibilityCheckException.class,
                 () -> throwing(boom).eligibility(doc, SUBMIT));
@@ -154,7 +162,7 @@ class EligibilityFailureTest {
     }
 
     static Stream<Arguments> wrappedFailures() {
-        IOException down = new IOException("down");
+        IOException down = new IOException(DOWN);
         return Stream.of(
                 Arguments.of(Named.of("a CompletionException", new CompletionException(down)), down),
                 Arguments.of(Named.of("an ExecutionException", new ExecutionException(down)), down));
@@ -166,7 +174,7 @@ class EligibilityFailureTest {
     void asyncGuardFailureIsUnwrapped(Throwable completion, IOException down) {
         EligibilityCheckException error = failure(asyncCompletingWith(completion));
         assertSame(down, error.getCause());
-        assertEquals(Optional.of(new GuardName("remote")), error.guard());
+        assertEquals(Optional.of(REMOTE_GUARD), error.guard());
         assertEquals(Optional.of(DRAFT), error.from());
     }
 
@@ -191,7 +199,7 @@ class EligibilityFailureTest {
     private static StateMachine<Doc, DocStatus, DocTransition> asyncReturning(
             Supplier<CompletionStage<GuardResult>> stage) {
         return timed((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .asyncGuard("remote", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> stage.get()),
+                .asyncGuard(REMOTE_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> stage.get()),
                 Duration.ofSeconds(10));
     }
 
@@ -211,7 +219,7 @@ class EligibilityFailureTest {
     void asyncGuardThatReturnsNullFailsTheCheck(StateMachine<Doc, DocStatus, DocTransition> machine, String reason) {
         EligibilityCheckException error = failure(machine);
         assertNull(error.getCause());
-        assertEquals(Optional.of(new GuardName("remote")), error.guard());
+        assertEquals(Optional.of(REMOTE_GUARD), error.guard());
         assertEquals("eligibility of SUBMIT for Doc/DocStatus#1 DRAFT could not be decided: " + reason,
                 error.getMessage());
     }
@@ -297,7 +305,7 @@ class EligibilityFailureTest {
      */
     private static StateMachine<Doc, DocStatus, DocTransition> interruptedWhileWaiting() {
         return timed((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .asyncGuard("waits", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .asyncGuard(WAITS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     Thread.currentThread().interrupt();
                     return new CompletableFuture<GuardResult>();
                 }),
@@ -317,26 +325,22 @@ class EligibilityFailureTest {
         }
         assertTrue(interrupted);
         assertInstanceOf(InterruptedException.class, error.getCause());
-        assertEquals(Optional.of(new GuardName("waits")), error.guard());
+        assertEquals(Optional.of(WAITS_GUARD), error.guard());
         assertEquals(Optional.of(DRAFT), error.from());
     }
 
     @Test
     void errorPropagatesAsItself() {
-        AssertionError fatal = new AssertionError("fatal");
-        StateMachine<Doc, DocStatus, DocTransition> m = machine(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("fatal", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw fatal;
-                        }));
-        assertSame(fatal, assertThrows(AssertionError.class, () -> m.eligibility(new Doc("1", DRAFT), SUBMIT)));
+        AssertionError fatal = new AssertionError(INVARIANT_BROKEN);
+        assertSame(fatal, assertThrows(AssertionError.class,
+                () -> throwingError(fatal).eligibility(new Doc("1", DRAFT), SUBMIT)));
     }
 
     static Stream<Arguments> failingChecks() {
         return Stream.of(
-                Arguments.of(Named.of("a guard that throws", throwing(new IllegalStateException("boom"))),
+                Arguments.of(Named.of("a guard that throws", throwing(new IllegalStateException(BOOM))),
                         EligibilityCheckException.class),
-                Arguments.of(Named.of("a stage that fails", asyncFailing(new IOException("down"))),
+                Arguments.of(Named.of("a stage that fails", asyncFailing(new IOException(DOWN))),
                         EligibilityCheckException.class),
                 Arguments.of(Named.of("a null verdict", nullVerdict()), EligibilityCheckException.class),
                 Arguments.of(Named.of("a wait past the deadline", neverCompletes()), EligibilityCheckException.class),
@@ -345,14 +349,15 @@ class EligibilityFailureTest {
                         EligibilityCheckException.class),
                 Arguments.of(Named.of("an identity that answers null", nullIdentity()),
                         EligibilityCheckException.class),
-                Arguments.of(Named.of("an Error", throwingError()), AssertionError.class));
+                Arguments.of(Named.of("an Error", throwingError(new AssertionError(INVARIANT_BROKEN))),
+                        AssertionError.class));
     }
 
-    /** A machine whose guard throws an AssertionError. */
-    private static StateMachine<Doc, DocStatus, DocTransition> throwingError() {
+    /** A machine whose guard throws {@code fatal}. */
+    private static StateMachine<Doc, DocStatus, DocTransition> throwingError(AssertionError fatal) {
         return machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .guard("fatal", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                    throw new AssertionError("fatal");
+                    throw fatal;
                 }));
     }
 
@@ -392,7 +397,7 @@ class EligibilityFailureTest {
         List<Eligibility<Doc, DocStatus, DocTransition>> answers = new ArrayList<>();
         Doc other = new Doc("2", DRAFT);
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("asks", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(ASKS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     answers.add(self.get().eligibility(other, DISCARD));
                     return GuardResult.pass();
                 })));
@@ -407,7 +412,7 @@ class EligibilityFailureTest {
         List<ReentrantTransitionException> caught = new ArrayList<>();
         Doc other = new Doc("2", DRAFT);
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .action("asks", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(ASKS_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     caught.add(assertThrows(ReentrantTransitionException.class,
                             () -> self.get().eligibility(other, DISCARD, "input")));
                     return ActionOutcome.ok();
@@ -484,7 +489,7 @@ class EligibilityFailureTest {
         Doc doc = new Doc("1", DRAFT);
         Doc other = new Doc("2", DRAFT);
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("asks", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(ASKS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     answers.add(self.get().eligibility(other, DISCARD));
                     return GuardResult.pass();
                 })));
@@ -521,11 +526,7 @@ class EligibilityFailureTest {
         AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
         List<ReentrantTransitionException> caught = new ArrayList<>();
         Doc other = new Doc("2", DRAFT);
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -535,7 +536,7 @@ class EligibilityFailureTest {
                             () -> self.get().eligibility(other, DISCARD)));
                     return Optional.<Doc>empty();
                 })
-                    .when("always", (Doc doc, Collection<? extends Doc> peers,
+                    .when(ALWAYS.value(), (Doc doc, Collection<? extends Doc> peers,
                             PeerView<Doc, DocStatus, DocTransition> view) -> true).execute(PUBLISH)
                     .endWatch()
                 .build();

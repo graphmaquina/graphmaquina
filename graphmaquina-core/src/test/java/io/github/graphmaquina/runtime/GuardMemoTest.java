@@ -9,6 +9,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -26,12 +27,12 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocMachines;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -48,7 +49,9 @@ import org.junit.jupiter.api.Test;
  */
 class GuardMemoTest {
 
+    private static final String NO_KYC = "no kyc";
     private static final MemoKey<Integer> KYC = MemoKey.named("kyc");
+    private static final GuardName SUBMIT_GUARD = new GuardName("submit");
     private static final MemoKey<String> OWNER = MemoKey.named("owner");
 
     /** A failure of the KYC service that a guard declares it propagates. */
@@ -61,7 +64,7 @@ class GuardMemoTest {
     private final AtomicInteger computed = new AtomicInteger();
 
     private GuardResult kycPasses(GuardContext<Doc, DocStatus, DocTransition> ctx) {
-        return ctx.memo(KYC, computed::incrementAndGet) > 0 ? GuardResult.pass() : GuardResult.reject("no kyc");
+        return ctx.memo(KYC, computed::incrementAndGet) > 0 ? GuardResult.pass() : GuardResult.reject(NO_KYC);
     }
 
     private GuardResult kycRejects(GuardContext<Doc, DocStatus, DocTransition> ctx) {
@@ -81,11 +84,7 @@ class GuardMemoTest {
     /** DRAFT submits and discards, REVIEW publishes, PUBLISHED archives; {@code edges} adds the edges under test. */
     private static StateMachine<Doc, DocStatus, DocTransition> machine(
             UnaryOperator<GraphBuilder<Doc, DocStatus, DocTransition>> edges) {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = edges.apply(StateGraph.define(DOCS).initial(DRAFT)
-                .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = edges.apply(docStates()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition())
                 .build();
@@ -97,8 +96,17 @@ class GuardMemoTest {
             TransitionGuard<Doc, DocStatus, DocTransition> submit,
             TransitionGuard<Doc, DocStatus, DocTransition> discard) {
         return machine((GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
-                .transition(SUBMIT, DRAFT, REVIEW).guard("submit", submit).endTransition()
+                .transition(SUBMIT, DRAFT, REVIEW).guard(SUBMIT_GUARD.value(), submit).endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).guard("discard", discard).endTransition());
+    }
+
+    /** SUBMIT guarded by {@code first}, then by {@code second}; DISCARD by nothing. */
+    private static StateMachine<Doc, DocStatus, DocTransition> guardedTwice(
+            TransitionGuard<Doc, DocStatus, DocTransition> first,
+            TransitionGuard<Doc, DocStatus, DocTransition> second) {
+        return machine((GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
+                .transition(SUBMIT, DRAFT, REVIEW).guard("first", first).guard("second", second).endTransition()
+                .transition(DISCARD, DRAFT, ARCHIVED).endTransition());
     }
 
     /** Many keys kept for one entity: each computes once, and a later guard reads the very value of each. */
@@ -110,11 +118,8 @@ class GuardMemoTest {
         }
         List<Object> first = new ArrayList<>();
         List<Object> second = new ArrayList<>();
-        StateMachine<Doc, DocStatus, DocTransition> machine = machine(
-                (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
-                        .transition(SUBMIT, DRAFT, REVIEW).guard("first", keeping(keys, first))
-                        .guard("second", keeping(keys, second)).endTransition()
-                        .transition(DISCARD, DRAFT, ARCHIVED).endTransition());
+        StateMachine<Doc, DocStatus, DocTransition> machine =
+                guardedTwice(keeping(keys, first), keeping(keys, second));
 
         assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
         assertEquals(40, computed.get());
@@ -139,11 +144,7 @@ class GuardMemoTest {
 
     @Test
     void twoGuardsOfOneEdgeComputeOnce() {
-        StateMachine<Doc, DocStatus, DocTransition> machine = machine(
-                (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
-                        .transition(SUBMIT, DRAFT, REVIEW).guard("first", this::kycPasses)
-                        .guard("second", this::kycPasses).endTransition()
-                        .transition(DISCARD, DRAFT, ARCHIVED).endTransition());
+        StateMachine<Doc, DocStatus, DocTransition> machine = guardedTwice(this::kycPasses, this::kycPasses);
 
         assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc("1", DRAFT), SUBMIT).status());
         assertEquals(1, computed.get());
@@ -214,7 +215,7 @@ class GuardMemoTest {
     void aNullValueAbortsAsANullVerdict() {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> ctx.memo(KYC, () -> null) > 0
-                        ? GuardResult.pass() : GuardResult.reject("no kyc"),
+                        ? GuardResult.pass() : GuardResult.reject(NO_KYC),
                 this::kycPasses);
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
@@ -230,11 +231,12 @@ class GuardMemoTest {
         TransitionGuard<Doc, DocStatus, DocTransition> failing = (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                 ctx.memo(KYC, () -> {
                     throw down;
-                }) > 0 ? GuardResult.pass() : GuardResult.reject("no kyc");
+                }) > 0 ? GuardResult.pass() : GuardResult.reject(NO_KYC);
         StateMachine<Doc, DocStatus, DocTransition> wrapped = machine(failing, this::kycPasses);
         StateMachine<Doc, DocStatus, DocTransition> propagating = machine(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
-                        .transition(SUBMIT, DRAFT, REVIEW).guard("submit", failing, List.of(KycUnavailable.class))
+                        .transition(SUBMIT, DRAFT, REVIEW)
+                            .guard(SUBMIT_GUARD.value(), failing, List.of(KycUnavailable.class))
                         .endTransition()
                         .transition(DISCARD, DRAFT, ARCHIVED).endTransition());
 

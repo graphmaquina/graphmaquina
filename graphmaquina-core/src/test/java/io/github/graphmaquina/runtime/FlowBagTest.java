@@ -14,6 +14,19 @@ import static io.github.graphmaquina.fixtures.LogLines.lines;
 import static io.github.graphmaquina.fixtures.Thrown.describe;
 import static io.github.graphmaquina.fixtures.Thrown.thrownBy;
 import static io.github.graphmaquina.fixtures.Thrown.thrownOnAnotherThread;
+import static io.github.graphmaquina.runtime.DocParts.ARCHIVE_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.COLLECT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.FETCH_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.READS_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.REVIEW_ACTION;
+import static io.github.graphmaquina.runtime.FlowKeys.BATCH;
+import static io.github.graphmaquina.runtime.FlowKeys.COUNT;
+import static io.github.graphmaquina.runtime.FlowKeys.COUNTED;
+import static io.github.graphmaquina.runtime.FlowKeys.NOTE;
+import static io.github.graphmaquina.runtime.FlowKeys.ODD;
+import static io.github.graphmaquina.runtime.FlowOperation.STALE;
+import static io.github.graphmaquina.runtime.FlowOperation.each;
+import static io.github.graphmaquina.runtime.GivenReasons.REVIEWER_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -44,17 +57,19 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.runtime.FlowKeys.Counted;
+import io.github.graphmaquina.runtime.FlowKeys.Odd;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import org.junit.jupiter.api.Test;
@@ -67,61 +82,12 @@ import org.junit.jupiter.api.Test;
  */
 class FlowBagTest {
 
-    private static final FlowKey<String> BATCH = FlowKey.of("batch", String.class);
-    private static final FlowKey<String> NOTE = FlowKey.visible("note", String.class);
-    private static final FlowKey<Integer> COUNT = FlowKey.of("count", Integer.class);
-    private static final FlowKey<Odd> ODD = FlowKey.visible("odd", Odd.class);
-    private static final FlowKey<Counted> COUNTED = FlowKey.visible("counted", Counted.class);
-
-    /** A value whose {@code toString()} throws. */
-    private static final class Odd {
-        @Override
-        public String toString() {
-            throw new IllegalStateException("no text");
-        }
-    }
-
-    /** A value that counts how many times it was printed. */
-    private static final class Counted {
-        private final AtomicInteger printed = new AtomicInteger();
-
-        @Override
-        public String toString() {
-            printed.incrementAndGet();
-            return "counted";
-        }
-    }
-
-    /** Every operation of {@code flow}, by name: its reads, and its writes when it is writable. */
-    private static Map<String, Runnable> operations(FlowView flow) {
-        Map<String, Runnable> operations = new LinkedHashMap<>();
-        operations.put("get", () -> flow.get(BATCH));
-        operations.put("keys", flow::keys);
-        operations.put("entity", flow::entity);
-        operations.put("entity(Class)", () -> flow.entity(Doc.class));
-        operations.put("trail", flow::trail);
-        if (flow instanceof FlowContext writable) {
-            operations.put("put", () -> writable.put(BATCH, "late"));
-            operations.put("remove", () -> writable.remove(BATCH));
-        }
-        return operations;
-    }
-
-    /** {@code describe} of each of {@code names}, all mapped to the same {@code text}, in order. */
-    private static Map<String, String> each(List<String> names, String text) {
-        Map<String, String> expected = new LinkedHashMap<>();
-        for (String name : names) {
-            expected.put(name, text);
-        }
-        return expected;
-    }
-
     @Test
     void anActionPutsReadsAndRemovesValues() {
         Doc doc = new Doc("1", DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             FlowContext flow = ctx.flow();
                             seen.add(flow.get(BATCH));
@@ -156,7 +122,7 @@ class FlowBagTest {
                             read.add(batch);
                             return batch.isPresent() ? GuardResult.pass() : GuardResult.reject("no batch");
                         }),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Collect",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             ctx.cascade(DOCS, child, SUBMIT);
@@ -183,7 +149,7 @@ class FlowBagTest {
                             read.add(ctx.flow().trail());
                             return GuardResult.pass();
                         }),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Collect",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             ctx.cascade(DOCS, child, SUBMIT);
@@ -202,13 +168,13 @@ class FlowBagTest {
         Doc child = new Doc("2", DRAFT);
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().get(BATCH));
                             ctx.flow().put(COUNT, 1);
                             return ActionOutcome.ok();
                         }),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Collect",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             ctx.cascade(DOCS, child, SUBMIT);
@@ -228,11 +194,11 @@ class FlowBagTest {
         List<String> refused = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Reads", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             refused.add("guard get: " + describe(thrownBy(() -> ctx.flow().get(null))));
                             return GuardResult.pass();
                         })
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             FlowContext flow = ctx.flow();
                             refused.add("get: " + describe(thrownBy(() -> flow.get(null))));
                             refused.add("put key: " + describe(thrownBy(() -> flow.put(null, "b-1"))));
@@ -257,7 +223,7 @@ class FlowBagTest {
         FlowKey<Object> loose = (FlowKey<Object>) (FlowKey<?>) BATCH;
         List<String> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(describe(thrownBy(() -> ctx.flow().put(loose, 5))));
                             seen.add(String.valueOf(ctx.flow().get(BATCH)));
@@ -280,7 +246,7 @@ class FlowBagTest {
         BigDecimal price = new BigDecimal("3.50");
         List<Optional<Number>> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(amount, price);
                             read.add(ctx.flow().get(amount));
@@ -300,7 +266,7 @@ class FlowBagTest {
     void theKeysAReadReturnsDoNotFollowLaterWrites() {
         List<Set<FlowKey<?>>> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             Set<FlowKey<?>> before = ctx.flow().keys();
@@ -322,12 +288,12 @@ class FlowBagTest {
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Reads", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().entity().orElseThrow());
                             seen.add(ctx.flow().entity(Doc.class).orElseThrow());
                             return GuardResult.pass();
                         })
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.flow().entity().orElseThrow());
                             seen.add(ctx.flow().entity(Doc.class).orElseThrow());
                             seen.add(ctx.flow().entity(Object.class).orElseThrow());
@@ -351,17 +317,17 @@ class FlowBagTest {
         List<Object> owns = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Reads", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             roots.add(ctx.flow().entity(Doc.class).orElseThrow());
                             owns.add(ctx.entity());
                             return GuardResult.pass();
                         })
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             roots.add(ctx.flow().entity().orElseThrow());
                             owns.add(ctx.entity());
                             return ActionOutcome.ok();
                         }),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Collect",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, child, SUBMIT);
                             return ActionOutcome.ok();
@@ -424,13 +390,13 @@ class FlowBagTest {
         List<String> refused = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Reads", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             refused.add("guard null: " + describe(thrownBy(() -> ctx.flow().entity(null))));
                             refused.add("guard int: " + describe(thrownBy(() -> ctx.flow().entity(int.class))));
                             refused.add("guard Item: " + describe(thrownBy(() -> ctx.flow().entity(Item.class))));
                             return GuardResult.pass();
                         })
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             refused.add("null: " + describe(thrownBy(() -> ctx.flow().entity(null))));
                             refused.add("void: " + describe(thrownBy(() -> ctx.flow().entity(void.class))));
                             refused.add("Item: " + describe(thrownBy(() -> ctx.flow().entity(Item.class))));
@@ -455,10 +421,10 @@ class FlowBagTest {
     void aChangeMadeThroughTheFlowsEntityStaysWhenTheCallFails() {
         Doc doc = new Doc("1", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().entity(Doc.class).orElseThrow().setStatus(PUBLISHED);
-                            throw new IllegalStateException("reviewer unavailable");
+                            throw new IllegalStateException(REVIEWER_UNAVAILABLE);
                         }));
         try (MachineRegistry registry = registry(graph)) {
             assertThrows(TransitionAbortedException.class, () -> registry.of(DOCS).execute(doc, SUBMIT));
@@ -480,18 +446,18 @@ class FlowBagTest {
                 new AtomicReference<>(Optional.empty());
         AtomicReference<Optional<String>> owner =
                 new AtomicReference<>(Optional.empty());
-        Map<String, String> offThread = new LinkedHashMap<>();
+        Map<FlowOperation, String> offThread = new EnumMap<>(FlowOperation.class);
         List<Object> afterwards = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             owner.set(Optional.of(Thread.currentThread().getName()));
                             context.set(Optional.of(ctx));
                             FlowContext flow = ctx.flow();
                             captured.set(Optional.of(flow));
-                            offThread.put("flow()", describe(thrownOnAnotherThread(ctx::flow)));
-                            operations(flow).forEach((String name, Runnable operation) ->
-                                    offThread.put(name, describe(thrownOnAnotherThread(operation))));
+                            offThread.put(FlowOperation.FLOW, describe(thrownOnAnotherThread(ctx::flow)));
+                            FlowOperation.on(flow).forEach((FlowOperation operation, Runnable run) ->
+                                    offThread.put(operation, describe(thrownOnAnotherThread(run))));
                             afterwards.add(flow.get(BATCH));
                             afterwards.add(flow.keys());
                             return ActionOutcome.ok();
@@ -499,15 +465,14 @@ class FlowBagTest {
         try (MachineRegistry registry = registry(graph)) {
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(doc, SUBMIT));
         }
-        Map<String, String> stale = new LinkedHashMap<>();
-        stale.put("flow()", describe(thrownBy(() -> context.get().orElseThrow().flow())));
-        operations(captured.get().orElseThrow()).forEach((String name, Runnable operation) ->
-                stale.put(name, describe(thrownBy(operation))));
-        List<String> names = List.of("flow()", "get", "keys", "entity", "entity(Class)", "trail", "put", "remove");
-        assertEquals(each(names, "WrongThreadException: the context of Doc/DocStatus can only be used from the thread"
-                + " running process(): " + owner.get().orElseThrow()), offThread);
-        assertEquals(each(names, "StaleContextException: the context of Doc/DocStatus is no longer valid: the"
-                + " transaction ended"), stale);
+        Map<FlowOperation, String> stale = new EnumMap<>(FlowOperation.class);
+        stale.put(FlowOperation.FLOW, describe(thrownBy(() -> context.get().orElseThrow().flow())));
+        FlowOperation.on(captured.get().orElseThrow()).forEach((FlowOperation operation, Runnable run) ->
+                stale.put(operation, describe(thrownBy(run))));
+        Set<FlowOperation> operations = EnumSet.allOf(FlowOperation.class);
+        assertEquals(each(operations, "WrongThreadException: the context of Doc/DocStatus can only be used from the"
+                + " thread running process(): " + owner.get().orElseThrow()), offThread);
+        assertEquals(each(operations, STALE), stale);
         assertEquals(List.of(Optional.empty(), Set.of()), afterwards);
     }
 
@@ -521,31 +486,30 @@ class FlowBagTest {
                 new AtomicReference<>(Optional.empty());
         AtomicReference<Optional<String>> owner =
                 new AtomicReference<>(Optional.empty());
-        Map<String, String> offThread = new LinkedHashMap<>();
+        Map<FlowOperation, String> offThread = new EnumMap<>(FlowOperation.class);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("Reads",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READS_GUARD.value(),
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             owner.set(Optional.of(Thread.currentThread().getName()));
                             context.set(Optional.of(ctx));
                             FlowView flow = ctx.flow();
                             captured.set(Optional.of(flow));
-                            offThread.put("flow()", describe(thrownOnAnotherThread(ctx::flow)));
-                            operations(flow).forEach((String name, Runnable operation) ->
-                                    offThread.put(name, describe(thrownOnAnotherThread(operation))));
+                            offThread.put(FlowOperation.FLOW, describe(thrownOnAnotherThread(ctx::flow)));
+                            FlowOperation.on(flow).forEach((FlowOperation operation, Runnable run) ->
+                                    offThread.put(operation, describe(thrownOnAnotherThread(run))));
                             return GuardResult.pass();
                         }));
         try (MachineRegistry registry = registry(graph)) {
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(doc, SUBMIT));
         }
-        Map<String, String> stale = new LinkedHashMap<>();
-        stale.put("flow()", describe(thrownBy(() -> context.get().orElseThrow().flow())));
-        operations(captured.get().orElseThrow()).forEach((String name, Runnable operation) ->
-                stale.put(name, describe(thrownBy(operation))));
-        List<String> names = List.of("flow()", "get", "keys", "entity", "entity(Class)", "trail");
-        assertEquals(each(names, "WrongThreadException: the context of Doc/DocStatus can only be used from the thread"
+        Map<FlowOperation, String> stale = new EnumMap<>(FlowOperation.class);
+        stale.put(FlowOperation.FLOW, describe(thrownBy(() -> context.get().orElseThrow().flow())));
+        FlowOperation.on(captured.get().orElseThrow()).forEach((FlowOperation operation, Runnable run) ->
+                stale.put(operation, describe(thrownBy(run))));
+        Set<FlowOperation> reads = EnumSet.range(FlowOperation.FLOW, FlowOperation.TRAIL);
+        assertEquals(each(reads, "WrongThreadException: the context of Doc/DocStatus can only be used from the thread"
                 + " running test(): " + owner.get().orElseThrow()), offThread);
-        assertEquals(each(names, "StaleContextException: the context of Doc/DocStatus is no longer valid: the"
-                + " transaction ended"), stale);
+        assertEquals(each(reads, STALE), stale);
     }
 
     /** A guard decides and does not mutate: its flow has no write, and no cast gives it one. */
@@ -555,7 +519,7 @@ class FlowBagTest {
         AtomicReference<Optional<FlowView>> captured =
                 new AtomicReference<>(Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard("Reads",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READS_GUARD.value(),
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             captured.set(Optional.of(ctx.flow()));
                             return GuardResult.pass();
@@ -577,13 +541,13 @@ class FlowBagTest {
         List<Boolean> equalities = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Reads", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             FlowView view = ctx.flow();
                             equalities.add(view.equals(view));
                             equalities.add(view.equals(ctx.flow()));
                             return GuardResult.pass();
                         })
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             FlowContext flow = ctx.flow();
                             equalities.add(flow.equals(flow));
                             equalities.add(flow.equals(ctx.flow()));
@@ -611,13 +575,13 @@ class FlowBagTest {
         List<String> refused = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .guard("Reads", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .guard(READS_GUARD.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             owner.set(Optional.of(Thread.currentThread().getName()));
                             guard.set(Optional.of(ctx.flow()));
                             refused.add(describe(thrownOnAnotherThread(() -> guard.get().orElseThrow().get(null))));
                             return GuardResult.pass();
                         })
-                        .action("Review", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             action.set(Optional.of(ctx.flow()));
                             refused.add(describe(thrownOnAnotherThread(() ->
                                     action.get().orElseThrow().put(null, null))));
@@ -628,13 +592,12 @@ class FlowBagTest {
         }
         refused.add(describe(thrownBy(() -> guard.get().orElseThrow().get(null))));
         refused.add(describe(thrownBy(() -> action.get().orElseThrow().put(null, null))));
-        String stale = "StaleContextException: the context of Doc/DocStatus is no longer valid: the transaction ended";
         assertEquals(List.of(
                 "WrongThreadException: the context of Doc/DocStatus can only be used from the thread running test(): "
                         + owner.get().orElseThrow(),
                 "WrongThreadException: the context of Doc/DocStatus can only be used from the thread running"
                         + " process(): " + owner.get().orElseThrow(),
-                stale, stale), refused);
+                STALE, STALE), refused);
     }
 
     /**
@@ -646,7 +609,7 @@ class FlowBagTest {
         Doc doc = new Doc("1", DRAFT);
         String owner = Thread.currentThread().getName();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction("Fetch",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(FETCH_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             FlowContext flow = ctx.flow();
                             CompletableFuture<String> fetched = new CompletableFuture<>();
@@ -674,7 +637,7 @@ class FlowBagTest {
         List<Optional<String>> recovered = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncAction("Fetch", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .asyncAction(FETCH_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             CompletableFuture<String> fetched = new CompletableFuture<>();
                             CompletionStage<ActionOutcome> stage = fetched.thenApply((String batch) -> {
                                 ctx.flow().put(BATCH, batch);
@@ -684,7 +647,7 @@ class FlowBagTest {
                             return stage;
                         })
                         .failsOn(WrongThreadException.class).onFailure(DISCARD),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Archive",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             recovered.add(ctx.flow().get(BATCH));
                             return ActionOutcome.ok();
@@ -708,7 +671,7 @@ class FlowBagTest {
         List<RuntimeException> refusals = new ArrayList<>();
         List<Object> seen = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction("Fetch",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(FETCH_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             FlowContext flow = ctx.flow();
                             flow.put(NOTE, "requested");
@@ -726,7 +689,7 @@ class FlowBagTest {
                             Thread.ofPlatform().start(() -> fetched.complete("b-1"));
                             return stage;
                         }),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Collect",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, child, SUBMIT);
                             seen.add(ctx.flow().get(NOTE));
@@ -752,14 +715,14 @@ class FlowBagTest {
         Doc parent = new Doc("1", DRAFT);
         Doc child = new Doc("2", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(NOTE, "n-2");
                             ctx.flow().put(ODD, new Odd());
                             ctx.flow().remove(NOTE);
                             return ActionOutcome.ok();
                         }),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action("Collect",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, "b-1");
                             ctx.flow().put(NOTE, "n-1");
@@ -801,7 +764,7 @@ class FlowBagTest {
         Doc doc = new Doc("1", DRAFT);
         Counted counted = new Counted();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Review",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(COUNTED, counted);
                             ctx.flow().remove(COUNTED);

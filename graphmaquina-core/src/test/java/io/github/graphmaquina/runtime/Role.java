@@ -24,7 +24,9 @@ enum Role {
     OTHER("other"),
     /** The entity that reacts to a watched one. */
     OBSERVER("observer"),
-    WATCHED("watched");
+    WATCHED("watched"),
+    /** The entity whose cascade is refused. */
+    REFUSED("refused");
 
     private final String id;
 

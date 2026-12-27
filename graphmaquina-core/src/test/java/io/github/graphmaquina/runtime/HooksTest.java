@@ -12,6 +12,9 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
+import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
+import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -66,7 +69,7 @@ class HooksTest {
                 .transition(SUBMIT, DRAFT, REVIEW).afterCommit("onReview", onReview).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
                     .action("publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
-                            ActionOutcome.failed("not ready"))
+                            ActionOutcome.failed(NOT_READY))
                     .onFailure(SEND_BACK).afterCommit("onPublished", onPublished).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT)
                     .afterCommit("onBackToDraft", (Doc doc) -> log.add("back:" + doc.id())).endTransition()
@@ -99,7 +102,7 @@ class HooksTest {
 
     @Test
     void hookThatThrowsSurfacesAfterCommitExceptionAndKeepsTheState() {
-        IllegalStateException boom = new IllegalStateException("ledger down");
+        IllegalStateException boom = new IllegalStateException(LEDGER_DOWN);
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(docs(
                 (Doc doc) -> { throw boom; }, (Doc doc) -> { }, (Doc doc) -> { }));
         Doc doc = new Doc("1", DRAFT);
@@ -187,13 +190,13 @@ class HooksTest {
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(DocGraphs.docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action("send", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new IllegalStateException("no reviewer");
+                            throw new IllegalStateException(NO_REVIEWER);
                         })
                         .failsOn(IllegalStateException.class).onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
                         .action("undo", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                         .afterCommit("onArchived", (Doc doc) -> {
-                            throw new IllegalStateException("ledger down");
+                            throw new IllegalStateException(LEDGER_DOWN);
                         })));
         AfterCommitException error = assertThrows(AfterCommitException.class,
                 () -> docs.execute(new Doc("1", DRAFT), SUBMIT));

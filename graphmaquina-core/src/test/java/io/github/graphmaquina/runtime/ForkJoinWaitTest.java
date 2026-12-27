@@ -8,6 +8,11 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.REMOTE_GUARD;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.ThrownNames.withCause;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -21,14 +26,12 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.EligibilityCheckException;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -129,8 +132,7 @@ class ForkJoinWaitTest {
         try {
             how = call.get().status().name();
         } catch (RuntimeException e) {
-            how = e.getClass().getSimpleName()
-                    + (e.getCause() == null ? "" : " caused by " + e.getCause().getClass().getSimpleName());
+            how = withCause(e);
         }
         return new End(how, (System.nanoTime() - start) / 1_000_000L);
     }
@@ -178,10 +180,8 @@ class ForkJoinWaitTest {
     private static StateMachine<Doc, DocStatus, DocTransition> machine(
             AsyncTransitionAction<Doc, DocStatus, DocTransition> submit, Optional<Duration> timeout,
             Duration asyncTimeout) {
-        TransitionBuilder<Doc, DocStatus, DocTransition> submitting = StateGraph.define(DOCS)
-                .initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "x").statePolicy(REVIEW, "x").statePolicy(PUBLISHED, "x")
-                .transition(SUBMIT, DRAFT, REVIEW).asyncAction("Submit", submit);
+        TransitionBuilder<Doc, DocStatus, DocTransition> submitting = docStates()
+                .transition(SUBMIT, DRAFT, REVIEW).asyncAction(SUBMIT_ACTION.value(), submit);
         if (timeout.isPresent()) {
             submitting = submitting.timeout(timeout.get());
         }
@@ -257,7 +257,7 @@ class ForkJoinWaitTest {
      */
     @Test
     void aContextUsedFromATaskQueuedOnTheWaitingWorkerIsRefused() throws Exception {
-        Doc peer = new Doc("peer", REVIEW);
+        Doc peer = PEER.doc(REVIEW);
         AtomicReference<CompletableFuture<String>> task = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -355,7 +355,7 @@ class ForkJoinWaitTest {
         EligibilityCheckException error;
         try (ForkJoinPool pool = capped()) {
             StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(DocGraphs.docs(
-                    (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard("remote",
+                    (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(REMOTE_GUARD.value(),
                             (GuardContext<Doc, DocStatus, DocTransition> ctx) -> new CompletableFuture<GuardResult>()
                                     .completeOnTimeout(GuardResult.pass(), 5, TimeUnit.SECONDS))))
                     .state(Doc::status, Doc::setStatus).asyncTimeout(Duration.ofSeconds(10)).build();
@@ -363,7 +363,7 @@ class ForkJoinWaitTest {
                     () -> machine.eligibility(a, SUBMIT)), pool).get(5, TimeUnit.SECONDS);
         }
         assertInstanceOf(RejectedExecutionException.class, error.getCause());
-        assertEquals(Optional.of(new GuardName("remote")), error.guard());
+        assertEquals(Optional.of(REMOTE_GUARD), error.guard());
         assertEquals(Optional.of(DRAFT), error.from());
         assertEquals(DRAFT, a.status());
     }

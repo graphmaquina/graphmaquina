@@ -9,6 +9,15 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.runtime.FlowKeys.HIDDEN_NOTE;
+import static io.github.graphmaquina.runtime.GivenReasons.ROUTE_IT;
+import static io.github.graphmaquina.runtime.Role.CHILD;
+import static io.github.graphmaquina.runtime.Role.PARENT;
+import static io.github.graphmaquina.runtime.Role.REFUSED;
+import static io.github.graphmaquina.runtime.Role.ROOT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -24,7 +33,6 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.CascadeException;
 import io.github.graphmaquina.error.PoisonedUnitOfWorkException;
@@ -50,17 +58,15 @@ import org.junit.jupiter.api.Test;
  */
 class FlowOfFailuresTest {
 
-    private static final FlowKey<String> NOTE = FlowKey.of("note", String.class);
     private static final FlowKey<String> CHILD_NOTE = FlowKey.of("child-note", String.class);
     private static final InstantSource EPOCH = InstantSource.fixed(Instant.EPOCH);
+    private static final String FAILING_NOTE = "written by the failing step";
 
     /** The doc graph, with {@code submit} and {@code publish} decorating those edges. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> docs(
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> submit,
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> publish) {
-        GraphBuilder<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded").statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived");
+        GraphBuilder<Doc, DocStatus, DocTransition> graph = docStates();
         graph = submit.apply(graph.transition(SUBMIT, DRAFT, REVIEW)).endTransition();
         graph = publish.apply(graph.transition(PUBLISH, REVIEW, PUBLISHED)).endTransition();
         return graph.transition(DISCARD, DRAFT, ARCHIVED).endTransition()
@@ -70,24 +76,24 @@ class FlowOfFailuresTest {
 
     @Test
     void aPoisonedStepWhoseFailureItsEdgeExpectsKeepsItsWriteAndItsHop() {
-        Doc root = new Doc("root", DRAFT);
-        Doc refused = new Doc("refused", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
+        Doc refused = REFUSED.doc(DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(NOTE, "written by the failing step");
+                            ctx.flow().put(HIDDEN_NOTE, FAILING_NOTE);
                             try {
                                 ctx.cascadeAll(DOCS, List.of(refused), PUBLISH, CascadePolicy.COLLECT);
                             } catch (CascadeException poisoned) {
                                 // the call is poisoned from here on
                             }
-                            return ActionOutcome.failed("route it");
+                            return ActionOutcome.failed(ROUTE_IT);
                         }).onFailure(DISCARD),
                 UnaryOperator.identity());
         CascadeException thrown = assertThrows(CascadeException.class,
                 () -> StateMachines.from(graph).state(Doc::status, Doc::setStatus).clock(EPOCH).recordTrail().build()
                         .execute(root, SUBMIT));
-        assertEquals(Optional.of("written by the failing step"), thrown.flow().get(NOTE));
+        assertEquals(Optional.of(FAILING_NOTE), thrown.flow().get(HIDDEN_NOTE));
         List<FlowEntry> trail = thrown.flow().trail();
         assertEquals(2, trail.size());
         assertEquals(SUBMIT, assertInstanceOf(FlowEntry.Hop.class, trail.get(0)).hop().transition());
@@ -97,24 +103,24 @@ class FlowOfFailuresTest {
 
     @Test
     void aPoisonedStepThatThrowsAFailureItsEdgeExpectsKeepsItsWriteAndItsHop() {
-        Doc root = new Doc("root", DRAFT);
-        Doc refused = new Doc("refused", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
+        Doc refused = REFUSED.doc(DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(NOTE, "written by the failing step");
+                            ctx.flow().put(HIDDEN_NOTE, FAILING_NOTE);
                             try {
                                 ctx.cascadeAll(DOCS, List.of(refused), PUBLISH, CascadePolicy.COLLECT);
                             } catch (CascadeException poisoned) {
                                 // the call is poisoned from here on
                             }
-                            throw new IllegalArgumentException("route it");
+                            throw new IllegalArgumentException(ROUTE_IT);
                         }).failsOn(IllegalArgumentException.class).onFailure(DISCARD),
                 UnaryOperator.identity());
         CascadeException thrown = assertThrows(CascadeException.class,
                 () -> StateMachines.from(graph).state(Doc::status, Doc::setStatus).clock(EPOCH).recordTrail().build()
                         .execute(root, SUBMIT));
-        assertEquals(Optional.of("written by the failing step"), thrown.flow().get(NOTE));
+        assertEquals(Optional.of(FAILING_NOTE), thrown.flow().get(HIDDEN_NOTE));
         List<FlowEntry> trail = thrown.flow().trail();
         assertEquals(2, trail.size());
         assertEquals(SUBMIT, assertInstanceOf(FlowEntry.Hop.class, trail.get(0)).hop().transition());
@@ -126,20 +132,20 @@ class FlowOfFailuresTest {
     private static GraphDefinition<Doc, DocStatus, DocTransition> collecting(
             Doc root, Doc child, Consumer<TransitionContext<Doc, DocStatus, DocTransition>> poison) {
         return docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == root) {
-                                ctx.flow().put(NOTE, "root");
+                                ctx.flow().put(HIDDEN_NOTE, ROOT.id());
                                 ctx.cascadeAll(DOCS, List.of(child), SUBMIT, CascadePolicy.COLLECT);
                                 return ActionOutcome.ok();
                             }
-                            ctx.flow().put(CHILD_NOTE, "child");
+                            ctx.flow().put(CHILD_NOTE, CHILD.id());
                             try {
                                 poison.accept(ctx);
                             } catch (TransitionAbortedException poisoned) {
                                 // the call is poisoned from here on
                             }
-                            return ActionOutcome.failed("route it");
+                            return ActionOutcome.failed(ROUTE_IT);
                         }).onFailure(DISCARD),
                 UnaryOperator.identity());
     }
@@ -155,15 +161,15 @@ class FlowOfFailuresTest {
 
     @Test
     void aCollectElementPoisonedByAFailureOfTheCallIsRolledBackWithItsWritesAndItsHop() {
-        Doc root = new Doc("root", DRAFT);
-        Doc child = new Doc("child", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
+        Doc child = CHILD.doc(DRAFT);
         Doc grandchild = new Doc("grandchild", DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = collecting(root, child,
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.cascade(DOCS, grandchild, PUBLISH));
         CascadeException thrown = assertThrows(CascadeException.class,
                 () -> StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id)
                         .clock(EPOCH).recordTrail().build().execute(root, SUBMIT));
-        assertEquals(Optional.of("root"), thrown.flow().get(NOTE));
+        assertEquals(Optional.of(ROOT.id()), thrown.flow().get(HIDDEN_NOTE));
         assertEquals(Optional.empty(), thrown.flow().get(CHILD_NOTE));
         assertEquals(List.of("Hop root", "Failed"), described(thrown.flow().trail()));
         assertEquals(List.of(DRAFT, DRAFT, DRAFT), List.of(root.status(), child.status(), grandchild.status()));
@@ -171,8 +177,8 @@ class FlowOfFailuresTest {
 
     @Test
     void aCollectElementPoisonedByAFailureOfNoCallKeepsItsWritesAndItsHop() {
-        Doc root = new Doc("root", DRAFT);
-        Doc child = new Doc("child", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
+        Doc child = CHILD.doc(DRAFT);
         Doc unreadable = new Doc("unreadable", REVIEW);
         IllegalStateException unread = new IllegalStateException("the state cannot be read");
         GraphDefinition<Doc, DocStatus, DocTransition> graph = collecting(root, child,
@@ -185,30 +191,30 @@ class FlowOfFailuresTest {
                     return doc.status();
                 }, Doc::setStatus).identity(Doc::id).clock(EPOCH).recordTrail().build().execute(root, SUBMIT));
         assertSame(unread, thrown.getCause());
-        assertEquals(Optional.of("child"), thrown.flow().get(CHILD_NOTE));
+        assertEquals(Optional.of(CHILD.id()), thrown.flow().get(CHILD_NOTE));
         assertEquals(List.of("Hop root", "Hop child", "Failed"), described(thrown.flow().trail()));
         assertEquals(List.of(DRAFT, DRAFT, REVIEW), List.of(root.status(), child.status(), unreadable.status()));
     }
 
     @Test
     void onlyTheFailureTheCallThrowsCarriesTheCallsFlow() {
-        Doc root = new Doc("root", DRAFT);
-        Doc child = new Doc("child", REVIEW);
+        Doc root = ROOT.doc(DRAFT);
+        Doc child = CHILD.doc(REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(NOTE, "parent");
+                            ctx.flow().put(HIDDEN_NOTE, PARENT.id());
                             ctx.cascadeAll(DOCS, List.of(child), PUBLISH, CascadePolicy.COLLECT);
                             return ActionOutcome.ok();
                         }),
-                (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action("Publish",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(PUBLISH_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.failed("no route")));
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(graph)
                 .state(Doc::status, Doc::setStatus).identity(Doc::id).clock(EPOCH).recordTrail()).build()) {
             CascadeException thrown = assertThrows(CascadeException.class,
                     () -> registry.of(DOCS).execute(root, SUBMIT));
             assertSame(root, thrown.flow().entity().orElseThrow());
-            assertEquals(Optional.of("parent"), thrown.flow().get(NOTE));
+            assertEquals(Optional.of(PARENT.id()), thrown.flow().get(HIDDEN_NOTE));
             UnhandledFailureException nested = assertInstanceOf(UnhandledFailureException.class,
                     thrown.errors().get(0));
             assertSame(FlowView.empty(), nested.flow());
@@ -217,13 +223,13 @@ class FlowOfFailuresTest {
 
     @Test
     void aPoisonedUnitOfWorkExceptionAContextThrewHoldsTheEmptyFlow() {
-        Doc root = new Doc("root", DRAFT);
-        Doc refused = new Doc("refused", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
+        Doc refused = REFUSED.doc(DRAFT);
         List<PoisonedUnitOfWorkException> refusals = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            ctx.flow().put(NOTE, "root");
+                            ctx.flow().put(HIDDEN_NOTE, ROOT.id());
                             try {
                                 ctx.cascadeAll(DOCS, List.of(refused), PUBLISH, CascadePolicy.COLLECT);
                             } catch (CascadeException poisoned) {
@@ -239,7 +245,7 @@ class FlowOfFailuresTest {
                 UnaryOperator.identity());
         CascadeException thrown = assertThrows(CascadeException.class,
                 () -> StateMachines.from(graph).state(Doc::status, Doc::setStatus).build().execute(root, SUBMIT));
-        assertEquals(Optional.of("root"), thrown.flow().get(NOTE));
+        assertEquals(Optional.of(ROOT.id()), thrown.flow().get(HIDDEN_NOTE));
         assertEquals(1, refusals.size());
         assertSame(thrown, refusals.get(0).original());
         assertSame(FlowView.empty(), refusals.get(0).flow());
@@ -247,10 +253,10 @@ class FlowOfFailuresTest {
 
     @Test
     void aCommitSetterThatWritesThroughARetainedContextWritesIntoTheCallsFlow() {
-        Doc root = new Doc("root", DRAFT);
+        Doc root = ROOT.doc(DRAFT);
         List<TransitionContext<Doc, DocStatus, DocTransition>> retained = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action("Submit",
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION.value(),
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             retained.add(ctx);
                             return ActionOutcome.ok();
@@ -258,10 +264,10 @@ class FlowOfFailuresTest {
                 UnaryOperator.identity());
         Outcome<Doc, DocStatus, DocTransition> outcome = StateMachines.from(graph)
                 .state(Doc::status, (Doc doc, DocStatus state) -> {
-                    retained.get(0).flow().put(NOTE, "written by the setter");
+                    retained.get(0).flow().put(HIDDEN_NOTE, "written by the setter");
                     doc.setStatus(state);
                 }).build().execute(root, SUBMIT);
         assertEquals(OutcomeCode.APPLIED, outcome.code());
-        assertEquals(Optional.of("written by the setter"), outcome.flow().get(NOTE));
+        assertEquals(Optional.of("written by the setter"), outcome.flow().get(HIDDEN_NOTE));
     }
 }

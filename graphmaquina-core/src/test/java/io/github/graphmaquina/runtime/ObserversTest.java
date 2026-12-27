@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -124,14 +125,14 @@ class ObserversTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void aNonfatalWarningBackendFailureStillNotifiesTheOtherObservers(boolean checking) {
-        List<String> after = new ArrayList<>();
+        List<CallEvent> after = new ArrayList<>();
         MachineObserver next = new MachineObserver() {
-            @Override public void onStarted(MachineCall call) { after.add("started"); }
+            @Override public void onStarted(MachineCall call) { after.add(CallEvent.STARTED); }
             @Override public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                after.add("completed");
+                after.add(CallEvent.COMPLETED);
             }
             @Override public void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
-                after.add("failed");
+                after.add(CallEvent.FAILED);
             }
         };
         Doc entity = new Doc("1", DRAFT);
@@ -142,7 +143,7 @@ class ObserversTest {
                 .started(call, System.nanoTime());
         observed.completed(ignored(entity));
         observed.failed(new CallFailure(CallPhase.ACTION, StatesWritten.NONE, new IllegalArgumentException("x")));
-        assertEquals(List.of("started", "completed", "failed"), after);
+        assertEquals(List.of(CallEvent.STARTED, CallEvent.COMPLETED, CallEvent.FAILED), after);
         Reentrancy.check(DOCS, entity);
     }
 
@@ -150,9 +151,9 @@ class ObserversTest {
     @ValueSource(booleans = {false, true})
     void aFatalWarningBackendFailurePropagatesAndReleasesTheMarker(boolean checking) {
         AssertionError fatal = new AssertionError("warning backend failed");
-        List<String> after = new ArrayList<>();
+        List<CallEvent> after = new ArrayList<>();
         MachineObserver next = new MachineObserver() {
-            @Override public void onStarted(MachineCall call) { after.add("started"); }
+            @Override public void onStarted(MachineCall call) { after.add(CallEvent.STARTED); }
         };
         Doc entity = new Doc("1", DRAFT);
         MachineCall call = new MachineCall(DOCS, entity,
@@ -166,7 +167,7 @@ class ObserversTest {
 
     @Test
     void anObserverExceptionIsLoggedAsAWarningThatNamesTheObserverTheCallbackAndTheCall() {
-        IllegalStateException boom = new IllegalStateException("metrics down");
+        IllegalStateException boom = new IllegalStateException(METRICS_DOWN);
         RecordingLogger logger = new RecordingLogger();
         List<String> after = new ArrayList<>();
         MachineObserver next = new MachineObserver() {
