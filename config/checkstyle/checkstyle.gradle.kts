@@ -6,7 +6,9 @@
 // sources out of the check and out of its task dependencies.
 val rules: File = buildscript.sourceFile!!.parentFile
 apply<CheckstylePlugin>()
-configure<CheckstyleExtension> { toolVersion = "14.3.0" }
+configure<CheckstyleExtension> {
+    toolVersion = the<VersionCatalogsExtension>().named("libs").findVersion("checkstyle").get().requiredVersion
+}
 the<SourceSetContainer>().configureEach {
     val set: SourceSet = this
     if (set.name == "main" || set.name == "test") {

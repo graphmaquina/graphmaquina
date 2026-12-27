@@ -2,7 +2,7 @@
 <!DOCTYPE module PUBLIC "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
         "https://checkstyle.org/dtds/configuration_1_3.dtd">
 <!--
-    Size and complexity limits for production code (src/main of every module). The limits are a wall: any code over
+    Limits on size, complexity and Strings for production code (src/main of every module). The limits are a wall: any code over
     a limit, new or existing, fails the build before javac runs, with the exact file and line, until the code is
     within the limits.
 
@@ -18,6 +18,14 @@
     Javadoc and explanations are never restricted. A trailing comment on a code line still counts, and so does a line
     that starts with a block comment and is followed by code on the same line.
     Every property not set here keeps its Checkstyle default, for example recordMaximum of JavaNCSS.
+
+    The two rules on Strings forbid a String that stands for a type. A String may be text for people, source or a
+    document being written, or a value at the boundary, on the line where it enters or leaves. A name, a code, a kind,
+    a path or an option has a type of its own (an enum, a record with one "value", a Class, a Path), so that a typo or
+    a swapped pair does not compile. A checker cannot tell a text from a type, so the name has to say it, with its
+    last word: fooText, FOO_TEXT or text. Renaming a type to pass is not a way out, and is what the review of a change
+    has to look for. "spelling" is for a text at the boundary that becomes a type in that method, and "label" for the
+    name that a call of the DSL declares. StringRulesTest, in buildSrc, holds what the rules refuse and admit.
 -->
 <module name="Checker">
     <property name="severity" value="error"/>
@@ -45,6 +53,49 @@
         </module>
         <module name="ClassFanOutComplexity">
             <property name="max" value="30"/>
+        </module>
+        <!--
+            A component, a parameter, a constant, a field or the answer of a method that is a String or holds one,
+            such as a List<String>. The first list holds the words of a text; the second, those that say it only of a
+            value and not of what a method answers. The rest is admitted by its shape, in this order:
+            - the one component "value" of a record, which is how a type is written;
+            - what Maven injects into a mojo;
+            - a public constant with the name of a configuration or of a system property, which Gradle and Java take
+              as text;
+            - a private method, one that overrides another, which is checked where it is declared or belongs to
+              somebody else, and one whose first word says that it writes text;
+            - the inputs and the properties of a Gradle task, which build scripts assign;
+            - "value" in an interface over several types with one;
+            - the name of a FlowKey and of a MemoKey, which are the types of a name that an application chooses.
+        -->
+        <module name="MatchXpath">
+            <property name="id" value="StringAsType"/>
+            <property name="query" value="(//RECORD_COMPONENT_DEF | //PARAMETER_DEF | //VARIABLE_DEF[parent::OBJBLOCK]
+                    | //METHOD_DEF)[./TYPE//IDENT[@text='String']
+                and not(./IDENT[matches(lower-case(tokenize(replace(replace(@text, 'For$', ''),
+                    '([a-z0-9])([A-Z])', '$1_$2'), '_')[last()]), '^(message|reason|otherwise|explanation|text|description|source|label|title|line|remedy|advice|statement|expression|body|declaration)s?$')])
+                and not(not(self::METHOD_DEF) and ./IDENT[matches(lower-case(tokenize(replace(@text,
+                    '([a-z0-9])([A-Z])', '$1_$2'), '_')[last()]), '^(summary|javadoc|documentation|consequence|headline|problem|refusal|conflict|spelling|argument|indent|prefix|suffix|separator|document|content|usage|rule|shape)s?$')])
+                and not(self::RECORD_COMPONENT_DEF and ./IDENT[@text='value'] and count(../RECORD_COMPONENT_DEF) = 1)
+                and not(self::VARIABLE_DEF and not(./MODIFIERS/FINAL)
+                    and ../../EXTENDS_CLAUSE/IDENT[@text='AbstractMojo'])
+                and not(self::VARIABLE_DEF and ./MODIFIERS/LITERAL_PUBLIC
+                    and ./IDENT[matches(@text, '_(CONFIGURATION_NAME|PROPERTY)$')])
+                and not(self::METHOD_DEF and (./MODIFIERS/LITERAL_PRIVATE or ./IDENT[@text='toString']
+                    or ./MODIFIERS/ANNOTATION/IDENT[@text='Override' or @text='Input']
+                    or ./IDENT[matches(@text, '^(describe|render|serialize|explain|quote|escape|print|show|join)([A-Z]\w*)?$')]
+                    or ./MODIFIERS/ABSTRACT and ./TYPE/IDENT[@text='Property']
+                    or ./IDENT[@text='value'] and ../../self::INTERFACE_DEF))
+                and not(./IDENT[@text='name'] and ancestor::CLASS_DEF[1]/IDENT[@text='FlowKey' or @text='MemoKey'])]"/>
+            <message key="matchxpath.match" value="a String here stands for a type: give the name, kind, path or option a type of its own, or, if it is text, a name that says so (config/checkstyle/main.xml)"/>
+        </module>
+        <!-- A literal that decides what the code does is a word of a closed set, which belongs to an enum. -->
+        <module name="MatchXpath">
+            <property name="id" value="StringCompared"/>
+            <property name="query" value="//METHOD_CALL[
+                    ./DOT/IDENT[last()][matches(@text, '^(equals|equalsIgnoreCase|contentEquals|compareTo)$')]
+                    and (./DOT/STRING_LITERAL or ./ELIST/EXPR/STRING_LITERAL)] | //LITERAL_CASE//STRING_LITERAL"/>
+            <message key="matchxpath.match" value="a String literal decides here: compare a constant of an enum or of another type (config/checkstyle/main.xml)"/>
         </module>
     </module>
 </module>

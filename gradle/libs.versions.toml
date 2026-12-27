@@ -1,4 +1,5 @@
 [versions]
+checkstyle = "14.3.0"
 fray   = "0.9.3"
 gson   = "2.13.2"
 junit  = "5.13.4"
@@ -8,6 +9,7 @@ pitest = "1.31.1"
 pitest-junit5 = "1.2.3"
 
 [libraries]
+checkstyle       = { module = "com.puppycrawl.tools:checkstyle", version.ref = "checkstyle" }
 gson             = { module = "com.google.code.gson:gson", version.ref = "gson" }
 junit-bom        = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter    = { module = "org.junit.jupiter:junit-jupiter" }
