@@ -5,6 +5,7 @@ import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -60,7 +61,7 @@ final class CompilationMarkerEmitter {
             "StateGraph Gradle plugin also keeps this source out of the sources jar and the API documentation of its",
             "source set; under Maven, a sources or javadoc plugin may still pick it up from the generated source",
             "root. " + JavaSource.NOTICE_TEXT + "</p>");
-        source.line("@" + ANNOTATION.simpleName() + "(\"" + escaped(compilationId) + "\")");
+        source.annotation(new SpelledName(ANNOTATION.simpleName().value()), "\"" + escaped(compilationId) + "\"");
         source.openHolder(simpleName);
         source.closeType();
         return new GeneratedSource(carrier, source.toString());

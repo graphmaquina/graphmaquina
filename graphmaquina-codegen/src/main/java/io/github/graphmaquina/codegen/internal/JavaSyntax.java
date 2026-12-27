@@ -61,7 +61,16 @@ public final class JavaSyntax {
 
     /** A link of a documentation comment to the type {@code spelled} names where it is written. */
     public static String renderLink(@NonNull SpelledName spelled) {
-        return "{@link " + spelled + "}";
+        return renderLinkTo(spelled.value());
+    }
+
+    /** A link of a documentation comment to the member {@code member} of {@code host}. */
+    public static String renderLink(@NonNull TypeName host, @NonNull MemberName member) {
+        return renderLinkTo(host + "#" + member);
+    }
+
+    private static String renderLinkTo(String expression) {
+        return "{@link " + expression + "}";
     }
 
     /** {@code name} as code of a documentation comment. */
@@ -74,8 +83,9 @@ public final class JavaSyntax {
         return renderCode(name.value());
     }
 
-    private static String renderCode(String text) {
-        return "{@code " + text + "}";
+    /** {@code expression}, any Java that is no single name, as code of a documentation comment. */
+    public static String renderCode(@NonNull String expression) {
+        return "{@code " + expression + "}";
     }
 
     /** The Unicode escape of {@code unit}, which javac reads in any encoding. */

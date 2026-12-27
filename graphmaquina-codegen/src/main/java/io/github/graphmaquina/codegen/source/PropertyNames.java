@@ -16,8 +16,13 @@ import lombok.NonNull;
 public final class PropertyNames {
 
     /** The prefixes JavaBeans gives a reader, each printed as a name spells it. */
-    private enum Prefix {
+    public enum Prefix {
         GET, IS;
+
+        /** The name of the reader of the property whose name, its first letter in upper case, is {@code spelling}. */
+        public MemberName reader(@NonNull String spelling) {
+            return new MemberName(this + spelling);
+        }
 
         @Override
         public String toString() {

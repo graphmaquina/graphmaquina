@@ -5,6 +5,7 @@ import io.github.graphmaquina.codegen.internal.JavaSyntax;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.Collection;
 import java.util.List;
@@ -77,11 +78,16 @@ final class JavaSource {
     }
 
     /**
-     * Writes the use of the annotation {@code type}, qualified, as every name a generated file does not declare
-     * itself, with {@code argumentSources} between its parentheses.
+     * Writes the use of the annotation {@code type}, qualified, as every name a generated file neither declares itself
+     * nor imports, with {@code argumentSources} between its parentheses.
      */
     void annotation(TypeName type, String... argumentSources) {
-        line("@" + type + "(" + String.join(", ", argumentSources) + ")");
+        annotation(SpelledName.of(type), argumentSources);
+    }
+
+    /** Writes the use of the annotation {@code spelled} names in this file, with {@code argumentSources} likewise. */
+    void annotation(SpelledName spelled, String... argumentSources) {
+        line("@" + spelled + "(" + String.join(", ", argumentSources) + ")");
     }
 
     /**

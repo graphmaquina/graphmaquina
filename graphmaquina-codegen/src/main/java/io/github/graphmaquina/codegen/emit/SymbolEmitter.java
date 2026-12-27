@@ -180,6 +180,6 @@ final class SymbolEmitter {
             return "References the " + JavaSyntax.renderCode(property.get().logicalName()) + " property of "
                 + JavaSyntax.renderLink(property.get().declaringType()) + ".";
         }
-        return "References {@link " + symbol.host() + "#" + symbol.member() + "}.";
+        return "References " + JavaSyntax.renderLink(symbol.host(), symbol.member()) + ".";
     }
 }

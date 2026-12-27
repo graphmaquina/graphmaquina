@@ -100,7 +100,7 @@ public final class ExportDeclarations {
                     origin(host));
             }
             index.requireUnobscured(packageName, Subject.Type.REFERENCES_CONTAINER.describeGenerated(
-                Subject.Type.HOST.describe(host.canonicalName()), packageName), writtenNames(host), origin(host));
+                Subject.Type.HOST, host.canonicalName(), packageName), writtenNames(host), origin(host));
             TypeHeader previous = containers.putIfAbsent(container, host);
             if (previous != null) {
                 throw sharedContainer(container, previous, host);

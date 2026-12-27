@@ -21,6 +21,7 @@ import io.github.graphmaquina.symbol.PropertySymbol;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -135,11 +136,12 @@ final class WatchVocabularyEmitter {
         writer.element(RenderedType.of(owner.stateType()), Watch.STATE,
             "the state of the owner in which its peers are watched");
         writer.element(property, Watch.PEERS, "the property of the owner that reads its peers");
-        writer.array(property, Watch.OWNER, eitherOwner("the property of a peer that reads its owner, as an"
-            + " {@code Optional}, empty for a peer without one, or as the owner itself, never null"));
+        writer.array(property, Watch.OWNER, eitherOwner("the property of a peer that reads its owner, as an "
+            + JavaSyntax.renderCode(TypeName.of(Optional.class).simpleName())
+            + ", empty for a peer without one, or as the owner itself, never null"));
         writer.array(MachineVocabularyEmitter.classOf(LookupSymbol.class), Watch.OWNER_LOOKUP,
-            eitherOwner("the exported lookup that finds the owner of a peer, {@code Optional<Owner> name(Peer)}, empty"
-                + " for a peer without one"));
+            eitherOwner("the exported lookup that finds the owner of a peer, "
+                + JavaSyntax.renderCode("Optional<Owner> name(Peer)") + ", empty for a peer without one"));
         writer.element(writer.array(VocabularyAnnotation.WHEN), Watch.RULES,
             "the rules, in order: the first that holds is applied");
         writer.close();

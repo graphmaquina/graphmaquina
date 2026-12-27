@@ -12,6 +12,7 @@ import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.name.TypeParameterName;
@@ -58,6 +59,11 @@ public final class MachineHeaders {
     private static final List<PackageName> VOCABULARY_PACKAGES = List.of(STATEGRAPH_PACKAGE, PackageName.JAVA_LANG);
 
     private MachineHeaders() {
+    }
+
+    /** Says that {@code facade}, a facade or a set that is nested or local, must be top-level, and why. */
+    public static String describeNestedFacade(@NonNull SimpleName facade) {
+        return facade + NESTED_FACADE_STATEMENT;
     }
 
     /** Says that {@code owner} declares {@code peer} twice as its peer. */
@@ -128,7 +134,7 @@ public final class MachineHeaders {
                 .describe(RenderedType.of(transitionHeader.canonicalName()), facade), transitionHeader, packageName,
                 origin);
         index.requireUnobscured(packageName,
-                Subject.Type.VOCABULARY.describeGenerated(Subject.Type.MACHINE.describe(facade), packageName),
+                Subject.Type.VOCABULARY.describeGenerated(Subject.Type.MACHINE, facade, packageName),
                 qualifiedNames(index, List.of(header, stateHeader, transitionHeader)), origin);
         List<TypeHeader> peers = peers(index, header, origin);
         return new Resolved(new GraphDescriptor(header.canonicalName(), header.scope().packageName(), entity.render(),
@@ -201,7 +207,7 @@ public final class MachineHeaders {
             }
         }
         index.requireUnobscured(graph.packageName(), Subject.Type.PAIR_VOCABULARY.describeGenerated(
-                Subject.Type.MACHINE.describe(graph.facade()) + " over " + peer, graph.packageName()),
+                graph.facade(), SpelledName.of(peer), graph.packageName()),
                 qualifiedNames(index, List.of(owner.facade(), peerFacade, owner.state(), owner.transition(),
                         peerState)), graph.origin());
     }
