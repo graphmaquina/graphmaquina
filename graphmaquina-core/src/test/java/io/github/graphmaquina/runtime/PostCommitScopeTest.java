@@ -2,6 +2,9 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.SECOND;
+import static io.github.graphmaquina.runtime.Role.THIRD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -57,8 +60,13 @@ class PostCommitScopeTest {
         }
     }
 
-    private static EntityRef ref(String id) {
-        return new EntityRef(DOCS, id, new Doc(id, DocStatus.DRAFT));
+    private static EntityRef ref(Role role) {
+        return new EntityRef(DOCS, role.id(), role.doc(DocStatus.DRAFT));
+    }
+
+    /** The doc that commits in {@code round}. */
+    private static EntityRef ref(int round) {
+        return new EntityRef(DOCS, round, new Doc("d" + round, DocStatus.DRAFT));
     }
 
     /** Each open scope takes the report; one closed before it does not. Entities compare by key and identity. */
@@ -66,15 +74,15 @@ class PostCommitScopeTest {
     void aCommitReportsToEveryOpenScope() {
         PostCommitScope outer = PostCommitScope.open();
         PostCommitScope inner = PostCommitScope.open();
-        PostCommitScope.report(List.of(ref("d1")));
+        PostCommitScope.report(List.of(ref(FIRST)));
         inner.close();
-        PostCommitScope.report(List.of(ref("d2")));
+        PostCommitScope.report(List.of(ref(SECOND)));
         outer.close();
-        PostCommitScope.report(List.of(ref("d3")));
-        assertEquals(List.of(true, false, true), List.of(inner.movedBelow(ref("d1")), inner.movedBelow(ref("d2")),
-                outer.movedBelow(ref("d2"))));
-        assertEquals(List.of(ref("d1"), ref("d2")), outer.moved());
-        assertFalse(outer.movedBelow(ref("d3")));
+        PostCommitScope.report(List.of(ref(THIRD)));
+        assertEquals(List.of(true, false, true), List.of(inner.movedBelow(ref(FIRST)), inner.movedBelow(ref(SECOND)),
+                outer.movedBelow(ref(SECOND))));
+        assertEquals(List.of(ref(FIRST), ref(SECOND)), outer.moved());
+        assertFalse(outer.movedBelow(ref(THIRD)));
     }
 
     /**
@@ -127,7 +135,7 @@ class PostCommitScopeTest {
         PostCommitScope outer = PostCommitScope.open();
         PostCommitScope inner = PostCommitScope.open();
         inner.closed = true;
-        PostCommitScope.report(List.of(ref("d1")));
+        PostCommitScope.report(List.of(ref(FIRST)));
         assertEquals(List.of(), inner.moved());
         outer.closed = true;
         outer.close();
@@ -135,10 +143,10 @@ class PostCommitScopeTest {
         stale.closed = true;
         PostCommitScope next = PostCommitScope.open();
         PostCommitScope nested = PostCommitScope.open();
-        PostCommitScope.report(List.of(ref("d2")));
+        PostCommitScope.report(List.of(ref(SECOND)));
         nested.close();
         next.close();
-        assertTrue(next.movedBelow(ref("d2")));
+        assertTrue(next.movedBelow(ref(SECOND)));
         assertEquals(List.of(), stale.moved());
         PostCommitScope last = PostCommitScope.open();
         last.close();
@@ -152,14 +160,14 @@ class PostCommitScopeTest {
     void anIdentityThatThrowsAsItIsIndexedFailsOnlyItsOwnLookups() {
         Doc doc = new Doc("t1", DocStatus.DRAFT);
         PostCommitScope scope = PostCommitScope.open();
-        PostCommitScope.report(List.of(new EntityRef(DOCS, new Touchy("t1"), doc), ref("d1")));
+        PostCommitScope.report(List.of(new EntityRef(DOCS, new Touchy("t1"), doc), ref(FIRST)));
         scope.closed = true;
         scope.close();
-        assertTrue(scope.movedBelow(ref("d1")));
-        assertFalse(scope.movedBelow(ref("d2")));
+        assertTrue(scope.movedBelow(ref(FIRST)));
+        assertFalse(scope.movedBelow(ref(SECOND)));
         EntityRef touchy = new EntityRef(DOCS, new Touchy("t1"), doc);
         assertThrows(IllegalStateException.class, () -> scope.movedBelow(touchy));
-        assertFalse(scope.movedBelow(ref("d3")));
+        assertFalse(scope.movedBelow(ref(THIRD)));
     }
 
     /**
@@ -175,10 +183,10 @@ class PostCommitScopeTest {
             for (int round = 0; round < 20; round++) {
                 PostCommitScope outer = PostCommitScope.open();
                 assertThrows(StackOverflowError.class, PostCommitScopeTest::nest);
-                PostCommitScope.report(List.of(ref("d" + round)));
+                PostCommitScope.report(List.of(ref(round)));
                 outer.closed = true;
                 outer.close();
-                assertTrue(outer.movedBelow(ref("d" + round)));
+                assertTrue(outer.movedBelow(ref(round)));
             }
         });
         assertEquals(null, thrown);
@@ -202,11 +210,11 @@ class PostCommitScopeTest {
     void anIdentityInterruptedAsAScopeIndexesItLeavesTheThreadInterrupted() {
         PostCommitScope scope = PostCommitScope.open();
         PostCommitScope.report(List.of(new EntityRef(DOCS, new Interrupting("d1"), new Doc("d1", DocStatus.DRAFT)),
-                ref("d2")));
+                ref(SECOND)));
         scope.close();
-        assertTrue(scope.movedBelow(ref("d2")));
+        assertTrue(scope.movedBelow(ref(SECOND)));
         assertTrue(Thread.interrupted());
-        assertFalse(scope.movedBelow(ref("d3")));
+        assertFalse(scope.movedBelow(ref(THIRD)));
         assertFalse(Thread.interrupted());
     }
 }

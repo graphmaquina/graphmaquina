@@ -23,6 +23,7 @@ import static io.github.graphmaquina.runtime.Role.OTHER;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.Role.SECOND;
 import static io.github.graphmaquina.runtime.Role.THIRD;
+import static io.github.graphmaquina.runtime.Role.UNSET;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -458,7 +459,7 @@ class CallInvariantTest {
                     return ActionOutcome.ok();
                 }, UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity())));
         scenarios.put("null peer state", (Recorder recorder) -> run(recorder,
-                cascading(cascadeTo(new Doc("unset", null)),
+                cascading(cascadeTo(UNSET.doc(null)),
                         UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity())));
         scenarios.put("root identity returns null", (Recorder recorder) -> execute(recorder, plain(), Doc::status,
                 Doc::setStatus, (Doc doc) -> null));

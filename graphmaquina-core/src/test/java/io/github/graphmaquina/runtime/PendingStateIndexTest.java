@@ -102,8 +102,8 @@ class PendingStateIndexTest {
     @Test
     void theSameIdInTwoMachinesIsTwoEntities() {
         UnitOfWork uow = new UnitOfWork(100, Long.MAX_VALUE);
-        EntityRef first = new EntityRef(FIRST, "shared", new Object());
-        EntityRef second = new EntityRef(SECOND, "shared", new Object());
+        EntityRef first = new EntityRef(FIRST, Role.SHARED.id(), new Object());
+        EntityRef second = new EntityRef(SECOND, Role.SHARED.id(), new Object());
         uow.append(hop(first, S.A, S.B));
         assertEquals(Optional.of(S.B), uow.pendingState(first));
         assertEquals(Optional.empty(), uow.pendingState(second));

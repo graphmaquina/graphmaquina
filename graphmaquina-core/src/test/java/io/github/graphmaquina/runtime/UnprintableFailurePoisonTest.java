@@ -183,7 +183,7 @@ class UnprintableFailurePoisonTest {
     void aCollectWithAnUnreadableFailureCommitsNoneOfItsElements() {
         Doc root = ROOT.doc(DRAFT);
         Doc good = new Doc("good", REVIEW);
-        Doc unreadable = new Doc("unreadable", REVIEW);
+        Doc unreadable = Role.UNREADABLE.doc(REVIEW);
         List<Throwable> caught = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 catching((TransitionContext<Doc, DocStatus, DocTransition> ctx) ->

@@ -28,7 +28,19 @@ enum Role {
     /** The entity whose cascade is refused. */
     REFUSED("refused"),
     /** An entity of a cascade that collects failures. */
-    ELEMENT("element");
+    ELEMENT("element"),
+    /** An entity whose state is null. */
+    UNSET("unset"),
+    /** The last of several that one cascade moves. */
+    LAST("last"),
+    /** The entity that joins a collection once its cascade runs. */
+    LATE("late"),
+    /** The entity that a cascade of the child moves. */
+    GRANDCHILD("grandchild"),
+    /** The entity whose state cannot be read. */
+    UNREADABLE("unreadable"),
+    /** Entities of two machines that have one id. */
+    SHARED("shared");
 
     private final String id;
 

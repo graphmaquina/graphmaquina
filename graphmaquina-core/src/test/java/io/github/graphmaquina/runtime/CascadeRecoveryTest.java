@@ -11,6 +11,7 @@ import static io.github.graphmaquina.runtime.Publications.kindOf;
 import static io.github.graphmaquina.runtime.Publications.logged;
 import static io.github.graphmaquina.runtime.Publications.writtenTicket;
 import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.LAST;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.Role.REFUSED;
 import static io.github.graphmaquina.runtime.Role.ROOT;
@@ -850,7 +851,7 @@ class CascadeRecoveryTest {
         for (boolean recoveryCatches : List.of(false, true)) {
             Listing first = new Listing(FIRST.id());
             Listing failing = new Listing("failing");
-            Listing last = new Listing("last");
+            Listing last = new Listing(LAST.id());
             Listing touched = new Listing("touched");
             List<String> seen = new ArrayList<>();
             AtomicReference<CascadeException> aggregate = new AtomicReference<>();

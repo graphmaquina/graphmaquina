@@ -20,8 +20,10 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.runtime.GivenReasons.OTHER_CALL_FAILED;
+import static io.github.graphmaquina.runtime.Role.LAST;
 import static io.github.graphmaquina.runtime.Role.OTHER;
 import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.Role.UNSET;
 import static io.github.graphmaquina.runtime.ThrownNames.causedBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -302,7 +304,7 @@ class PropagationTest {
      */
     @Test
     void aNullPeerStateReachesTheActionAsAnAbortThatCarriesItAndStopsCollectAtOnce() {
-        Doc unset = new Doc("unset", null);
+        Doc unset = UNSET.doc(null);
         AtomicReference<RuntimeException> caught = new AtomicReference<>();
         StateMachine<Doc, DocStatus, DocTransition> single = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
@@ -325,7 +327,7 @@ class PropagationTest {
         assertTrue(error.getMessage().contains("the cascade to Doc/DocStatus failed: "), error.getMessage());
         assertEquals(DRAFT, doc.status());
 
-        Doc last = new Doc("last", REVIEW);
+        Doc last = LAST.doc(REVIEW);
         List<String> published = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> collecting = collectingGraph(unset, last, published);
         Doc root = new Doc("2", DRAFT);
@@ -419,7 +421,7 @@ class PropagationTest {
     /** COLLECT stops at once on a nested failure that is not an abort of the call, as it does on a direct one. */
     @Test
     void collectStopsAtOnceOnANestedFailureThatIsNotAnAbortOfTheCall() {
-        Doc unset = new Doc("unset", null);
+        Doc unset = UNSET.doc(null);
         Doc first = new Doc("p1", REVIEW);
         Doc second = new Doc("p2", REVIEW);
         List<String> ran = new ArrayList<>();

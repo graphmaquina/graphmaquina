@@ -2,6 +2,8 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.runtime.Role.CHILD;
 import static io.github.graphmaquina.runtime.Role.FIRST;
+import static io.github.graphmaquina.runtime.Role.GRANDCHILD;
+import static io.github.graphmaquina.runtime.Role.LAST;
 import static io.github.graphmaquina.runtime.Role.REFUSED;
 import static io.github.graphmaquina.runtime.Role.ROOT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -121,7 +123,7 @@ class CascadeLogPoisonTest {
         MachineKey<Missing, State, Step> missing = MachineKey.of(Missing.class, State.class, Step.class);
         Node first = new Node(FIRST.id(), false, List.of());
         Node refused = new Node(REFUSED.id(), true, List.of());
-        Node last = new Node("last", false, List.of());
+        Node last = new Node(LAST.id(), false, List.of());
         Node root = new Node(ROOT.id(), false, List.of(first, refused, last));
         AssertionError fatal = new AssertionError("the TRACE backend failed");
         List<Error> caught = new ArrayList<>();
@@ -194,7 +196,7 @@ class CascadeLogPoisonTest {
     void anUnpoisonedCollectAbortStaysPoisonedThroughItsRollbackLine(
             @ConvertWith(EnumArgument.class) CollectedAbort scenario) {
         MachineKey<Node, State, Step> key = MachineKey.of(Node.class, State.class, Step.class);
-        Node grandchild = new Node("grandchild", false, List.of());
+        Node grandchild = new Node(GRANDCHILD.id(), false, List.of());
         Node child = new Node(CHILD.id(), false, List.of(grandchild));
         Node root = new Node(ROOT.id(), false, List.of(child));
         AssertionError fatal = new AssertionError("the TRACE backend failed");

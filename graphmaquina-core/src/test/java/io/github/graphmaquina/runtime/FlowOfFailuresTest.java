@@ -15,6 +15,7 @@ import static io.github.graphmaquina.fixtures.FlowSamples.HIDDEN_NOTE;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.GivenReasons.ROUTE_IT;
 import static io.github.graphmaquina.runtime.Role.CHILD;
+import static io.github.graphmaquina.runtime.Role.GRANDCHILD;
 import static io.github.graphmaquina.runtime.Role.PARENT;
 import static io.github.graphmaquina.runtime.Role.REFUSED;
 import static io.github.graphmaquina.runtime.Role.ROOT;
@@ -163,7 +164,7 @@ class FlowOfFailuresTest {
     void aCollectElementPoisonedByAFailureOfTheCallIsRolledBackWithItsWritesAndItsHop() {
         Doc root = ROOT.doc(DRAFT);
         Doc child = CHILD.doc(DRAFT);
-        Doc grandchild = new Doc("grandchild", DRAFT);
+        Doc grandchild = GRANDCHILD.doc(DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = collecting(root, child,
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.cascade(DOCS, grandchild, PUBLISH));
         CascadeException thrown = assertThrows(CascadeException.class,
@@ -179,7 +180,7 @@ class FlowOfFailuresTest {
     void aCollectElementPoisonedByAFailureOfNoCallKeepsItsWritesAndItsHop() {
         Doc root = ROOT.doc(DRAFT);
         Doc child = CHILD.doc(DRAFT);
-        Doc unreadable = new Doc("unreadable", REVIEW);
+        Doc unreadable = Role.UNREADABLE.doc(REVIEW);
         IllegalStateException unread = new IllegalStateException("the state cannot be read");
         GraphDefinition<Doc, DocStatus, DocTransition> graph = collecting(root, child,
                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ctx.cascade(DOCS, unreadable, PUBLISH));
