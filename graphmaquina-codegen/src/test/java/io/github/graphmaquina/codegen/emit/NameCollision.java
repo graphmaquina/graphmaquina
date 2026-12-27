@@ -1,6 +1,7 @@
 package io.github.graphmaquina.codegen.emit;
 
 import io.github.graphmaquina.codegen.fixture.Unnamed;
+import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -11,6 +12,9 @@ import lombok.RequiredArgsConstructor;
 /** The sources of a machine whose vocabulary declares an annotation named like a type of the machine. */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class NameCollision {
+
+    /** The compilation these sources are read in. */
+    static final CompilationId COMPILATION = new CompilationId("unnamed");
 
     /** The machine {@link Unnamed#TICKETS} over a transition enum named {@code annotation}, of the unnamed package. */
     static Map<TypeName, String> ofTickets(SimpleName annotation) {

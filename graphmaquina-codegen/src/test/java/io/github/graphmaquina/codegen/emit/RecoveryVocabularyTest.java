@@ -13,7 +13,6 @@ import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
-import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
@@ -289,10 +288,10 @@ class RecoveryVocabularyTest {
      */
     @Test
     void refusesANameWhoseFirstSegmentTheNestedRecoveryTakesOver() {
-        CompilationId inUnnamed = new CompilationId("unnamed");
-        GenerationModel unnamed = inspect(inUnnamed, NameCollision.ofTickets(new SimpleName("Recovery")));
+        GenerationModel unnamed =
+                inspect(NameCollision.COMPILATION, NameCollision.ofTickets(Fx.RECOVERY.simpleName()));
         CodegenException transition = assertThrows(CodegenException.class,
-                () -> ApiEmitter.emit(unnamed, inUnnamed));
+                () -> ApiEmitter.emit(unnamed, NameCollision.COMPILATION));
         assertEquals(DiagnosticCode.SG603, transition.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Recovery of Tickets: inside it,"
                 + " Recovery means its own nested type TicketsGraph.Recovery", transition.getMessage());

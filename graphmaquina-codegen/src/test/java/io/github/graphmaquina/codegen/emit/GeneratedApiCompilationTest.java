@@ -59,6 +59,13 @@ class GeneratedApiCompilationTest {
     /** The vocabulary generated for {@link Fx#PAGES}. */
     private static final TypeName PAGES_GRAPH = new TypeName("fx.PagesGraph");
 
+    /** An enum that no machine here is over. */
+    private static final TypeName OTHER_STATUS = new TypeName("bad.OtherStatus");
+    private static final String OTHER_STATUS_SOURCE = "package bad; public enum OtherStatus { NEW }";
+    /** A state enum of the unnamed package, named like an annotation of the library. */
+    private static final TypeName TIMEOUT = new TypeName("Timeout");
+    private static final String TIMEOUT_SOURCE = "public enum Timeout { OPEN, EXPIRED }";
+
     @TempDir
     Path directory;
 
@@ -225,7 +232,7 @@ class GeneratedApiCompilationTest {
     void reportsAValueOfAnotherEnumAsAJavacTypeError() {
         List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
         SourceFiles.Compilation compilation = compile(emitted, Map.of(
-                new TypeName("bad.OtherStatus"), "package bad; public enum OtherStatus { NEW }",
+                OTHER_STATUS, OTHER_STATUS_SOURCE,
                 new TypeName("bad.WrongEnum"), """
                     package bad;
                     @fx.DocsGraph.StatePolicy(state = bad.OtherStatus.NEW, otherwise = "another machine's enum")
@@ -512,8 +519,8 @@ class GeneratedApiCompilationTest {
         CompilationId ofTickets = new CompilationId("tickets");
         GenerationModel tickets = inspect(ofTickets, Map.of(
                 Unnamed.DOC, "public class Doc {}",
-                new TypeName("Timeout"), "public enum Timeout { OPEN, EXPIRED }",
-                new TypeName("Transition"), "public enum Transition { EXPIRE }",
+                TIMEOUT, TIMEOUT_SOURCE,
+                new TypeName(Fx.TRANSITION.simpleName().value()), "public enum Transition { EXPIRE }",
                 Unnamed.TICKETS, """
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
@@ -667,8 +674,9 @@ class GeneratedApiCompilationTest {
     @Test
     void refusesANameThatThePairVocabularyOfTheSamePackageObscures() {
         Map<TypeName, String> originals = new LinkedHashMap<>(withPeer());
-        originals.put(new TypeName("DocsPages.Phase"), "package DocsPages; public enum Phase { DRAFT }");
-        originals.put(Fx.DOCS, originals.get(Fx.DOCS).replace("DocStatus", "DocsPages.Phase"));
+        TypeName phase = new TypeName("DocsPages.Phase");
+        originals.put(phase, "package DocsPages; public enum Phase { DRAFT }");
+        originals.put(Fx.DOCS, originals.get(Fx.DOCS).replace("DocStatus", phase.value()));
 
         assertEmissionIsRefusedAtTheDeclaration(new CompilationId("obscured"), originals,
                 "the vocabulary DocsGraph cannot name the state type DocsPages.Phase of fx.Docs: inside it, DocsPages"
@@ -728,7 +736,7 @@ class GeneratedApiCompilationTest {
                         public String id() { return id; }
                     }
                     """,
-                new TypeName("Timeout"), "public enum Timeout { OPEN, EXPIRED }",
+                TIMEOUT, TIMEOUT_SOURCE,
                 new TypeName("Move"), "public enum Move { EXPIRE }",
                 Unnamed.TICKETS, """
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -859,7 +867,7 @@ class GeneratedApiCompilationTest {
             () -> String.valueOf(stateAsIdentifier.codes()));
 
         SourceFiles.Compilation foreignFrom = compile(emitted, Map.of(
-            new TypeName("bad.OtherStatus"), "package bad; public enum OtherStatus { NEW }",
+            OTHER_STATUS, OTHER_STATUS_SOURCE,
             OtherPackages.TYPED_USAGE, typedUsage(Constant.IDENTIFIER, Constant.FOREIGN_STATE)));
         assertFalse(foreignFrom.success());
         assertTrue(foreignFrom.codes().stream().allMatch(JavacCode::isError),

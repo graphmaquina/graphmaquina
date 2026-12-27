@@ -13,7 +13,6 @@ import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
-import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
@@ -181,11 +180,11 @@ class CheckVocabularyTest {
      */
     @Test
     void aNameCheckWouldTakeOverIsAGeneratedNameCollision() {
-        CompilationId compilation = new CompilationId("unnamed");
-        GenerationModel unnamed = inspect(compilation, NameCollision.ofTickets(new SimpleName("Check")));
+        GenerationModel unnamed =
+                inspect(NameCollision.COMPILATION, NameCollision.ofTickets(Fx.CHECK.simpleName()));
 
         CodegenException failure =
-                assertThrows(CodegenException.class, () -> ApiEmitter.emit(unnamed, compilation));
+                assertThrows(CodegenException.class, () -> ApiEmitter.emit(unnamed, NameCollision.COMPILATION));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Check of Tickets: inside it,"
