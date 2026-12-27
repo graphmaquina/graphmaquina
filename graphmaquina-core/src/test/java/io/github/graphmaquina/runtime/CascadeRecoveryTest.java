@@ -6,7 +6,6 @@ import static io.github.graphmaquina.fixtures.RecoveryFixtures.hops;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.unavailable;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.RETRY_ACTION;
-import static io.github.graphmaquina.runtime.Publications.afterWrites;
 import static io.github.graphmaquina.runtime.Publications.kindOf;
 import static io.github.graphmaquina.runtime.Publications.logged;
 import static io.github.graphmaquina.runtime.Publications.writtenTicket;
@@ -196,10 +195,17 @@ class CascadeRecoveryTest {
         };
     }
 
-    /** The listing's id, state and how many times the engine wrote it. */
-    private static String written(Listing listing) {
-        return listing.id + " " + listing.state + afterWrites(listing.stateWrites);
+    /** The state a listing is left in and how many times the engine wrote it. */
+    private record Written(ListingState state, int times) { }
+
+    private static final Written NEVER_WRITTEN = new Written(ListingState.DRAFT, 0);
+
+    private static Written written(Listing listing) {
+        return new Written(listing.state, listing.stateWrites);
     }
+
+    /** How a call ended: a line about the call and its ticket, and what the engine wrote on the listing. */
+    private record End(String endText, Written listing) { }
 
     /**
      * The failed PUBLISH had cascaded GO_LIVE to its listing, which applied, before it failed by returning the kind
@@ -248,7 +254,7 @@ class CascadeRecoveryTest {
                 assertEquals(List.of("READY -SCHEDULE_RETRY-> RETRY_PENDING ACTION schedule retry at depth 0",
                         "DRAFT -SUSPEND-> SUSPENDED ACTION suspend at depth 1"), hops(outcome), scenario);
                 assertEquals("ticket RETRY_PENDING after 1 write(s)", writtenTicket(ticket), scenario);
-                assertEquals("l1 SUSPENDED after 1 write(s)", written(listing), scenario);
+                assertEquals(new Written(ListingState.SUSPENDED, 1), written(listing), scenario);
                 assertEquals(List.of(GO_LIVE_ACTION, SUSPEND_ACTION, SUSPENDED_HOOK), listing.calls, scenario);
             }
         }
@@ -300,7 +306,7 @@ class CascadeRecoveryTest {
     void aPeersRoutedFailureIsProvisionalAndShowsItsKindToTheParent() {
         Map<String, Function<TransitionContext<Ticket, TicketState, TicketChange>, ActionOutcome>> parents =
                 parentActions();
-        List<String> ends = new ArrayList<>();
+        List<End> ends = new ArrayList<>();
         for (Map.Entry<String, Function<TransitionContext<Ticket, TicketState, TicketChange>, ActionOutcome>> parent
                 : parents.entrySet()) {
             Listing listing = new Listing("l1");
@@ -321,20 +327,19 @@ class CascadeRecoveryTest {
                 } catch (TransitionAbortedException error) {
                     end = withCause(error);
                 }
-                ends.add(parent.getKey() + ": saw " + seen + "; " + end + "; " + writtenTicket(ticket) + "; "
-                        + written(listing));
+                ends.add(new End(parent.getKey() + ": saw " + seen + "; " + end + "; " + writtenTicket(ticket),
+                        written(listing)));
             }
         }
         String saw = "saw [FAILURE_ROUTED SUSPEND to SUSPENDED, kind Rejected, 0 record(s)]";
         assertEquals(List.of(
-                "the parent applies: " + saw + "; APPLIED [READY -PUBLISH-> PUBLISHED ACTION publish at depth 0,"
-                        + " DRAFT -SUSPEND-> SUSPENDED ACTION suspend at depth 1]; ticket PUBLISHED after 1 write(s);"
-                        + " l1 SUSPENDED after 1 write(s)",
-                "the parent recovers: " + saw + "; FAILURE_ROUTED [READY -SCHEDULE_RETRY-> RETRY_PENDING ACTION"
-                        + " schedule retry at depth 0]; ticket RETRY_PENDING after 1 write(s); l1 DRAFT after 0"
-                        + " write(s)",
-                "the parent aborts: " + saw + "; TransitionAbortedException caused by IllegalStateException; ticket"
-                        + " READY after 0 write(s); l1 DRAFT after 0 write(s)"), ends);
+                new End("the parent applies: " + saw + "; APPLIED [READY -PUBLISH-> PUBLISHED ACTION publish at depth"
+                        + " 0, DRAFT -SUSPEND-> SUSPENDED ACTION suspend at depth 1]; ticket PUBLISHED after 1"
+                        + " write(s)", new Written(ListingState.SUSPENDED, 1)),
+                new End("the parent recovers: " + saw + "; FAILURE_ROUTED [READY -SCHEDULE_RETRY-> RETRY_PENDING"
+                        + " ACTION schedule retry at depth 0]; ticket RETRY_PENDING after 1 write(s)", NEVER_WRITTEN),
+                new End("the parent aborts: " + saw + "; TransitionAbortedException caused by IllegalStateException;"
+                        + " ticket READY after 0 write(s)", NEVER_WRITTEN)), ends);
     }
 
     /**
@@ -355,8 +360,8 @@ class CascadeRecoveryTest {
         thenFails.put("throws the failsOn type", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
             throw new InvalidResponseException("unreadable answer");
         });
-        List<String> ends = new ArrayList<>();
-        List<String> expected = new ArrayList<>();
+        List<End> ends = new ArrayList<>();
+        List<End> expected = new ArrayList<>();
         for (Map.Entry<String, Function<TransitionContext<Ticket, TicketState, TicketChange>, ActionOutcome>> then
                 : thenFails.entrySet()) {
             Listing listing = new Listing("l1");
@@ -384,11 +389,11 @@ class CascadeRecoveryTest {
                 Ticket ticket = new Ticket("t1");
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
-                ends.add(then.getKey() + ": " + (error == caught.get() ? "the abort PUBLISH caught" : error)
-                        + causedBy(error.getCause()) + ", calls " + ticket.calls
-                        + "; " + writtenTicket(ticket) + "; " + written(listing));
-                expected.add(then.getKey() + ": the abort PUBLISH caught caused by IllegalStateException, calls"
-                        + " [publish]; ticket READY after 0 write(s); l1 DRAFT after 0 write(s)");
+                ends.add(new End(then.getKey() + ": "
+                        + (error == caught.get() ? "the abort PUBLISH caught" : error) + causedBy(error.getCause())
+                        + ", calls " + ticket.calls + "; " + writtenTicket(ticket), written(listing)));
+                expected.add(new End(then.getKey() + ": the abort PUBLISH caught caused by IllegalStateException,"
+                        + " calls [publish]; ticket READY after 0 write(s)", NEVER_WRITTEN));
             }
         }
         assertEquals(expected, ends);
@@ -408,8 +413,8 @@ class CascadeRecoveryTest {
         declarations.put("a rule", (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
                 .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                         IllegalStateException.class));
-        List<String> ends = new ArrayList<>();
-        List<String> expected = new ArrayList<>();
+        List<End> ends = new ArrayList<>();
+        List<End> expected = new ArrayList<>();
         for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> declaration
                 : declarations.entrySet()) {
             Listing listing = new Listing("l1");
@@ -439,12 +444,12 @@ class CascadeRecoveryTest {
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
                 assertInstanceOf(TransitionAbortedException.class, poison.get(), declaration.getKey());
-                ends.add(declaration.getKey() + ": " + (error == poison.get() ? "the poison" : "a new abort")
+                ends.add(new End(declaration.getKey() + ": " + (error == poison.get() ? "the poison" : "a new abort")
                         + ", cause is the thrown exception " + (error.getCause() == cancelled)
                         + ", message names it " + error.getMessage().contains("cancelled by the adapter")
-                        + ", calls " + ticket.calls + "; " + writtenTicket(ticket) + "; " + written(listing));
-                expected.add(declaration.getKey() + ": a new abort, cause is the thrown exception true, message"
-                        + " names it true, calls [publish]; ticket READY after 0 write(s); l1 DRAFT after 0 write(s)");
+                        + ", calls " + ticket.calls + "; " + writtenTicket(ticket), written(listing)));
+                expected.add(new End(declaration.getKey() + ": a new abort, cause is the thrown exception true, message"
+                        + " names it true, calls [publish]; ticket READY after 0 write(s)", NEVER_WRITTEN));
             }
         }
         assertEquals(expected, ends);
@@ -502,8 +507,8 @@ class CascadeRecoveryTest {
                             cascadeAndCatch(ctx, listingRef.get(), caught);
                             return new CompletableFuture<ActionOutcome>();
                         }).timeout(Duration.ofMillis(50)));
-        List<String> ends = new ArrayList<>();
-        List<String> expected = new ArrayList<>();
+        List<End> ends = new ArrayList<>();
+        List<End> expected = new ArrayList<>();
         for (Map.Entry<String, UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>>> ending
                 : endings.entrySet()) {
             caught.set(null);
@@ -517,12 +522,13 @@ class CascadeRecoveryTest {
             try (MachineRegistry registry = registry(ticketGraph, failingListings(), 10)) {
                 Ticket ticket = new Ticket("t1");
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                        () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH), ending.getKey());
-                ends.add(ending.getKey() + ": the poison " + (error == caught.get()) + ", calls " + ticket.calls + "; "
-                        + writtenTicket(ticket) + "; " + written(listing)
-                        + "; journal " + ActionEnd.of(error.journal()));
-                expected.add(ending.getKey() + ": the poison true, calls [publish]; ticket READY after 0 write(s);"
-                        + " l1 DRAFT after 0 write(s); journal [publish THREW, go live THREW]");
+                        () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH),
+                        ending.getKey());
+                ends.add(new End(ending.getKey() + ": the poison " + (error == caught.get()) + ", calls " + ticket.calls
+                        + "; " + writtenTicket(ticket) + "; journal " + ActionEnd.of(error.journal()),
+                        written(listing)));
+                expected.add(new End(ending.getKey() + ": the poison true, calls [publish]; ticket READY after 0"
+                        + " write(s); journal [publish THREW, go live THREW]", NEVER_WRITTEN));
             }
         }
         assertEquals(expected, ends);
@@ -550,8 +556,8 @@ class CascadeRecoveryTest {
             assertInstanceOf(TransitionAbortedException.class, caught.get());
             assertSame(caught.get(), error);
             assertEquals(logged(PUBLISH_ACTION, RETRY_ACTION), ticket.calls);
-            assertEquals("ticket READY after 0 write(s); l1 DRAFT after 0 write(s)",
-                    writtenTicket(ticket) + "; " + written(listing));
+            assertEquals(new End("ticket READY after 0 write(s)", NEVER_WRITTEN),
+                    new End(writtenTicket(ticket), written(listing)));
             assertEquals(List.of(ActionEnd.failed(PUBLISH_ACTION), ActionEnd.threw(RETRY_ACTION),
                     ActionEnd.threw(GO_LIVE_ACTION)), ActionEnd.of(error.journal()));
         }
@@ -723,8 +729,8 @@ class CascadeRecoveryTest {
         recoveries.put("catches it and succeeds", (TransitionAbortedException failure) -> ActionOutcome.ok());
         recoveries.put("catches it and fails", (TransitionAbortedException failure) ->
                 ActionOutcome.failed(PublicationFailures.Rejected.class, "retry refused"));
-        List<String> ends = new ArrayList<>();
-        List<String> expected = new ArrayList<>();
+        List<End> ends = new ArrayList<>();
+        List<End> expected = new ArrayList<>();
         for (Map.Entry<String, Function<TransitionAbortedException, ActionOutcome>> recovery
                 : recoveries.entrySet()) {
             Listing listing = new Listing("l1");
@@ -753,11 +759,11 @@ class CascadeRecoveryTest {
                 Ticket ticket = new Ticket("t1");
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
-                ends.add(recovery.getKey() + ": " + (error == received.get() ? "the cascade's abort" : error)
-                        + causedBy(error.getCause()) + ", calls " + ticket.calls
-                        + "; " + writtenTicket(ticket) + "; " + written(listing));
-                expected.add(recovery.getKey() + ": the cascade's abort caused by IllegalStateException, calls"
-                        + " [publish, schedule retry]; ticket READY after 0 write(s); l1 DRAFT after 0 write(s)");
+                ends.add(new End(recovery.getKey() + ": "
+                        + (error == received.get() ? "the cascade's abort" : error) + causedBy(error.getCause())
+                        + ", calls " + ticket.calls + "; " + writtenTicket(ticket), written(listing)));
+                expected.add(new End(recovery.getKey() + ": the cascade's abort caused by IllegalStateException,"
+                        + " calls [publish, schedule retry]; ticket READY after 0 write(s)", NEVER_WRITTEN));
             }
         }
         assertEquals(expected, ends);
@@ -799,8 +805,8 @@ class CascadeRecoveryTest {
             assertEquals(List.of(GO_LIVE_ACTION), listing.calls);
             assertEquals(List.of(), deeper.calls);
             assertEquals("ticket READY after 0 write(s)", writtenTicket(ticket));
-            assertEquals("l1 DRAFT after 0 write(s)", written(listing));
-            assertEquals("l2 DRAFT after 0 write(s)", written(deeper));
+            assertEquals(NEVER_WRITTEN, written(listing));
+            assertEquals(NEVER_WRITTEN, written(deeper));
         }
     }
 
@@ -877,8 +883,7 @@ class CascadeRecoveryTest {
                 assertEquals(List.of("first SUSPENDED", "failing DRAFT", "last SUSPENDED", "touched DRAFT"), seen,
                         scenario);
                 assertEquals("ticket READY after 0 write(s)", writtenTicket(ticket), scenario);
-                assertEquals(List.of("first DRAFT after 0 write(s)", "failing DRAFT after 0 write(s)",
-                                "last DRAFT after 0 write(s)", "touched DRAFT after 0 write(s)"),
+                assertEquals(Collections.nCopies(4, NEVER_WRITTEN),
                         List.of(written(first), written(failing), written(last), written(touched)), scenario);
                 assertEquals(List.of(SUSPEND_ACTION), first.calls, scenario);
                 assertEquals(List.of(GO_LIVE_ACTION), touched.calls, scenario);
@@ -927,8 +932,8 @@ class CascadeRecoveryTest {
                     "DRAFT -GO_LIVE-> LIVE ACTION go live at depth 1",
                     "DRAFT -SUSPEND-> SUSPENDED ACTION suspend at depth 1"), hops(outcome));
             assertEquals("ticket RETRY_PENDING after 1 write(s)", writtenTicket(ticket));
-            assertEquals("accepted LIVE after 1 write(s)", written(accepted));
-            assertEquals("refused SUSPENDED after 1 write(s)", written(refused));
+            assertEquals(new Written(ListingState.LIVE, 1), written(accepted));
+            assertEquals(new Written(ListingState.SUSPENDED, 1), written(refused));
             assertEquals(List.of(GO_LIVE_ACTION, WENT_LIVE_HOOK), accepted.calls);
             assertEquals(List.of(GO_LIVE_ACTION, SUSPEND_ACTION, SUSPENDED_HOOK), refused.calls);
         }
