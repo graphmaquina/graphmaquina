@@ -57,6 +57,7 @@ class EligibilityParityTest {
     private static final GuardName A = new GuardName("a");
     private static final GuardName B = new GuardName("b");
     private static final GuardName C = new GuardName("c");
+    private static final GuardName NEEDS_NOTE = new GuardName("needsNote");
     private static final GuardName D = new GuardName("d");
 
     /** What the guard c rejects with. */
@@ -147,7 +148,7 @@ class EligibilityParityTest {
     /** SUBMIT with a guard that rejects unless the input is a String. */
     private static UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> needsNote() {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("needsNote", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                .guard(NEEDS_NOTE.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         ctx.input(String.class).map((String note) -> GuardResult.pass())
                                 .orElseGet(() -> GuardResult.reject("a note is required")));
     }
@@ -177,14 +178,14 @@ class EligibilityParityTest {
         StateMachine<Doc, DocStatus, DocTransition> note = registered(docs(needsNote()));
         return Stream.of(
                 question("first synchronous guard rejects", first, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, A.value(), "no a")),
+                        Refusal.byGuard(DRAFT, SUBMIT, A, "no a")),
                 question("last synchronous guard rejects", last, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, C.value(), NO_C)),
+                        Refusal.byGuard(DRAFT, SUBMIT, C, NO_C)),
                 question("every guard passes", allPass, DRAFT, SUBMIT, Optional.empty()),
                 question("asynchronous guard rejects", registered(docs(remoteRejects())), DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, REMOTE_GUARD.value(), "remote said no")),
+                        Refusal.byGuard(DRAFT, SUBMIT, REMOTE_GUARD, "remote said no")),
                 questionWith("input present", note, "urgent", Optional.empty()),
-                question("input absent", note, DRAFT, SUBMIT, Refusal.byGuard(DRAFT, SUBMIT, "needsNote",
+                question("input absent", note, DRAFT, SUBMIT, Refusal.byGuard(DRAFT, SUBMIT, NEEDS_NOTE,
                         "a note is required")));
     }
 
@@ -197,7 +198,7 @@ class EligibilityParityTest {
                 question("standalone terminal state with no policy", bare, ARCHIVED, SUBMIT,
                         Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, "terminal state ARCHIVED accepts no transitions")),
                 question("standalone guard rejects", rejecting, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, B.value(), "no b")));
+                        Refusal.byGuard(DRAFT, SUBMIT, B, "no b")));
     }
 
     @ParameterizedTest(name = "{0}")

@@ -35,6 +35,8 @@ class RuntimeNullBoundariesTest {
             .transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).endTransition()
             .transition(DocTransition.ARCHIVE, DocStatus.PUBLISHED, DocStatus.ARCHIVED).endTransition()
             .build();
+    /** What an operation on an entity says of a null one. */
+    private static final String NULL_ENTITY = "entity is marked non-null but is null";
 
     static Stream<Arguments> entries() {
         StateMachine<Doc, DocStatus, DocTransition> machine =
@@ -45,7 +47,7 @@ class RuntimeNullBoundariesTest {
                 Arguments.of("setter", (Executable) () -> StateMachines.from(GRAPH).state(Doc::status, null)),
                 Arguments.of("identity", (Executable) () -> StateMachines.from(GRAPH).identity(null)),
                 Arguments.of("timeout", (Executable) () -> StateMachines.from(GRAPH).asyncTimeout(null)),
-                Arguments.of("entity is marked non-null but is null", (Executable) () ->
+                Arguments.of(NULL_ENTITY, (Executable) () ->
                         machine.execute(null, DocTransition.SUBMIT)),
                 Arguments.of("transition is marked non-null but is null", (Executable) () ->
                         machine.execute(new Doc("1", DocStatus.DRAFT), null)),
@@ -58,16 +60,16 @@ class RuntimeNullBoundariesTest {
                 Arguments.of("observer", (Executable) () -> MachineRegistry.builder().observer(null)),
                 Arguments.of("facade", (Executable) () -> StateMachines.from(GRAPH).as(null)),
                 Arguments.of("call is marked non-null but is null", (Executable) () -> machine.supplyAsync(null)),
-                Arguments.of("entity is marked non-null but is null", (Executable) () ->
+                Arguments.of(NULL_ENTITY, (Executable) () ->
                         machine.async().execute(null, DocTransition.SUBMIT)),
                 Arguments.of("transition is marked non-null but is null", (Executable) () ->
                         machine.async().execute(new Doc("1", DocStatus.DRAFT), null)),
                 Arguments.of("input is marked non-null but is null", (Executable) () ->
                         machine.async().execute(new Doc("1", DocStatus.DRAFT), DocTransition.SUBMIT, null)),
-                Arguments.of("entity is marked non-null but is null", (Executable) () ->
+                Arguments.of(NULL_ENTITY, (Executable) () ->
                         machine.async().reevaluate(null)),
-                Arguments.of("entity is marked non-null but is null", (Executable) () -> machine.advance(null)),
-                Arguments.of("entity is marked non-null but is null", (Executable) () ->
+                Arguments.of(NULL_ENTITY, (Executable) () -> machine.advance(null)),
+                Arguments.of(NULL_ENTITY, (Executable) () ->
                         machine.async().advance(null)));
     }
 

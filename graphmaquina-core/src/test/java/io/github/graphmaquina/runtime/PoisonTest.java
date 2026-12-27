@@ -127,6 +127,11 @@ class PoisonTest {
         };
     }
 
+    /** What the root caught and how often PUBLISH ran, as the end of a call reports them. */
+    private String caughtAndRan(AtomicReference<Throwable> caught) {
+        return ", caught " + caught.get() + ", publish ran " + publish.calls.size();
+    }
+
     /** The peer's action throws an Error, which the engine never routes; the parent catches it and returns ok. */
     @Test
     void aNestedErrorPoisonsTheTransactionEvenWhenTheParentCatchesIt() {
@@ -398,8 +403,7 @@ class PoisonTest {
             } catch (TransitionAbortedException error) {
                 end = error.getClass().getSimpleName() + " (" + error.getMessage() + ")";
             }
-            ends.add(cascade.getKey() + ": " + end + ", caught " + caught.get() + ", publish ran "
-                    + publish.calls.size()
+            ends.add(cascade.getKey() + ": " + end + caughtAndRan(caught)
                     + ", " + doc.status() + ", " + peer.status());
             expected.add(cascade.getKey() + ": APPLIED, caught java.lang.IllegalArgumentException: transition must"
                     + " belong to io.github.graphmaquina.fixtures.DocTransition: PACK, publish ran 0, REVIEW, REVIEW");
@@ -420,8 +424,8 @@ class PoisonTest {
             publish.calls.clear();
             Doc doc = new Doc("1", DRAFT);
             Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
-            ends.add(policy + ": root " + outcome.status().name() + ", caught " + caught.get()
-                    + ", publish ran " + publish.calls.size() + ", doc " + doc.status() + ", peer " + peer.status());
+            ends.add(policy + ": root " + outcome.status().name() + caughtAndRan(caught) + ", doc " + doc.status()
+                    + ", peer " + peer.status());
         }
         assertEquals(List.of(
                 "FAIL_FAST: root APPLIED, caught java.lang.NullPointerException: peers contains a null element,"
@@ -472,7 +476,7 @@ class PoisonTest {
                     end = error.getClass().getSimpleName();
                 }
                 String label = failure.getClass().getSimpleName() + ", " + cascade.getKey();
-                ends.add(label + ": " + end + ", caught " + caught.get() + ", publish ran " + publish.calls.size()
+                ends.add(label + ": " + end + caughtAndRan(caught)
                         + ", " + doc.status());
                 expected.add(label + ": APPLIED, caught " + failure + ", publish ran 0, REVIEW");
             }
@@ -594,8 +598,7 @@ class PoisonTest {
             } catch (StateMachineException error) {
                 end = error.getClass().getSimpleName() + " (" + error.getMessage() + ")";
             }
-            ends.add(cascade.getKey() + ": " + end + ", caught " + caught.get() + ", publish ran "
-                    + publish.calls.size() + ", " + doc.status() + ", " + peer.status());
+            ends.add(cascade.getKey() + ": " + end + caughtAndRan(caught) + ", " + doc.status() + ", " + peer.status());
             expected.add(cascade.getKey() + ": APPLIED, caught java.lang.IllegalArgumentException: transition must"
                     + " belong to io.github.graphmaquina.fixtures.DocTransition: PACK, publish ran 0, REVIEW, REVIEW");
         }
