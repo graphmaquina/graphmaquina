@@ -20,6 +20,9 @@ class LineDiffTest {
 
     private static final String OMITTED = "more diff lines omitted";
 
+    /** A text that holds, as a line of its own, what a diff says of a missing final line feed. */
+    private static final String LITERAL_MARKER = "a\n\\ No newline at end of file\n";
+
     // --- the premise of this task: one change prints a window, not the document ----------------------
 
     @Test
@@ -156,23 +159,17 @@ class LineDiffTest {
 
     @Test
     void aLiteralMarkerLineDoesNotHideAnExpectedMissingFinalLineFeed() {
-        String literal = "a\n\\ No newline at end of file\n";
-
-        assertFalse(LineDiff.render(literal, "a").isEmpty());
+        assertFalse(LineDiff.render(LITERAL_MARKER, "a").isEmpty());
     }
 
     @Test
     void aLiteralMarkerLineDoesNotHideAnActualMissingFinalLineFeed() {
-        String literal = "a\n\\ No newline at end of file\n";
-
-        assertFalse(LineDiff.render("a", literal).isEmpty());
+        assertFalse(LineDiff.render("a", LITERAL_MARKER).isEmpty());
     }
 
     @Test
     void identicalLiteralMarkerLinesRenderNothing() {
-        String literal = "a\n\\ No newline at end of file\n";
-
-        assertEquals("", LineDiff.render(literal, literal));
+        assertEquals("", LineDiff.render(LITERAL_MARKER, LITERAL_MARKER));
     }
 
     @Test

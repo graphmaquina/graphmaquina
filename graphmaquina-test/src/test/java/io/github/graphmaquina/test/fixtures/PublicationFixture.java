@@ -1,5 +1,7 @@
 package io.github.graphmaquina.test.fixtures;
 
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PUBLISH_ACTION;
+
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
@@ -88,7 +90,7 @@ public final class PublicationFixture {
             TransitionAction<Ticket, TicketState, TicketChange> action) {
         TransitionBuilder<Ticket, TicketState, TicketChange> publish = states()
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
-                .action("publish", action);
+                .action(PUBLISH_ACTION.value(), action);
         return remainingEdges(rules(publish).endTransition());
     }
 
@@ -97,7 +99,7 @@ public final class PublicationFixture {
             AsyncTransitionAction<Ticket, TicketState, TicketChange> action) {
         TransitionBuilder<Ticket, TicketState, TicketChange> publish = states()
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
-                .asyncAction("publish", action);
+                .asyncAction(PUBLISH_ACTION.value(), action);
         return remainingEdges(rules(publish).endTransition());
     }
 

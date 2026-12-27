@@ -1,6 +1,10 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PAID_GUARD;
+import static io.github.graphmaquina.test.fixtures.Policy.FINISH_ONLY;
+import static io.github.graphmaquina.test.fixtures.Policy.PREPARE_FIRST;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -12,7 +16,6 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
-import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.ChoiceEligibilityAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -39,8 +42,6 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class ChoiceEligibilityAssertionsTest {
 
-    private static final String CONTEXT = "choice eligibility";
-
     // --- the variant -------------------------------------------------------------------------------
 
     @Test
@@ -53,7 +54,7 @@ class ChoiceEligibilityAssertionsTest {
     void anotherCandidateIsNotTheOneChosen() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(chosen()).chose(Id.PREPARE)),
-                CONTEXT, "chosen", Id.PREPARE, Id.FINISH,
+                Context.CHOICE_ELIGIBILITY, Property.CHOSEN, Id.PREPARE, Id.FINISH,
                 "choice eligibility: chosen expected <PREPARE> but was <FINISH>");
     }
 
@@ -61,7 +62,7 @@ class ChoiceEligibilityAssertionsTest {
     void anAnswerThatAdmittedNoneChoseNothing() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(noneAdmitted()).chose(Id.FINISH)),
-                CONTEXT, "variant", "Chosen", "NoneAdmitted",
+                Context.CHOICE_ELIGIBILITY, Property.VARIANT, Variant.CHOSEN.text(), Variant.NONE_ADMITTED.text(),
                 "choice eligibility: variant expected <Chosen> but was <NoneAdmitted>");
     }
 
@@ -75,7 +76,7 @@ class ChoiceEligibilityAssertionsTest {
     void aChosenAnswerAdmittedOne() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(chosen()).admittedNone()),
-                CONTEXT, "variant", "NoneAdmitted", "Chosen",
+                Context.CHOICE_ELIGIBILITY, Property.VARIANT, Variant.NONE_ADMITTED.text(), Variant.CHOSEN.text(),
                 "choice eligibility: variant expected <NoneAdmitted> but was <Chosen>");
     }
 
@@ -92,10 +93,12 @@ class ChoiceEligibilityAssertionsTest {
     void anotherStateIsNotTheStateTheCheckRead() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(chosen()).from(State.NEW)),
-                CONTEXT, "from", State.NEW, State.READY, "choice eligibility: from expected <NEW> but was <READY>");
+                Context.CHOICE_ELIGIBILITY, Property.FROM, State.NEW, State.READY,
+                "choice eligibility: from expected <NEW> but was <READY>");
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(noneAdmitted()).from(State.DONE)),
-                CONTEXT, "from", State.DONE, State.READY, "choice eligibility: from expected <DONE> but was <READY>");
+                Context.CHOICE_ELIGIBILITY, Property.FROM, State.DONE, State.READY,
+                "choice eligibility: from expected <DONE> but was <READY>");
     }
 
     // --- the refusals ------------------------------------------------------------------------------
@@ -103,7 +106,7 @@ class ChoiceEligibilityAssertionsTest {
     @Test
     void theRefusalsOfAChosenAnswerAreThoseBeforeItsCandidate() {
         ChoiceEligibilityAssert.assertThat(chosen()).rejections().single()
-                .hasNoTransition().hasReason("finish only").transition(Id.PREPARE);
+                .hasNoTransition().hasReason(FINISH_ONLY.text()).transition(Id.PREPARE);
         ChoiceEligibilityAssert.assertThat(firstChosen()).rejections().hasSize(0);
     }
 
@@ -111,22 +114,24 @@ class ChoiceEligibilityAssertionsTest {
     void theRefusalsOfAChosenAnswerAreNamedAfterItsRejectedComponent() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(chosen()).rejections().hasSize(2)),
-                CONTEXT + ".rejected", "size", 2, 1, "choice eligibility.rejected: size expected <2> but was <1>");
+                Context.CHOICE_ELIGIBILITY.then(".rejected"), Property.SIZE, 2, 1,
+                "choice eligibility.rejected: size expected <2> but was <1>");
     }
 
     @Test
     void theRefusalsOfAnAnswerThatAdmittedNoneAreEveryCandidates() {
         ChoiceEligibilityAssert.assertThat(noneAdmitted()).rejections().hasSize(2).atIndex(0)
-                .isRejectedByGuardNamed(new GuardName("paid")).hasReason("not paid").transition(Id.FINISH);
+                .isRejectedByGuardNamed(PAID_GUARD).hasReason(Reason.NOT_PAID.text()).transition(Id.FINISH);
         ChoiceEligibilityAssert.assertThat(noneAdmitted()).rejections().atIndex(1)
-                .hasNoTransition().hasReason("finish only").transition(Id.RECOVER);
+                .hasNoTransition().hasReason(FINISH_ONLY.text()).transition(Id.RECOVER);
     }
 
     @Test
     void theRefusalsOfAnAnswerThatAdmittedNoneAreNamedAfterItsRejectionsComponent() {
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> ChoiceEligibilityAssert.assertThat(noneAdmitted()).rejections().single()),
-                CONTEXT + ".rejections", "size", 1, 2, "choice eligibility.rejections: size expected <1> but was <2>");
+                Context.CHOICE_ELIGIBILITY.then(Part.REJECTIONS), Property.SIZE, 1, 2,
+                "choice eligibility.rejections: size expected <1> but was <2>");
     }
 
     @Test
@@ -143,7 +148,7 @@ class ChoiceEligibilityAssertionsTest {
         ChoiceEligibilityAssert<Entity, State, Id> view = GraphAssertions.assertThat(answer);
         view.chose(Id.FINISH).from(State.READY);
         assertFailure(assertThrows(GraphAssertionError.class, () -> GraphAssertions.assertThat(answer).admittedNone()),
-                CONTEXT, "variant", "NoneAdmitted", "Chosen");
+                Context.CHOICE_ELIGIBILITY, Property.VARIANT, Variant.NONE_ADMITTED.text(), Variant.CHOSEN.text());
     }
 
     // --- null subjects and null expectations -------------------------------------------------------
@@ -151,21 +156,22 @@ class ChoiceEligibilityAssertionsTest {
     @ParameterizedTest
     @MethodSource("expectationsWithTheirNullSubjectFailure")
     void aNullSubjectFailsAsAnAssertionOnTheFirstExpectation(
-            Consumer<ChoiceEligibilityAssert<Entity, State, Id>> expectation, String property, Object expected) {
+            Consumer<ChoiceEligibilityAssert<Entity, State, Id>> expectation, Property property, Object expected) {
         ChoiceEligibility<Entity, State, Id> none = null;
         ChoiceEligibilityAssert<Entity, State, Id> view = ChoiceEligibilityAssert.assertThat(none);
         assertFailure(assertThrows(GraphAssertionError.class, () -> expectation.accept(view)),
-                CONTEXT, property, expected, null);
+                Context.CHOICE_ELIGIBILITY, property, expected, null);
     }
 
     static Stream<Arguments> expectationsWithTheirNullSubjectFailure() {
         return Stream.of(
                 Arguments.of(named("chose", (ChoiceEligibilityAssert<Entity, State, Id> view) ->
-                        view.chose(Id.FINISH)), "variant", "Chosen"),
-                Arguments.of(named("admittedNone", ChoiceEligibilityAssert::admittedNone), "variant", "NoneAdmitted"),
+                        view.chose(Id.FINISH)), Property.VARIANT, Variant.CHOSEN.text()),
+                Arguments.of(named("admittedNone", ChoiceEligibilityAssert::admittedNone), Property.VARIANT,
+                        Variant.NONE_ADMITTED.text()),
                 Arguments.of(named("from", (ChoiceEligibilityAssert<Entity, State, Id> view) ->
-                        view.from(State.NEW)), "from", State.NEW),
-                Arguments.of(named("rejections", ChoiceEligibilityAssert::rejections), "rejections",
+                        view.from(State.NEW)), Property.FROM, State.NEW),
+                Arguments.of(named("rejections", ChoiceEligibilityAssert::rejections), new Property("rejections"),
                         "an answer to read"));
     }
 
@@ -181,20 +187,20 @@ class ChoiceEligibilityAssertionsTest {
 
     @Test
     void anAnswerOfTheEngineNamesTheFirstAdmittedCandidateAndTheRefusalsBeforeIt() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         GraphAssertions.assertThat(engine().chooseEligibility(entity, List.of(Id.FINISH, Id.PREPARE)))
                 .chose(Id.PREPARE).from(State.NEW)
-                .rejections().single().hasNoTransition().hasReason("prepare first").transition(Id.FINISH);
+                .rejections().single().hasNoTransition().hasReason(PREPARE_FIRST.text()).transition(Id.FINISH);
     }
 
     @Test
     void anAnswerOfTheEngineThatAdmitsNoneListsEveryRefusalInOrder() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         ChoiceEligibilityAssert<Entity, State, Id> view =
                 GraphAssertions.assertThat(engine().chooseEligibility(entity, List.of(Id.FINISH, Id.RECOVER)));
         view.admittedNone().from(State.READY).rejections().hasSize(2).atIndex(0)
-                .isRejectedByGuardNamed(new GuardName("paid")).hasReason("not paid").transition(Id.FINISH);
-        view.rejections().atIndex(1).hasNoTransition().hasReason("finish only").transition(Id.RECOVER);
+                .isRejectedByGuardNamed(PAID_GUARD).hasReason(Reason.NOT_PAID.text()).transition(Id.FINISH);
+        view.rejections().atIndex(1).hasNoTransition().hasReason(FINISH_ONLY.text()).transition(Id.RECOVER);
     }
 
     // --- fixtures ----------------------------------------------------------------------------------
@@ -202,13 +208,13 @@ class ChoiceEligibilityAssertionsTest {
     private static StateMachine<Entity, State, Id> engine() {
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(TestDomain.KEY)
                 .initial(State.NEW).terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "prepare first")
-                .statePolicy(State.READY, "finish only")
+                .statePolicy(State.NEW, PREPARE_FIRST.text())
+                .statePolicy(State.READY, FINISH_ONLY.text())
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE)
-                    .guard("paid", (GuardContext<Entity, State, Id> context) ->
-                            GuardResult.reject("not paid"))
+                    .guard(PAID_GUARD.value(), (GuardContext<Entity, State, Id> context) ->
+                            GuardResult.reject(Reason.NOT_PAID.text()))
                     .endTransition()
                 .build();
         return StateMachines.from(graph).state(Entity::state, Entity::setState).build();
@@ -221,24 +227,25 @@ class ChoiceEligibilityAssertionsTest {
 
     /** {@code FINISH} chosen from {@code READY}, once {@code PREPARE}, which no edge keys there, was refused. */
     private static ChoiceEligibility<Entity, State, Id> chosen() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         return new ChoiceEligibility.Chosen<>(entity, State.READY, Id.FINISH, List.of(
-                new Eligibility.Ineligible<>(entity, State.READY, Id.PREPARE, "finish only",
+                new Eligibility.Ineligible<>(entity, State.READY, Id.PREPARE, FINISH_ONLY.text(),
                         RejectionKind.NO_TRANSITION, Optional.empty())));
     }
 
     /** {@code PREPARE} chosen from {@code NEW}, as the first candidate. */
     private static ChoiceEligibility<Entity, State, Id> firstChosen() {
-        return new ChoiceEligibility.Chosen<>(new Entity("e", State.NEW), State.NEW, Id.PREPARE, List.of());
+        return new ChoiceEligibility.Chosen<>(entity(State.NEW), State.NEW, Id.PREPARE, List.of());
     }
 
     /** From {@code READY}, the guard {@code paid} refused {@code FINISH} and no edge keys {@code RECOVER}. */
     private static ChoiceEligibility<Entity, State, Id> noneAdmitted() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         return new ChoiceEligibility.NoneAdmitted<>(entity, State.READY, List.of(
-                new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, "not paid", RejectionKind.GUARD,
-                        Optional.of(new GuardName("paid"))),
-                new Eligibility.Ineligible<>(entity, State.READY, Id.RECOVER, "finish only",
+                new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, Reason.NOT_PAID.text(),
+                        RejectionKind.GUARD,
+                        Optional.of(PAID_GUARD)),
+                new Eligibility.Ineligible<>(entity, State.READY, Id.RECOVER, FINISH_ONLY.text(),
                         RejectionKind.NO_TRANSITION, Optional.empty())));
     }
 }

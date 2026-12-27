@@ -1,5 +1,7 @@
 package consumer;
 
+import static io.github.graphmaquina.test.fixtures.CallbackNames.OPEN_GUARD;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import io.github.graphmaquina.api.AutomaticStep;
@@ -9,7 +11,6 @@ import io.github.graphmaquina.api.IgnoreReason;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.RejectionKind;
-import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -26,7 +27,7 @@ import org.junit.jupiter.api.Test;
  */
 class AutomaticStepsParityTest {
 
-    private static final Entity ENTITY = new Entity("e", State.READY);
+    private static final Entity ENTITY = entity(State.READY);
 
     private static Outcome.Applied<Entity, State, Id> applied(List<Reaction> reactions, AutomaticStep... steps) {
         return new Outcome.Applied<>(ENTITY, State.NEW, Id.PREPARE, State.READY, List.of(), reactions, List.of(),
@@ -34,15 +35,15 @@ class AutomaticStepsParityTest {
     }
 
     private static Outcome.Failed<Entity, State, Id> failed() {
-        return new Outcome.Failed<>(ENTITY, State.READY, Id.FINISH, State.DONE, Id.RECOVER, State.FAILED, "boom",
-                Optional.empty(), List.of(), List.of());
+        return new Outcome.Failed<>(ENTITY, State.READY, Id.FINISH, State.DONE, Id.RECOVER, State.FAILED,
+                Reason.BOOM.text(), Optional.empty(), List.of(), List.of());
     }
 
     /** An attempt whose only candidate, FINISH, was refused by its guard {@code open}. */
     private static Outcome.Ignored<Entity, State, Id> blocked() {
         return new Outcome.Ignored<>(ENTITY, State.READY, IgnoreReason.NO_CANDIDATE_ADMITTED,
                 List.of(new Eligibility.Ineligible<>(ENTITY, State.READY, Id.FINISH, "not yet", RejectionKind.GUARD,
-                        Optional.of(new GuardName("open")))));
+                        Optional.of(OPEN_GUARD))));
     }
 
     private static AutomaticStep.Done done(Outcome<?, ?, ?> outcome) {

@@ -1,5 +1,10 @@
 package io.github.graphmaquina.test.fixtures;
 
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
+
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.GraphDefinition;
@@ -45,6 +50,11 @@ public final class TestDomain {
 
     private TestDomain() { }
 
+    /** The entity of a test that needs only one, in {@code state}; two of them have the same id. */
+    public static Entity entity(State state) {
+        return new Entity("e", state);
+    }
+
     public static GraphDefinition<Entity, State, Id> graph(Duration timeout) {
         return graph(timeout, ctx -> CompletableFuture.completedFuture(ActionOutcome.ok()));
     }
@@ -53,15 +63,15 @@ public final class TestDomain {
             Duration timeout, AsyncTransitionAction<Entity, State, Id> action) {
         return StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "prepare first")
-                .statePolicy(State.READY, "finish only")
+                .statePolicy(State.NEW, Policy.PREPARE_FIRST.text())
+                .statePolicy(State.READY, Policy.FINISH_ONLY.text())
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
-                .transition(Id.PREPARE, State.NEW, State.READY).asyncAction("prepare", action)
-                    .guard("first", ctx -> GuardResult.pass())
-                    .guard("second", ctx -> GuardResult.pass())
+                .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(PREPARE_ACTION.value(), action)
+                    .guard(FIRST_GUARD.value(), ctx -> GuardResult.pass())
+                    .guard(SECOND_GUARD.value(), ctx -> GuardResult.pass())
                     .timeout(timeout).onFailure(Id.RECOVER).failsOn(IOException.class)
-                    .afterCommit("audit", entity -> { })
+                    .afterCommit(AUDIT_HOOK.value(), entity -> { })
                     .endTransition()
                 .build();
     }

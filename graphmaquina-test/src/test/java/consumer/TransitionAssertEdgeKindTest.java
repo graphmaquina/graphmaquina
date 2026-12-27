@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
  */
 class TransitionAssertEdgeKindTest {
 
-    private static final String GRAPH = Entity.class.getName() + "/" + State.class.getName();
+    private static final Context GRAPH = Context.TEST_DOMAIN;
 
     private static GraphDefinition<Entity, State, Id> graph() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW).terminal(State.DONE).terminal(State.FAILED)
@@ -45,8 +45,8 @@ class TransitionAssertEdgeKindTest {
         TransitionAssert<Entity, State, Id> gate = GraphAssert.assertThat(graph()).transition(State.READY, Id.RECOVER);
 
         assertSame(gate, gate.isGate());
-        assertFailure(assertThrows(GraphAssertionError.class, gate::isExternal), GRAPH + " READY -RECOVER->",
-                "external", Boolean.TRUE, Boolean.FALSE);
+        assertFailure(assertThrows(GraphAssertionError.class, gate::isExternal), GRAPH.then(" READY -RECOVER->"),
+                Property.EXTERNAL, Boolean.TRUE, Boolean.FALSE);
     }
 
     @Test
@@ -55,26 +55,26 @@ class TransitionAssertEdgeKindTest {
                 GraphAssert.assertThat(graph()).transition(State.READY, Id.ABANDON);
 
         assertSame(external, external.isExternal());
-        assertFailure(assertThrows(GraphAssertionError.class, external::isGate), GRAPH + " READY -ABANDON->",
-                "gate", Boolean.TRUE, Boolean.FALSE);
+        assertFailure(assertThrows(GraphAssertionError.class, external::isGate), GRAPH.then(" READY -ABANDON->"),
+                Property.GATE, Boolean.TRUE, Boolean.FALSE);
     }
 
     @Test
     void anOrdinaryEdgeIsNeither() {
         TransitionAssert<Entity, State, Id> edge = GraphAssert.assertThat(graph()).transition(State.NEW, Id.PREPARE);
 
-        assertFailure(assertThrows(GraphAssertionError.class, edge::isGate), GRAPH + " NEW -PREPARE->",
-                "gate", Boolean.TRUE, Boolean.FALSE);
-        assertFailure(assertThrows(GraphAssertionError.class, edge::isExternal), GRAPH + " NEW -PREPARE->",
-                "external", Boolean.TRUE, Boolean.FALSE);
+        assertFailure(assertThrows(GraphAssertionError.class, edge::isGate), GRAPH.then(Part.PREPARE_EDGE),
+                Property.GATE, Boolean.TRUE, Boolean.FALSE);
+        assertFailure(assertThrows(GraphAssertionError.class, edge::isExternal), GRAPH.then(Part.PREPARE_EDGE),
+                Property.EXTERNAL, Boolean.TRUE, Boolean.FALSE);
     }
 
     @Test
     void aSnapshotRecordsTheMarksOnlyWhereTheGraphDeclaresThem() {
         Map<SnapshotPath, String> fields = GraphSnapshot.capture(graph()).fieldTexts();
 
-        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/RECOVER/gate")));
-        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/ABANDON/external")));
+        assertEquals(SnapshotChanges.TRUE, fields.get(new SnapshotPath("/transitions/READY/RECOVER/gate")));
+        assertEquals(SnapshotChanges.TRUE, fields.get(new SnapshotPath("/transitions/READY/ABANDON/external")));
         assertFalse(fields.containsKey(new SnapshotPath("/transitions/READY/RECOVER/external")));
         assertFalse(fields.containsKey(new SnapshotPath("/transitions/READY/ABANDON/gate")));
         assertFalse(fields.containsKey(new SnapshotPath("/transitions/NEW/PREPARE/gate")));

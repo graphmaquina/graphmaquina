@@ -60,11 +60,17 @@ public final class Parcels {
     /** Put by the action of {@code SHIP}, first. */
     public static final FlowKey<String> TRACKING = FlowKey.of("tracking", String.class);
 
+    /** The value of {@link #TRACKING}. */
+    public static final String TRACKING_NUMBER = "T-1";
+
     /** Put by the action of {@code SHIP}, second. */
     public static final FlowKey<Integer> WEIGHT = FlowKey.of("weight", Integer.class);
 
     /** Put by the action of {@code HOLD} before it throws. */
     public static final FlowKey<String> NOTE = FlowKey.of("note", String.class);
+
+    /** The value of {@link #NOTE}. */
+    public static final String HELD_BY = "customs";
 
     public static final GraphDefinition<Parcel, Spot, Move> GRAPH = StateGraph.define(PARCELS)
             .initial(Spot.PACKED)
@@ -73,7 +79,7 @@ public final class Parcels {
             .statePolicy(Spot.SHIPPED, "deliver or hold the parcel")
             .transition(Move.SHIP, Spot.PACKED, Spot.SHIPPED)
                 .action("label", (TransitionContext<Parcel, Spot, Move> ctx) -> {
-                    ctx.flow().put(TRACKING, "T-1");
+                    ctx.flow().put(TRACKING, TRACKING_NUMBER);
                     ctx.flow().put(WEIGHT, 3);
                     return ActionOutcome.ok();
                 })
@@ -83,7 +89,7 @@ public final class Parcels {
                 .endTransition()
             .transition(Move.HOLD, Spot.SHIPPED, Spot.HELD)
                 .action("inspect", (TransitionContext<Parcel, Spot, Move> ctx) -> {
-                    ctx.flow().put(NOTE, "customs");
+                    ctx.flow().put(NOTE, HELD_BY);
                     throw new IllegalStateException("customs closed");
                 })
                 .endTransition()

@@ -1,6 +1,9 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.UNDECLARED_ACTION;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -29,6 +32,7 @@ import io.github.graphmaquina.test.OutcomeAssert;
 import io.github.graphmaquina.test.TransitionRecordAssert;
 import io.github.graphmaquina.test.TransitionRecordsAssert;
 import io.github.graphmaquina.test.TypedRecordsAssert;
+import io.github.graphmaquina.test.fixtures.EntityId;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -51,15 +55,20 @@ import org.junit.jupiter.api.Test;
  */
 class RecordAssertionsTest {
 
+    private static final ActionName FLIP_ACTION = new ActionName("flip");
+    private static final ActionName STICK_TAG = new ActionName("StickTag");
+    private static final ActionName SEAL_BOX = new ActionName("SealBox");
+    private static final ActionName DROP_BOX = new ActionName("DropBox");
+
     // --- the premise of this task: identity, not equality, selects a subject ------------------------
 
     @Test
     void recordSelectionKeepsEntityIdentityAndDepth() {
-        Entity entity = new Entity("same-id", State.READY);
-        Entity other = new Entity("same-id", State.READY);
+        Entity entity = new Entity(EntityId.SAME.text(), State.READY);
+        Entity other = new Entity(EntityId.SAME.text(), State.READY);
         List<TransitionRecord<?, ?, ?>> records = List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY,
-                        TransitionKind.ACTION, Optional.of(new ActionName("prepare")), 1));
+                        TransitionKind.ACTION, Optional.of(PREPARE_ACTION), 1));
         TransitionRecordsAssert.assertThat(records).forEntity(TestDomain.KEY, entity).single()
                 .from(State.NEW).hasTransition(Id.PREPARE).to(State.READY).hasDepth(1);
         assertThrows(GraphAssertionError.class,
@@ -70,27 +79,27 @@ class RecordAssertionsTest {
 
     @Test
     void sizeIsReadOffTheWholeList() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(
                 List.of(hop(entity, State.NEW, State.READY, 0), hop(entity, State.READY, State.DONE, 0)));
         assertSame(view, view.hasSize(2));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(1)),
-                "transition records", "size", 1, 2);
+                Context.TRANSITION_RECORDS, Property.SIZE, 1, 2);
     }
 
     @Test
     void anEmptyListSatisfiesOnlyIsEmpty() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecordsAssert empty = TransitionRecordsAssert.assertThat(List.of());
         assertSame(empty, empty.isEmpty());
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(List.of(hop(entity, State.NEW, State.READY, 0))).isEmpty()),
-                "transition records", "size", 0, 1);
+                Context.TRANSITION_RECORDS, Property.SIZE, 0, 1);
     }
 
     @Test
     void containsExactlyKeepsOrderAndMultiplicity() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<TransitionRecord<?, ?, ?>> twice = List.of(
                 hop(entity, State.NEW, State.READY, 0), hop(entity, State.NEW, State.READY, 0));
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(twice);
@@ -98,39 +107,39 @@ class RecordAssertionsTest {
                 hop(entity, State.NEW, State.READY, 0), hop(entity, State.NEW, State.READY, 0))));
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.containsExactly(List.of(hop(entity, State.NEW, State.READY, 0)))),
-                "transition records", "size", 1, 2);
+                Context.TRANSITION_RECORDS, Property.SIZE, 1, 2);
     }
 
     @Test
     void containsExactlyRejectsTheReverseOrder() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<TransitionRecord<?, ?, ?>> forwards = List.of(
                 hop(entity, State.NEW, State.READY, 0), hop(entity, State.READY, State.DONE, 1));
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(forwards).containsExactly(List.of(
                         hop(entity, State.READY, State.DONE, 1), hop(entity, State.NEW, State.READY, 0)))),
-                "transition records[0]", "from", State.READY, State.NEW);
+                Context.TRANSITION_RECORDS.then("[0]"), Property.FROM, State.READY, State.NEW);
     }
 
     @Test
     void containsExactlyComparesEntitiesByReferenceNotByEquality() {
-        Other other = new Other("o");
-        Other twin = new Other("o");
+        Other other = new Other(EntityId.STRANGER.text());
+        Other twin = new Other(EntityId.STRANGER.text());
         assertEquals(other, twin);
         assertNotSame(other, twin);
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(List.of(foreign(other)));
         assertSame(view, view.containsExactly(List.of(foreign(other))));
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> view.containsExactly(List.of(foreign(twin))));
-        assertEquals("transition records[0]", error.context().value());
-        assertEquals("entity", error.property().label());
+        assertEquals(Context.TRANSITION_RECORDS.then("[0]").text(), error.context().value());
+        assertEquals(Property.ENTITY.text(), error.property().label());
         assertSame(twin, error.expected());
         assertSame(other, error.actual());
     }
 
     @Test
     void aKeyThatEqualsTheRecordsKeyMatchesEvenAsAFreshInstance() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         MachineKey<Entity, State, Id> sameValue = MachineKey.of(Entity.class, State.class, Id.class);
         assertEquals(TestDomain.KEY, sameValue);
         assertNotSame(TestDomain.KEY, sameValue);
@@ -138,52 +147,52 @@ class RecordAssertionsTest {
         TransitionRecordsAssert.assertThat(records).forEntity(sameValue, entity).single().from(State.NEW);
         TransitionRecordsAssert.assertThat(records).containsExactly(List.of(
                 new TransitionRecord<>(sameValue, entity, State.NEW, Id.PREPARE, State.READY,
-                        TransitionKind.ACTION, Optional.of(new ActionName("prepare")), 0)));
+                        TransitionKind.ACTION, Optional.of(PREPARE_ACTION), 0)));
         JournalAssert.assertThat(List.of(entry(entity, ActionStatus.OK)))
-                .hasEntry(sameValue, entity, State.NEW, Id.PREPARE, State.READY, new ActionName("prepare"), 1,
+                .hasEntry(sameValue, entity, State.NEW, Id.PREPARE, State.READY, PREPARE_ACTION, 1,
                         ActionStatus.OK);
     }
 
     @Test
     void containsExactlyReportsEveryFieldItCompares() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecord<Entity, State, Id> mine = hop(entity, State.NEW, State.READY, 0);
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(List.of(mine));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.containsExactly(List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.DONE,
-                        TransitionKind.ACTION, Optional.of(new ActionName("prepare")), 0)))),
-                "transition records[0]", "to", State.DONE, State.READY);
+                        TransitionKind.ACTION, Optional.of(PREPARE_ACTION), 0)))),
+                Context.TRANSITION_RECORDS.then("[0]"), Property.TO, State.DONE, State.READY);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.containsExactly(List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY,
-                        TransitionKind.MOVE, Optional.of(new ActionName("prepare")), 0)))),
-                "transition records[0]", "kind", TransitionKind.MOVE, TransitionKind.ACTION);
+                        TransitionKind.MOVE, Optional.of(PREPARE_ACTION), 0)))),
+                Context.TRANSITION_RECORDS.then("[0]"), Property.KIND, TransitionKind.MOVE, TransitionKind.ACTION);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.containsExactly(List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY,
                         TransitionKind.ACTION, Optional.empty(), 0)))),
-                "transition records[0]", "action", Optional.empty(), Optional.of(new ActionName("prepare")));
+                Context.TRANSITION_RECORDS.then("[0]"), Property.ACTION, Optional.empty(), Optional.of(PREPARE_ACTION));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.containsExactly(List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY,
-                        TransitionKind.ACTION, Optional.of(new ActionName("prepare")), 3)))),
-                "transition records[0]", "depth", 3, 0);
+                        TransitionKind.ACTION, Optional.of(PREPARE_ACTION), 3)))),
+                Context.TRANSITION_RECORDS.then("[0]"), Property.DEPTH, 3, 0);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.containsExactly(List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.FINISH, State.READY,
-                        TransitionKind.ACTION, Optional.of(new ActionName("prepare")), 0)))),
-                "transition records[0]", "transition", Id.FINISH, Id.PREPARE);
+                        TransitionKind.ACTION, Optional.of(PREPARE_ACTION), 0)))),
+                Context.TRANSITION_RECORDS.then("[0]"), Property.TRANSITION, Id.FINISH, Id.PREPARE);
     }
 
     @Test
     void containsExactlyComparesTheMachineKey() {
-        Entity entity = new Entity("e", State.NEW);
-        Other other = new Other("o");
+        Entity entity = entity(State.NEW);
+        Other other = new Other(EntityId.STRANGER.text());
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(List.of(foreign(other)))
                         .containsExactly(List.of(hop(entity, State.NEW, State.READY, 0)))),
-                "transition records[0]", "key", TestDomain.KEY, OTHERS);
+                Context.TRANSITION_RECORDS.then("[0]"), Property.KEY, TestDomain.KEY, OTHERS);
     }
 
     @Test
     void theViewCopiesTheListItWasGiven() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<TransitionRecord<?, ?, ?>> mutable = new ArrayList<>();
         mutable.add(hop(entity, State.NEW, State.READY, 0));
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(mutable);
@@ -197,8 +206,8 @@ class RecordAssertionsTest {
 
     @Test
     void selectionSkipsRecordsOfAnotherMachine() {
-        Entity entity = new Entity("e", State.NEW);
-        Other other = new Other("o");
+        Entity entity = entity(State.NEW);
+        Other other = new Other(EntityId.STRANGER.text());
         List<TransitionRecord<?, ?, ?>> mixed = List.of(foreign(other), hop(entity, State.NEW, State.READY, 0));
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(mixed);
         view.hasSize(2);
@@ -208,7 +217,7 @@ class RecordAssertionsTest {
 
     @Test
     void selectionSeparatesTwoMachinesOverTheSameEntityInstance() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<TransitionRecord<?, ?, ?>> both = List.of(
                 hop(entity, State.NEW, State.READY, 0),
                 new TransitionRecord<>(SHELVES, entity, Shelf.OUT, Stow.PUT_AWAY, Shelf.IN,
@@ -220,8 +229,8 @@ class RecordAssertionsTest {
 
     @Test
     void selectionIsByReferenceNotByEquality() {
-        Other other = new Other("o");
-        Other twin = new Other("o");
+        Other other = new Other(EntityId.STRANGER.text());
+        Other twin = new Other(EntityId.STRANGER.text());
         assertEquals(other, twin);
         assertNotSame(other, twin);
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(List.of(foreign(other)));
@@ -231,19 +240,19 @@ class RecordAssertionsTest {
 
     @Test
     void anEntityWithNoRecordsSelectsAnEmptyViewRatherThanFailing() {
-        Entity entity = new Entity("e", State.NEW);
-        Entity absent = new Entity("absent", State.NEW);
+        Entity entity = entity(State.NEW);
+        Entity absent = new Entity(EntityId.ABSENT.text(), State.NEW);
         TypedRecordsAssert<Entity, State, Id> selected = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 0)))
                 .forEntity(TestDomain.KEY, absent);
         assertSame(selected, selected.hasSize(0));
         assertFailure(assertThrows(GraphAssertionError.class, selected::single),
-                "transition records for " + TestDomain.KEY, "size", 1, 0);
+                Context.TRANSITION_RECORDS.forKey(TestDomain.KEY), Property.SIZE, 1, 0);
     }
 
     @Test
     void selectionKeepsDuplicatesAndTheirOrder() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TypedRecordsAssert<Entity, State, Id> selected = TransitionRecordsAssert.assertThat(List.of(
                         hop(entity, State.NEW, State.READY, 0),
                         hop(entity, State.NEW, State.READY, 0),
@@ -254,24 +263,24 @@ class RecordAssertionsTest {
         selected.atIndex(1).hasDepth(0);
         selected.atIndex(2).hasDepth(1).from(State.READY).to(State.DONE);
         assertFailure(assertThrows(GraphAssertionError.class, selected::single),
-                "transition records for " + TestDomain.KEY, "size", 1, 3);
+                Context.TRANSITION_RECORDS.forKey(TestDomain.KEY), Property.SIZE, 1, 3);
     }
 
     @Test
     void anIndexBeyondTheSelectionFailsAsAnAssertion() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TypedRecordsAssert<Entity, State, Id> selected = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 0)))
                 .forEntity(TestDomain.KEY, entity);
         assertFailure(assertThrows(GraphAssertionError.class, () -> selected.atIndex(1)),
-                "transition records for " + TestDomain.KEY, "index 1 present", true, false);
+                Context.TRANSITION_RECORDS.forKey(TestDomain.KEY), Property.INDEX_1_PRESENT, true, false);
         assertFailure(assertThrows(GraphAssertionError.class, () -> selected.hasSize(2)),
-                "transition records for " + TestDomain.KEY, "size", 2, 1);
+                Context.TRANSITION_RECORDS.forKey(TestDomain.KEY), Property.SIZE, 2, 1);
     }
 
     @Test
     void aNegativeIndexIsAnArgumentError() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TypedRecordsAssert<Entity, State, Id> selected = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 0)))
                 .forEntity(TestDomain.KEY, entity);
@@ -282,51 +291,50 @@ class RecordAssertionsTest {
 
     @Test
     void everyFieldOfARecordIsReadable() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecordAssert<Entity, State, Id> view = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 2)))
                 .forEntity(TestDomain.KEY, entity).single();
-        String where = "transition records for " + TestDomain.KEY + "[0]";
+        Context where = Context.TRANSITION_RECORDS.forKey(TestDomain.KEY).then("[0]");
         assertSame(view, view.from(State.NEW).hasTransition(Id.PREPARE).to(State.READY)
-                .hasKind(TransitionKind.ACTION).hasActionNamed(new ActionName("prepare")).hasDepth(2));
+                .hasKind(TransitionKind.ACTION).hasActionNamed(PREPARE_ACTION).hasDepth(2));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.from(State.READY)),
-                where, "from", State.READY, State.NEW);
+                where, Property.FROM, State.READY, State.NEW);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.to(State.DONE)),
-                where, "to", State.DONE, State.READY);
+                where, Property.TO, State.DONE, State.READY);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasKind(TransitionKind.MOVE)),
-                where, "kind", TransitionKind.MOVE, TransitionKind.ACTION);
-        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasActionNamed(new ActionName("audit"))),
-                where, "action", Optional.of(new ActionName("audit")), Optional.of(new ActionName("prepare")));
+                where, Property.KIND, TransitionKind.MOVE, TransitionKind.ACTION);
+        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasActionNamed(UNDECLARED_ACTION)),
+                where, Property.ACTION, Optional.of(UNDECLARED_ACTION), Optional.of(PREPARE_ACTION));
         assertFailure(assertThrows(GraphAssertionError.class, view::hasNoAction),
-                where, "action", Optional.empty(), Optional.of(new ActionName("prepare")));
+                where, Property.ACTION, Optional.empty(), Optional.of(PREPARE_ACTION));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasDepth(0)),
-                where, "depth", 0, 2);
+                where, Property.DEPTH, 0, 2);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasTransition(Id.FINISH)),
-                where, "transition", Id.FINISH, Id.PREPARE);
+                where, Property.TRANSITION, Id.FINISH, Id.PREPARE);
     }
 
     @Test
     void aHopWithoutAnActionSatisfiesOnlyHasNoAction() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecordAssert<Entity, State, Id> view = TransitionRecordsAssert
                 .assertThat(List.of(new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.RECOVER,
                         State.FAILED, TransitionKind.MOVE, Optional.empty(), 1)))
                 .forEntity(TestDomain.KEY, entity).single();
-        String where = "transition records for " + TestDomain.KEY + "[0]";
+        Context where = Context.TRANSITION_RECORDS.forKey(TestDomain.KEY).then("[0]");
         assertSame(view, view.hasNoAction().hasTransition(Id.RECOVER).hasKind(TransitionKind.MOVE));
-        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasActionNamed(new ActionName("prepare"))),
-                where, "action", Optional.of(new ActionName("prepare")), Optional.empty());
+        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasActionNamed(PREPARE_ACTION)),
+                where, Property.ACTION, Optional.of(PREPARE_ACTION), Optional.empty());
     }
 
     // --- the localized cast ------------------------------------------------------------------------
 
     @Test
     void aRecordOfAnotherMachineIsNeverCastIntoThisOne() {
-        Other other = new Other("o");
+        Other other = new Other(EntityId.STRANGER.text());
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, foreign(other)));
-        assertEquals("record does not belong to the machine: key expected " + TestDomain.KEY
-                + " but was " + OTHERS, error.getMessage());
+        assertEquals(notOfTheMachine(Property.KEY, TestDomain.KEY, OTHERS), error.getMessage());
     }
 
     @Test
@@ -334,12 +342,12 @@ class RecordAssertionsTest {
         @SuppressWarnings("unchecked")
         MachineKey<Other, State, Id> disguised =
                 (MachineKey<Other, State, Id>) (MachineKey<?, ?, ?>) TestDomain.KEY;
-        TransitionRecord<Other, State, Id> corrupt = new TransitionRecord<>(disguised, new Other("o"),
+        TransitionRecord<Other, State, Id> corrupt =
+                new TransitionRecord<>(disguised, new Other(EntityId.STRANGER.text()),
                 State.NEW, Id.PREPARE, State.READY, TransitionKind.MOVE, Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
-        assertEquals("record does not belong to the machine: entity expected " + Entity.class
-                + " but was " + corrupt.entity(), error.getMessage());
+        assertEquals(notOfTheMachine(Property.ENTITY, Entity.class, corrupt.entity()), error.getMessage());
     }
 
     @Test
@@ -348,12 +356,11 @@ class RecordAssertionsTest {
         MachineKey<Entity, Flag, Id> disguised =
                 (MachineKey<Entity, Flag, Id>) (MachineKey<?, ?, ?>) TestDomain.KEY;
         TransitionRecord<Entity, Flag, Id> corrupt = new TransitionRecord<>(disguised,
-                new Entity("e", State.NEW), Flag.OFF, Id.PREPARE, Flag.ON, TransitionKind.MOVE,
+                entity(State.NEW), Flag.OFF, Id.PREPARE, Flag.ON, TransitionKind.MOVE,
                 Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
-        assertEquals("record does not belong to the machine: states expected " + State.class
-                + " but was " + List.of(Flag.OFF, Flag.ON), error.getMessage());
+        assertEquals(notOfTheMachine(Property.STATES, State.class, List.of(Flag.OFF, Flag.ON)), error.getMessage());
     }
 
     @Test
@@ -362,12 +369,11 @@ class RecordAssertionsTest {
         MachineKey<Entity, State, Switch> disguised =
                 (MachineKey<Entity, State, Switch>) (MachineKey<?, ?, ?>) TestDomain.KEY;
         TransitionRecord<Entity, State, Switch> corrupt = new TransitionRecord<>(disguised,
-                new Entity("e", State.NEW), State.NEW, Switch.FLIP, State.READY, TransitionKind.MOVE,
+                entity(State.NEW), State.NEW, Switch.FLIP, State.READY, TransitionKind.MOVE,
                 Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
-        assertEquals("record does not belong to the machine: transitions expected " + Id.class
-                + " but was " + Switch.FLIP, error.getMessage());
+        assertEquals(notOfTheMachine(Property.TRANSITIONS, Id.class, Switch.FLIP), error.getMessage());
     }
 
     // --- a subject built by hand may hold a null element --------------------------------------------
@@ -375,7 +381,7 @@ class RecordAssertionsTest {
     /** A list the engine produced never holds a null; a list of records built by hand that holds one is refused. */
     @Test
     void aNullRecordInTheSubjectIsRefusedWhenTheViewIsBuilt() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<TransitionRecord<?, ?, ?>> withNull = Arrays.asList(hop(entity, State.NEW, State.READY, 0), null);
         assertThrows(NullPointerException.class, () -> TransitionRecordsAssert.assertThat(withNull));
     }
@@ -386,114 +392,115 @@ class RecordAssertionsTest {
      */
     @Test
     void aNullEntryInTheJournalIsADiscrepancyAndNeverACrash() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         JournalAssert view = JournalAssert.assertThat(
                 new ArrayList<>(Arrays.asList(entry(entity, ActionStatus.OK), null)));
         assertSame(view, view.hasSize(2));
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> view.hasActionsExactly(new ActionName("prepare"), new ActionName("prepare"))),
-                "journal", "actions", List.of(new ActionName("prepare"), new ActionName("prepare")),
-                Arrays.asList(new ActionName("prepare"), null));
+                () -> view.hasActionsExactly(PREPARE_ACTION, PREPARE_ACTION)),
+                Context.JOURNAL, Property.ACTIONS, List.of(PREPARE_ACTION, PREPARE_ACTION),
+                Arrays.asList(PREPARE_ACTION, null));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.hasStatusesExactly(ActionStatus.OK, ActionStatus.OK)),
-                "journal", "statuses", List.of(ActionStatus.OK, ActionStatus.OK),
+                Context.JOURNAL, Property.STATUSES, List.of(ActionStatus.OK, ActionStatus.OK),
                 Arrays.asList(ActionStatus.OK, null));
         assertSame(view,
-                view.hasEntry(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, new ActionName("prepare"), 1,
+                view.hasEntry(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, PREPARE_ACTION, 1,
                 ActionStatus.OK));
         assertThrows(GraphAssertionError.class, () -> view.hasEntry(TestDomain.KEY, entity, State.NEW,
-                Id.PREPARE, State.READY, new ActionName("prepare"), 1, ActionStatus.THREW));
+                Id.PREPARE, State.READY, PREPARE_ACTION, 1, ActionStatus.THREW));
     }
 
     // --- the journal -------------------------------------------------------------------------------
 
     @Test
     void journalSizeAndEmptinessAreReadOffTheWholeList() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         JournalAssert view = JournalAssert.assertThat(List.of(entry(entity, ActionStatus.OK)));
         assertSame(view, view.hasSize(1));
-        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(2)), "journal", "size", 2, 1);
-        assertFailure(assertThrows(GraphAssertionError.class, view::isEmpty), "journal", "size", 0, 1);
+        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(2)), Context.JOURNAL, Property.SIZE,
+                2, 1);
+        assertFailure(assertThrows(GraphAssertionError.class, view::isEmpty), Context.JOURNAL, Property.SIZE, 0, 1);
         JournalAssert empty = JournalAssert.assertThat(List.of());
         assertSame(empty, empty.isEmpty());
     }
 
     @Test
     void journalActionsKeepOrderAndMultiplicity() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         JournalAssert view = JournalAssert.assertThat(List.of(
                 entry(entity, ActionStatus.OK), entry(entity, ActionStatus.THREW)));
-        assertSame(view, view.hasActionsExactly(new ActionName("prepare"), new ActionName("prepare")));
-        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasActionsExactly(new ActionName("prepare"))),
-                "journal", "actions", List.of(new ActionName("prepare")),
-                List.of(new ActionName("prepare"), new ActionName("prepare")));
+        assertSame(view, view.hasActionsExactly(PREPARE_ACTION, PREPARE_ACTION));
+        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasActionsExactly(PREPARE_ACTION)),
+                Context.JOURNAL, Property.ACTIONS, List.of(PREPARE_ACTION),
+                List.of(PREPARE_ACTION, PREPARE_ACTION));
     }
 
     @Test
     void journalStatusesAreReportedExactlyAsTheEngineWroteThem() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         JournalAssert view = JournalAssert.assertThat(List.of(
                 entry(entity, ActionStatus.OK), entry(entity, ActionStatus.THREW)));
         assertSame(view, view.hasStatusesExactly(ActionStatus.OK, ActionStatus.THREW));
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.hasStatusesExactly(ActionStatus.THREW, ActionStatus.OK)),
-                "journal", "statuses", List.of(ActionStatus.THREW, ActionStatus.OK),
+                Context.JOURNAL, Property.STATUSES, List.of(ActionStatus.THREW, ActionStatus.OK),
                 List.of(ActionStatus.OK, ActionStatus.THREW));
     }
 
     @Test
     void journalEntryMatchesEveryFieldAtOnce() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<ActionRecord> journal = List.of(entry(entity, ActionStatus.FAILED));
         JournalAssert view = JournalAssert.assertThat(journal);
         assertSame(view, view.hasEntry(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY,
-                new ActionName("prepare"), 1, ActionStatus.FAILED));
-        assertEntryMiss(view, entity, State.READY, Id.PREPARE, State.READY, new ActionName("prepare"), 1,
+                PREPARE_ACTION, 1, ActionStatus.FAILED));
+        assertEntryMiss(view, entity, State.READY, Id.PREPARE, State.READY, PREPARE_ACTION, 1,
                 ActionStatus.FAILED, journal);
-        assertEntryMiss(view, entity, State.NEW, Id.FINISH, State.READY, new ActionName("prepare"), 1,
+        assertEntryMiss(view, entity, State.NEW, Id.FINISH, State.READY, PREPARE_ACTION, 1,
                 ActionStatus.FAILED, journal);
-        assertEntryMiss(view, entity, State.NEW, Id.PREPARE, State.DONE, new ActionName("prepare"), 1,
+        assertEntryMiss(view, entity, State.NEW, Id.PREPARE, State.DONE, PREPARE_ACTION, 1,
                 ActionStatus.FAILED, journal);
-        assertEntryMiss(view, entity, State.NEW, Id.PREPARE, State.READY, new ActionName("audit"), 1,
+        assertEntryMiss(view, entity, State.NEW, Id.PREPARE, State.READY, UNDECLARED_ACTION, 1,
                 ActionStatus.FAILED, journal);
-        assertEntryMiss(view, entity, State.NEW, Id.PREPARE, State.READY, new ActionName("prepare"), 0,
+        assertEntryMiss(view, entity, State.NEW, Id.PREPARE, State.READY, PREPARE_ACTION, 0,
                 ActionStatus.FAILED, journal);
-        assertEntryMiss(view, entity, State.NEW, Id.PREPARE, State.READY, new ActionName("prepare"), 1,
+        assertEntryMiss(view, entity, State.NEW, Id.PREPARE, State.READY, PREPARE_ACTION, 1,
                 ActionStatus.THREW, journal);
     }
 
     @Test
     void journalEntrySelectsTheEntityByReferenceNotByEquality() {
-        Other other = new Other("o");
-        Other twin = new Other("o");
+        Other other = new Other(EntityId.STRANGER.text());
+        Other twin = new Other(EntityId.STRANGER.text());
         assertEquals(other, twin);
         assertNotSame(other, twin);
         JournalAssert view = JournalAssert.assertThat(List.of(
-                new ActionRecord(OTHERS, other, Flag.OFF, Switch.FLIP, Flag.ON, new ActionName("flip"), 0,
+                new ActionRecord(OTHERS, other, Flag.OFF, Switch.FLIP, Flag.ON, FLIP_ACTION, 0,
                 ActionStatus.OK)));
-        view.hasEntry(OTHERS, other, Flag.OFF, Switch.FLIP, Flag.ON, new ActionName("flip"), 0, ActionStatus.OK);
+        view.hasEntry(OTHERS, other, Flag.OFF, Switch.FLIP, Flag.ON, FLIP_ACTION, 0, ActionStatus.OK);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> view.hasEntry(OTHERS, twin, Flag.OFF, Switch.FLIP, Flag.ON, new ActionName("flip"), 0,
+                () -> view.hasEntry(OTHERS, twin, Flag.OFF, Switch.FLIP, Flag.ON, FLIP_ACTION, 0,
                 ActionStatus.OK));
-        assertEquals("journal", error.context().value());
-        assertEquals("entry", error.property().label());
+        assertEquals(Context.JOURNAL.text(), error.context().value());
+        assertEquals(Property.ENTRY.text(), error.property().label());
         assertSame(twin, ((ActionRecord) error.expected()).entity());
     }
 
     @Test
     void journalEntryComparesTheMachineKey() {
-        Other other = new Other("o");
+        Other other = new Other(EntityId.STRANGER.text());
         List<ActionRecord> journal = List.of(
-                new ActionRecord(OTHERS, other, Flag.OFF, Switch.FLIP, Flag.ON, new ActionName("flip"), 0,
+                new ActionRecord(OTHERS, other, Flag.OFF, Switch.FLIP, Flag.ON, FLIP_ACTION, 0,
                 ActionStatus.OK));
         JournalAssert view = JournalAssert.assertThat(journal);
-        view.hasEntry(OTHERS, other, Flag.OFF, Switch.FLIP, Flag.ON, new ActionName("flip"), 0, ActionStatus.OK);
+        view.hasEntry(OTHERS, other, Flag.OFF, Switch.FLIP, Flag.ON, FLIP_ACTION, 0, ActionStatus.OK);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> view.hasEntry(FLIPPABLES, other, Flag.OFF, Switch.FLIP, Flag.ON, new ActionName("flip"), 0,
+                () -> view.hasEntry(FLIPPABLES, other, Flag.OFF, Switch.FLIP, Flag.ON, FLIP_ACTION, 0,
                 ActionStatus.OK));
-        assertEquals("journal", error.context().value());
-        assertEquals("entry", error.property().label());
-        assertEquals(new ActionRecord(FLIPPABLES, other, Flag.OFF, Switch.FLIP, Flag.ON, new ActionName("flip"), 0,
+        assertEquals(Context.JOURNAL.text(), error.context().value());
+        assertEquals(Property.ENTRY.text(), error.property().label());
+        assertEquals(new ActionRecord(FLIPPABLES, other, Flag.OFF, Switch.FLIP, Flag.ON, FLIP_ACTION, 0,
                 ActionStatus.OK),
                 error.expected());
         assertEquals(journal, error.actual());
@@ -501,14 +508,14 @@ class RecordAssertionsTest {
 
     @Test
     void theJournalViewCopiesTheListItWasGiven() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<ActionRecord> mutable = new ArrayList<>();
         mutable.add(entry(entity, ActionStatus.OK));
         JournalAssert view = JournalAssert.assertThat(mutable);
         mutable.add(entry(entity, ActionStatus.THREW));
         mutable.clear();
         view.hasSize(1);
-        view.hasActionsExactly(new ActionName("prepare"));
+        view.hasActionsExactly(PREPARE_ACTION);
         view.hasStatusesExactly(ActionStatus.OK);
     }
 
@@ -516,9 +523,9 @@ class RecordAssertionsTest {
 
     @Test
     void aFailedOutcomeExposesTheHopsItCommitted() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = new Outcome.Failed<>(entity, State.NEW, Id.PREPARE,
-                State.READY, Id.RECOVER, State.FAILED, "boom", Optional.empty(),
+                State.READY, Id.RECOVER, State.FAILED, Reason.BOOM.text(), Optional.empty(),
                 List.of(hop(entity, State.NEW, State.FAILED, 0)), List.of());
         TransitionRecordsAssert records = OutcomeAssert.assertThat(outcome).isFailed().records();
         assertSame(records, records.hasSize(1));
@@ -527,7 +534,7 @@ class RecordAssertionsTest {
 
     @Test
     void anAppliedOutcomeWithoutHopsExposesAnEmptyView() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = new Outcome.Applied<>(entity, State.NEW, Id.PREPARE,
                 State.READY, List.of(), List.of());
         OutcomeAssert.assertThat(outcome).isApplied().records().isEmpty();
@@ -540,7 +547,7 @@ class RecordAssertionsTest {
         List<TransitionRecord<?, ?, ?>> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(none).hasSize(1)),
-                "transition records", "size", 1, null);
+                Context.TRANSITION_RECORDS, Property.SIZE, 1, null);
     }
 
     @Test
@@ -548,7 +555,7 @@ class RecordAssertionsTest {
         List<TransitionRecord<?, ?, ?>> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(none).isEmpty()),
-                "transition records", "size", 0, null);
+                Context.TRANSITION_RECORDS, Property.SIZE, 0, null);
     }
 
     @Test
@@ -556,38 +563,38 @@ class RecordAssertionsTest {
         List<TransitionRecord<?, ?, ?>> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(none).containsExactly(List.of())),
-                "transition records", "size", 0, null);
+                Context.TRANSITION_RECORDS, Property.SIZE, 0, null);
     }
 
     @Test
     void nullSubjectFailsForEntity() {
         List<TransitionRecord<?, ?, ?>> none = null;
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(none).forEntity(TestDomain.KEY, entity)),
-                "transition records", "entity records", entity, null);
+                Context.TRANSITION_RECORDS, Property.ENTITY_RECORDS, entity, null);
     }
 
     @Test
     void nullSubjectFailsJournalHasSize() {
         List<ActionRecord> none = null;
         assertFailure(assertThrows(GraphAssertionError.class, () -> JournalAssert.assertThat(none).hasSize(1)),
-                "journal", "size", 1, null);
+                Context.JOURNAL, Property.SIZE, 1, null);
     }
 
     @Test
     void nullSubjectFailsJournalIsEmpty() {
         List<ActionRecord> none = null;
         assertFailure(assertThrows(GraphAssertionError.class, () -> JournalAssert.assertThat(none).isEmpty()),
-                "journal", "size", 0, null);
+                Context.JOURNAL, Property.SIZE, 0, null);
     }
 
     @Test
     void nullSubjectFailsJournalHasActionsExactly() {
         List<ActionRecord> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> JournalAssert.assertThat(none).hasActionsExactly(new ActionName("prepare"))),
-                "journal", "actions", List.of(new ActionName("prepare")), null);
+                () -> JournalAssert.assertThat(none).hasActionsExactly(PREPARE_ACTION)),
+                Context.JOURNAL, Property.ACTIONS, List.of(PREPARE_ACTION), null);
     }
 
     @Test
@@ -595,18 +602,18 @@ class RecordAssertionsTest {
         List<ActionRecord> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> JournalAssert.assertThat(none).hasStatusesExactly(ActionStatus.OK)),
-                "journal", "statuses", List.of(ActionStatus.OK), null);
+                Context.JOURNAL, Property.STATUSES, List.of(ActionStatus.OK), null);
     }
 
     @Test
     void nullSubjectFailsJournalHasEntry() {
         List<ActionRecord> none = null;
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> JournalAssert.assertThat(none)
-                .hasEntry(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, new ActionName("prepare"), 1,
+                .hasEntry(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, PREPARE_ACTION, 1,
                         ActionStatus.OK));
-        assertEquals("journal", error.context().value());
-        assertEquals("entry", error.property().label());
+        assertEquals(Context.JOURNAL.text(), error.context().value());
+        assertEquals(Property.ENTRY.text(), error.property().label());
         assertEquals(entry(entity, ActionStatus.OK), error.expected());
         assertEquals(null, error.actual());
     }
@@ -617,7 +624,7 @@ class RecordAssertionsTest {
     void aNullRequiredArgumentIsAnArgumentErrorEvenWhenTheSubjectIsNull() {
         List<TransitionRecord<?, ?, ?>> noRecords = null;
         List<ActionRecord> noJournal = null;
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertThrows(NullPointerException.class,
                 () -> TransitionRecordsAssert.assertThat(noRecords).containsExactly(null));
         assertThrows(NullPointerException.class,
@@ -628,16 +635,16 @@ class RecordAssertionsTest {
                 .hasEntry(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, null, 1,
                         ActionStatus.OK));
         assertThrows(NullPointerException.class, () -> JournalAssert.assertThat(noJournal)
-                .hasEntry(TestDomain.KEY, entity, State.NEW, null, State.READY, new ActionName("prepare"), 1,
+                .hasEntry(TestDomain.KEY, entity, State.NEW, null, State.READY, PREPARE_ACTION, 1,
                         ActionStatus.OK));
         assertThrows(NullPointerException.class, () -> JournalAssert.assertThat(noJournal)
-                .hasEntry(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, new ActionName("prepare"), 1,
+                .hasEntry(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, PREPARE_ACTION, 1,
                 null));
     }
 
     @Test
     void aNullExpectedStateIsAnArgumentError() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecordAssert<Entity, State, Id> view = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 0)))
                 .forEntity(TestDomain.KEY, entity).single();
@@ -657,8 +664,8 @@ class RecordAssertionsTest {
      */
     @Test
     void everyHopOfACascadeIsRecordedWithTheIdentifierThatSelectedIt() {
-        Box box = new Box("b1", Crate.OPEN);
-        Tag tag = new Tag("t1", TagState.LOOSE, box);
+        Box box = new Box(EntityId.BOX.text(), Crate.OPEN);
+        Tag tag = new Tag(EntityId.TAG.text(), TagState.LOOSE, box);
         sealBox = (TransitionContext<Box, Crate, Handling> ctx) -> {
             ctx.cascade(TAGS, tag, Sticking.STICK);
             return ActionOutcome.ok();
@@ -672,11 +679,11 @@ class RecordAssertionsTest {
             records.hasSize(2);
             records.forEntity(TAGS, tag).single()
                     .from(TagState.LOOSE).hasTransition(Sticking.STICK).to(TagState.STUCK)
-                    .hasKind(TransitionKind.ACTION).hasActionNamed(new ActionName("StickTag")).hasDepth(1);
+                    .hasKind(TransitionKind.ACTION).hasActionNamed(STICK_TAG).hasDepth(1);
             TypedRecordsAssert<Box, Crate, Handling> boxRecords = records.forEntity(BOXES, box);
             boxRecords.hasSize(1);
             boxRecords.single().from(Crate.OPEN).hasTransition(Handling.SEAL).to(Crate.SEALED)
-                    .hasKind(TransitionKind.ACTION).hasActionNamed(new ActionName("SealBox")).hasDepth(0);
+                    .hasKind(TransitionKind.ACTION).hasActionNamed(SEAL_BOX).hasDepth(0);
         }
     }
 
@@ -686,8 +693,8 @@ class RecordAssertionsTest {
      */
     @Test
     void aCascadeBackIntoAnEntityInFlightAbortsAsACascadeCycle() {
-        Box box = new Box("b1", Crate.OPEN);
-        Tag tag = new Tag("t1", TagState.LOOSE, box);
+        Box box = new Box(EntityId.BOX.text(), Crate.OPEN);
+        Tag tag = new Tag(EntityId.TAG.text(), TagState.LOOSE, box);
         sealBox = (TransitionContext<Box, Crate, Handling> ctx) -> {
             ctx.cascade(TAGS, tag, Sticking.STICK);
             return ActionOutcome.ok();
@@ -704,8 +711,8 @@ class RecordAssertionsTest {
             assertEquals(Handling.SEAL, error.requestedTransition());
             assertEquals(Crate.OPEN, box.state());
             assertEquals(TagState.LOOSE, tag.state());
-            JournalAssert.assertThat(error.journal()).hasActionsExactly(new ActionName("SealBox"),
-                    new ActionName("StickTag"));
+            JournalAssert.assertThat(error.journal()).hasActionsExactly(SEAL_BOX,
+                    STICK_TAG);
         }
     }
 
@@ -715,11 +722,11 @@ class RecordAssertionsTest {
      */
     @Test
     void aParentThatFailsAfterACascadeJournalsWhatItNeverCommitted() {
-        Box box = new Box("b1", Crate.OPEN);
-        Tag tag = new Tag("t1", TagState.LOOSE, box);
+        Box box = new Box(EntityId.BOX.text(), Crate.OPEN);
+        Tag tag = new Tag(EntityId.TAG.text(), TagState.LOOSE, box);
         dropBox = (TransitionContext<Box, Crate, Handling> ctx) -> {
             ctx.cascadeAll(TAGS, List.of(tag), Sticking.STICK, CascadePolicy.FAIL_FAST);
-            return ActionOutcome.failed("change of mind");
+            return ActionOutcome.failed(Reason.CHANGE_OF_MIND.text());
         };
         stickTag = (TransitionContext<Tag, TagState, Sticking> ctx) -> ActionOutcome.ok();
 
@@ -729,11 +736,11 @@ class RecordAssertionsTest {
             assertEquals(Crate.OPEN, box.state());
             assertEquals(TagState.LOOSE, tag.state());
             JournalAssert journal = JournalAssert.assertThat(error.journal());
-            journal.hasActionsExactly(new ActionName("DropBox"), new ActionName("StickTag"));
-            journal.hasEntry(TAGS, tag, TagState.LOOSE, Sticking.STICK, TagState.STUCK, new ActionName("StickTag"), 1,
+            journal.hasActionsExactly(DROP_BOX, STICK_TAG);
+            journal.hasEntry(TAGS, tag, TagState.LOOSE, Sticking.STICK, TagState.STUCK, STICK_TAG, 1,
                     ActionStatus.OK);
             assertThrows(GraphAssertionError.class, () -> journal.hasEntry(BOXES, box, Crate.OPEN,
-                    Handling.DISCARD, Crate.DISCARDED, new ActionName("DropBox"), 0, ActionStatus.OK));
+                    Handling.DISCARD, Crate.DISCARDED, DROP_BOX, 0, ActionStatus.OK));
         }
     }
 
@@ -822,17 +829,17 @@ class RecordAssertionsTest {
         GraphDefinition<Box, Crate, Handling> boxes = StateGraph.define(BOXES)
                 .initial(Crate.OPEN).terminal(Crate.SEALED).terminal(Crate.DISCARDED)
                 .statePolicy(Crate.OPEN, "an open box either seals or is discarded")
-                .transition(Handling.SEAL, Crate.OPEN, Crate.SEALED).action("SealBox",
+                .transition(Handling.SEAL, Crate.OPEN, Crate.SEALED).action(SEAL_BOX.value(),
                         (TransitionContext<Box, Crate, Handling> ctx) -> sealBox.process(ctx))
                     .endTransition()
-                .transition(Handling.DISCARD, Crate.OPEN, Crate.DISCARDED).action("DropBox",
+                .transition(Handling.DISCARD, Crate.OPEN, Crate.DISCARDED).action(DROP_BOX.value(),
                         (TransitionContext<Box, Crate, Handling> ctx) -> dropBox.process(ctx))
                     .endTransition()
                 .build();
         GraphDefinition<Tag, TagState, Sticking> tags = StateGraph.define(TAGS)
                 .initial(TagState.LOOSE).terminal(TagState.STUCK)
                 .statePolicy(TagState.LOOSE, "a loose tag only sticks")
-                .transition(Sticking.STICK, TagState.LOOSE, TagState.STUCK).action("StickTag",
+                .transition(Sticking.STICK, TagState.LOOSE, TagState.STUCK).action(STICK_TAG.value(),
                         (TransitionContext<Tag, TagState, Sticking> ctx) -> stickTag.process(ctx))
                     .endTransition()
                 .build();
@@ -844,7 +851,7 @@ class RecordAssertionsTest {
 
     private static TransitionRecord<Entity, State, Id> hop(Entity entity, State from, State to, int depth) {
         return new TransitionRecord<>(TestDomain.KEY, entity, from, Id.PREPARE, to, TransitionKind.ACTION,
-                Optional.of(new ActionName("prepare")), depth);
+                Optional.of(PREPARE_ACTION), depth);
     }
 
     private static TransitionRecord<Other, Flag, Switch> foreign(Other other) {
@@ -853,9 +860,14 @@ class RecordAssertionsTest {
     }
 
     private static ActionRecord entry(Entity entity, ActionStatus status) {
-        return new ActionRecord(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, new ActionName("prepare"),
+        return new ActionRecord(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, PREPARE_ACTION,
                 1,
                 status);
+    }
+
+    /** The answer about a record whose {@code part} is {@code actual} where the machine's key names {@code expected}. */
+    private static String notOfTheMachine(Property part, Object expected, Object actual) {
+        return "record does not belong to the machine: " + part + " expected " + expected + " but was " + actual;
     }
 
     private static void assertEntryMiss(JournalAssert view, Entity entity, State from, Id transition, State to,
@@ -863,8 +875,8 @@ class RecordAssertionsTest {
                                         List<ActionRecord> journal) {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> view.hasEntry(TestDomain.KEY, entity, from, transition, to, action, depth, status));
-        assertEquals("journal", error.context().value());
-        assertEquals("entry", error.property().label());
+        assertEquals(Context.JOURNAL.text(), error.context().value());
+        assertEquals(Property.ENTRY.text(), error.property().label());
         assertEquals(new ActionRecord(TestDomain.KEY, entity, from, transition, to, action, depth, status),
                 error.expected());
         assertEquals(journal, error.actual());

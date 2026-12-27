@@ -1,5 +1,10 @@
 package io.github.graphmaquina.test.fixtures;
 
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FINISH_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.OPEN_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.READY_GUARD;
+
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.FailureKind;
@@ -48,13 +53,13 @@ public final class AutomaticDomain {
     private static GraphDefinition<Entity, State, Id> graph(boolean prepareAutomatic, AutomaticChain chain) {
         TransitionBuilder<Entity, State, Id> prepare = StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).automaticChain(chain)
-                .statePolicy(State.NEW, "prepare first")
-                .statePolicy(State.READY, "finish only")
+                .statePolicy(State.NEW, Policy.PREPARE_FIRST.text())
+                .statePolicy(State.READY, Policy.FINISH_ONLY.text())
                 .statePolicy(State.FAILED, "a failed entity only finishes")
                 .transition(Id.PREPARE, State.NEW, State.READY);
         return (prepareAutomatic ? prepare.automatic() : prepare)
-                    .action("prepare", (TransitionContext<Entity, State, Id> ctx) -> ActionOutcome.ok())
-                    .guard("open", (GuardContext<Entity, State, Id> ctx) -> GuardResult.pass())
+                    .action(PREPARE_ACTION.value(), (TransitionContext<Entity, State, Id> ctx) -> ActionOutcome.ok())
+                    .guard(OPEN_GUARD.value(), (GuardContext<Entity, State, Id> ctx) -> GuardResult.pass())
                     .recoverAndContinue(Declined.class, Id.RECOVER)
                     .recover(Refused.class, Id.ABANDON)
                     .endTransition()
@@ -62,8 +67,8 @@ public final class AutomaticDomain {
                 .transition(Id.ABANDON, State.NEW, State.DONE).endTransition()
                 .transition(Id.ABANDON, State.READY, State.DONE).automatic().endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).automatic()
-                    .action("finish", (TransitionContext<Entity, State, Id> ctx) -> ActionOutcome.ok())
-                    .guard("ready", (GuardContext<Entity, State, Id> ctx) -> GuardResult.pass())
+                    .action(FINISH_ACTION.value(), (TransitionContext<Entity, State, Id> ctx) -> ActionOutcome.ok())
+                    .guard(READY_GUARD.value(), (GuardContext<Entity, State, Id> ctx) -> GuardResult.pass())
                     .onFailureAndContinue(Id.RECOVER)
                     .endTransition()
                 .transition(Id.RECOVER, State.READY, State.FAILED).endTransition()

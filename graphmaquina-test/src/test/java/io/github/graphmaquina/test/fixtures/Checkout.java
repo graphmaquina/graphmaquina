@@ -1,5 +1,7 @@
 package io.github.graphmaquina.test.fixtures;
 
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
+
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -93,7 +95,7 @@ public final class Checkout {
             .statePolicy(OrderState.CART, "check the cart out first")
             .statePolicy(OrderState.PAYING, "the payment decides")
             .transition(OrderChange.CHECKOUT, OrderState.CART, OrderState.PAYING)
-                .afterCommit("audit", (Order order) -> audit.accept(order)).endTransition()
+                .afterCommit(AUDIT_HOOK.value(), (Order order) -> audit.accept(order)).endTransition()
             .transition(OrderChange.PAY, OrderState.PAYING, OrderState.PAID).endTransition()
             .transition(OrderChange.REFUSE, OrderState.PAYING, OrderState.REFUSED).endTransition()
             .transition(OrderChange.ABANDON, OrderState.CART, OrderState.ABANDONED).endTransition()

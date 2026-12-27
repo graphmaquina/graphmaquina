@@ -20,18 +20,18 @@ class ChecksTest {
 
     @Test
     void theVariantAViewRequiresComesBackAsItsType() {
-        GuardResult result = GuardResult.reject("not ready");
+        GuardResult result = GuardResult.reject(Reason.NOT_READY.text());
         GuardResult.Reject reject = Checks.narrow(CONTEXT, FixedProperty.KIND, GuardResult.Reject.class, result);
         assertSame(result, reject);
-        assertEquals("not ready", reject.reason());
+        assertEquals(Reason.NOT_READY.text(), reject.reason());
     }
 
     @Test
     void anotherVariantFailsWithTheSimpleNamesOfBoth() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> Checks.narrow(CONTEXT, FixedProperty.KIND, GuardResult.Reject.class, GuardResult.pass()));
-        assertEquals("Reject", error.expected());
-        assertEquals("Pass", error.actual());
+        assertEquals(Variant.REJECT.text(), error.expected());
+        assertEquals(Variant.PASS.text(), error.actual());
         assertEquals("guard result: kind expected <Reject> but was <Pass>", error.getMessage());
     }
 
@@ -59,6 +59,6 @@ class ChecksTest {
     void aNegativePositionIsAnErrorOfTheTest() {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> Checks.elementAt(CONTEXT, List.of("a"), -1));
-        assertEquals("index must not be negative: -1", refused.getMessage());
+        assertEquals(ArgumentError.NEGATIVE_INDEX.message(), refused.getMessage());
     }
 }

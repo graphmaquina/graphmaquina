@@ -38,7 +38,7 @@ import org.junit.jupiter.api.parallel.Resources;
  */
 class GraphSnapshotsTest {
 
-    private static final String RESOURCE = "contracts/simple.graph";
+    private static final String RESOURCE = Golden.SIMPLE_SNAPSHOT.path();
 
     /**
      * The negative cases name the checked-in fixture with content that deliberately does not match, so they
@@ -47,10 +47,6 @@ class GraphSnapshotsTest {
      */
     private static final GoldenOptions READ_ONLY =
             GoldenOptions.readOnly(GraphSnapshotsTest.class.getClassLoader());
-
-    /** Every mismatch names how to regenerate the golden, after the difference it reports. */
-    private static final String REGENERATE = "\nrun with -D" + GoldenOptions.UPDATE_PROPERTY + "=true -D"
-            + GoldenOptions.ROOT_PROPERTY + "=<source root> to regenerate it";
 
     // --- the premise of this task: a difference no diagram would show --------------------------------
 
@@ -65,12 +61,12 @@ class GraphSnapshotsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> GraphSnapshots
                 .assertMatches(TestDomain.graph(Duration.ofSeconds(30)), RESOURCE, READ_ONLY));
         assertEquals(RESOURCE, error.context().value());
-        assertEquals("content", error.property().label());
-        assertEquals("matching golden", error.expected());
+        assertEquals(Property.CONTENT.text(), error.property().label());
+        assertEquals(Reported.MATCHING_GOLDEN, error.expected());
         assertEquals("/transitions/NEW/PREPARE/timeout: expected \"PT1S\" but was \"PT30S\"\n",
                 error.actual());
         assertEquals(RESOURCE + ": content expected <matching golden> but was "
-                + "</transitions/NEW/PREPARE/timeout: expected \"PT1S\" but was \"PT30S\"\n>" + REGENERATE,
+                + "</transitions/NEW/PREPARE/timeout: expected \"PT1S\" but was \"PT30S\"\n>" + Reported.REGENERATE,
                 error.getMessage());
     }
 
@@ -87,7 +83,7 @@ class GraphSnapshotsTest {
                 "/initial\tNEW\n/hasAsync\ttrue\n");
         assertNotEquals(capture, reordered);
         assertTrue(GraphDiff.compare(GraphSnapshot.parse(reordered), GraphSnapshot.parse(capture)).isEmpty());
-        Files.createDirectories(root.resolve("contracts"));
+        Files.createDirectories(Folder.CONTRACTS.in(root));
         Files.writeString(root.resolve(RESOURCE), reordered, StandardCharsets.UTF_8);
         try (URLClassLoader loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, null)) {
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
@@ -106,7 +102,7 @@ class GraphSnapshotsTest {
                     """;
             assertEquals(difference, error.actual());
             assertEquals(RESOURCE + ": content expected <matching golden> but was <" + difference + ">"
-                    + REGENERATE, error.getMessage());
+                    + Reported.REGENERATE, error.getMessage());
         }
     }
 
@@ -131,7 +127,7 @@ class GraphSnapshotsTest {
     @Test
     void updateReplacesAnUnreadableSnapshotWithTheCurrentVersion(@TempDir Path root) throws Exception {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
-        Files.createDirectories(root.resolve("contracts"));
+        Files.createDirectories(Folder.CONTRACTS.in(root));
         Files.writeString(root.resolve(RESOURCE), "graphmaquina-snapshot-v0\nnonsense\n",
                 StandardCharsets.UTF_8);
         List<Path> written = new ArrayList<>();
@@ -147,7 +143,7 @@ class GraphSnapshotsTest {
     @Test
     void aSnapshotSavedWithAByteOrderMarkIsReadLikeAnyOther(@TempDir Path root) throws Exception {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
-        Files.createDirectories(root.resolve("contracts"));
+        Files.createDirectories(Folder.CONTRACTS.in(root));
         Files.writeString(root.resolve(RESOURCE), "\uFEFF" + GraphSnapshot.capture(graph).serialize(),
                 StandardCharsets.UTF_8);
         try (URLClassLoader loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, null)) {
@@ -162,7 +158,7 @@ class GraphSnapshotsTest {
     @Test
     void updateReplacesASnapshotThatIsNotUtf8(@TempDir Path root) throws Exception {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
-        Files.createDirectories(root.resolve("contracts"));
+        Files.createDirectories(Folder.CONTRACTS.in(root));
         Files.write(root.resolve(RESOURCE),
                 "graphmaquina-snapshot-v1\n/policies/NEW/otherwise\tcaf\u00e9\n"
                         .getBytes(StandardCharsets.ISO_8859_1));
@@ -179,7 +175,7 @@ class GraphSnapshotsTest {
     void anUnreadableSnapshotInReadModeExplainsTheFormatAndWritesNothing(@TempDir Path root)
             throws Exception {
         String stored = "graphmaquina-snapshot-v0\nnonsense\n";
-        Files.createDirectories(root.resolve("contracts"));
+        Files.createDirectories(Folder.CONTRACTS.in(root));
         Files.writeString(root.resolve(RESOURCE), stored, StandardCharsets.UTF_8);
         try (URLClassLoader loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, null)) {
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
@@ -201,8 +197,8 @@ class GraphSnapshotsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphSnapshots.assertMatches(null, RESOURCE));
         assertEquals(RESOURCE, error.context().value());
-        assertEquals("content", error.property().label());
-        assertEquals("matching golden", error.expected());
+        assertEquals(Property.CONTENT.text(), error.property().label());
+        assertEquals(Reported.MATCHING_GOLDEN, error.expected());
         assertNull(error.actual());
     }
 
@@ -214,20 +210,15 @@ class GraphSnapshotsTest {
     @ResourceLock(Resources.SYSTEM_PROPERTIES)
     void aMalformedNameIsReportedBeforeTheSystemProperties() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
-        String previousUpdate = System.getProperty(GoldenOptions.UPDATE_PROPERTY);
-        String previousRoot = System.getProperty(GoldenOptions.ROOT_PROPERTY);
-        try {
-            System.setProperty(GoldenOptions.UPDATE_PROPERTY, "yes");
+        try (GoldenProperties properties = new GoldenProperties()) {
+            properties.updateSpelled(GoldenProperties.NEITHER_TRUE_NOR_FALSE);
             assertEquals("the resource </abs.graph> must be relative", assertThrows(IllegalArgumentException.class,
                     () -> GraphSnapshots.assertMatches(graph, "/abs.graph")).getMessage());
-            System.setProperty(GoldenOptions.UPDATE_PROPERTY, "true");
-            System.clearProperty(GoldenOptions.ROOT_PROPERTY);
+            properties.update(true);
+            properties.clearRoot();
             assertEquals("the resource <../x.graph> carries an empty or relative segment",
                     assertThrows(IllegalArgumentException.class,
                             () -> GraphSnapshots.assertMatches(graph, "../x.graph")).getMessage());
-        } finally {
-            restore(GoldenOptions.UPDATE_PROPERTY, previousUpdate);
-            restore(GoldenOptions.ROOT_PROPERTY, previousRoot);
         }
     }
 
@@ -236,7 +227,7 @@ class GraphSnapshotsTest {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphSnapshots.assertMatches(null, RESOURCE, READ_ONLY));
         assertEquals(RESOURCE, error.context().value());
-        assertEquals("content", error.property().label());
+        assertEquals(Property.CONTENT.text(), error.property().label());
         assertNull(error.actual());
     }
 
@@ -251,19 +242,11 @@ class GraphSnapshotsTest {
     @Test
     void nullArgumentsAreProgrammingErrors() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(Duration.ofSeconds(1));
-        assertEquals("resource is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_RESOURCE.message(), assertThrows(NullPointerException.class,
                 () -> GraphSnapshots.assertMatches(graph, null, READ_ONLY)).getMessage());
-        assertEquals("options", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_OPTIONS.message(), assertThrows(NullPointerException.class,
                 () -> GraphSnapshots.assertMatches(graph, RESOURCE, null)).getMessage());
         assertThrows(IllegalArgumentException.class,
                 () -> GraphSnapshots.assertMatches(graph, "/contracts/simple.graph", READ_ONLY));
-    }
-
-    private static void restore(String key, String value) {
-        if (value == null) {
-            System.clearProperty(key);
-        } else {
-            System.setProperty(key, value);
-        }
     }
 }

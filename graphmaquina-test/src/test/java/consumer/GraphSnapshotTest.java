@@ -1,17 +1,41 @@
 package consumer;
 
+import static consumer.SnapshotChanges.FALSE;
+import static consumer.SnapshotChanges.HEADER;
+import static consumer.SnapshotChanges.TRUE;
+import static consumer.SnapshotChanges.added;
+import static consumer.SnapshotChanges.change;
+import static consumer.SnapshotChanges.diff;
+import static consumer.SnapshotChanges.path;
+import static consumer.SnapshotChanges.removed;
+import static consumer.SnapshotChanges.render;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.ADVANCE_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PUBLISH_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.READY_CONDITION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.STALLED_CONDITION;
+import static io.github.graphmaquina.test.fixtures.Policy.DONE_IS_TERMINAL;
+import static io.github.graphmaquina.test.fixtures.Policy.FAILED_IS_TERMINAL;
+import static io.github.graphmaquina.test.fixtures.Policy.PREPARE_FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.RecoveryRule;
+import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.dsl.StateGraph;
-import io.github.graphmaquina.export.GraphView;
-import io.github.graphmaquina.export.GraphvizExporter;
 import io.github.graphmaquina.test.fixtures.AutomaticDomain;
+import io.github.graphmaquina.test.fixtures.Policy;
+import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Flow;
+import io.github.graphmaquina.test.fixtures.SnapshotGraphs.InvalidResponseException;
+import io.github.graphmaquina.test.fixtures.SnapshotGraphs.ProviderRejectedException;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Move;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.PublicationFailures;
@@ -24,11 +48,12 @@ import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.snapshot.GraphDiff;
 import io.github.graphmaquina.test.snapshot.GraphSnapshot;
 import io.github.graphmaquina.test.snapshot.SnapshotPath;
+import java.io.IOException;
 import java.time.Duration;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 
@@ -44,7 +69,7 @@ import org.junit.jupiter.api.Test;
  */
 class GraphSnapshotTest {
 
-    private static final String HEADER = "graphmaquina-snapshot-v1\n";
+    private static final String UNSUPPORTED_VERSION = "unsupported snapshot version";
 
     private static final String MINIMAL = """
             graphmaquina-snapshot-v1
@@ -69,9 +94,6 @@ class GraphSnapshotTest {
             """;
 
     private static final String PUBLISH = "/transitions/READY/PUBLISH";
-
-    /** The binary-name prefix of the types nested in {@code SnapshotGraphs}. */
-    private static final String FIXTURE = "io.github.graphmaquina.test.fixtures.SnapshotGraphs$";
 
     /** The capture of {@code TestDomain}, which declares no rule: the very text of {@code contracts/simple.graph}. */
     private static final String SIMPLE = """
@@ -126,39 +148,39 @@ class GraphSnapshotTest {
     @Test
     void captureCarriesEveryPropertyOfAnActionEdge() {
         GraphSnapshot snapshot = GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(1)));
-        Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("/transitions/NEW/PREPARE/action/async", "true");
-        expected.put("/transitions/NEW/PREPARE/action/name", "prepare");
-        expected.put("/transitions/NEW/PREPARE/afterCommit", "audit");
-        expected.put("/transitions/NEW/PREPARE/failsOn/0", "java.io.IOException");
-        expected.put("/transitions/NEW/PREPARE/failsOn/count", "1");
-        expected.put("/transitions/NEW/PREPARE/guards/0/async", "false");
-        expected.put("/transitions/NEW/PREPARE/guards/0/name", "first");
-        expected.put("/transitions/NEW/PREPARE/guards/1/async", "false");
-        expected.put("/transitions/NEW/PREPARE/guards/1/name", "second");
-        expected.put("/transitions/NEW/PREPARE/guards/count", "2");
-        expected.put("/transitions/NEW/PREPARE/kind", "ACTION");
-        expected.put("/transitions/NEW/PREPARE/onFailure", "RECOVER");
-        expected.put("/transitions/NEW/PREPARE/timeout", "PT1S");
-        expected.put("/transitions/NEW/PREPARE/to", "READY");
+        Map<SnapshotPath, String> expected = new LinkedHashMap<>();
+        expected.put(path("/transitions/NEW/PREPARE/action/async"), TRUE);
+        expected.put(path("/transitions/NEW/PREPARE/action/name"), PREPARE_ACTION.value());
+        expected.put(path("/transitions/NEW/PREPARE/afterCommit"), AUDIT_HOOK.value());
+        expected.put(path("/transitions/NEW/PREPARE/failsOn/0"), IOException.class.getName());
+        expected.put(path("/transitions/NEW/PREPARE/failsOn/count"), "1");
+        expected.put(path("/transitions/NEW/PREPARE/guards/0/async"), FALSE);
+        expected.put(path("/transitions/NEW/PREPARE/guards/0/name"), FIRST_GUARD.value());
+        expected.put(path("/transitions/NEW/PREPARE/guards/1/async"), FALSE);
+        expected.put(path("/transitions/NEW/PREPARE/guards/1/name"), SECOND_GUARD.value());
+        expected.put(path("/transitions/NEW/PREPARE/guards/count"), "2");
+        expected.put(path("/transitions/NEW/PREPARE/kind"), TransitionKind.ACTION.name());
+        expected.put(path("/transitions/NEW/PREPARE/onFailure"), TestDomain.Id.RECOVER.name());
+        expected.put(path("/transitions/NEW/PREPARE/timeout"), Duration.ofSeconds(1).toString());
+        expected.put(path("/transitions/NEW/PREPARE/to"), TestDomain.State.READY.name());
         assertEquals(expected, under(snapshot, "/transitions/NEW/PREPARE/"));
-        assertEquals("io.github.graphmaquina.test.fixtures.TestDomain$Entity",
+        assertEquals(TestDomain.Entity.class.getName(),
                 snapshot.fieldTexts().get(new SnapshotPath("/machine/entity")));
-        assertEquals("io.github.graphmaquina.test.fixtures.TestDomain$State",
+        assertEquals(TestDomain.State.class.getName(),
                 snapshot.fieldTexts().get(new SnapshotPath("/machine/states")));
-        assertEquals("io.github.graphmaquina.test.fixtures.TestDomain$Id",
+        assertEquals(TestDomain.Id.class.getName(),
                 snapshot.fieldTexts().get(new SnapshotPath("/machine/transitions")));
-        assertEquals("true", snapshot.fieldTexts().get(new SnapshotPath("/hasAsync")));
+        assertEquals(TRUE, snapshot.fieldTexts().get(new SnapshotPath("/hasAsync")));
     }
 
     @Test
     void anEdgeWithoutAnActionCarriesNoActionField() {
         GraphSnapshot snapshot = GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(1)));
-        Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("/transitions/NEW/RECOVER/failsOn/count", "0");
-        expected.put("/transitions/NEW/RECOVER/guards/count", "0");
-        expected.put("/transitions/NEW/RECOVER/kind", "MOVE");
-        expected.put("/transitions/NEW/RECOVER/to", "FAILED");
+        Map<SnapshotPath, String> expected = new LinkedHashMap<>();
+        expected.put(path("/transitions/NEW/RECOVER/failsOn/count"), "0");
+        expected.put(path("/transitions/NEW/RECOVER/guards/count"), "0");
+        expected.put(path("/transitions/NEW/RECOVER/kind"), TransitionKind.MOVE.name());
+        expected.put(path("/transitions/NEW/RECOVER/to"), TestDomain.State.FAILED.name());
         assertEquals(expected, under(snapshot, "/transitions/NEW/RECOVER/"));
     }
 
@@ -169,42 +191,42 @@ class GraphSnapshotTest {
         assertEquals(Map.of(), under(snapshot, "/transitions/NEW/ABANDON/"));
         assertEquals(Map.of(), under(snapshot, "/transitions/READY/PREPARE/"));
         assertEquals(Map.of(), under(snapshot, "/transitions/DONE/"));
-        assertEquals("ABANDON", snapshot.fieldTexts().get(new SnapshotPath("/catalog/3")));
+        assertEquals(TestDomain.Id.ABANDON.name(), snapshot.fieldTexts().get(new SnapshotPath("/catalog/3")));
     }
 
     @Test
     void everyStateCarriesItsRejectionPolicy() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.variant().build());
-        Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("/policies/DONE/otherwise", "terminal state DONE accepts no transitions");
-        expected.put("/policies/FAILED/otherwise", "terminal state FAILED accepts no transitions");
-        expected.put("/policies/NEW/otherwise", "prepare first");
-        expected.put("/policies/READY/otherwise", "only prepare");
-        expected.put("/policies/READY/rejects/PREPARE", "prepare belongs to NEW");
+        Map<SnapshotPath, String> expected = new LinkedHashMap<>();
+        expected.put(path("/policies/DONE/otherwise"), DONE_IS_TERMINAL.text());
+        expected.put(path("/policies/FAILED/otherwise"), FAILED_IS_TERMINAL.text());
+        expected.put(path("/policies/NEW/otherwise"), PREPARE_FIRST.text());
+        expected.put(path("/policies/READY/otherwise"), Policy.ONLY_PREPARE.text());
+        expected.put(path("/policies/READY/rejects/PREPARE"), Policy.PREPARE_BELONGS_TO_NEW.text());
         assertEquals(expected, under(snapshot, "/policies/"));
     }
 
     @Test
     void watchesCarryTheirPeerAndTheirRulesInOrder() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.variant().build());
-        Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("/watches/READY/peer/entity", "java.util.Date");
-        expected.put("/watches/READY/peer/states",
-                "io.github.graphmaquina.test.fixtures.TestDomain$State");
-        expected.put("/watches/READY/peer/transitions",
-                "io.github.graphmaquina.test.fixtures.TestDomain$Id");
-        expected.put("/watches/READY/rules/0/condition", "ready");
-        expected.put("/watches/READY/rules/0/transition", "FINISH");
-        expected.put("/watches/READY/rules/1/condition", "stalled");
-        expected.put("/watches/READY/rules/1/transition", "ABANDON");
-        expected.put("/watches/READY/rules/count", "2");
+        Map<SnapshotPath, String> expected = new LinkedHashMap<>();
+        expected.put(path("/watches/READY/peer/entity"), Date.class.getName());
+        expected.put(path("/watches/READY/peer/states"),
+                TestDomain.State.class.getName());
+        expected.put(path("/watches/READY/peer/transitions"),
+                TestDomain.Id.class.getName());
+        expected.put(path("/watches/READY/rules/0/condition"), READY_CONDITION.value());
+        expected.put(path("/watches/READY/rules/0/transition"), SnapshotGraphs.Id.FINISH.name());
+        expected.put(path("/watches/READY/rules/1/condition"), STALLED_CONDITION.value());
+        expected.put(path("/watches/READY/rules/1/transition"), SnapshotGraphs.Id.ABANDON.name());
+        expected.put(path("/watches/READY/rules/count"), "2");
         assertEquals(expected, under(snapshot, "/watches/"));
     }
 
     @Test
     void anOnAdvanceGraphRecordsItsChain() {
         GraphSnapshot onAdvance = GraphSnapshot.capture(AutomaticDomain.onAdvanceGraph());
-        assertEquals("ON_ADVANCE", onAdvance.fieldTexts().get(new SnapshotPath("/automaticChain")));
+        assertEquals(AutomaticChain.ON_ADVANCE.name(), onAdvance.fieldTexts().get(new SnapshotPath("/automaticChain")));
         GraphSnapshot afterCommit = GraphSnapshot.capture(AutomaticDomain.graph());
         assertFalse(afterCommit.fieldTexts().containsKey(new SnapshotPath("/automaticChain")));
         assertEquals("/automaticChain: expected <absent> but was \"ON_ADVANCE\"\n",
@@ -216,54 +238,57 @@ class GraphSnapshotTest {
     void capturingNeverRunsACallbackOfTheGraph() {
         // Every action, guard, hook and condition of the fixture throws AssertionError when invoked.
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.variant().build());
-        assertEquals("prepare", snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/PREPARE/action/name")));
+        assertEquals(PREPARE_ACTION.value(),
+                snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/PREPARE/action/name")));
     }
 
     @Test
     void aSynchronousActionIsRecordedAsSuchAndLeavesTheGraphSynchronous() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.cycleGraph(Step.A));
-        assertEquals("ACTION", snapshot.fieldTexts().get(new SnapshotPath("/transitions/A/ADVANCE/kind")));
-        assertEquals("advance", snapshot.fieldTexts().get(new SnapshotPath("/transitions/A/ADVANCE/action/name")));
-        assertEquals("false", snapshot.fieldTexts().get(new SnapshotPath("/transitions/A/ADVANCE/action/async")));
-        assertEquals("false", snapshot.fieldTexts().get(new SnapshotPath("/hasAsync")));
+        assertEquals(TransitionKind.ACTION.name(),
+                snapshot.fieldTexts().get(new SnapshotPath("/transitions/A/ADVANCE/kind")));
+        assertEquals(ADVANCE_ACTION.value(),
+                snapshot.fieldTexts().get(new SnapshotPath("/transitions/A/ADVANCE/action/name")));
+        assertEquals(FALSE, snapshot.fieldTexts().get(new SnapshotPath("/transitions/A/ADVANCE/action/async")));
+        assertEquals(FALSE, snapshot.fieldTexts().get(new SnapshotPath("/hasAsync")));
     }
 
     @Test
     void anAsynchronousGuardLeavesTheSynchronousActionSynchronous() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.asyncGuardGraph());
-        Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("/transitions/A/ADVANCE/action/async", "false");
-        expected.put("/transitions/A/ADVANCE/action/name", "advance");
-        expected.put("/transitions/A/ADVANCE/failsOn/count", "0");
-        expected.put("/transitions/A/ADVANCE/guards/0/async", "true");
-        expected.put("/transitions/A/ADVANCE/guards/0/name", "quota");
-        expected.put("/transitions/A/ADVANCE/guards/count", "1");
-        expected.put("/transitions/A/ADVANCE/kind", "ACTION");
-        expected.put("/transitions/A/ADVANCE/to", "B");
+        Map<SnapshotPath, String> expected = new LinkedHashMap<>();
+        expected.put(path("/transitions/A/ADVANCE/action/async"), FALSE);
+        expected.put(path("/transitions/A/ADVANCE/action/name"), ADVANCE_ACTION.value());
+        expected.put(path("/transitions/A/ADVANCE/failsOn/count"), "0");
+        expected.put(path("/transitions/A/ADVANCE/guards/0/async"), TRUE);
+        expected.put(path("/transitions/A/ADVANCE/guards/0/name"), "quota");
+        expected.put(path("/transitions/A/ADVANCE/guards/count"), "1");
+        expected.put(path("/transitions/A/ADVANCE/kind"), TransitionKind.ACTION.name());
+        expected.put(path("/transitions/A/ADVANCE/to"), Step.B.name());
         assertEquals(expected, under(snapshot, "/transitions/A/ADVANCE/"));
-        assertEquals("true", snapshot.fieldTexts().get(new SnapshotPath("/hasAsync")));
+        assertEquals(TRUE, snapshot.fieldTexts().get(new SnapshotPath("/hasAsync")));
     }
 
     @Test
     void theStatesKeepTheirDeclarationOrderAndTheTerminalsAreFlagged() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.branchGraph(true));
-        assertEquals("A", snapshot.fieldTexts().get(new SnapshotPath("/states/0")));
-        assertEquals("B", snapshot.fieldTexts().get(new SnapshotPath("/states/1")));
-        assertEquals("C", snapshot.fieldTexts().get(new SnapshotPath("/states/2")));
+        assertEquals(Step.A.name(), snapshot.fieldTexts().get(new SnapshotPath("/states/0")));
+        assertEquals(Step.B.name(), snapshot.fieldTexts().get(new SnapshotPath("/states/1")));
+        assertEquals(Step.C.name(), snapshot.fieldTexts().get(new SnapshotPath("/states/2")));
         assertEquals("3", snapshot.fieldTexts().get(new SnapshotPath("/states/count")));
-        assertEquals(Map.of("/terminals/B", "true", "/terminals/C", "true"),
+        assertEquals(Map.of(path("/terminals/B"), TRUE, path("/terminals/C"), TRUE),
                 under(snapshot, "/terminals/"));
-        assertEquals("A", snapshot.fieldTexts().get(new SnapshotPath("/initial")));
+        assertEquals(Step.A.name(), snapshot.fieldTexts().get(new SnapshotPath("/initial")));
     }
 
     @Test
     void theCatalogueKeepsTheOrdinalOrderOfTheIdentifierEnum() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.branchGraph(true));
-        Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("/catalog/0", "ADVANCE");
-        expected.put("/catalog/1", "BACK");
-        expected.put("/catalog/2", "SKIP");
-        expected.put("/catalog/count", "3");
+        Map<SnapshotPath, String> expected = new LinkedHashMap<>();
+        expected.put(path("/catalog/0"), Move.ADVANCE.name());
+        expected.put(path("/catalog/1"), Move.BACK.name());
+        expected.put(path("/catalog/2"), Move.SKIP.name());
+        expected.put(path("/catalog/count"), "3");
         assertEquals(expected, under(snapshot, "/catalog/"));
     }
 
@@ -271,9 +296,12 @@ class GraphSnapshotTest {
     @Test
     void twoIdentifiersLeavingTheSameStateAreTwoEntries() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.variant().build());
-        assertEquals("READY", snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/PREPARE/to")));
-        assertEquals("DONE", snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/FINISH/to")));
-        assertEquals("DONE", snapshot.fieldTexts().get(new SnapshotPath("/transitions/READY/FINISH/to")));
+        assertEquals(SnapshotGraphs.State.READY.name(),
+                snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/PREPARE/to")));
+        assertEquals(SnapshotGraphs.State.DONE.name(),
+                snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/FINISH/to")));
+        assertEquals(SnapshotGraphs.State.DONE.name(),
+                snapshot.fieldTexts().get(new SnapshotPath("/transitions/READY/FINISH/to")));
     }
 
     // --- recovery rules ---------------------------------------------------------------------------------
@@ -286,24 +314,24 @@ class GraphSnapshotTest {
     @Test
     void theRulesOfAnEdgeAreRecordedWithTheirCountsInDeclarationOrder() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.publication().build());
-        Map<String, String> expected = new LinkedHashMap<>();
-        expected.put(PUBLISH + "/action/async", "false");
-        expected.put(PUBLISH + "/action/name", "publish");
-        expected.put(PUBLISH + "/failsOn/0", FIXTURE + "InvalidResponseException");
-        expected.put(PUBLISH + "/failsOn/count", "1");
-        expected.put(PUBLISH + "/guards/count", "0");
-        expected.put(PUBLISH + "/kind", "ACTION");
-        expected.put(PUBLISH + "/onFailure", "MARK_INTEGRATION_FAILED");
-        expected.put(PUBLISH + "/recoveries/0/failsOn/0", FIXTURE + "ServiceUnavailableException");
-        expected.put(PUBLISH + "/recoveries/0/failsOn/count", "1");
-        expected.put(PUBLISH + "/recoveries/0/kind", FIXTURE + "PublicationFailures$Unavailable");
-        expected.put(PUBLISH + "/recoveries/0/transition", "SCHEDULE_RETRY");
-        expected.put(PUBLISH + "/recoveries/1/failsOn/0", FIXTURE + "ProviderRejectedException");
-        expected.put(PUBLISH + "/recoveries/1/failsOn/count", "1");
-        expected.put(PUBLISH + "/recoveries/1/kind", FIXTURE + "PublicationFailures$Rejected");
-        expected.put(PUBLISH + "/recoveries/1/transition", "RECORD_REJECTION");
-        expected.put(PUBLISH + "/recoveries/count", "2");
-        expected.put(PUBLISH + "/to", "PUBLISHED");
+        Map<SnapshotPath, String> expected = new LinkedHashMap<>();
+        expected.put(path(PUBLISH + "/action/async"), FALSE);
+        expected.put(path(PUBLISH + "/action/name"), PUBLISH_ACTION.value());
+        expected.put(path(PUBLISH + "/failsOn/0"), InvalidResponseException.class.getName());
+        expected.put(path(PUBLISH + "/failsOn/count"), "1");
+        expected.put(path(PUBLISH + "/guards/count"), "0");
+        expected.put(path(PUBLISH + "/kind"), TransitionKind.ACTION.name());
+        expected.put(path(PUBLISH + "/onFailure"), TicketChange.MARK_INTEGRATION_FAILED.name());
+        expected.put(path(PUBLISH + "/recoveries/0/failsOn/0"), ServiceUnavailableException.class.getName());
+        expected.put(path(PUBLISH + "/recoveries/0/failsOn/count"), "1");
+        expected.put(path(PUBLISH + "/recoveries/0/kind"), PublicationFailures.Unavailable.class.getName());
+        expected.put(path(PUBLISH + "/recoveries/0/transition"), TicketChange.SCHEDULE_RETRY.name());
+        expected.put(path(PUBLISH + "/recoveries/1/failsOn/0"), ProviderRejectedException.class.getName());
+        expected.put(path(PUBLISH + "/recoveries/1/failsOn/count"), "1");
+        expected.put(path(PUBLISH + "/recoveries/1/kind"), PublicationFailures.Rejected.class.getName());
+        expected.put(path(PUBLISH + "/recoveries/1/transition"), TicketChange.RECORD_REJECTION.name());
+        expected.put(path(PUBLISH + "/recoveries/count"), "2");
+        expected.put(path(PUBLISH + "/to"), TicketState.PUBLISHED.name());
         assertEquals(expected, under(snapshot, PUBLISH + "/"));
         assertEquals(List.copyOf(expected.keySet()), List.copyOf(under(snapshot, PUBLISH + "/").keySet()));
         assertTrue(snapshot.fieldTexts().keySet().stream()
@@ -314,8 +342,9 @@ class GraphSnapshotTest {
 
     @Test
     void theKindOfARuleIsOneChange() {
-        assertEquals(List.of(change(PUBLISH + "/recoveries/0/kind", FIXTURE + "PublicationFailures$Unavailable",
-                        FIXTURE + "PublicationFailures$Throttled")),
+        assertEquals(List.of(change(path(PUBLISH + "/recoveries/0/kind"),
+                        PublicationFailures.Unavailable.class.getName(),
+                        PublicationFailures.Throttled.class.getName())),
                 diff(SnapshotGraphs.publication().build(), firstRule(new RecoveryRule<>(
                         PublicationFailures.Throttled.class, TicketChange.SCHEDULE_RETRY,
                         List.of(ServiceUnavailableException.class), false))));
@@ -323,8 +352,8 @@ class GraphSnapshotTest {
 
     @Test
     void theRecoveryIdentifierOfARuleIsOneChange() {
-        assertEquals(List.of(change(PUBLISH + "/recoveries/0/transition", "SCHEDULE_RETRY",
-                        "MARK_INTEGRATION_FAILED")),
+        assertEquals(List.of(change(path(PUBLISH + "/recoveries/0/transition"), TicketChange.SCHEDULE_RETRY.name(),
+                        TicketChange.MARK_INTEGRATION_FAILED.name())),
                 diff(SnapshotGraphs.publication().build(), firstRule(new RecoveryRule<>(
                         PublicationFailures.Unavailable.class, TicketChange.MARK_INTEGRATION_FAILED,
                         List.of(ServiceUnavailableException.class), false))));
@@ -342,16 +371,18 @@ class GraphSnapshotTest {
                 PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                 List.of(TimeoutException.class), false));
         assertEquals(render(before), render(replaced), "a rule's throwable type must not be drawn");
-        assertEquals(List.of(change(PUBLISH + "/recoveries/0/failsOn/0", FIXTURE + "ServiceUnavailableException",
-                        "java.util.concurrent.TimeoutException")),
+        assertEquals(List.of(change(path(PUBLISH + "/recoveries/0/failsOn/0"),
+                        ServiceUnavailableException.class.getName(),
+                        TimeoutException.class.getName())),
                 diff(before, replaced));
-        assertEquals(List.of(added(PUBLISH + "/recoveries/0/failsOn/1", "java.util.concurrent.TimeoutException"),
-                        change(PUBLISH + "/recoveries/0/failsOn/count", "1", "2")),
+        assertEquals(List.of(added(path(PUBLISH + "/recoveries/0/failsOn/1"), TimeoutException.class.getName()),
+                        change(path(PUBLISH + "/recoveries/0/failsOn/count"), "1", "2")),
                 diff(before, firstRule(new RecoveryRule<>(PublicationFailures.Unavailable.class,
                         TicketChange.SCHEDULE_RETRY,
                         List.of(ServiceUnavailableException.class, TimeoutException.class), false))));
-        assertEquals(List.of(removed(PUBLISH + "/recoveries/0/failsOn/0", FIXTURE + "ServiceUnavailableException"),
-                        change(PUBLISH + "/recoveries/0/failsOn/count", "1", "0")),
+        assertEquals(List.of(removed(path(PUBLISH + "/recoveries/0/failsOn/0"),
+                                ServiceUnavailableException.class.getName()),
+                        change(path(PUBLISH + "/recoveries/0/failsOn/count"), "1", "0")),
                 diff(before, firstRule(new RecoveryRule<>(PublicationFailures.Unavailable.class,
                         TicketChange.SCHEDULE_RETRY, List.of(), false))));
     }
@@ -365,26 +396,26 @@ class GraphSnapshotTest {
     void eachOriginOfAnIdentifierRecordsOnlyItsOwnRules() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.publication().republished(true).build());
         String retry = "/transitions/RETRY_PENDING/PUBLISH";
-        Map<String, String> expectedRetry = new LinkedHashMap<>();
-        expectedRetry.put(retry + "/action/async", "false");
-        expectedRetry.put(retry + "/action/name", "publish");
-        expectedRetry.put(retry + "/failsOn/count", "0");
-        expectedRetry.put(retry + "/guards/count", "0");
-        expectedRetry.put(retry + "/kind", "ACTION");
-        expectedRetry.put(retry + "/recoveries/0/failsOn/count", "0");
-        expectedRetry.put(retry + "/recoveries/0/kind", FIXTURE + "PublicationFailures$Rejected");
-        expectedRetry.put(retry + "/recoveries/0/transition", "RECORD_REJECTION");
-        expectedRetry.put(retry + "/recoveries/count", "1");
-        expectedRetry.put(retry + "/to", "PUBLISHED");
+        Map<SnapshotPath, String> expectedRetry = new LinkedHashMap<>();
+        expectedRetry.put(path(retry + "/action/async"), FALSE);
+        expectedRetry.put(path(retry + "/action/name"), PUBLISH_ACTION.value());
+        expectedRetry.put(path(retry + "/failsOn/count"), "0");
+        expectedRetry.put(path(retry + "/guards/count"), "0");
+        expectedRetry.put(path(retry + "/kind"), TransitionKind.ACTION.name());
+        expectedRetry.put(path(retry + "/recoveries/0/failsOn/count"), "0");
+        expectedRetry.put(path(retry + "/recoveries/0/kind"), PublicationFailures.Rejected.class.getName());
+        expectedRetry.put(path(retry + "/recoveries/0/transition"), TicketChange.RECORD_REJECTION.name());
+        expectedRetry.put(path(retry + "/recoveries/count"), "1");
+        expectedRetry.put(path(retry + "/to"), TicketState.PUBLISHED.name());
         assertEquals(expectedRetry, under(snapshot, retry + "/"));
         String failed = "/transitions/INTEGRATION_FAILED/PUBLISH";
-        Map<String, String> expectedFailed = new LinkedHashMap<>();
-        expectedFailed.put(failed + "/action/async", "false");
-        expectedFailed.put(failed + "/action/name", "publish");
-        expectedFailed.put(failed + "/failsOn/count", "0");
-        expectedFailed.put(failed + "/guards/count", "0");
-        expectedFailed.put(failed + "/kind", "ACTION");
-        expectedFailed.put(failed + "/to", "PUBLISHED");
+        Map<SnapshotPath, String> expectedFailed = new LinkedHashMap<>();
+        expectedFailed.put(path(failed + "/action/async"), FALSE);
+        expectedFailed.put(path(failed + "/action/name"), PUBLISH_ACTION.value());
+        expectedFailed.put(path(failed + "/failsOn/count"), "0");
+        expectedFailed.put(path(failed + "/guards/count"), "0");
+        expectedFailed.put(path(failed + "/kind"), TransitionKind.ACTION.name());
+        expectedFailed.put(path(failed + "/to"), TicketState.PUBLISHED.name());
         assertEquals(expectedFailed, under(snapshot, failed + "/"));
         assertEquals(under(GraphSnapshot.capture(SnapshotGraphs.publication().build()), PUBLISH + "/"),
                 under(snapshot, PUBLISH + "/"));
@@ -397,16 +428,18 @@ class GraphSnapshotTest {
     @Test
     void reorderedRulesDifferAtTheirIndexPathsOnly() {
         assertEquals(List.of(
-                        change(PUBLISH + "/recoveries/0/failsOn/0", FIXTURE + "ServiceUnavailableException",
-                                FIXTURE + "ProviderRejectedException"),
-                        change(PUBLISH + "/recoveries/0/kind", FIXTURE + "PublicationFailures$Unavailable",
-                                FIXTURE + "PublicationFailures$Rejected"),
-                        change(PUBLISH + "/recoveries/0/transition", "SCHEDULE_RETRY", "RECORD_REJECTION"),
-                        change(PUBLISH + "/recoveries/1/failsOn/0", FIXTURE + "ProviderRejectedException",
-                                FIXTURE + "ServiceUnavailableException"),
-                        change(PUBLISH + "/recoveries/1/kind", FIXTURE + "PublicationFailures$Rejected",
-                                FIXTURE + "PublicationFailures$Unavailable"),
-                        change(PUBLISH + "/recoveries/1/transition", "RECORD_REJECTION", "SCHEDULE_RETRY")),
+                        change(path(PUBLISH + "/recoveries/0/failsOn/0"), ServiceUnavailableException.class.getName(),
+                                ProviderRejectedException.class.getName()),
+                        change(path(PUBLISH + "/recoveries/0/kind"), PublicationFailures.Unavailable.class.getName(),
+                                PublicationFailures.Rejected.class.getName()),
+                        change(path(PUBLISH + "/recoveries/0/transition"), TicketChange.SCHEDULE_RETRY.name(),
+                                TicketChange.RECORD_REJECTION.name()),
+                        change(path(PUBLISH + "/recoveries/1/failsOn/0"), ProviderRejectedException.class.getName(),
+                                ServiceUnavailableException.class.getName()),
+                        change(path(PUBLISH + "/recoveries/1/kind"), PublicationFailures.Rejected.class.getName(),
+                                PublicationFailures.Unavailable.class.getName()),
+                        change(path(PUBLISH + "/recoveries/1/transition"), TicketChange.RECORD_REJECTION.name(),
+                                TicketChange.SCHEDULE_RETRY.name())),
                 diff(SnapshotGraphs.publication().build(), SnapshotGraphs.publication()
                         .rules(List.of(SnapshotGraphs.REJECTED_RULE, SnapshotGraphs.UNAVAILABLE_RULE)).build()));
     }
@@ -434,12 +467,12 @@ class GraphSnapshotTest {
     @Test
     void aSubmachineCarriesItsChildMachineAndTheExitOfEachTerminalState() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.submachineGraph(Verdict.DROP));
-        Map<String, String> expected = new LinkedHashMap<>();
-        expected.put("/submachines/REVIEW/child/entity", "java.lang.String");
-        expected.put("/submachines/REVIEW/child/states", FIXTURE + "Step");
-        expected.put("/submachines/REVIEW/child/transitions", FIXTURE + "Move");
-        expected.put("/submachines/REVIEW/exits/B", "ACCEPT");
-        expected.put("/submachines/REVIEW/exits/C", "DROP");
+        Map<SnapshotPath, String> expected = new LinkedHashMap<>();
+        expected.put(path("/submachines/REVIEW/child/entity"), String.class.getName());
+        expected.put(path("/submachines/REVIEW/child/states"), Step.class.getName());
+        expected.put(path("/submachines/REVIEW/child/transitions"), Move.class.getName());
+        expected.put(path("/submachines/REVIEW/exits/B"), Verdict.ACCEPT.name());
+        expected.put(path("/submachines/REVIEW/exits/C"), Verdict.DROP.name());
         assertEquals(expected, under(snapshot, "/submachines/"));
         assertEquals(Map.of(), under(GraphSnapshot.capture(SnapshotGraphs.variant().build()), "/submachines/"));
     }
@@ -447,7 +480,7 @@ class GraphSnapshotTest {
     /** Mapping one terminal state to another identifier differs at that exit's path and nowhere else. */
     @Test
     void theExitOfOneTerminalStateIsOneChange() {
-        assertEquals(List.of(change("/submachines/REVIEW/exits/C", "DROP", "ACCEPT")),
+        assertEquals(List.of(change(path("/submachines/REVIEW/exits/C"), Verdict.DROP.name(), Verdict.ACCEPT.name())),
                 diff(SnapshotGraphs.submachineGraph(Verdict.DROP), SnapshotGraphs.submachineGraph(Verdict.ACCEPT)));
     }
 
@@ -463,7 +496,7 @@ class GraphSnapshotTest {
                 .transition(Move.ADVANCE, Step.A, Step.B).endTransition()
                 .transition(Move.SKIP, Step.A, Step.C).endTransition()
                 .build();
-        assertEquals(List.of(change("/policies/A/otherwise", "a branches", "a moves on")), diff(child, reworded));
+        assertEquals(List.of(change(path("/policies/A/otherwise"), "a branches", "a moves on")), diff(child, reworded));
         assertEquals(GraphSnapshot.capture(SnapshotGraphs.submachineGraph(Verdict.DROP, child)).serialize(),
                 GraphSnapshot.capture(SnapshotGraphs.submachineGraph(Verdict.DROP, reworded)).serialize());
     }
@@ -506,23 +539,24 @@ class GraphSnapshotTest {
         List<SnapshotPath> paths = texts.stream().map(SnapshotPath::new).sorted().toList();
         assertEquals(texts.stream().sorted().toList(), paths.stream().map(SnapshotPath::value).toList());
         assertEquals(texts.stream().sorted().toList(), paths.stream().map(SnapshotPath::toString).toList());
-        assertEquals("value is marked non-null but is null",
+        assertEquals(ArgumentError.NULL_VALUE.message(),
                 assertThrows(NullPointerException.class, () -> new SnapshotPath(null)).getMessage());
     }
 
     @Test
     void theFieldsCannotBeChangedThroughTheSnapshot() {
         Map<SnapshotPath, String> fields = GraphSnapshot.capture(SnapshotGraphs.minimalGraph()).fieldTexts();
-        assertThrows(UnsupportedOperationException.class, () -> fields.put(new SnapshotPath("/initial"), "CLOSED"));
+        assertThrows(UnsupportedOperationException.class,
+                () -> fields.put(new SnapshotPath("/initial"), Flow.CLOSED.name()));
     }
 
     // --- what parse rejects -------------------------------------------------------------------------
 
     @Test
     void anUnknownVersionIsRejected() {
-        assertMessage("graphmaquina-snapshot-v2\n/initial\tOPEN\n", "unsupported snapshot version");
-        assertMessage("graphmaquina-snapshot-v3\n/initial\tOPEN\n", "unsupported snapshot version");
-        assertMessage("", "unsupported snapshot version");
+        assertMessage("graphmaquina-snapshot-v2\n/initial\tOPEN\n", UNSUPPORTED_VERSION);
+        assertMessage("graphmaquina-snapshot-v3\n/initial\tOPEN\n", UNSUPPORTED_VERSION);
+        assertMessage("", UNSUPPORTED_VERSION);
     }
 
     @Test
@@ -590,11 +624,11 @@ class GraphSnapshotTest {
         assertTrue(error.getMessage().contains(expected), error.getMessage());
     }
 
-    private static Map<String, String> under(GraphSnapshot snapshot, String prefix) {
-        Map<String, String> selected = new LinkedHashMap<>();
+    private static Map<SnapshotPath, String> under(GraphSnapshot snapshot, String prefix) {
+        Map<SnapshotPath, String> selected = new LinkedHashMap<>();
         for (Map.Entry<SnapshotPath, String> entry : snapshot.fieldTexts().entrySet()) {
             if (entry.getKey().value().startsWith(prefix)) {
-                selected.put(entry.getKey().value(), entry.getValue());
+                selected.put(entry.getKey(), entry.getValue());
             }
         }
         return selected;
@@ -603,25 +637,5 @@ class GraphSnapshotTest {
     /** The publication machine whose first rule is {@code first} and whose second is the example's. */
     private static GraphDefinition<String, TicketState, TicketChange> firstRule(RecoveryRule<TicketChange> first) {
         return SnapshotGraphs.publication().rules(List.of(first, SnapshotGraphs.REJECTED_RULE)).build();
-    }
-
-    private static <E, S extends Enum<S>, T extends Enum<T>> String render(GraphDefinition<E, S, T> definition) {
-        return GraphvizExporter.render(GraphView.of(definition));
-    }
-
-    private static List<GraphDiff.Change> diff(GraphDefinition<?, ?, ?> before, GraphDefinition<?, ?, ?> after) {
-        return GraphDiff.compare(GraphSnapshot.capture(before), GraphSnapshot.capture(after)).changes();
-    }
-
-    private static GraphDiff.Change change(String path, String expected, String actual) {
-        return new GraphDiff.Change(new SnapshotPath(path), Optional.of(expected), Optional.of(actual));
-    }
-
-    private static GraphDiff.Change removed(String path, String expected) {
-        return new GraphDiff.Change(new SnapshotPath(path), Optional.of(expected), Optional.empty());
-    }
-
-    private static GraphDiff.Change added(String path, String actual) {
-        return new GraphDiff.Change(new SnapshotPath(path), Optional.empty(), Optional.of(actual));
     }
 }

@@ -9,6 +9,9 @@ import java.util.concurrent.TimeUnit;
  */
 final class BoundedWaits {
 
+    /** Said of a wait that was interrupted and lost the interrupt. */
+    static final String KEEPS_THE_INTERRUPT = "the wait must leave the interrupt flag set";
+
     private BoundedWaits() { }
 
     /** Waits until the thread sits in a timed wait, which is where a blocked {@code awaitInvocation} is. */

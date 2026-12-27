@@ -1,5 +1,6 @@
 package consumer;
 
+import static consumer.SnapshotChanges.HEADER;
 import static io.github.graphmaquina.test.fixtures.TicketGraphFixture.Id.APPROVE;
 import static io.github.graphmaquina.test.fixtures.TicketGraphFixture.Id.SUBMIT;
 import static io.github.graphmaquina.test.fixtures.TicketGraphFixture.State.OPEN;
@@ -35,8 +36,8 @@ class GraphContractTest {
     @Test
     void theSnapshotCarriesItsFormatAndEdges() {
         GraphSnapshot snapshot = GraphSnapshot.capture(TicketGraphFixture.builder().build());
-        assertTrue(snapshot.serialize().startsWith("graphmaquina-snapshot-v1\n"));
-        assertEquals("REVIEW", snapshot.fieldTexts().get(new SnapshotPath("/transitions/OPEN/SUBMIT/to")));
+        assertTrue(snapshot.serialize().startsWith(HEADER));
+        assertEquals(REVIEW.name(), snapshot.fieldTexts().get(new SnapshotPath("/transitions/OPEN/SUBMIT/to")));
         assertEquals(snapshot.fieldTexts(), GraphSnapshot.parse(snapshot.serialize()).fieldTexts());
     }
 }
