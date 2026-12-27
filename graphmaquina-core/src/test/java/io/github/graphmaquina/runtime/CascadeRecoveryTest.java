@@ -1,9 +1,9 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.RecoveryFixtures.PROVIDER_BUSY;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.hops;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.unavailable;
-import static io.github.graphmaquina.runtime.Publications.PROVIDER_BUSY;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.RETRY_ACTION;
 import static io.github.graphmaquina.runtime.Publications.afterWrites;

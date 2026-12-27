@@ -29,8 +29,6 @@ final class Publications {
     static final ActionName REJECTION_ACTION = new ActionName("record rejection");
     static final ActionName INTEGRATION_FAILED_ACTION = new ActionName("mark integration failed");
 
-    /** What a returned failure of the kind Unavailable says. */
-    static final String PROVIDER_BUSY = "provider busy";
     /** What a thrown failure that a rule of the kind Unavailable lists says. */
     static final String PROVIDER_DOWN = "provider down";
     /** What a failure of the kind Rejected says, returned or thrown. */

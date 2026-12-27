@@ -83,6 +83,9 @@ public final class RecoveryFixtures {
     /** The name of the action of PUBLISH. */
     public static final ActionName PUBLISH_ACTION = CallbackNames.PUBLISH;
 
+    /** What a returned failure of the kind Unavailable says. */
+    public static final String PROVIDER_BUSY = "provider busy";
+
     /** The states of the publication graph, each with its policy, and no edge yet. */
     public static GraphBuilder<Ticket, TicketState, TicketChange> states() {
         return StateGraph.define(KEY)
@@ -150,7 +153,7 @@ public final class RecoveryFixtures {
         return (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> exampleRules(
                 publish.action(PUBLISH_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                     ctx.entity().calls.add(PUBLISH_ACTION.value());
-                    return ActionOutcome.failed(PublicationFailures.Unavailable.class, "provider busy");
+                    return ActionOutcome.failed(PublicationFailures.Unavailable.class, PROVIDER_BUSY);
                 }));
     }
 
