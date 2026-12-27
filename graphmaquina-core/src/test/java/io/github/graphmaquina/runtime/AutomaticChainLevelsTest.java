@@ -104,6 +104,9 @@ class AutomaticChainLevelsTest {
         void setLevel(Level level) { this.level = level; }
     }
 
+    /** The ball that a test's own call moves. */
+    private final Ball x = new Ball("x");
+
     /** The after-commit hook of every UP step. */
     private Consumer<Ball> onUp = (Ball ball) -> { };
 
@@ -119,13 +122,13 @@ class AutomaticChainLevelsTest {
             Bounce push = Bounce.push(step);
             graph = graph.statePolicy(from, "a ball goes up")
                     .transition(Bounce.up(step), from, to).automatic()
-                        .action(new ActionName("up"), (TransitionContext<Ball, Height, Bounce> ctx) -> {
+                        .action(new ActionName("pushPartners"), (TransitionContext<Ball, Height, Bounce> ctx) -> {
                             for (Ball partner : ctx.entity().partners()) {
                                 ctx.cascade(BALLS, partner, push);
                             }
                             return ActionOutcome.ok();
                         })
-                        .afterCommit(new HookName("up"), (Ball ball) -> onUp.accept(ball)).endTransition()
+                        .afterCommit(new HookName("onUp"), (Ball ball) -> onUp.accept(ball)).endTransition()
                     .transition(push, from, to).endTransition();
         }
         return MachineRegistry.builder().maxAutomaticChain(maxAutomaticChain)
@@ -216,7 +219,6 @@ class AutomaticChainLevelsTest {
      */
     @Test
     void aCascadePingPongIsCut() {
-        Ball x = new Ball("x");
         Ball y = new Ball("y");
         x.partners.add(y);
         y.partners.add(x);
@@ -262,7 +264,6 @@ class AutomaticChainLevelsTest {
      */
     @Test
     void aHookStartedCallResetsTheCounters() {
-        Ball x = new Ball("x");
         Ball z = new Ball("z");
         StateMachine<Ball, Height, Bounce> balls = balls(1);
         List<Outcome<Ball, Height, Bounce>> hooked = new ArrayList<>();

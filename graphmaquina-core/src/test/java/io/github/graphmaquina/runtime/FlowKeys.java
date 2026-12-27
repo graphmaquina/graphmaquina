@@ -44,7 +44,7 @@ final class FlowKeys {
         @Override
         public String toString() {
             printed.incrementAndGet();
-            return "counted";
+            return COUNTED.name();
         }
     }
 }

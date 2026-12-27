@@ -55,7 +55,7 @@ class MachineOutlineConstructionTest {
 
     /** Transitions that no outline declares, here or in {@link MachineOutlineValidatorTest}. */
     static final class NoTransition {
-        static final TransitionName NOPE = new TransitionName("NOPE");
+        static final TransitionName NOPE = new TransitionName(NoState.NOPE.value());
         static final TransitionName MISSING = new TransitionName("MISSING");
         static final TransitionName NOPE_ID = new TransitionName("NOPE_ID");
         static final TransitionName NOPE_FAIL = new TransitionName("NOPE_FAIL");

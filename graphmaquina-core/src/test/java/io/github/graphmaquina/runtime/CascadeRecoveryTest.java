@@ -214,6 +214,19 @@ class CascadeRecoveryTest {
     /** How a call ended: a line about the call and its ticket, and what the engine wrote on the listing. */
     private record End(String endText, Written listing) { }
 
+    /** The two failures of PUBLISH that its rule for the kind Unavailable takes, each under what it does. */
+    private static Map<String, Function<TransitionContext<Ticket, TicketState, TicketChange>, ActionOutcome>>
+            failuresOfTheRule() {
+        Map<String, Function<TransitionContext<Ticket, TicketState, TicketChange>, ActionOutcome>> failures =
+                new LinkedHashMap<>();
+        failures.put("returns the kind", (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
+                ActionOutcome.failed(PublicationFailures.Unavailable.class, PROVIDER_BUSY));
+        failures.put("throws the rule's type", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+            throw new ServiceUnavailableException(PROVIDER_DOWN);
+        });
+        return failures;
+    }
+
     /**
      * The failed PUBLISH had cascaded GO_LIVE to its listing, which applied, before it failed by returning the kind
      * Unavailable or by throwing the type its rule lists. The recovery rolls that hop back: SCHEDULE_RETRY reads the
@@ -223,12 +236,7 @@ class CascadeRecoveryTest {
     @Test
     void aRecoveryRollsBackTheHopsTheFailedActionCascaded() {
         Map<String, Function<TransitionContext<Ticket, TicketState, TicketChange>, ActionOutcome>> failures =
-                new LinkedHashMap<>();
-        failures.put("returns the kind", (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
-                ActionOutcome.failed(PublicationFailures.Unavailable.class, PROVIDER_BUSY));
-        failures.put("throws the type", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-            throw new ServiceUnavailableException(PROVIDER_DOWN);
-        });
+                failuresOfTheRule();
         for (Map.Entry<String, Function<TransitionContext<Ticket, TicketState, TicketChange>, ActionOutcome>> failure
                 : failures.entrySet()) {
             Listing listing = new Listing(1);
@@ -358,12 +366,7 @@ class CascadeRecoveryTest {
     @Test
     void aPoisonedUnitOfWorkTakesNoRecovery() {
         Map<String, Function<TransitionContext<Ticket, TicketState, TicketChange>, ActionOutcome>> thenFails =
-                new LinkedHashMap<>();
-        thenFails.put("returns the kind", (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
-                ActionOutcome.failed(PublicationFailures.Unavailable.class, PROVIDER_BUSY));
-        thenFails.put("throws the rule's type", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-            throw new ServiceUnavailableException(PROVIDER_DOWN);
-        });
+                failuresOfTheRule();
         thenFails.put("throws the failsOn type", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
             throw new InvalidResponseException("unreadable answer");
         });
@@ -453,7 +456,7 @@ class CascadeRecoveryTest {
                 assertInstanceOf(TransitionAbortedException.class, poison.get(), declaration.getKey());
                 ends.add(new End(declaration.getKey() + ": " + (error == poison.get() ? THE_POISON : "a new abort")
                         + ", cause is the thrown exception " + (error.getCause() == cancelled)
-                        + ", message names it " + error.getMessage().contains("cancelled by the adapter")
+                        + ", message names it " + error.getMessage().contains(cancelled.getMessage())
                         + ", calls " + ticket.calls + "; " + writtenTicket(ticket), written(listing)));
                 expected.add(new End(declaration.getKey() + ": a new abort, cause is the thrown exception true, message"
                         + " names it true, calls [publish]; ticket READY after 0 write(s)", NEVER_WRITTEN));

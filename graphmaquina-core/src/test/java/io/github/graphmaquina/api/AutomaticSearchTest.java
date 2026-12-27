@@ -139,11 +139,10 @@ class AutomaticSearchTest {
     @Test
     void blockIsOnlyNoCandidateAdmitted() {
         Outcome.Ignored<String, DayOfWeek, Month> blocked = ignored("b", IgnoreReason.NO_CANDIDATE_ADMITTED);
-        Outcome<String, DayOfWeek, Month> outcome = applied(ROOT, List.of(),
-                List.of(done(ignored("a", IgnoreReason.NO_AUTOMATIC_TRANSITION)), done(blocked)));
+        AutomaticStep.Done idle = done(ignored("a", IgnoreReason.NO_AUTOMATIC_TRANSITION));
+        Outcome<String, DayOfWeek, Month> outcome = applied(ROOT, List.of(), List.of(idle, done(blocked)));
         assertSame(blocked, outcome.automaticBlock().orElseThrow());
-        Outcome<String, DayOfWeek, Month> unblocked = applied(ROOT, List.of(),
-                List.of(done(ignored("a", IgnoreReason.NO_AUTOMATIC_TRANSITION))));
+        Outcome<String, DayOfWeek, Month> unblocked = applied(ROOT, List.of(), List.of(idle));
         assertEquals(Optional.empty(), unblocked.automaticBlock());
     }
 

@@ -74,7 +74,7 @@ class ExceptionsTest {
 
     @Test
     void aProblemRefusesNoCodeAndABlankMessage() {
-        assertThrows(NullPointerException.class, () -> new InvalidGraphException.Problem(null, "duplicate transition"));
+        assertThrows(NullPointerException.class, () -> new InvalidGraphException.Problem(null, MESSAGE));
         assertEquals("message must not be blank", assertThrows(IllegalArgumentException.class,
                 () -> new InvalidGraphException.Problem(DiagnosticCode.SG102, " ")).getMessage());
     }

@@ -78,6 +78,8 @@ import org.junit.jupiter.api.Test;
  */
 class FlowHookTest {
 
+    private static final HookName ASSIGN_HOOK = new HookName("Assign");
+
     /**
      * {@code describe} of every operation of {@code flow}, each run by
      * {@link io.github.graphmaquina.fixtures.Thrown#thrownBy}.
@@ -471,9 +473,9 @@ class FlowHookTest {
                             return ActionOutcome.ok();
                         })
                         .onFailure(DISCARD)
-                        .afterCommitWith(new HookName("Assign"), assign),
+                        .afterCommitWith(ASSIGN_HOOK, assign),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) ->
-                        discard.afterCommitWith(new HookName("Assign"), assign));
+                        discard.afterCommitWith(ASSIGN_HOOK, assign));
         try (MachineRegistry registry = registry(graph)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = registry.of(DOCS);
             assertEquals(OutcomeCode.APPLIED, machine.execute(shipped, SUBMIT).code());

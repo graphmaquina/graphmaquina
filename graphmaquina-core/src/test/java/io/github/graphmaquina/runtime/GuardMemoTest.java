@@ -55,6 +55,7 @@ class GuardMemoTest {
     private static final String NO_KYC = "no kyc";
     private static final MemoKey<Integer> KYC = MemoKey.named("kyc");
     private static final GuardName SUBMIT_GUARD = new GuardName("submit");
+    private static final GuardName OWN_VALUE_GUARD = new GuardName("own");
     private static final MemoKey<String> OWNER = MemoKey.named("owner");
 
     /** A failure of the KYC service that a guard declares it propagates. */
@@ -193,13 +194,13 @@ class GuardMemoTest {
         Doc three = new Doc(3, DRAFT);
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph
-                        .transition(SUBMIT, DRAFT, REVIEW).guard(new GuardName("own"), this::readsItsOwnValue)
+                        .transition(SUBMIT, DRAFT, REVIEW).guard(OWN_VALUE_GUARD, this::readsItsOwnValue)
                         .action(new ActionName("discardOthers"),
                                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascadeAll(DOCS, List.of(two, three), DISCARD, CascadePolicy.FAIL_FAST);
                             return ActionOutcome.ok();
                         }).endTransition()
-                        .transition(DISCARD, DRAFT, ARCHIVED).guard(new GuardName("own"), this::readsItsOwnValue)
+                        .transition(DISCARD, DRAFT, ARCHIVED).guard(OWN_VALUE_GUARD, this::readsItsOwnValue)
                             .endTransition());
 
         assertEquals(OutcomeStatus.APPLIED, machine.execute(new Doc(1, DRAFT), SUBMIT).status());

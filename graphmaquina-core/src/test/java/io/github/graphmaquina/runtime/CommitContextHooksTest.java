@@ -57,7 +57,12 @@ import org.junit.jupiter.api.Test;
  */
 class CommitContextHooksTest {
 
+    private static final ActionName PACK_ACTION = new ActionName("pack");
+    private static final ActionName CLOSE_ACTION = new ActionName("close");
     private static final HookName COMMITTED_HOOK = new HookName("committed");
+    private static final HookName CLOSED_HOOK = new HookName("closed");
+    private static final HookName PLAIN_HOOK = new HookName("plain");
+    private static final HookName CONTEXTUAL_HOOK = new HookName("contextual");
 
     /** A hop as its hook sees it: what the context says of it, and the state the entity is in when the hook runs. */
     private record SeenHop<S, T>(S from, T transition, S to, TransitionKind kind, boolean terminal, S state) {
@@ -125,11 +130,11 @@ class CommitContextHooksTest {
     @Test
     void plainAndContextualHooksCountAsOneHookPerEdge() {
         assertThrows(IllegalStateException.class, () -> StateGraph.define(DOCS)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(new HookName("plain"), doc -> { })
-                .afterCommitWith(new HookName("contextual"), (doc, context) -> { }));
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommit(PLAIN_HOOK, doc -> { })
+                .afterCommitWith(CONTEXTUAL_HOOK, (doc, context) -> { }));
         assertThrows(IllegalStateException.class, () -> StateGraph.define(DOCS)
-                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(new HookName("contextual"), (doc, context) -> { })
-                .afterCommit(new HookName("plain"), doc -> { }));
+                .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(CONTEXTUAL_HOOK, (doc, context) -> { })
+                .afterCommit(PLAIN_HOOK, doc -> { }));
     }
 
     @Test
@@ -140,7 +145,7 @@ class CommitContextHooksTest {
         GraphDefinition<Item, ItemStatus, ItemTransition> items = items(hook);
         Item item = new Item(1, ItemStatus.PENDING, Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> docs = docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).action(new ActionName("pack"), context -> {
+                .transition(SUBMIT, DRAFT, REVIEW).action(PACK_ACTION, context -> {
                     context.cascade(ITEMS, item, ItemTransition.START_PACKING);
                     context.cascade(ITEMS, item, ItemTransition.PACK);
                     return ActionOutcome.ok();
@@ -171,8 +176,8 @@ class CommitContextHooksTest {
                 .transition(PUBLISH, REVIEW, PUBLISHED)
                     .action(PUBLISH_ACTION, context -> ActionOutcome.failed(NOT_READY))
                     .onFailure(DISCARD).endTransition()
-                .transition(DISCARD, REVIEW, ARCHIVED).action(new ActionName("close"), context -> ActionOutcome.ok())
-                    .afterCommitWith(new HookName("closed"), hook).endTransition()
+                .transition(DISCARD, REVIEW, ARCHIVED).action(CLOSE_ACTION, context -> ActionOutcome.ok())
+                    .afterCommitWith(CLOSED_HOOK, hook).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).action(ARCHIVE_ACTION, context -> ActionOutcome.ok())
                     .afterCommitWith(new HookName("archived"), hook).endTransition()
                 .build();
@@ -203,17 +208,17 @@ class CommitContextHooksTest {
         GraphDefinition<Item, ItemStatus, ItemTransition> items = items(itemHook);
         Item item = new Item(1, ItemStatus.PENDING, Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> docs = docStates()
-                .transition(SUBMIT, DRAFT, REVIEW).action(new ActionName("pack"), context -> {
+                .transition(SUBMIT, DRAFT, REVIEW).action(PACK_ACTION, context -> {
                     context.cascade(ITEMS, item, ItemTransition.START_PACKING);
                     context.cascade(ITEMS, item, ItemTransition.PACK);
                     return ActionOutcome.failed("nothing to pack");
                 }).afterCommitWith(CallbackNames.SUBMITTED,
                         (doc, context) -> seen.add(SeenHop.of(context, doc.status())))
                     .onFailure(DISCARD).endTransition()
-                .transition(DISCARD, DRAFT, ARCHIVED).action(new ActionName("close"), context -> {
+                .transition(DISCARD, DRAFT, ARCHIVED).action(CLOSE_ACTION, context -> {
                     seen.add(context.peer(ITEMS).stateOf(item));
                     return ActionOutcome.ok();
-                }).afterCommitWith(new HookName("closed"),
+                }).afterCommitWith(CLOSED_HOOK,
                         (doc, context) -> seen.add(SeenHop.of(context, doc.status())))
                     .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()

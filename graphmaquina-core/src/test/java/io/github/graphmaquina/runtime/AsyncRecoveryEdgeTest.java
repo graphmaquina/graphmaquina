@@ -66,15 +66,18 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
     /** What the provider says when it refuses the action of SCHEDULE_RETRY. */
     private static final String RETRIES_REFUSED = "the provider refuses retries";
 
+    /** What the abort of a SCHEDULE_RETRY whose action gave no outcome says. */
+    private static final String RETRY_RETURNED_NULL = "the action schedule retry returned null";
+
     /** Whether an edge runs its action on the thread of the call or on a stage. */
     private enum ActionMode { SYNC, ASYNC }
 
     /** What the action of SCHEDULE_RETRY does for the engine to abort its step, with what that abort says. */
     @RequiredArgsConstructor
     private enum EngineAbort {
-        NULL_OUTCOME("the action schedule retry returned null"),
+        NULL_OUTCOME(RETRY_RETURNED_NULL),
         NULL_STAGE("the action schedule retry returned a null stage"),
-        STAGE_OF_NULL("the action schedule retry returned null"),
+        STAGE_OF_NULL(RETRY_RETURNED_NULL),
         PENDING_STAGE("waiting for the action schedule retry timed out");
 
         private final String messageText;
@@ -225,12 +228,12 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                                 return GuardResult.reject("no retry budget left");
                             })
                             .action(RETRY_ACTION, recording(RETRY_ACTION))));
-            Ticket recovering = new Ticket("recovering");
+            Ticket recovering = new Ticket(1);
             assertEquals("FAILURE_ROUTED SCHEDULE_RETRY to RETRY_PENDING, kind Unavailable, no cause;"
                             + " ticket RETRY_PENDING after 1 write(s)",
                     routed(recovering, null, machine.execute(recovering, TicketChange.PUBLISH)));
             assertEquals(List.of(), guarded);
-            Ticket asked = new Ticket("asked");
+            Ticket asked = new Ticket(2);
             Outcome<Ticket, TicketState, TicketChange> ordinary = machine.execute(asked, TicketChange.SCHEDULE_RETRY);
             assertEquals(OutcomeCode.GUARD_REJECTED, ordinary.code());
             assertEquals(Optional.of("no retry budget left"), ordinary.explanation());
@@ -261,12 +264,12 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                             .recover(PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION,
                                     ProviderRejectedException.class)
                             .onFailure(TicketChange.MARK_INTEGRATION_FAILED)));
-            Ticket asked = new Ticket("asked");
+            Ticket asked = new Ticket(1);
             assertEquals("FAILURE_ROUTED RECORD_REJECTION to REJECTED_BY_PROVIDER, kind Rejected, the thrown exception;"
                             + " ticket REJECTED_BY_PROVIDER after 1 write(s)",
                     routed(asked, refused, machine.execute(asked, TicketChange.SCHEDULE_RETRY)));
             assertEquals(logged(RETRY_ACTION, REJECTION_ACTION), asked.calls);
-            Ticket recovering = new Ticket("recovering");
+            Ticket recovering = new Ticket(2);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                     () -> machine.execute(recovering, TicketChange.PUBLISH));
             assertSame(refused, error.getCause());
@@ -411,6 +414,11 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
         });
     }
 
+    /** What a ticket logs when the hook of {@code change} runs. */
+    private static String hookOf(TicketChange change) {
+        return "hook of " + change;
+    }
+
     /**
      * The recovery edge's own hook runs once the recovery has committed and sees the committed state, while the hook
      * of the failed PUBLISH never runs. PUBLISH is asynchronous, and its stage fails while the facade's call waits.
@@ -426,12 +434,12 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                                         ctx.entity().calls.add(PUBLISH_ACTION.value());
                                         return stage;
                                     }).afterCommit(new HookName("published"),
-                                            (Ticket ticket) -> ticket.calls.add("hook of " + TicketChange.PUBLISH))),
+                                            (Ticket ticket) -> ticket.calls.add(hookOf(TicketChange.PUBLISH)))),
                     (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
                             .action(RETRY_ACTION, recording(RETRY_ACTION))
                             .afterCommitWith(new HookName("retry scheduled"),
                                     (Ticket ticket, CommitContext<TicketState, TicketChange> commit) ->
-                                            ticket.calls.add("hook of " + commit.transition() + " sees " + ticket.state
+                                            ticket.calls.add(hookOf(commit.transition()) + " sees " + ticket.state
                                                     + afterWrites(ticket.stateWrites)))));
             Ticket ticket = new Ticket(1);
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> call =

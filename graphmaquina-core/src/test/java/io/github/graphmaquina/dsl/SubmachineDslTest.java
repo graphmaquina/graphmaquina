@@ -104,13 +104,17 @@ class SubmachineDslTest {
         return paymentsHead().build();
     }
 
-    static GraphDefinition<Order, CheckStatus, CheckTransition> checks() {
+    /** CHECKING ends in CLEARED or FLAGGED, each terminal. */
+    private static GraphBuilder<Order, CheckStatus, CheckTransition> checksHead() {
         return StateGraph.define(CHECKS)
                 .initial(CheckStatus.CHECKING).terminal(CheckStatus.CLEARED).terminal(CheckStatus.FLAGGED)
                 .statePolicy(CheckStatus.CHECKING, "a check clears or flags the order")
                 .transition(CheckTransition.CLEAR, CheckStatus.CHECKING, CheckStatus.CLEARED).endTransition()
-                .transition(CheckTransition.FLAG, CheckStatus.CHECKING, CheckStatus.FLAGGED).endTransition()
-                .build();
+                .transition(CheckTransition.FLAG, CheckStatus.CHECKING, CheckStatus.FLAGGED).endTransition();
+    }
+
+    static GraphDefinition<Order, CheckStatus, CheckTransition> checks() {
+        return checksHead().build();
     }
 
     /**
@@ -274,22 +278,27 @@ class SubmachineDslTest {
     @Test
     void nullArgumentsAreRefusedWithTheirNames() {
         GraphDefinition<Payment, PaymentStatus, PaymentTransition> payments = payments();
-        List<String> names = List.of("state", "child", "childOf", "parentOf", "state", "child", "terminal",
-                "transition");
-        List<Executable> calls = List.of(
-                () -> orders().submachine(null, payments, PAYMENT_OF, ORDER_OF),
-                () -> orders().submachine(NEW, (GraphDefinition<Payment, PaymentStatus, PaymentTransition>) null,
-                        PAYMENT_OF, ORDER_OF),
-                () -> orders().submachine(NEW, payments, null, ORDER_OF),
-                () -> orders().submachine(NEW, payments, PAYMENT_OF, null),
-                () -> orders().submachine(null, checks()),
-                () -> orders().submachine(NEW, (GraphDefinition<Order, CheckStatus, CheckTransition>) null),
-                () -> orders().submachine(NEW, payments, PAYMENT_OF, ORDER_OF).exit(null, CHARGE),
-                () -> orders().submachine(NEW, payments, PAYMENT_OF, ORDER_OF).exit(PaymentStatus.CAPTURED, null));
-        for (int i = 0; i < calls.size(); i++) {
-            NullPointerException error = assertThrows(NullPointerException.class, calls.get(i));
-            assertTrue(error.getMessage().startsWith(names.get(i)), error.getMessage());
-        }
+        Map<String, List<Executable>> callsByNullArgument = Map.of(
+                "state", List.of(
+                        () -> orders().submachine(null, payments, PAYMENT_OF, ORDER_OF),
+                        () -> orders().submachine(null, checks())),
+                "child", List.of(
+                        () -> orders().submachine(NEW,
+                                (GraphDefinition<Payment, PaymentStatus, PaymentTransition>) null,
+                                PAYMENT_OF, ORDER_OF),
+                        () -> orders().submachine(NEW, (GraphDefinition<Order, CheckStatus, CheckTransition>) null)),
+                "childOf", List.of(() -> orders().submachine(NEW, payments, null, ORDER_OF)),
+                "parentOf", List.of(() -> orders().submachine(NEW, payments, PAYMENT_OF, null)),
+                "terminal", List.of(
+                        () -> orders().submachine(NEW, payments, PAYMENT_OF, ORDER_OF).exit(null, CHARGE)),
+                "transition", List.of(() -> orders().submachine(NEW, payments, PAYMENT_OF, ORDER_OF)
+                        .exit(PaymentStatus.CAPTURED, null)));
+        callsByNullArgument.forEach((String name, List<Executable> calls) -> {
+            for (Executable call : calls) {
+                NullPointerException error = assertThrows(NullPointerException.class, call);
+                assertTrue(error.getMessage().startsWith(name), error.getMessage());
+            }
+        });
     }
 
     /** Only raw types get a constant of another enum this far: a bound state, a terminal and an identifier. */
@@ -530,11 +539,7 @@ class SubmachineDslTest {
     @Test
     void aChainThatNeverReachesTheParentsKeyIsValid() {
         GraphDefinition<Payment, PaymentStatus, PaymentTransition> nested = paymentsBindingOrders();
-        GraphDefinition<Order, CheckStatus, CheckTransition> checks = StateGraph.define(CHECKS)
-                .initial(CheckStatus.CHECKING).terminal(CheckStatus.CLEARED).terminal(CheckStatus.FLAGGED)
-                .statePolicy(CheckStatus.CHECKING, "a check clears or flags the order")
-                .transition(CheckTransition.CLEAR, CheckStatus.CHECKING, CheckStatus.CLEARED).endTransition()
-                .transition(CheckTransition.FLAG, CheckStatus.CHECKING, CheckStatus.FLAGGED).endTransition()
+        GraphDefinition<Order, CheckStatus, CheckTransition> checks = checksHead()
                 .submachine(CheckStatus.CHECKING, nested, PAYMENT_OF, ORDER_OF)
                     .exit(PaymentStatus.CAPTURED, CheckTransition.CLEAR)
                     .exit(PaymentStatus.DECLINED, CheckTransition.FLAG)

@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CascadePolicy;
+import io.github.graphmaquina.api.FlowContext;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
@@ -172,7 +173,7 @@ class FlowRollbackTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             if (ctx.entity() == child) {
-                                seen.add("recovery sees " + ctx.flow().keys());
+                                seen.add(recoverySees(ctx.flow()));
                                 ctx.flow().put(RECOVERED, RECOVERED_TEXT);
                                 return ActionOutcome.ok();
                             }
@@ -188,6 +189,11 @@ class FlowRollbackTest {
         assertEquals(List.of("recovery sees [parent:String]", OutcomeCode.FAILURE_ROUTED,
                 "parent sees [parent:String, recovered:String]"), seen);
         assertEquals(ARCHIVED, child.status());
+    }
+
+    /** What a recovery notes of the keys it finds in {@code flow}. */
+    private static String recoverySees(FlowContext flow) {
+        return "recovery sees " + flow.keys();
     }
 
     /** The root's failure route also drops what the steps its failed action cascaded to wrote. */
@@ -211,7 +217,7 @@ class FlowRollbackTest {
                         .onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            seen.add("recovery sees " + ctx.flow().keys());
+                            seen.add(recoverySees(ctx.flow()));
                             return ActionOutcome.ok();
                         }));
         try (MachineRegistry registry = registry(graph, Duration.ofSeconds(5))) {

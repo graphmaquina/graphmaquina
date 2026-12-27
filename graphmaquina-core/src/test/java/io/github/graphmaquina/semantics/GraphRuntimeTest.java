@@ -190,8 +190,8 @@ class GraphRuntimeTest {
         List<String> evaluated = new ArrayList<>();
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
             .transition(AUTO_APPROVE, REVIEW, DONE)
-                .guard(new GuardName("never evaluated"), (GuardContext<Ticket, State, Id> ctx) -> {
-                    evaluated.add("never evaluated");
+                .guard(Names.NEVER_ADMITS, (GuardContext<Ticket, State, Id> ctx) -> {
+                    evaluated.add(Names.NEVER_ADMITS.value());
                     return GuardResult.reject("transitionsFrom evaluated a guard");
                 })
                 .endTransition().build();

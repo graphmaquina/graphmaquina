@@ -565,6 +565,7 @@ class GraphvizExporterTest {
     /** The lines of those parts, as the expected text writes them. */
     private static final String IF_GUARDS = "[if g1, g2]";
     private static final String ON_FAILURE = "[onFailure F]";
+    private static final String ON_FAILURE_CONTINUES = "[onFailure F continues]";
     private static final String WATCHES = "[watches Peer: c]";
 
     static Stream<Arguments> recoveryLabels() {
@@ -591,11 +592,11 @@ class GraphvizExporterTest {
                 Arguments.of("no rules", labeled(GUARDS, true, Optional.of(F), WATCHED, List.of()),
                         List.of(ASYNC, IF_GUARDS, ON_FAILURE, WATCHES)),
                 Arguments.of("aContinuingRouteIsMarked", continuing(true, true),
-                        List.of(firstContinues, second, "[onFailure F continues]")),
+                        List.of(firstContinues, second, ON_FAILURE_CONTINUES)),
                 Arguments.of("a continuing rule alone", continuing(true, false),
                         List.of(firstContinues, second, ON_FAILURE)),
                 Arguments.of("a continuing fallback alone", continuing(false, true),
-                        List.of(first, second, "[onFailure F continues]")));
+                        List.of(first, second, ON_FAILURE_CONTINUES)));
     }
 
     /** GO with two rules, the first one continuing or not, and the fallback F, continuing or not. */
@@ -918,7 +919,7 @@ class GraphvizExporterTest {
         return "digraph " + baseQuote(name) + " {\n"
                 + "    graph [rankdir=LR, bgcolor=\"#ffffff\", pad=\"0.3\", nodesep=\"0.45\", ranksep=\"0.7\", "
                 + "fontname=Helvetica, fontsize=12, fontcolor=\"#1b1f3a\", labelloc=t, "
-                + "labeljust=l, label=<" + (name.isEmpty() ? "" : "<b>" + baseHtml(name) + "</b>") + ">];\n"
+                + "labeljust=l, label=<" + (name.isEmpty() ? "" : bold(baseHtml(name))) + ">];\n"
                 + "    node [shape=box, style=\"rounded,filled\", color=\"#1b1f3a\", fillcolor=\"#ffffff\", "
                 + "fontcolor=\"#1b1f3a\", fontname=Helvetica, fontsize=12, penwidth=1.2, "
                 + "margin=\"0.18,0.06\"];\n"
@@ -931,7 +932,7 @@ class GraphvizExporterTest {
      * left-aligned line per part in the muted color.
      */
     static String html(String identifier, String... parts) {
-        String bold = identifier.isEmpty() ? "" : "<b>" + identifier + "</b>";
+        String bold = identifier.isEmpty() ? "" : bold(identifier);
         if (parts.length == 0) {
             return "<" + bold + ">";
         }
@@ -942,14 +943,24 @@ class GraphvizExporterTest {
         return "<" + bold + BR + "<font color=\"#4f5677\">" + lines + "</font>>";
     }
 
+    /** {@code inHtml}, a text already escaped, in bold. */
+    private static String bold(String inHtml) {
+        return "<b>" + inHtml + "</b>";
+    }
+
+    /** The attributes of an edge whose first one is its label: {@code label}, then any others. */
+    private static String attributes(String label) {
+        return "[label=" + label + "]";
+    }
+
     /** The attributes of an edge that a caller executes, with the parts of its label after the identifier. */
     private static String manualEdge(DocTransition identifier, String... parts) {
-        return "[label=" + html(identifier.name(), parts) + "]";
+        return attributes(html(identifier.name(), parts));
     }
 
     /** The attributes of an automatic edge, with the parts of its label after the identifier. */
     static String automaticEdge(DocTransition identifier, String... parts) {
-        return "[label=" + html(identifier.name(), parts) + AUTOMATIC + "]";
+        return attributes(html(identifier.name(), parts) + AUTOMATIC);
     }
 
     // --- DOT escaping oracles (quote, restored to 278640e, and HTML-like labels) -----------------------------

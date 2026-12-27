@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.SharedTexts.READY_TIMED_OUT;
 import static io.github.graphmaquina.fixtures.SharedTexts.VALUE;
 import static io.github.graphmaquina.runtime.GarbageCollection.assumeCollectingJvm;
 import static io.github.graphmaquina.runtime.GarbageCollection.collected;
+import static io.github.graphmaquina.runtime.Role.OTHER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -546,7 +547,7 @@ class AwaitRetentionTest {
         CompletableFuture<ActionOutcome> shared = new CompletableFuture<>();
         StateMachine<Doc, DocStatus, DocTransition> machine = acting(shared);
         timesOut(machine);
-        Doc doc = new Doc("dependent", DRAFT);
+        Doc doc = OTHER.doc(DRAFT);
         CompletableFuture<Outcome<Doc, DocStatus, DocTransition>> called =
                 shared.thenApply((ActionOutcome ok) -> machine.execute(doc, SUBMIT));
         shared.complete(ActionOutcome.ok());
@@ -568,7 +569,7 @@ class AwaitRetentionTest {
         CompletableFuture<OutcomeStatus> end = new CompletableFuture<>();
         stage.whenComplete((ActionOutcome ok, Throwable error) -> {
             try {
-                end.complete(machine.execute(new Doc("dependent", DRAFT), SUBMIT).status());
+                end.complete(machine.execute(OTHER.doc(DRAFT), SUBMIT).status());
             } catch (TransitionAbortedException abort) {
                 end.completeExceptionally(abort.getCause());
             }

@@ -51,6 +51,8 @@ import org.junit.jupiter.api.Test;
  */
 class GuardFailureAccessorTest {
 
+    /** A guard whose stage never completes. */
+    private static final GuardName PENDING_GUARD = new GuardName("pending");
     private static final RuntimeException KYC_DOWN = new IllegalStateException(KYC_UNAVAILABLE);
 
     private static StateMachine<Doc, DocStatus, DocTransition> machine(
@@ -144,7 +146,7 @@ class GuardFailureAccessorTest {
                 Duration.ofSeconds(10));
         StateMachine<Doc, DocStatus, DocTransition> pending = timed(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncGuard(new GuardName("pending"), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncGuard(PENDING_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 new CompletableFuture<GuardResult>()),
                 Duration.ofMillis(50));
 
@@ -156,7 +158,7 @@ class GuardFailureAccessorTest {
                 () -> pending.execute(doc(DRAFT), SUBMIT)).guardFailure().isEmpty());
         StateMachine<Doc, DocStatus, DocTransition> interrupted = timed(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .asyncGuard(new GuardName("pending"), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
+                        .asyncGuard(PENDING_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 new CompletableFuture<GuardResult>()),
                 Duration.ofSeconds(10));
         Thread.currentThread().interrupt();

@@ -19,6 +19,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.fixtures.SharedTexts.VALUE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -255,7 +256,7 @@ class ChoiceTest {
             Doc doc = new Doc(1, DRAFT);
             for (Map.Entry<String, List<DocTransition>> bad : badLists().entrySet()) {
                 refusals.add(bad.getKey() + " " + refusal(() -> machine.choose(doc, bad.getValue())) + " / "
-                        + refusal(() -> machine.chooseEligibility(doc, bad.getValue(), "note")));
+                        + refusal(() -> machine.chooseEligibility(doc, bad.getValue(), VALUE)));
             }
             refusals.add("null input " + refusal(() -> machine.choose(doc, List.of(SUBMIT), null)) + " / "
                     + refusal(() -> machine.chooseEligibility(doc, List.of(SUBMIT), null)));

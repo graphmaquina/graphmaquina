@@ -59,6 +59,9 @@ class CallLogTest {
 
     /** Lines given to a log; the lines expected from it are written out, whole. */
     private static final String HOOK_LINE = "hook Notify";
+    private static final String GUARD_LINE = "guard Ready PASS elapsed=1us";
+    private static final String ACTION_LINE = "action Send OK elapsed=1us";
+    private static final String COMMITTED_LINE = "committed";
 
     /** What a backend says that cannot tell its levels. */
     private static final String NO_CONFIGURATION = "no configuration";
@@ -150,7 +153,7 @@ class CallLogTest {
         assertEquals(0, log.id());
         assertEquals(0, log.startNanos());
         log.debug(LogLines.START);
-        log.trace(0, "guard Ready PASS elapsed=1us");
+        log.trace(0, GUARD_LINE);
         log.trace(HOOK_LINE);
         assertEquals(List.of(), off.lines);
         assertEquals(List.of(), debugOn.lines);
@@ -164,7 +167,7 @@ class CallLogTest {
         assertTrue(log.trace());
         assertTrue(log.id() > 0);
         log.debug(LogLines.START);
-        log.trace(2, "guard Ready PASS elapsed=1us");
+        log.trace(2, GUARD_LINE);
         log.trace(HOOK_LINE);
         assertEquals(List.of(
                 "DEBUG call=" + log.id() + " start Doc/DocStatus SUBMIT",
@@ -176,7 +179,7 @@ class CallLogTest {
     void aLevelThatIsOffEmitsNothing() {
         Backend debugOnly = new Backend(Level.DEBUG);
         CallLog debug = CallLog.open(debugOnly, Optional.empty());
-        debug.trace(1, "action Send OK elapsed=1us");
+        debug.trace(1, ACTION_LINE);
         debug.trace(HOOK_LINE);
         assertEquals(List.of(), debugOnly.lines);
         Backend traceOnly = new Backend(Level.TRACE);
@@ -184,7 +187,7 @@ class CallLogTest {
         assertNotSame(CallLog.OFF, trace);
         assertFalse(trace.debug());
         trace.debug(LogLines.START);
-        trace.trace(1, "action Send OK elapsed=1us");
+        trace.trace(1, ACTION_LINE);
         assertEquals(List.of("TRACE call=" + trace.id() + " depth=1 action Send OK elapsed=1us"), traceOnly.lines);
     }
 
@@ -210,8 +213,8 @@ class CallLogTest {
         CallLog off = CallLog.open(later, Optional.empty());
         backend.enabled.clear();
         later.enabled.add(Level.DEBUG);
-        open.debug("committed");
-        off.debug("committed");
+        open.debug(COMMITTED_LINE);
+        off.debug(COMMITTED_LINE);
         assertEquals(List.of("DEBUG call=" + open.id() + " committed"), backend.lines);
         assertEquals(List.of(), later.lines);
     }
@@ -256,7 +259,7 @@ class CallLogTest {
         CallLog log = CallLog.open(backend, Optional.empty());
         backend.failsOnLog = Optional.of(new IllegalStateException(DISK_FULL));
         assertDoesNotThrow(() -> log.debug(LogLines.START));
-        assertDoesNotThrow(() -> log.trace(0, "no-edge"));
+        assertDoesNotThrow(() -> log.trace(0, GUARD_LINE));
         assertDoesNotThrow(() -> log.trace(HOOK_LINE));
         backend.failsOnCheck = Optional.of(new IllegalStateException(NO_CONFIGURATION));
         assertSame(CallLog.OFF, CallLog.open(backend, Optional.empty()));
@@ -283,7 +286,7 @@ class CallLogTest {
         AssertionError broken = new AssertionError(BACKEND_BROKEN);
         backend.failsOnLog = Optional.of(broken);
         assertSame(broken, assertThrows(AssertionError.class, () -> log.debug(LogLines.START)));
-        assertSame(broken, assertThrows(AssertionError.class, () -> log.trace(0, "no-edge")));
+        assertSame(broken, assertThrows(AssertionError.class, () -> log.trace(0, GUARD_LINE)));
         assertSame(broken, assertThrows(AssertionError.class, () -> log.trace(HOOK_LINE)));
         backend.failsOnCheck = Optional.of(broken);
         assertSame(broken, assertThrows(AssertionError.class, () -> CallLog.open(backend, Optional.empty())));

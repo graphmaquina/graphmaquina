@@ -11,6 +11,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.VALUE;
 import static io.github.graphmaquina.runtime.FlowKeys.LARGE;
 import static io.github.graphmaquina.runtime.GarbageCollection.assumeCollectingJvm;
 import static io.github.graphmaquina.runtime.GarbageCollection.collected;
@@ -42,13 +43,13 @@ import org.junit.jupiter.api.Test;
  */
 class HookContextRetentionTest {
 
+    private static final HookName KEEP_HOOK = new HookName("Keep");
     private static final FlowKey<String> BETWEEN = FlowKey.of("between", String.class);
 
     @Test
     void aHookHandleHoldsTheCallsUnitOfWorkOnlyUntilItIsInvalidated() {
         Doc doc = new Doc(1, DRAFT);
-        FlowHandle.Hook handle = FlowHandle.hook(new UnitOfWork(1, Long.MAX_VALUE), doc, CallLog.OFF,
-                new HookName("Keep"),
+        FlowHandle.Hook handle = FlowHandle.hook(new UnitOfWork(1, Long.MAX_VALUE), doc, CallLog.OFF, KEEP_HOOK,
                 new EntityRef(DOCS, doc.id(), doc));
         assertFalse(handle.released());
         handle.invalidate();
@@ -69,11 +70,11 @@ class HookContextRetentionTest {
                         // A write of another key in between keeps the put in the log: a remove right after it
                         // would replace it in place, and the value would be gone before the hook runs.
                         ctx.flow().put(LARGE, large);
-                        ctx.flow().put(BETWEEN, "between");
+                        ctx.flow().put(BETWEEN, VALUE);
                         ctx.flow().remove(LARGE);
                         return ActionOutcome.ok();
                     })
-                    .afterCommitWith(new HookName("Keep"),
+                    .afterCommitWith(KEEP_HOOK,
                             (Doc doc, CommitContext<DocStatus, DocTransition> commit) -> kept.add(commit))
                     .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()

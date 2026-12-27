@@ -61,6 +61,12 @@ class RuntimeLogTraceNestedAbortTest {
     private static final String ABORTED = " THREW error=" + TransitionAbortedException.class.getName()
             + LogLines.TIME;
 
+    /** Whole lines of the nested step, as the expected text writes them; {@code %s} stands for what the abort says. */
+    private static final String RESOLVED =
+            "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=ACTION";
+    private static final String PUBLISH_ABORTED = "FINER call=A depth=1 action Publish" + ABORTED;
+    private static final String POISONED = "FINER call=A depth=1 poison error=<the abort: %s>";
+
     /**
      * The engine's own abort of a nested action step, for a null outcome, a null stage, a wait that timed out, a wait
      * that an interrupt ended or a wait that the thread's ForkJoinPool refused, and of a nested recovery action that
@@ -96,11 +102,11 @@ class RuntimeLogTraceNestedAbortTest {
 
     private static void assertTheWaitsThatEndedAreTraced() throws Exception {
         List<String> waited = aroundTheCascade(
-                "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
+                RESOLVED,
                 "FINER call=A depth=1 action Publish start mode=async",
                 "FINER call=A depth=1 action Publish awaiting budget=<us>",
-                "FINER call=A depth=1 action Publish" + ABORTED,
-                "FINER call=A depth=1 poison error=<the abort: %s>");
+                PUBLISH_ABORTED,
+                POISONED);
         assertEquals(waited.stream().map((String line) -> line.formatted("waiting for the action Publish timed out"))
                         .toList(),
                 nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish
@@ -155,7 +161,7 @@ class RuntimeLogTraceNestedAbortTest {
     void aNestedAsyncGuardWhoseWaitEndsTracesItsPoisonWithoutAVerdict() throws Exception {
         List<String> guarded = aroundTheCascade(
                 "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=MOVE",
-                "FINER call=A depth=1 poison error=<the abort: %s>");
+                POISONED);
         assertEquals(guarded.stream().map((String line) -> line.formatted(READY_TIMED_OUT))
                         .toList(),
                 nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish
@@ -199,12 +205,12 @@ class RuntimeLogTraceNestedAbortTest {
                             throw new StackOverflowError();
                         });
         List<String> gaveUp = aroundTheCascade(
-                "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
+                RESOLVED,
                 "FINER call=A depth=1 action Publish start mode=%s",
                 "FINER call=A depth=1 cascade Doc/DocStatus#2 ARCHIVE",
                 "FINER call=A depth=2 resolved Doc/DocStatus#2 PUBLISHED -ARCHIVE-> ARCHIVED kind=ACTION",
                 "FINER call=A depth=2 action Archive start mode=sync",
-                "FINER call=A depth=1 action Publish" + ABORTED);
+                PUBLISH_ABORTED);
         assertEquals(gaveUp.stream().map((String line) -> line.formatted("sync")).toList(),
                 nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish.action(
                                 PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {

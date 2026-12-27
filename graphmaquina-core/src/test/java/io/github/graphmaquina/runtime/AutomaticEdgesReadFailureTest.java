@@ -47,6 +47,11 @@ import org.junit.jupiter.api.Test;
  */
 class AutomaticEdgesReadFailureTest {
 
+    /** What a failure of the read says: an unchecked one, a checked one and an interrupt. */
+    private static final String UNREADABLE_EDGES = "the edges are unreadable";
+    private static final String EDGES_OFFLINE = "the edges are offline";
+    private static final String READ_INTERRUPTED = "the read was interrupted";
+
     /** The onboarding, whose automaticFrom of PASSWORD_SET throws {@link #thrown} from its read {@link #from} on. */
     private static final class ThrowingEdges implements GraphDefinition<Account, AccountStatus, AccountTransition> {
 
@@ -143,7 +148,7 @@ class AutomaticEdgesReadFailureTest {
     /** The read of the build throws: the build fails with what it threw, as it is. */
     @Test
     void aGraphWhoseAutomaticEdgesCannotBeReadFailsTheBuild() {
-        IllegalStateException unreadable = new IllegalStateException("the edges are unreadable");
+        IllegalStateException unreadable = new IllegalStateException(UNREADABLE_EDGES);
         assertSame(unreadable, assertThrows(IllegalStateException.class,
                 () -> machine(new ThrowingEdges(unreadable, 1))));
     }
@@ -155,12 +160,12 @@ class AutomaticEdgesReadFailureTest {
      */
     @Test
     void aChainThatCannotReadTheAutomaticEdgesIsAborted() {
-        IllegalStateException unreadable = new IllegalStateException("the edges are unreadable");
+        IllegalStateException unreadable = new IllegalStateException(UNREADABLE_EDGES);
         assertSame(unreadable, abortedBy(unreadable).cause());
-        IOException offline = new IOException("the edges are offline");
+        IOException offline = new IOException(EDGES_OFFLINE);
         assertSame(offline, assertInstanceOf(UndeclaredThrowableException.class, abortedBy(offline).cause())
                 .getCause());
-        InterruptedException interrupted = new InterruptedException("the read was interrupted");
+        InterruptedException interrupted = new InterruptedException(READ_INTERRUPTED);
         UndeclaredThrowableException wrapped =
                 assertInstanceOf(UndeclaredThrowableException.class, abortedBy(interrupted).cause());
         assertTrue(Thread.interrupted());
@@ -173,7 +178,7 @@ class AutomaticEdgesReadFailureTest {
      */
     @Test
     void anAttemptThatCannotReadTheAutomaticEdgesAbortsInResolve() {
-        IOException offline = new IOException("the edges are offline");
+        IOException offline = new IOException(EDGES_OFFLINE);
         Account account = account();
         List<AutomaticStep> steps = machine(new ThrowingEdges(offline, 3)).execute(account, SET_PASSWORD)
                 .automaticSteps();
@@ -192,7 +197,7 @@ class AutomaticEdgesReadFailureTest {
     /** An InterruptedException that an attempt's own read throws leaves the thread interrupted, as the chain's does. */
     @Test
     void anAdvanceWhoseReadIsInterruptedLeavesTheThreadInterrupted() {
-        InterruptedException interrupted = new InterruptedException("the read was interrupted");
+        InterruptedException interrupted = new InterruptedException(READ_INTERRUPTED);
         StateMachine<Account, AccountStatus, AccountTransition> accounts = machine(new ThrowingEdges(interrupted, 2));
         Account account = new Account(1, PASSWORD_SET);
         TransitionAbortedException advance = assertThrows(TransitionAbortedException.class,

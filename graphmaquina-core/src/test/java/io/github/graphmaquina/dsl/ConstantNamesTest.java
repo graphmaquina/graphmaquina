@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 class ConstantNamesTest {
 
     private static final String START_REASON = "start moves on";
+    private static final String NOTHING_TO_FINISH = "nothing to finish yet";
 
     /** The entity of these graphs; nothing ever reads it. */
     static final class Box { }
@@ -119,7 +120,7 @@ class ConstantNamesTest {
         GraphDefinition<Box, Opaque, OpaqueMove> graph = StateGraph.define(key)
                 .initial(Opaque.START).terminal(Opaque.END)
                 .statePolicy(Opaque.START, START_REASON).statePolicy(Opaque.WAIT, "waits for its child")
-                .reject(Opaque.START, OpaqueMove.FINISH, "nothing to finish yet")
+                .reject(Opaque.START, OpaqueMove.FINISH, NOTHING_TO_FINISH)
                 .transition(OpaqueMove.GO, Opaque.START, Opaque.WAIT)
                     .guard(CallbackNames.OPEN,
                             (GuardContext<Box, Opaque, OpaqueMove> ctx) -> GuardResult.pass())
@@ -149,7 +150,7 @@ class ConstantNamesTest {
         TransitionSpec<Box, Opaque, OpaqueMove> spec = new TransitionSpec<>(Opaque.START, OpaqueMove.GO, Opaque.END,
                 Optional.empty(), List.of(), Optional.empty(), List.of(), Optional.empty(), Optional.empty());
         StatePolicy<Opaque, OpaqueMove> policy = new StatePolicy<>(Opaque.START, START_REASON,
-                Map.of(OpaqueMove.FINISH, "nothing to finish yet"));
+                Map.of(OpaqueMove.FINISH, NOTHING_TO_FINISH));
         WatchSpec<Box, Opaque, OpaqueMove, Box, Opaque, OpaqueMove> watch = new WatchSpec<>(Opaque.START,
                 MachineKey.of(Box.class, Opaque.class, OpaqueMove.class), (Box box) -> List.of(),
                 (Box peer) -> Optional.<Box>empty(),

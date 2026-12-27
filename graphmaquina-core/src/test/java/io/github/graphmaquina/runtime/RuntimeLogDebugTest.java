@@ -104,6 +104,10 @@ import org.junit.jupiter.api.Test;
  */
 class RuntimeLogDebugTest {
 
+    /** An action that raises the level of the log, and one that calls its own machine again. */
+    private static final ActionName RAISE_ACTION = new ActionName("Raise");
+    private static final ActionName AGAIN_ACTION = new ActionName("Again");
+
     /** An identity value that counts how many times it was printed. */
     private record CountedId(String id, AtomicInteger printed) {
         @Override
@@ -628,7 +632,7 @@ class RuntimeLogDebugTest {
     void aLevelRaisedDuringACallReachesTheNextCall() {
         Doc doc = new Doc(1, DRAFT);
         GraphDefinition<Doc, DocStatus, DocTransition> raising = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(new ActionName("Raise"),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(RAISE_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             Logger.getLogger(CallLog.class.getPackageName()).setLevel(Level.FINE);
                             return ActionOutcome.ok();
@@ -653,7 +657,7 @@ class RuntimeLogDebugTest {
                 new AtomicReference<>(Optional.empty());
         List<Class<?>> refused = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> reentrant = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(new ActionName("Again"),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(AGAIN_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             refused.add(assertThrows(ReentrantTransitionException.class,
                                     () -> machine.get().orElseThrow().execute(ctx.entity(), PUBLISH)).getClass());
@@ -678,7 +682,7 @@ class RuntimeLogDebugTest {
         AtomicReference<Optional<StateMachine<Doc, DocStatus, DocTransition>>> machine =
                 new AtomicReference<>(Optional.empty());
         GraphDefinition<Doc, DocStatus, DocTransition> reentrant = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(new ActionName("Again"),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(AGAIN_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             assertThrows(ReentrantTransitionException.class,
                                     () -> machine.get().orElseThrow().reevaluate(ctx.entity()));
@@ -702,7 +706,7 @@ class RuntimeLogDebugTest {
     void anAttemptThatFollowsACallThatLoggedNothingNamesNoTrigger() {
         GraphDefinition<Doc, DocStatus, DocTransition> chaining = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .action(new ActionName("Raise"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    .action(RAISE_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         Logger.getLogger(CallLog.class.getPackageName()).setLevel(Level.FINE);
                         return ActionOutcome.ok();
                     }).endTransition()

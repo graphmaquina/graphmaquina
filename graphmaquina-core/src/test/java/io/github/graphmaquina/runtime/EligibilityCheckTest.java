@@ -86,6 +86,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class EligibilityCheckTest {
 
+    private static final GuardName VERDICT_GUARD = new GuardName("verdict");
+
     /** What a call runs and a check does not. */
     private enum Effect { SETTER, ACTION, HOOK, WATCH, OBSERVER }
 
@@ -252,11 +254,11 @@ class EligibilityCheckTest {
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> null;
         TransitionGuard<Doc, DocStatus, DocTransition> passing =
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass();
-        Function<Doc, DocStatus> reads = (Doc doc) -> doc.status();
+        Named<Function<Doc, DocStatus>> theState = Named.of("the state", (Doc doc) -> doc.status());
         Function<Doc, DocStatus> unset = (Doc doc) -> null;
         return Stream.of(
-                Arguments.of(CheckFault.THROWING_GUARD.in(throwing), Named.of("the state", reads)),
-                Arguments.of(CheckFault.NULL_VERDICT.in(silent), Named.of("the state", reads)),
+                Arguments.of(CheckFault.THROWING_GUARD.in(throwing), theState),
+                Arguments.of(CheckFault.NULL_VERDICT.in(silent), theState),
                 Arguments.of(Named.of("a passing guard", passing), CheckFault.NULL_STATE.in(unset)));
     }
 
@@ -278,7 +280,7 @@ class EligibilityCheckTest {
             InstantSource clock, TransitionGuard<Doc, DocStatus, DocTransition> guard) {
         return MachineRegistry.builder()
                 .add(StateMachines.from(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                                submit.guard(new GuardName("verdict"), guard)))
+                                submit.guard(VERDICT_GUARD, guard)))
                         .state(Doc::status, Doc::setStatus).identity(Doc::id).clock(clock).recordTrail())
                 .build()
                 .of(DOCS);
@@ -345,7 +347,7 @@ class EligibilityCheckTest {
             Function<Doc, DocStatus> getter) {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
-                    .guard(new GuardName("verdict"), guard)
+                    .guard(VERDICT_GUARD, guard)
                     .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                         effects.add(Effect.ACTION);
                         return ActionOutcome.ok();

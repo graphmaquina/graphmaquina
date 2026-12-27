@@ -23,6 +23,7 @@ import static io.github.graphmaquina.fixtures.SharedTexts.NULL_DOC_IDENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_INPUT;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
+import static io.github.graphmaquina.fixtures.SharedTexts.VALUE;
 import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_ID;
@@ -424,7 +425,7 @@ class EligibilityFailureTest {
         self.set(machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .action(ASKS_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     caught.add(assertThrows(ReentrantTransitionException.class,
-                            () -> self.get().eligibility(other, DISCARD, "input")));
+                            () -> self.get().eligibility(other, DISCARD, VALUE)));
                     return ActionOutcome.ok();
                 })));
         assertInstanceOf(Outcome.Applied.class, self.get().execute(new Doc(1, DRAFT), SUBMIT));
@@ -567,7 +568,7 @@ class EligibilityFailureTest {
         assertEquals(NULL_ENTITY,
                 assertThrows(NullPointerException.class, () -> m.eligibility(null, SUBMIT)).getMessage());
         assertEquals(NULL_TRANSITION,
-                assertThrows(NullPointerException.class, () -> m.eligibility(doc, null, "input")).getMessage());
+                assertThrows(NullPointerException.class, () -> m.eligibility(doc, null, VALUE)).getMessage());
         assertEquals(NULL_INPUT,
                 assertThrows(NullPointerException.class, () -> m.eligibility(doc, SUBMIT, null)).getMessage());
         StateMachine raw = m;

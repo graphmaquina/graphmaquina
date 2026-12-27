@@ -27,10 +27,13 @@ class CallFlowModelTest {
     /** The name of three keys, which only their types and their visibility tell apart. */
     private static final String ONE_NAME = "one name";
 
+    /** A key that has a hidden twin. */
+    private static final FlowKey<Integer> VISIBLE = FlowKey.visible("c", Integer.class);
+
     private static final List<FlowKey<?>> KEYS = List.of(
             FlowKey.of(ONE_NAME, String.class), FlowKey.visible(ONE_NAME, String.class),
             FlowKey.of(ONE_NAME, Integer.class),
-            FlowKey.of("b", String.class), FlowKey.visible("c", Integer.class), FlowKey.of("c", Integer.class),
+            FlowKey.of("b", String.class), VISIBLE, FlowKey.of(VISIBLE.name(), Integer.class),
             FlowKey.of("d", String.class), FlowKey.of("e", Integer.class));
 
     /** One key and value as the flow lists them, with the visibility of the key, which equality ignores. */

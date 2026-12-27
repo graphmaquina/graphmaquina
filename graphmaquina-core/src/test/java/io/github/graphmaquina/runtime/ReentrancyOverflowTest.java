@@ -153,8 +153,13 @@ class ReentrancyOverflowTest {
             if (deep instanceof StackOverflowError) {
                 overflows[0]++;
             }
-            shallowNested(bounded, "a call " + frames + " frames deep ended in " + deep, stuck);
+            shallowNested(bounded, endOfACall(frames, deep), stuck);
         }
+    }
+
+    /** What a call that started {@code frames} frames deep ended in. */
+    private static String endOfACall(int frames, Throwable end) {
+        return "a call " + frames + " frames deep ended in " + end;
     }
 
     /** The first padding, in steps of 32 frames, under which FLIP for a level of depth 0 overflows {@code nested}. */
@@ -227,7 +232,7 @@ class ReentrancyOverflowTest {
             if (deep instanceof StackOverflowError) {
                 overflows[0]++;
             }
-            shallowCall(cells, "a call " + frames + " frames deep ended in " + deep, stuck);
+            shallowCall(cells, endOfACall(frames, deep), stuck);
         }
     }
 

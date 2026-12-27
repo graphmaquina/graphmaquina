@@ -108,6 +108,11 @@ class GraphExportTest {
     /** CLOSE moves the desk on; the ten others are only ever rejected. */
     enum Request { CLOSE, ALPHA, BRAVO, CHARLIE, DELTA, ECHO, FOXTROT, GOLF, HOTEL, INDIA, JULIETT }
 
+    /** Why {@code state}, OPEN or CLOSED, rejects {@code request}. */
+    private static String refusalOf(Request request, Desk state) {
+        return "no " + request.name() + (state == Desk.OPEN ? " while open" : " once closed");
+    }
+
     /**
      * The reasons a state gives are rendered in the order they were declared. OPEN rejects ten identifiers in an
      * order that is neither their ordinal nor their alphabetical one, and CLOSED rejects the same ten the other way
@@ -125,10 +130,10 @@ class GraphExportTest {
                 .transition(Request.CLOSE, Desk.OPEN, Desk.CLOSED).endTransition()
                 .transition(Request.CLOSE, Desk.CLOSED, Desk.DONE).endTransition();
         for (Request request : declared) {
-            desk = desk.reject(Desk.OPEN, request, "no " + request.name() + " while open");
+            desk = desk.reject(Desk.OPEN, request, refusalOf(request, Desk.OPEN));
         }
         for (Request request : declared.reversed()) {
-            desk = desk.reject(Desk.CLOSED, request, "no " + request.name() + " once closed");
+            desk = desk.reject(Desk.CLOSED, request, refusalOf(request, Desk.CLOSED));
         }
         GraphDefinition<Object, Desk, Request> graph = desk.build();
         assertEquals(List.of(declared, declared.reversed()),
@@ -137,8 +142,8 @@ class GraphExportTest {
         List<String> open = new ArrayList<>();
         List<String> closed = new ArrayList<>();
         for (Request request : declared) {
-            open.add(request.name() + ": no " + request.name() + " while open");
-            closed.addFirst(request.name() + ": no " + request.name() + " once closed");
+            open.add(request.name() + ": " + refusalOf(request, Desk.OPEN));
+            closed.addFirst(request.name() + ": " + refusalOf(request, Desk.CLOSED));
         }
         GraphView view = GraphView.of(graph);
         assertEquals(List.of(open, closed),

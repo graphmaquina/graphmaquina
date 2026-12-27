@@ -25,12 +25,14 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class NullBoundariesTest {
 
-    /** The name of a parameter that several of these types have. */
+    /** The names of the parameters that several of these types have. */
+    private static final String FROM = "from";
+    private static final String STATE = "state";
     private static final String TRANSITION = "transition";
 
     static Stream<Arguments> entries() {
         return Stream.of(
-                Arguments.of("from", (Executable) () ->
+                Arguments.of(FROM, (Executable) () ->
                         new TransitionSpec<String, DayOfWeek, Month>(null, Month.JANUARY,
                         DayOfWeek.MONDAY, Optional.empty(), List.of(), Optional.empty(), List.of(), Optional.empty(),
                         Optional.empty())),
@@ -45,8 +47,8 @@ class NullBoundariesTest {
                         new TransitionSpec<String, DayOfWeek, Month>(DayOfWeek.MONDAY,
                         Month.JANUARY, DayOfWeek.TUESDAY, Optional.empty(), List.of(), Optional.empty(), List.of(),
                         Optional.empty(), null)),
-                Arguments.of("from", (Executable) () -> new TransitionKey<DayOfWeek, Month>(null, Month.JANUARY)),
-                Arguments.of("state", (Executable) () -> new StatePolicy<DayOfWeek, Month>(null, WHY, Map.of())),
+                Arguments.of(FROM, (Executable) () -> new TransitionKey<DayOfWeek, Month>(null, Month.JANUARY)),
+                Arguments.of(STATE, (Executable) () -> new StatePolicy<DayOfWeek, Month>(null, WHY, Map.of())),
                 Arguments.of("otherwise", (Executable) () ->
                         new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, null, Map.of())),
                 Arguments.of(TRANSITION, (Executable) () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, WHY,
@@ -71,7 +73,7 @@ class NullBoundariesTest {
                         DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.MONDAY, null, List.of())),
                 Arguments.of("key", (Executable) () -> new ActionRecord(null, ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
                         DayOfWeek.MONDAY, CallbackNames.ACTION, 0, ActionStatus.OK)),
-                Arguments.of("state", (Executable) () -> WatchCondition.<String, String, DayOfWeek, Month>allIn(null)),
+                Arguments.of(STATE, (Executable) () -> WatchCondition.<String, String, DayOfWeek, Month>allIn(null)),
                 Arguments.of("name", (Executable) () -> new NamedCondition<String, String, DayOfWeek, Month>(null,
                         (String e, Collection<? extends String> peers, PeerView<String, DayOfWeek, Month> v) -> true)),
                 Arguments.of("hook", (Executable) () ->

@@ -54,6 +54,8 @@ import org.junit.jupiter.api.Test;
  */
 class SubmachineExitReentryTest {
 
+    private static final HookName EXIT_AUDIT_HOOK = new HookName("ExitAudit");
+
     private final Billing billing = new Billing();
 
     /**
@@ -856,7 +858,7 @@ class SubmachineExitReentryTest {
                             (TransitionContext<Racing, RacingParentState, RacingParentId> ctx) -> {
                         runs.oldExitActions.incrementAndGet();
                         return ActionOutcome.ok();
-                    }).afterCommitWith(new HookName("ExitAudit"),
+                    }).afterCommitWith(EXIT_AUDIT_HOOK,
                             (Racing value, CommitContext<RacingParentState, RacingParentId> hop) ->
                             runs.exitHooks.incrementAndGet()).endTransition()
                 .transition(RacingParentId.FINISH, RacingParentState.NEXT, RacingParentState.DONE)
@@ -864,7 +866,7 @@ class SubmachineExitReentryTest {
                             (TransitionContext<Racing, RacingParentState, RacingParentId> ctx) -> {
                         runs.newExitActions.incrementAndGet();
                         return ActionOutcome.ok();
-                    }).afterCommitWith(new HookName("ExitAudit"),
+                    }).afterCommitWith(EXIT_AUDIT_HOOK,
                             (Racing value, CommitContext<RacingParentState, RacingParentId> hop) ->
                             runs.exitHooks.incrementAndGet()).endTransition()
                 .watch(RacingParentState.BOUND, children, (Racing entity) -> List.of(entity), (Racing entity) -> {

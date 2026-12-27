@@ -78,6 +78,11 @@ import org.junit.jupiter.api.Test;
  */
 class PoisonTest {
 
+    /** The end of a call whose action catches the refusal of PACK, an identifier of another machine. */
+    private static final String FOREIGN_IDENTIFIER_REFUSED = "APPLIED, caught java.lang.IllegalArgumentException:"
+            + " transition must belong to io.github.graphmaquina.fixtures.DocTransition: PACK, publish ran 0, REVIEW,"
+            + " REVIEW";
+
     /** A collection whose elements cannot be read: copying it throws {@code failure}. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     private static final class Unreadable<T> extends AbstractCollection<T> {
@@ -252,12 +257,22 @@ class PoisonTest {
             swallowing(caught, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                     ctx.cascadeAll(DOCS, peers, PUBLISH, policy));
             String end = endOfTheCallAbortedByTheError(machine, doc, broken);
-            ends.add(policy + ": " + end + ", parent caught " + (caught.get() == broken ? "the Error" : caught.get())
-                    + ", " + doc.status() + ", " + peers.stream().map(Doc::status).toList());
+            ends.add(cascadeEnd(policy, end, named(caught.get(), broken), doc, peers));
         }
         assertEquals(List.of(
                 "FAIL_FAST: aborted by the Error, parent caught the Error, DRAFT, [REVIEW, REVIEW, REVIEW]",
                 "COLLECT: aborted by the Error, parent caught the Error, DRAFT, [REVIEW, REVIEW, REVIEW]"), ends);
+    }
+
+    /** How {@code thrown} is written: as the Error when it is {@code broken}. */
+    private static String named(Throwable thrown, AssertionError broken) {
+        return thrown == broken ? "the Error" : String.valueOf(thrown);
+    }
+
+    /** The end of the call of {@code doc} that cascaded to {@code peers}, what its action caught and their states. */
+    private static String cascadeEnd(CascadePolicy policy, String end, String caught, Doc doc, List<Doc> peers) {
+        return policy + ": " + end + ", parent caught " + caught + ", " + doc.status() + ", "
+                + peers.stream().map(Doc::status).toList();
     }
 
     private static String endOfTheCallAbortedByTheError(StateMachine<Doc, DocStatus, DocTransition> machine, Doc doc,
@@ -265,7 +280,7 @@ class PoisonTest {
         try {
             return machine.execute(doc, SUBMIT).status().name();
         } catch (TransitionAbortedException error) {
-            return ABORTED_BY + (error.getCause() == broken ? "the Error" : error.getCause());
+            return ABORTED_BY + named(error.getCause(), broken);
         }
     }
 
@@ -297,8 +312,7 @@ class PoisonTest {
             } catch (TransitionAbortedException error) {
                 end = error.getClass().getSimpleName();
             }
-            ends.add(policy + ": " + end + ", parent caught " + caught.get().getClass().getSimpleName() + ", "
-                    + doc.status() + ", " + peers.stream().map(Doc::status).toList());
+            ends.add(cascadeEnd(policy, end, caught.get().getClass().getSimpleName(), doc, peers));
         }
         assertEquals(List.of(
                 "FAIL_FAST: TransitionAbortedException, parent caught TransitionAbortedException, DRAFT,"
@@ -478,8 +492,7 @@ class PoisonTest {
             }
             ends.add(cascade.getKey() + ": " + end + caughtAndRan(caught)
                     + ", " + doc.status() + ", " + peer.status());
-            expected.add(cascade.getKey() + ": APPLIED, caught java.lang.IllegalArgumentException: transition must"
-                    + " belong to io.github.graphmaquina.fixtures.DocTransition: PACK, publish ran 0, REVIEW, REVIEW");
+            expected.add(cascade.getKey() + ": " + FOREIGN_IDENTIFIER_REFUSED);
         }
         assertEquals(expected, ends);
     }
@@ -674,8 +687,7 @@ class PoisonTest {
                 end = error.getClass().getSimpleName() + " (" + error.getMessage() + ")";
             }
             ends.add(cascade.getKey() + ": " + end + caughtAndRan(caught) + ", " + doc.status() + ", " + peer.status());
-            expected.add(cascade.getKey() + ": APPLIED, caught java.lang.IllegalArgumentException: transition must"
-                    + " belong to io.github.graphmaquina.fixtures.DocTransition: PACK, publish ran 0, REVIEW, REVIEW");
+            expected.add(cascade.getKey() + ": " + FOREIGN_IDENTIFIER_REFUSED);
         }
         assertEquals(expected, ends);
     }

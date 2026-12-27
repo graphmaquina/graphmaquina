@@ -85,6 +85,8 @@ import org.junit.jupiter.api.Test;
  */
 class SubmachineAsyncTest {
 
+    private static final HookName TRACE_HOOK = new HookName("Trace");
+
     /** An asynchronous action whose behaviour a test replaces: by default a stage already completed with ok. */
     static final class AsyncProbe<E, S extends Enum<S>, T extends Enum<T>> implements AsyncTransitionAction<E, S, T> {
 
@@ -189,7 +191,7 @@ class SubmachineAsyncTest {
             capturing.asyncAction(CAPTURE_ACTION, capture);
         }
         holding.endTransition();
-        capturing.afterCommit(new HookName("Trace"), (Payment payment) -> ran(Step.HOOK, payment))
+        capturing.afterCommit(TRACE_HOOK, (Payment payment) -> ran(Step.HOOK, payment))
                 .endTransition()
                 .transition(PaymentTransition.DECLINE, PaymentStatus.AUTHORIZING, PaymentStatus.DECLINED)
                     .endTransition()
@@ -229,7 +231,7 @@ class SubmachineAsyncTest {
                 .endTransition();
         depositPaid.apply(graph.transition(BookingTransition.DEPOSIT_PAID, BookingStatus.DEPOSIT,
                         BookingStatus.BALANCE))
-                .afterCommit(new HookName("Trace"), (Booking booking) -> ran(Step.HOOK, booking))
+                .afterCommit(TRACE_HOOK, (Booking booking) -> ran(Step.HOOK, booking))
                 .endTransition();
         cancel.apply(graph.transition(BookingTransition.CANCEL, BookingStatus.DEPOSIT, BookingStatus.CANCELLED))
                 .endTransition();

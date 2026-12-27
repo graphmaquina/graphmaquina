@@ -86,6 +86,8 @@ import org.junit.jupiter.api.Test;
  */
 class FlowBagTest {
 
+    private static final GuardName BATCHED_GUARD = new GuardName("Batched");
+
     @Test
     void anActionPutsReadsAndRemovesValues() {
         Doc doc = new Doc(1, DRAFT);
@@ -120,7 +122,7 @@ class FlowBagTest {
         Doc child = new Doc(2, DRAFT);
         List<Optional<String>> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(new GuardName("Batched"),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(BATCHED_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             Optional<String> batch = ctx.flow().get(BATCH);
                             read.add(batch);
@@ -147,7 +149,7 @@ class FlowBagTest {
         Doc child = new Doc(2, DRAFT);
         List<Object> read = new ArrayList<>();
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
-                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(new GuardName("Batched"),
+                (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(BATCHED_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             read.add(ctx.flow().keys());
                             read.add(ctx.flow().trail());

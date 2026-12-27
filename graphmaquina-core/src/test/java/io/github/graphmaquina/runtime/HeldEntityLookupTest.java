@@ -23,6 +23,7 @@ import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +46,17 @@ class HeldEntityLookupTest {
 
     /** The one identifier of the parent machine. */
     enum ParentStep { COMPLETE }
+
+    /** What the checks that the guard of the child {@code at} asks for answer: the peer's and each sibling's. */
+    private record Answers(int at, CheckAnswer peer, Optional<CheckAnswer> previous, Optional<CheckAnswer> next) {
+
+        @Override
+        public String toString() {
+            return "c" + at + " peer=" + peer
+                    + previous.map((CheckAnswer answer) -> " previous=" + answer).orElse("")
+                    + next.map((CheckAnswer answer) -> " next=" + answer).orElse("");
+        }
+    }
 
     /** Counts the calls of the equals and hashCode of the identities that share it. */
     static final class Calls {
@@ -187,14 +199,10 @@ class HeldEntityLookupTest {
     private static List<String> expectedLines(int size, int rolledBack) {
         List<String> lines = new ArrayList<>();
         for (int at = 0; at < size; at++) {
-            StringBuilder line = new StringBuilder("c" + at + " peer=ELIGIBLE");
-            if (at > 0) {
-                line.append(" previous=").append(at - 1 == rolledBack ? CheckAnswer.ELIGIBLE : CheckAnswer.HELD);
-            }
-            if (at < size - 1) {
-                line.append(" next=ELIGIBLE");
-            }
-            lines.add(line.toString());
+            Optional<CheckAnswer> previous = at == 0 ? Optional.empty()
+                    : Optional.of(at - 1 == rolledBack ? CheckAnswer.ELIGIBLE : CheckAnswer.HELD);
+            Optional<CheckAnswer> next = at == size - 1 ? Optional.empty() : Optional.of(CheckAnswer.ELIGIBLE);
+            lines.add(new Answers(at, CheckAnswer.ELIGIBLE, previous, next).toString());
         }
         return lines;
     }
@@ -270,15 +278,11 @@ class HeldEntityLookupTest {
         /** What the checks of the peer, of the previous child and of the next child answer from {@code child}'s guard. */
         private String checks(MachineRegistry registry, Child child) {
             int at = child.id.value;
-            StringBuilder line = new StringBuilder("c" + at);
-            line.append(" peer=").append(CheckAnswer.of(registry.of(PEERS), peer, Step.GO));
-            if (at > 0) {
-                line.append(" previous=").append(checkOf(registry, at - 1));
-            }
-            if (at < parent.children.size() - 1) {
-                line.append(" next=").append(checkOf(registry, at + 1));
-            }
-            return line.toString();
+            CheckAnswer ofPeer = CheckAnswer.of(registry.of(PEERS), peer, Step.GO);
+            Optional<CheckAnswer> previous = at > 0 ? Optional.of(checkOf(registry, at - 1)) : Optional.empty();
+            Optional<CheckAnswer> next = at < parent.children.size() - 1
+                    ? Optional.of(checkOf(registry, at + 1)) : Optional.empty();
+            return new Answers(at, ofPeer, previous, next).toString();
         }
 
         /** What the check of the child at {@code at} answers. */

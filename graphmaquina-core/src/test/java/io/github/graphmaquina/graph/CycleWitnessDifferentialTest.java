@@ -65,9 +65,10 @@ class CycleWitnessDifferentialTest {
      * and no others: the method is private and renamed, the Lombok {@code @NonNull} on its two parameters is
      * dropped because Lombok is not on the test compile classpath and the corpus never passes null, and this
      * comment replaces the original's own. Every call the original makes still exists on {@link Graph}, so nothing
-     * else had to be adapted. The one change since is structural: the membership scan and the stack bookkeeping
+     * else had to be adapted. The changes since are structural: the membership scan and the stack bookkeeping
      * are cut into {@code membersOf}, {@code enter} and {@code leave}, which run the same statements in the same
-     * order, to meet the size checks of the test sources.
+     * order, to meet the size checks of the test sources, and {@code refusal} makes the two exceptions that name the
+     * component, with the original messages.
      */
     private static <N> List<N> baseCycleWitness(Graph<N> graph, Set<N> component) {
         Set<N> members = membersOf(graph, component);
@@ -98,7 +99,7 @@ class CycleWitnessDifferentialTest {
             parent.put(candidate, current);
             enter(graph, members, candidate, stack, successors, cursors, onPath);
         }
-        throw new IllegalArgumentException("the component " + component + " holds no cycle");
+        throw refusal(component, "holds no cycle");
     }
 
     /** The component's nodes in the graph's declaration order, refusing an empty component or a foreign node. */
@@ -113,9 +114,14 @@ class CycleWitnessDifferentialTest {
             }
         }
         if (members.size() != component.size()) {
-            throw new IllegalArgumentException("the component " + component + " holds a node outside the graph");
+            throw refusal(component, "holds a node outside the graph");
         }
         return members;
+    }
+
+    /** The refusal of {@code component}, whose message says what is wrong with it. */
+    private static <N> IllegalArgumentException refusal(Set<N> component, String faultText) {
+        return new IllegalArgumentException("the component " + component + " " + faultText);
     }
 
     /** Pushes {@code node} on the search stack with its successors inside the component and a fresh cursor. */

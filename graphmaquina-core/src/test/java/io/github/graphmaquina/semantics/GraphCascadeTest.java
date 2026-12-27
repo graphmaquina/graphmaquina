@@ -1,5 +1,6 @@
 package io.github.graphmaquina.semantics;
 
+import static io.github.graphmaquina.fixtures.CallbackNames.SUBMITTED;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
@@ -50,6 +51,11 @@ class GraphCascadeTest {
      * a lookup.
      */
     final Ticket peer = new Ticket(9, OPEN);
+
+    /** What {@code hook} notes when it runs for {@code ticket}. */
+    private static String ran(HookName hook, Ticket ticket) {
+        return hook.value() + ":" + ticket.id;
+    }
 
     @Test void onlyTheRecoveringEdgeCommitsItsActionAndHook() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
@@ -147,7 +153,7 @@ class GraphCascadeTest {
                     assertEquals(FAIL, ctx.transition());
                     ctx.cascade(KEY, ctx.entity(), FAIL);
                     return ActionOutcome.ok();
-                }).afterCommit(new HookName("hook"), ticket -> ticket.calls.add("hook")).endTransition().build();
+                }).afterCommit(RECOVERED, ticket -> ticket.calls.add(RECOVERED.value())).endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket ticket = new Ticket(1, REVIEW);
             CascadeCycleException error = assertThrows(CascadeCycleException.class,
@@ -194,7 +200,7 @@ class GraphCascadeTest {
         List<String> hooks = new ArrayList<>();
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW)
-                    .afterCommit(new HookName("submitted"), ticket -> hooks.add("submitted:" + ticket.id))
+                    .afterCommit(SUBMITTED, ticket -> hooks.add(ran(SUBMITTED, ticket)))
                     .endTransition()
                 .transition(APPROVE, REVIEW, DONE)
                     .action(Names.APPROVE, ctx -> {
@@ -207,7 +213,7 @@ class GraphCascadeTest {
                         ctx.entity().calls.add("recover from " + ctx.from());
                         return ActionOutcome.ok();
                     })
-                    .afterCommit(RECOVERED, ticket -> hooks.add("recovered:" + ticket.id)).endTransition()
+                    .afterCommit(RECOVERED, ticket -> hooks.add(ran(RECOVERED, ticket))).endTransition()
                 .build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket owner = new Ticket(1, REVIEW);
@@ -262,7 +268,7 @@ class GraphCascadeTest {
         Ticket child = new Ticket(2, REVIEW);
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.states()
                 .transition(SUBMIT, OPEN, REVIEW)
-                    .afterCommit(new HookName("submitted"), ticket -> hooks.add("submitted:" + ticket.id))
+                    .afterCommit(SUBMITTED, ticket -> hooks.add(ran(SUBMITTED, ticket)))
                     .endTransition()
                 .transition(APPROVE, REVIEW, DONE)
                     .action(Names.APPROVE, ctx -> {
@@ -283,7 +289,7 @@ class GraphCascadeTest {
                         seen.add(ctx.peer(KEY).stateOf(peer));
                         return ActionOutcome.ok();
                     })
-                    .afterCommit(RECOVERED, ticket -> hooks.add("recovered:" + ticket.id)).endTransition()
+                    .afterCommit(RECOVERED, ticket -> hooks.add(ran(RECOVERED, ticket))).endTransition()
                 .build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Ticket owner = new Ticket(1, REVIEW);

@@ -20,6 +20,7 @@ import static io.github.graphmaquina.fixtures.DocNames.SUBMIT;
 import static io.github.graphmaquina.fixtures.LetterEdges.GO;
 import static io.github.graphmaquina.fixtures.LetterEdges.Y;
 import static io.github.graphmaquina.fixtures.Letters.A;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -120,8 +121,7 @@ class MachineOutlineValidatorTest {
      */
     @Test
     void namesHoldingASlashNeverMakeTwoKeysAlike() {
-        List<PolicyOutline> policies = List.of(new PolicyOutline(A, "a", Map.of()),
-                new PolicyOutline(A_SLASH_X, "ax", Map.of()), new PolicyOutline(END, "end", Map.of()));
+        List<PolicyOutline> policies = policies(List.of(A, A_SLASH_X, END));
         MachineOutline distinct = slashed(policies, List.of(), move(A, X_SLASH_Y, A_SLASH_X), move(A_SLASH_X, Y, END));
         assertEquals(List.of(), MachineOutlineValidator.validate(distinct));
 
@@ -130,8 +130,7 @@ class MachineOutlineValidatorTest {
         assertEquals(List.of(DiagnosticCode.SG401), codes(MachineOutlineValidator.validate(watched)));
 
         MachineOutline rejecting = slashed(
-                List.of(new PolicyOutline(A, "a", Map.of(X_SLASH_Y, "not from A")),
-                        new PolicyOutline(A_SLASH_X, "ax", Map.of()), new PolicyOutline(END, "end", Map.of())),
+                List.of(new PolicyOutline(A, WHY, Map.of(X_SLASH_Y, "not from A")), policies.get(1), policies.get(2)),
                 List.of(), move(A, GO, A_SLASH_X), move(A_SLASH_X, Y, END));
         assertEquals(List.of(), MachineOutlineValidator.validate(rejecting));
 

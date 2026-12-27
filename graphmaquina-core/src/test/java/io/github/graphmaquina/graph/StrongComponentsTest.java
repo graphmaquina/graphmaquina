@@ -20,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -35,6 +36,11 @@ class StrongComponentsTest {
         }
         @Override public int hashCode() { return id; }
         @Override public String toString() { return label; }
+    }
+
+    /** {@code size} nodes, each named after its place. */
+    private static List<StateName> numbered(int size) {
+        return IntStream.range(0, size).mapToObj((int at) -> new StateName("n" + at)).toList();
     }
 
     /**
@@ -194,11 +200,8 @@ class StrongComponentsTest {
     }
 
     @Test void manySmallComponentsEachWitnessTheirOwnSelfLoop() {
-        List<StateName> nodes = new ArrayList<>();
+        List<StateName> nodes = numbered(500);
         List<DirectedEdge<StateName, TransitionName>> edges = new ArrayList<>();
-        for (int i = 0; i < 500; i++) {
-            nodes.add(new StateName("n" + i));
-        }
         for (int i = 0; i < 500; i++) {
             edges.add(new DirectedEdge<>(nodes.get(i), new TransitionName("loop" + i), nodes.get(i)));
             if (i + 1 < 500) {
@@ -222,11 +225,8 @@ class StrongComponentsTest {
     }
 
     @Test void twentyThousandNodesNeitherRecurseNorGoQuadratic() {
-        List<StateName> nodes = new ArrayList<>();
+        List<StateName> nodes = numbered(20_000);
         List<DirectedEdge<StateName, TransitionName>> edges = new ArrayList<>();
-        for (int i = 0; i < 20_000; i++) {
-            nodes.add(new StateName("n" + i));
-        }
         for (int i = 0; i < 19_999; i++) {
             edges.add(edge(nodes.get(i), nodes.get(i + 1)));
         }

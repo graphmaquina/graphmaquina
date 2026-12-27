@@ -111,6 +111,11 @@ class ThrownFailureRoutingTest {
         };
     }
 
+    /** How {@code cause} is written: as the exception when it is {@code failure}. */
+    private static String named(Throwable cause, Throwable failure) {
+        return cause == failure ? "the exception" : String.valueOf(cause);
+    }
+
     /** Where PUBLISH took {@code ticket} after {@code failure}: route, kind and cause, or the abort and its cause. */
     private static String end(StateMachine<Ticket, TicketState, TicketChange> machine, Ticket ticket,
                               Throwable failure) {
@@ -119,9 +124,9 @@ class ThrownFailureRoutingTest {
             Outcome.Failed<Ticket, TicketState, TicketChange> failed = publishFails(machine, ticket);
             end = failed.failureTransition() + ", kind "
                     + kindOf(failed) + ", cause "
-                    + (failed.cause().orElseThrow() == failure ? "the exception" : failed.cause());
+                    + named(failed.cause().orElseThrow(), failure);
         } catch (TransitionAbortedException aborted) {
-            end = ABORTED_BY + (aborted.getCause() == failure ? "the exception" : aborted.getCause());
+            end = ABORTED_BY + named(aborted.getCause(), failure);
         }
         return end + ", " + ticket.state;
     }

@@ -62,6 +62,10 @@ class SubmachineAsyncDescendantTest {
     /** The policy of the parent's node before that one. */
     static final String ENTER_THE_CHILD = "enter the child";
 
+    /** The child's asynchronous exit, in both graphs: its action, and the policy of the node it leaves. */
+    private static final ActionName FINISH_CHILD = new ActionName("FinishChild");
+    private static final String WAIT_FOR_THE_LEAF = "wait for the initial leaf";
+
     /** One aggregate with its id, three independent state fields and a count of actual setter calls. */
     static final class Nested {
         private final String id = ONLY_ID;
@@ -89,9 +93,9 @@ class SubmachineAsyncDescendantTest {
                 .initial(LeafState.DONE).terminal(LeafState.DONE).build();
         GraphDefinition<Nested, ChildState, ChildId> child = StateGraph.define(CHILDREN)
                 .initial(ChildState.WAIT).terminal(ChildState.DONE)
-                .statePolicy(ChildState.WAIT, "wait for the initial leaf")
+                .statePolicy(ChildState.WAIT, WAIT_FOR_THE_LEAF)
                 .transition(ChildId.FINISH, ChildState.WAIT, ChildState.DONE)
-                    .asyncAction(new ActionName("FinishChild"),
+                    .asyncAction(FINISH_CHILD,
                             (TransitionContext<Nested, ChildState, ChildId> ctx) -> stage)
                     .endTransition()
                 .submachine(ChildState.WAIT, leaf).exit(LeafState.DONE, ChildId.FINISH).endSubmachine().build();
@@ -275,9 +279,9 @@ class SubmachineAsyncDescendantTest {
                 .initial(LeafState.DONE).terminal(LeafState.DONE).build();
         GraphDefinition<Nested, ChildState, ChildId> child = StateGraph.define(CHILDREN)
                 .initial(ChildState.WAIT).terminal(ChildState.DONE)
-                .statePolicy(ChildState.WAIT, "wait for the initial leaf")
+                .statePolicy(ChildState.WAIT, WAIT_FOR_THE_LEAF)
                 .transition(ChildId.FINISH, ChildState.WAIT, ChildState.DONE)
-                    .asyncAction(new ActionName("FinishChild"), (TransitionContext<Nested, ChildState, ChildId> ctx) ->
+                    .asyncAction(FINISH_CHILD, (TransitionContext<Nested, ChildState, ChildId> ctx) ->
                             CompletableFuture.completedFuture(ActionOutcome.ok())).endTransition()
                 .submachine(ChildState.WAIT, leaf).exit(LeafState.DONE, ChildId.FINISH).endSubmachine().build();
         GraphDefinition<Nested, StepState, StepId> step = StateGraph.define(

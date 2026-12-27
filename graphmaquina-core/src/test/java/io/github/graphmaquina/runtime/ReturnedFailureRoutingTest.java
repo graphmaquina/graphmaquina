@@ -217,9 +217,10 @@ class ReturnedFailureRoutingTest {
                         publish.recover(PublicationFailures.Unavailable.class, TicketChange.MARK_INTEGRATION_FAILED)));
         Ticket retrying = new Ticket(2);
         retrying.state = TicketState.RETRY_PENDING;
+        String onTheFirst = "first machine, ";
         List<String> ends = List.of(
-                "first machine, " + routed(first, new Ticket(1), TicketChange.PUBLISH),
-                "first machine, " + routed(first, retrying, TicketChange.RETRY),
+                onTheFirst + routed(first, new Ticket(1), TicketChange.PUBLISH),
+                onTheFirst + routed(first, retrying, TicketChange.RETRY),
                 "second machine, " + routed(second, new Ticket(3), TicketChange.PUBLISH));
         assertEquals(List.of(
                 "first machine, PUBLISH from READY: SCHEDULE_RETRY, Unavailable, RETRY_PENDING",

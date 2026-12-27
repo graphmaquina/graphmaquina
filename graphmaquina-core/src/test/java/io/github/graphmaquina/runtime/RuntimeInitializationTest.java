@@ -65,6 +65,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.tools.JavaFileObject;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -274,11 +275,12 @@ class RuntimeInitializationTest {
     /** Every class compiled from the main sources. */
     private static Set<BinaryName> mainClassNames() throws IOException, URISyntaxException {
         Path classes = mainClasses();
+        String extension = JavaFileObject.Kind.CLASS.extension;
         try (Stream<Path> files = Files.walk(classes)) {
-            return files.filter((Path file) -> file.toString().endsWith(".class"))
+            return files.filter((Path file) -> file.toString().endsWith(extension))
                     .map((Path file) -> classes.relativize(file).toString().replace(file.getFileSystem().getSeparator(),
                             "/"))
-                    .map((String file) -> BinaryName.ofSlashed(file.substring(0, file.length() - ".class".length())))
+                    .map((String file) -> BinaryName.ofSlashed(file.substring(0, file.length() - extension.length())))
                     .collect(Collectors.toCollection(TreeSet::new));
         }
     }

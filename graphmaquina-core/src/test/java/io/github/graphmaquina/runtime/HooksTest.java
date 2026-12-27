@@ -62,7 +62,13 @@ import org.junit.jupiter.api.Test;
  */
 class HooksTest {
 
+    private static final HookName ON_ARCHIVED = new HookName("onArchived");
+
     final List<String> log = new ArrayList<>();
+
+    private void logPublished(Doc doc) {
+        log.add("published");
+    }
 
     private GraphDefinition<Doc, DocStatus, DocTransition> docs(Consumer<Doc> onReview, Consumer<Doc> onPublished,
                                                                 Consumer<Doc> onArchived) {
@@ -75,7 +81,7 @@ class HooksTest {
                 .transition(SEND_BACK, REVIEW, DRAFT)
                     .afterCommit(new HookName("onBackToDraft"), (Doc doc) -> log.add("back:" + doc.id()))
                     .endTransition()
-                .transition(ARCHIVE, PUBLISHED, ARCHIVED).afterCommit(new HookName("onArchived"), onArchived)
+                .transition(ARCHIVE, PUBLISHED, ARCHIVED).afterCommit(ON_ARCHIVED, onArchived)
                     .endTransition()
                 .build();
     }
@@ -96,7 +102,7 @@ class HooksTest {
     @Test
     void failureRouteRunsTheHookOfTheRecoveringEdgeNotTheOriginal() {
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(docs(
-                (Doc doc) -> { }, (Doc doc) -> log.add("published"), (Doc doc) -> { }));
+                (Doc doc) -> { }, this::logPublished, (Doc doc) -> { }));
         Doc doc = new Doc(1, REVIEW);
         assertInstanceOf(Outcome.Failed.class, docs.execute(doc, PUBLISH));
         assertEquals(DRAFT, doc.status());
@@ -139,7 +145,7 @@ class HooksTest {
     @Test
     void noHookRunsOnRejectedOrIgnored() {
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(docs(
-                (Doc doc) -> log.add("review"), (Doc doc) -> log.add("published"), (Doc doc) -> log.add("archived")));
+                (Doc doc) -> log.add("review"), this::logPublished, (Doc doc) -> log.add("archived")));
         Doc doc = new Doc(1, DRAFT);
         assertInstanceOf(Outcome.Rejected.class, docs.execute(doc, ARCHIVE));
         assertInstanceOf(Outcome.Ignored.class, docs.reevaluate(doc));
@@ -201,7 +207,7 @@ class HooksTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
                         .action(new ActionName("undo"),
                                 (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
-                        .afterCommit(new HookName("onArchived"), (Doc doc) -> {
+                        .afterCommit(ON_ARCHIVED, (Doc doc) -> {
                             throw new IllegalStateException(LEDGER_DOWN);
                         })));
         AfterCommitException error = assertThrows(AfterCommitException.class,

@@ -85,6 +85,9 @@ class CascadeLogPoisonTest {
     private static final ActionName CASCADE_ACTION = new ActionName("cascade");
     private static final String STATE_A_POLICY = "GO leaves A";
 
+    /** What a poison line writes before its error. */
+    private static final String POISON_ERROR = LogMark.POISON.text() + "error=";
+
     /** What the Error of the TRACE backend says. */
     private static final String BACKEND_BROKEN = "the TRACE backend failed";
 
@@ -122,7 +125,7 @@ class CascadeLogPoisonTest {
     }
 
     private static boolean isThePoisonOfTheRoot(LogRecord record) {
-        return record.getMessage().contains(" depth=0" + LogMark.POISON.text() + "error=");
+        return record.getMessage().contains(" depth=0" + POISON_ERROR);
     }
 
     @ParameterizedTest
@@ -191,7 +194,7 @@ class CascadeLogPoisonTest {
     /** Selects the poison lines whose error is of the class {@code error}. */
     private static Predicate<LogRecord> poisonOf(Class<? extends Exception> error) {
         return (LogRecord record) ->
-                record.getMessage().contains(LogMark.POISON.text() + "error=" + error.getName());
+                record.getMessage().contains(POISON_ERROR + error.getName());
     }
 
     private static Predicate<LogRecord> lineToBreakFor(CollectedAbort scenario) {

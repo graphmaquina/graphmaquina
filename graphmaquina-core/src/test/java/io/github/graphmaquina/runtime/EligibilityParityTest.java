@@ -62,8 +62,12 @@ class EligibilityParityTest {
 
     private static final GuardName NEEDS_NOTE = new GuardName("needsNote");
 
-    /** What the guard c rejects with. */
+    /** What the guards a, b and c, the asynchronous one and the one that needs a note reject with. */
+    private static final String NO_A = "no a";
+    private static final String NO_B = "no b";
     private static final String NO_C = "no c";
+    private static final String REMOTE_SAID_NO = "remote said no";
+    private static final String NOTE_REQUIRED = "a note is required";
 
     /**
      * One question to {@code machine}: the identifier {@code id} for a doc in {@code state}, with {@code input} when
@@ -144,7 +148,7 @@ class EligibilityParityTest {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .guard(new GuardName("local"), passing())
                 .asyncGuard(REMOTE_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
-                        CompletableFuture.completedFuture(GuardResult.reject("remote said no")));
+                        CompletableFuture.completedFuture(GuardResult.reject(REMOTE_SAID_NO)));
     }
 
     /** SUBMIT with a guard that rejects unless the input is a String. */
@@ -152,7 +156,7 @@ class EligibilityParityTest {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .guard(NEEDS_NOTE, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         ctx.input(String.class).map((String note) -> GuardResult.pass())
-                                .orElseGet(() -> GuardResult.reject("a note is required")));
+                                .orElseGet(() -> GuardResult.reject(NOTE_REQUIRED)));
     }
 
     static Stream<Case> edgeCases() {
@@ -172,7 +176,7 @@ class EligibilityParityTest {
 
     static Stream<Case> guardCases() {
         StateMachine<Doc, DocStatus, DocTransition> first = registered(docs(
-                three(rejecting("no a"), passing(), rejecting(NO_C))));
+                three(rejecting(NO_A), passing(), rejecting(NO_C))));
         StateMachine<Doc, DocStatus, DocTransition> last = registered(docs(
                 three(passing(), passing(), rejecting(NO_C))));
         StateMachine<Doc, DocStatus, DocTransition> allPass = registered(docs(
@@ -180,27 +184,27 @@ class EligibilityParityTest {
         StateMachine<Doc, DocStatus, DocTransition> note = registered(docs(needsNote()));
         return Stream.of(
                 question("first synchronous guard rejects", first, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, A_GUARD, "no a")),
+                        Refusal.byGuard(DRAFT, SUBMIT, A_GUARD, NO_A)),
                 question("last synchronous guard rejects", last, DRAFT, SUBMIT,
                         Refusal.byGuard(DRAFT, SUBMIT, C_GUARD, NO_C)),
                 question("every guard passes", allPass, DRAFT, SUBMIT, Optional.empty()),
                 question("asynchronous guard rejects", registered(docs(remoteRejects())), DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, REMOTE_GUARD, "remote said no")),
+                        Refusal.byGuard(DRAFT, SUBMIT, REMOTE_GUARD, REMOTE_SAID_NO)),
                 questionWith("input present", note, "urgent", Optional.empty()),
-                question("input absent", note, DRAFT, SUBMIT, Refusal.byGuard(DRAFT, SUBMIT, NEEDS_NOTE,
-                        "a note is required")));
+                question("input absent", note, DRAFT, SUBMIT,
+                        Refusal.byGuard(DRAFT, SUBMIT, NEEDS_NOTE, NOTE_REQUIRED)));
     }
 
     static Stream<Case> standaloneCases() {
         StateMachine<Doc, DocStatus, DocTransition> bare = standalone(plain());
         StateMachine<Doc, DocStatus, DocTransition> rejecting = standalone(docs(
-                three(passing(), rejecting("no b"), passing())));
+                three(passing(), rejecting(NO_B), passing())));
         return Stream.of(
                 question("standalone edge", bare, DRAFT, SUBMIT, Optional.empty()),
                 question("standalone terminal state with no policy", bare, ARCHIVED, SUBMIT,
                         Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, ARCHIVED_IS_TERMINAL)),
                 question("standalone guard rejects", rejecting, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, B_GUARD, "no b")));
+                        Refusal.byGuard(DRAFT, SUBMIT, B_GUARD, NO_B)));
     }
 
     @ParameterizedTest(name = "{0}")

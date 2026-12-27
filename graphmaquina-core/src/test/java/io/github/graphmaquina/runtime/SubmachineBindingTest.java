@@ -50,6 +50,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletionException;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import lombok.AccessLevel;
@@ -258,9 +259,10 @@ class SubmachineBindingTest {
                 .submachine(ClaimStage.SECOND_REVIEW, checks).exit(ReviewCheck.SIGNED, ClaimStep.SECOND_DECIDED)
                     .endSubmachine()
                 .build();
+        Function<Claim, String> identity = (Claim value) -> "c1";
         try (MachineRegistry registry = MachineRegistry.builder()
-                .add(StateMachines.from(claims).state(Claim::stage, Claim::setStage).identity((Claim value) -> "c1"))
-                .add(StateMachines.from(checks).state(Claim::check, Claim::setCheck).identity((Claim value) -> "c1"))
+                .add(StateMachines.from(claims).state(Claim::stage, Claim::setStage).identity(identity))
+                .add(StateMachines.from(checks).state(Claim::check, Claim::setCheck).identity(identity))
                 .build()) {
             Outcome<Claim, ClaimStage, ClaimStep> outcome = registry.of(CLAIMS).execute(claim, ClaimStep.ESCALATE);
             assertEquals(OutcomeCode.APPLIED, outcome.code());

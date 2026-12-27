@@ -66,6 +66,11 @@ import org.junit.jupiter.params.provider.EnumSource;
  */
 class UnprintableFailurePoisonTest {
 
+    /** How the poison names a cascade that ended in a {@code failure} that cannot be printed. */
+    private static String cascadeFailedWith(Class<? extends Throwable> failure) {
+        return "the cascade to Doc/DocStatus failed: " + failure.getName();
+    }
+
     /** A failure whose message cannot be read. */
     static final class UnreadableMessage extends RuntimeException {
         @Override
@@ -214,7 +219,7 @@ class UnprintableFailurePoisonTest {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(root, SUBMIT));
             assertSame(failure, thrown.getCause());
-            String named = "the cascade to Doc/DocStatus failed: " + FatalMessage.class.getName();
+            String named = cascadeFailedWith(FatalMessage.class);
             assertTrue(thrown.getMessage().contains(named), thrown.getMessage());
             assertEquals(StatesWritten.NONE, thrown.statesWritten());
         }
@@ -243,7 +248,7 @@ class UnprintableFailurePoisonTest {
                     () -> registry.of(DOCS).execute(root, SUBMIT));
             // Comparisons by identity with fixed messages: printing the failure throws.
             assertTrue(thrown.getCause() == failure, "the poison carries the failure");
-            String named = "the cascade to Doc/DocStatus failed: " + UnprintableError.class.getName();
+            String named = cascadeFailedWith(UnprintableError.class);
             assertTrue(thrown.getMessage().contains(named), thrown.getMessage());
         }
         assertTrue(caught.size() == 1 && caught.get(0) == failure, "the action receives the Error as itself");
