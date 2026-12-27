@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.Publications.CONTENT_REFUSED;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_BUSY;
+import static io.github.graphmaquina.runtime.Publications.kindOf;
 import static io.github.graphmaquina.runtime.ThrownNames.causedBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -38,7 +39,7 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
 import io.github.graphmaquina.graph.DirectedGraph;
 import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,6 +60,12 @@ class ReturnedFailureRoutingTest {
     private static final String INVALID_RESPONSE = "invalid response";
     /** What a {@link Postponed} failure says. */
     private static final String NOT_TODAY = "not today";
+
+    /** Whether an edge declares an onFailure beside its rules. */
+    private enum Fallback { WITH_A_FALLBACK, WITHOUT_A_FALLBACK }
+
+    /** What declares the route of a failure. */
+    private enum Route { ON_FAILURE, RECOVER }
 
     /** A failure kind no rule of these graphs declares. */
     record Postponed() implements FailureKind { }
@@ -128,19 +135,18 @@ class ReturnedFailureRoutingTest {
     void aFailureOfARulesKindTakesThatRuleWithOrWithoutAFallback() {
         TransitionAction<Ticket, TicketState, TicketChange> action =
                 returning(ActionOutcome.failed(PublicationFailures.Unavailable.class, PROVIDER_BUSY));
-        Map<String, GraphDefinition<Ticket, TicketState, TicketChange>> graphs = new LinkedHashMap<>();
-        graphs.put("with a fallback", RecoveryFixtures.exampleGraph(action));
-        graphs.put("without a fallback", publishing(action, ReturnedFailureRoutingTest::rulesOnly));
+        Map<Fallback, GraphDefinition<Ticket, TicketState, TicketChange>> graphs = new EnumMap<>(Fallback.class);
+        graphs.put(Fallback.WITH_A_FALLBACK, RecoveryFixtures.exampleGraph(action));
+        graphs.put(Fallback.WITHOUT_A_FALLBACK, publishing(action, ReturnedFailureRoutingTest::rulesOnly));
         List<String> ends = new ArrayList<>();
-        for (Map.Entry<String, GraphDefinition<Ticket, TicketState, TicketChange>> graph : graphs.entrySet()) {
+        for (Map.Entry<Fallback, GraphDefinition<Ticket, TicketState, TicketChange>> graph : graphs.entrySet()) {
             Ticket ticket = new Ticket("T-1");
             Outcome.Failed<Ticket, TicketState, TicketChange> failed =
                     publishFails(RecoveryFixtures.machine(graph.getValue()), ticket);
-            ends.add(graph.getKey() + ": " + failed.failureTransition() + ", "
-                    + failed.failureKind().map(Class::getSimpleName).orElse("no kind") + ", " + ticket.state);
+            ends.add(graph.getKey() + ": " + failed.failureTransition() + ", " + kindOf(failed) + ", " + ticket.state);
         }
-        assertEquals(List.of("with a fallback: SCHEDULE_RETRY, Unavailable, RETRY_PENDING",
-                "without a fallback: SCHEDULE_RETRY, Unavailable, RETRY_PENDING"), ends);
+        assertEquals(List.of("WITH_A_FALLBACK: SCHEDULE_RETRY, Unavailable, RETRY_PENDING",
+                "WITHOUT_A_FALLBACK: SCHEDULE_RETRY, Unavailable, RETRY_PENDING"), ends);
     }
 
     /** The example graph: two kinds, two recoveries, two states, and the requested edge still reported. */
@@ -184,8 +190,8 @@ class ReturnedFailureRoutingTest {
         Outcome<Ticket, TicketState, TicketChange> outcome = machine.execute(ticket, id);
         Outcome.Failed<Ticket, TicketState, TicketChange> failed =
                 outcome.asFailed().orElseThrow(() -> new AssertionError("expected a failed outcome: " + outcome));
-        return id + " from " + from + ": " + failed.failureTransition() + ", "
-                + failed.failureKind().map(Class::getSimpleName).orElse("no kind") + ", " + ticket.state;
+        return id + " from " + from + ": " + failed.failureTransition() + ", " + kindOf(failed) + ", "
+                + ticket.state;
     }
 
     /**
@@ -339,16 +345,16 @@ class ReturnedFailureRoutingTest {
      */
     @Test
     void aRecoveryThatNamesNoEdgeFromTheOriginAbortsAsAnOnFailureThatNamesNone() {
-        Map<String, GraphDefinition<Ticket, TicketState, TicketChange>> routes = new LinkedHashMap<>();
-        routes.put("onFailure", publishing(returning(ActionOutcome.failed(PROVIDER_BUSY)),
+        Map<Route, GraphDefinition<Ticket, TicketState, TicketChange>> routes = new EnumMap<>(Route.class);
+        routes.put(Route.ON_FAILURE, publishing(returning(ActionOutcome.failed(PROVIDER_BUSY)),
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
                         publish.onFailure(TicketChange.SCHEDULE_RETRY)));
-        routes.put("recover", publishing(
+        routes.put(Route.RECOVER, publishing(
                 returning(ActionOutcome.failed(PublicationFailures.Unavailable.class, PROVIDER_BUSY)),
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
                         publish.recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY)));
         List<String> ends = new ArrayList<>();
-        for (Map.Entry<String, GraphDefinition<Ticket, TicketState, TicketChange>> route : routes.entrySet()) {
+        for (Map.Entry<Route, GraphDefinition<Ticket, TicketState, TicketChange>> route : routes.entrySet()) {
             StateMachine<Ticket, TicketState, TicketChange> machine = RecoveryFixtures.machine(
                     new WithoutEdge(route.getValue(), TicketState.READY, TicketChange.SCHEDULE_RETRY));
             Ticket ticket = new Ticket("T-1");
@@ -361,9 +367,9 @@ class ReturnedFailureRoutingTest {
                     + ", " + ticket.state + ", " + ticket.stateWrites + " writes");
         }
         assertEquals(List.of(
-                "onFailure: TransitionAbortedException in ACTION caused by NoSuchElementException, journal"
+                "ON_FAILURE: TransitionAbortedException in ACTION caused by NoSuchElementException, journal"
                         + " [publish FAILED], READY, 0 writes",
-                "recover: TransitionAbortedException in ACTION caused by NoSuchElementException, journal"
+                "RECOVER: TransitionAbortedException in ACTION caused by NoSuchElementException, journal"
                         + " [publish FAILED], READY, 0 writes"), ends);
     }
 
