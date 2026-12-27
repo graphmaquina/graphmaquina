@@ -200,7 +200,7 @@ final class Reevaluation {
         Collection<? extends P> peers = watch.peersOf().apply(entity);
         if (peers == null) {
             throw new NullPointerException("the peersOf of " + EdgeTexts.describeState(machine.key(), watch.state())
-                    + " returned null");
+                    + Messages.NULL_RESULT_SUFFIX);
         }
         PeerView<P, Q, U> view = DefaultPeerView.committed(machine.registry().machineFor(watch.peer()));
         for (WatchRule<E, S, T, P, Q, U> rule : watch.rules()) {

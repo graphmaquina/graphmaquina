@@ -101,7 +101,7 @@ final class CompiledSources {
                 + " maven-compiler-plugin replace the source roots of the project and leave out " + generated
                 + ", where the StateGraph generator writes the vocabulary of this compilation, so javac would compile"
                 + " the sources of this compilation without it, and the completion would find nothing of this"
-                + " compilation to publish, after the preparation retired the outputs of the previous compilation."
+                + " compilation to publish," + CompilerExecutionOrder.RETIRED_OUTPUTS_CONSEQUENCE
                 + " Add <compileSourceRoot>" + generated + "</compileSourceRoot> to them, or leave compileSourceRoots"
                 + " unset.");
         }

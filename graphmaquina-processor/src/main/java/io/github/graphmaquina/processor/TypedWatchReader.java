@@ -150,9 +150,8 @@ final class TypedWatchReader {
             return true;
         }
         DiagnosticAnchor.of(facade, watch).report(diagnostics, DiagnosticCode.SG509, peer.facade().getQualifiedName()
-                + " is watched with " + Accessibility.joinNames(inaccessible) + ", which "
-                + packageName.describe() + ", where the companion of " + facade.getSimpleName()
-                + " is generated, cannot access: make " + (inaccessible.size() == 1 ? "it" : "them") + " public");
+                + " is watched with " + Accessibility.describeInaccessible(inaccessible, packageName,
+                        "the companion of " + facade.getSimpleName()));
         return false;
     }
 

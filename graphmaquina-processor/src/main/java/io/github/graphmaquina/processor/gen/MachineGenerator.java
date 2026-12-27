@@ -141,6 +141,13 @@ public final class MachineGenerator {
     /** The field every companion declares with the key of its machine: it is part of the companion's public API. */
     static final VariableName KEY = new VariableName("KEY");
 
+    /** What the documentation of a method that only checks says of what it leaves alone. */
+    static final String NO_EFFECT_JAVADOC = ": it writes no state, runs no action and tells no observer.";
+
+    /** What the documentation of every method that takes an argument says of a null one. */
+    static final String NULL_REFUSAL_JAVADOC =
+            " It refuses a null argument with a {@code NullPointerException} that names the parameter";
+
     /** The fields the companion declares under a name it does not choose. */
     public static final Set<VariableName> FIXED_FIELDS = Set.of(KEY);
 
@@ -318,8 +325,7 @@ public final class MachineGenerator {
                 + " it is in now, " + (check.gate()
                         ? "as the gate's guards and its state's policy decide, the only way the gate is asked"
                         : "as the operation that executes it would decide")
-                + ", without running it: it writes no state, runs no action and tells no observer. It refuses a null"
-                + " argument with a {@code NullPointerException} that names the parameter.", tags);
+                + ", without running it" + NO_EFFECT_JAVADOC + NULL_REFUSAL_JAVADOC + ".", tags);
         out.line("@" + names.of(CompanionTypes.OVERRIDE));
         out.open("public " + names.of(CompanionTypes.ELIGIBILITY) + renderTypeArguments(model.types(), names) + " "
                 + check.name() + "(" + e + " " + target + parameters.declaration() + ")");
@@ -358,11 +364,10 @@ public final class MachineGenerator {
         out.blank();
         out.javadoc((choice.check()
                 ? "Asks which of " + named + " a choice would run for {@code " + target + "} in the state it is in now,"
-                        + " trying them in this order, without running it: it writes no state, runs no action and"
-                        + " tells no observer."
+                        + " trying them in this order, without running it" + NO_EFFECT_JAVADOC
                 : "Runs, as one call, the first of " + named + " that is admitted for {@code " + target + "} in the"
                         + " state it is in now, trying them in this order.")
-                + " It refuses a null argument with a {@code NullPointerException} that names the parameter.", tags);
+                + NULL_REFUSAL_JAVADOC + ".", tags);
         out.line("@" + names.of(CompanionTypes.OVERRIDE));
         out.open("public " + names.of(choice.check() ? CompanionTypes.CHOICE_ELIGIBILITY : CompanionTypes.OUTCOME)
                 + renderTypeArguments(model.types(), names) + " " + choice.name() + "(" + e + " " + target

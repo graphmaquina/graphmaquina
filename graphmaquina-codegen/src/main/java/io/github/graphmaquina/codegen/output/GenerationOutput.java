@@ -75,6 +75,8 @@ public final class GenerationOutput {
 
     private static final RelativePath PENDING = new RelativePath("annotation-manifest.pending.json");
     private static final RelativePath STAGING = new RelativePath("generated-staging");
+    /** The files of a generated type in the class output, as a refusal names them. */
+    private static final String CLASS_FILES_TEXT = "class files";
 
     private GenerationOutput() {
     }
@@ -385,7 +387,7 @@ public final class GenerationOutput {
             Path underGeneratedName = original.file().resolveSibling(fileName.value());
             if (Files.exists(underGeneratedName) && Files.isSameFile(underGeneratedName, original.file())) {
                 throw new CodegenException(DiagnosticCode.SG603, sharedPath(qualifiedName, relative,
-                    original.file().toRealPath()) + " on a volume that does not tell names apart by case");
+                    original.file().toRealPath()) + " on a volume that" + CaseFolding.BLIND_VOLUME_TEXT);
             }
         }
         for (Declared declared : declaring) {
@@ -398,8 +400,8 @@ public final class GenerationOutput {
             Declared declared = declaring.get(0);
             throw new CodegenException(DiagnosticCode.SG603,
                 "the generated type " + qualifiedName + " differs only in case"
-                + " from " + declared.type() + ", which the original source " + declared.origin() + " declares,"
-                + " and the volume of the class output " + classesOutput + " does not tell their class files apart");
+                + " from " + declared.type() + ", which the original source " + declared.origin() + " declares"
+                + CaseFolding.describeBlindVolume(CaseFolding.CLASS_OUTPUT_PREFIX + classesOutput, CLASS_FILES_TEXT));
         }
     }
 
@@ -435,14 +437,14 @@ public final class GenerationOutput {
                 continue;
             }
             Map<String, Path> volumes = new LinkedHashMap<>();
-            volumes.put("the generated sources ", request.sourcesOutput());
+            volumes.put(CaseFolding.SOURCE_OUTPUT_PREFIX, request.sourcesOutput());
             volumes.put("the work directory ", request.workDirectory());
-            volumes.put("the class output ", request.classesOutput());
+            volumes.put(CaseFolding.CLASS_OUTPUT_PREFIX, request.classesOutput());
             for (Map.Entry<String, Path> volume : volumes.entrySet()) {
                 if (CaseFolding.folds(volume.getValue())) {
                     throw new CodegenException(DiagnosticCode.SG603, "the generated types " + previous + " and "
-                        + source.qualifiedName() + " differ only in case, and the volume of " + volume.getKey()
-                        + volume.getValue() + " does not tell their files apart");
+                        + source.qualifiedName() + " differ only in case"
+                        + CaseFolding.describeBlindVolume(volume.getKey() + volume.getValue(), "files"));
                 }
             }
         }
@@ -454,8 +456,9 @@ public final class GenerationOutput {
                 throw new CodegenException(DiagnosticCode.SG603,
                     "the generated symbols " + previous.qualifiedName() + ", of "
                     + member(previous) + ", and " + symbol.qualifiedName() + ", of " + member(symbol)
-                    + ", differ only in case, and the volume of the class output " + request.classesOutput()
-                    + " does not tell their class files apart", symbol.origin());
+                    + ", differ only in case" + CaseFolding.describeBlindVolume(
+                        CaseFolding.CLASS_OUTPUT_PREFIX + request.classesOutput(), CLASS_FILES_TEXT),
+                    symbol.origin());
             }
         }
     }

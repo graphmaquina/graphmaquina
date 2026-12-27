@@ -4,6 +4,7 @@ import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.manifest.DependencyExports;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
+import io.github.graphmaquina.codegen.manifest.PublishedIndex;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.TypeName;
@@ -94,7 +95,7 @@ public final class ExportIndexReport {
         for (TypeName machine : machines) {
             Path first = describedBy.computeIfAbsent(machine, (TypeName facade) -> entry);
             if (!first.equals(entry)) {
-                lines.add(REFUSAL_PREFIX + "the machine " + machine + " is also described by the export index of "
+                lines.add(REFUSAL_PREFIX + "the machine " + machine + " is" + PublishedIndex.ALSO_DESCRIBED_TEXT
                         + first);
             }
         }

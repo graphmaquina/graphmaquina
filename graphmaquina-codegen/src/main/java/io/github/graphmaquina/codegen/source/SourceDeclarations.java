@@ -95,9 +95,14 @@ public final class SourceDeclarations {
                 requireNoErrors("the original sources cannot be read", diagnostics, Optional.of(project));
             }
         } catch (IOException failure) {
-            throw new UncheckedIOException("cannot read the original sources under " + project, failure);
+            throw unreadable(project, failure);
         }
         return Collections.unmodifiableMap(units);
+    }
+
+    /** What is thrown when {@code failure} kept the original sources under {@code directory} from being read. */
+    static UncheckedIOException unreadable(Path directory, IOException failure) {
+        return new UncheckedIOException("cannot read the original sources under " + directory, failure);
     }
 
     /** The package {@code unit} declares, as its declaration spells it. */

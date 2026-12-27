@@ -1,6 +1,7 @@
 package io.github.graphmaquina.error;
 
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.internal.Messages;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.Set;
@@ -17,7 +18,7 @@ public final class UnknownPeerMachineException extends StateMachineException {
     private final Set<MachineKey<?, ?, ?>> registered;
 
     public UnknownPeerMachineException(MachineKey<?, ?, ?> requested, Collection<MachineKey<?, ?, ?>> registered) {
-        super("no machine is registered for " + Objects.requireNonNull(requested, "requested")
+        super(Messages.NO_MACHINE_PREFIX + Objects.requireNonNull(requested, "requested")
                 + "; registered: " + Objects.requireNonNull(registered, "registered"));
         this.requested = requested;
         this.registered = Set.copyOf(registered);

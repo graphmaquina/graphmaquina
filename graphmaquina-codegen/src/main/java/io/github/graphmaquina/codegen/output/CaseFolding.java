@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import lombok.NonNull;
 
 /**
  * Tells which volumes do not tell names apart by case, as {@link FoldedName} compares them. The generator and the
@@ -13,7 +14,24 @@ import java.util.Optional;
  */
 public final class CaseFolding {
 
+    /** Says of a volume that it would take two names for one file. */
+    public static final String BLIND_VOLUME_TEXT = " does not tell names apart by case";
+
+    /** Names the output of the generated sources, before its directory. */
+    public static final String SOURCE_OUTPUT_PREFIX = "the generated sources ";
+
+    /** Names the output of the classes, before its directory. */
+    public static final String CLASS_OUTPUT_PREFIX = "the class output ";
+
     private CaseFolding() {
+    }
+
+    /**
+     * Ends the refusal of two names that differ only in case: the volume of {@code outputText}, which names an output
+     * and its directory, does not tell the {@code filesText} of the two apart.
+     */
+    public static String describeBlindVolume(@NonNull String outputText, @NonNull String filesText) {
+        return ", and the volume of " + outputText + " does not tell their " + filesText + " apart";
     }
 
     /**

@@ -94,8 +94,8 @@ final class TypedChecks {
                     .findFirst();
             if (operation.isEmpty() && marked(edges, identifier.get(), TransitionModel::external)) {
                 DiagnosticAnchor.of(method, check.get(), id.get()).report(diagnostics, DiagnosticCode.SG517,
-                        method.getSimpleName() + " checks " + identifier.get() + ", which is external: another system"
-                                + " takes it, so no Check asks it");
+                        method.getSimpleName() + " checks " + identifier.get() + Refusals.EXTERNAL_PREFIX
+                                + "Check asks it");
                 continue;
             }
             if (operation.isEmpty() && marked(edges, identifier.get(), TransitionModel::gate)) {
@@ -128,7 +128,7 @@ final class TypedChecks {
     void checkNotOnOperation(ExecutableElement method, AnnotationMirror check) {
         DiagnosticAnchor.of(method, check).report(diagnostics, DiagnosticCode.SG514,
                 method.getSimpleName() + " carries a"
-                + " Transition and a Check: a Check is declared on a method of its own, apart from the operation it"
+                + " Transition and a Check: a Check" + Refusals.OWN_METHOD_RULE + ", apart from the operation it"
                 + " checks");
     }
 

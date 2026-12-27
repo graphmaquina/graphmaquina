@@ -21,6 +21,10 @@ import java.util.Optional;
  */
 final class CompilerExecutionOrder {
 
+    /** What a compilation that fails, or that publishes nothing, has lost by then: it ends the refusal of one. */
+    static final String RETIRED_OUTPUTS_CONSEQUENCE = " after the preparation retired the outputs of the previous"
+        + " compilation.";
+
     /** The lifecycle that holds the phases of the StateGraph goals and of the compilations they surround. */
     private static final LifecycleId DEFAULT_LIFECYCLE = new LifecycleId("default");
 
@@ -54,9 +58,14 @@ final class CompilerExecutionOrder {
                 }
             }
         }
-        return Optional.of("maven-compiler-plugin runs no execution of its " + execution.goal() + " goal in the"
-            + " default lifecycle of this project"
+        return Optional.of(describeMissing(execution)
             + (bindings.isEmpty() ? "" : ", as " + String.join(", and ", bindings)));
+    }
+
+    /** Says that the default lifecycle runs no execution of the compiler goal of {@code execution}. */
+    static String describeMissing(CompilerExecution execution) {
+        return "maven-compiler-plugin runs no execution of its " + execution.goal() + " goal in the default lifecycle"
+            + " of this project";
     }
 
     /**
@@ -125,8 +134,7 @@ final class CompilerExecutionOrder {
             for (Step completion : completions) {
                 if (javac.comparable(completion) && completion.runsBefore(javac)) {
                     throw outOfOrder(javac, "after", completion, "completes", ", so the completion would find nothing"
-                        + " javac compiled, after the preparation retired the outputs of the previous compilation. "
-                        + remedy);
+                        + " javac compiled," + RETIRED_OUTPUTS_CONSEQUENCE + " " + remedy);
                 }
             }
         }

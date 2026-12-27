@@ -145,9 +145,14 @@ public final class ApiEmitter {
      * @return {@code SG608} anchored at the owner, naming the peer
      */
     public static CodegenException unknownPeer(@NonNull TypeName peer, @NonNull GraphDescriptor owner) {
-        return new CodegenException(DiagnosticCode.SG608, "the peer machine " + peer + " declared by "
-            + owner.facade() + " is not a @GenerateGraphApi machine of this compilation or of a dependency export"
+        return new CodegenException(DiagnosticCode.SG608, describePeer(peer.value(), owner.facade())
+            + " is not a @GenerateGraphApi machine of this compilation or of a dependency export"
             + " index", owner.origin());
+    }
+
+    /** Names, in a refusal, the peer {@code peerText} spells and {@code owner}, the machine that declares it. */
+    public static String describePeer(@NonNull String peerText, @NonNull TypeName owner) {
+        return "the peer machine " + peerText + " declared by " + owner;
     }
 
     /**

@@ -81,7 +81,7 @@ final class ExportValidator {
                     CanonicalNames.packageOfMemberType(symbol.qualifiedName()));
             if (host == null) {
                 diagnostics.error(DiagnosticCode.SG604, symbol.qualifiedName() + " exports members of " + symbol.host()
-                        + ", which this compilation does not declare");
+                        + Refusals.UNDECLARED_SUFFIX);
                 invalid.add(symbol.qualifiedName());
                 continue;
             }
@@ -116,7 +116,7 @@ final class ExportValidator {
             diagnostics.error(DiagnosticCode.SG604,
                     symbol.qualifiedName() + " exports " + candidate.declaringType() + '.'
                     + candidate.name() + " with " + candidate.parameterTypes().size()
-                    + " parameters, which that type no longer declares as a graph member", declaring);
+                    + " parameters" + Refusals.LOST_MEMBER_SUFFIX + " as a graph member", declaring);
             return false;
         }
         boolean declared = false;
@@ -204,7 +204,7 @@ final class ExportValidator {
         if (declaring == null) {
             diagnostics.error(DiagnosticCode.SG604,
                     symbol.qualifiedName() + " exports the property " + property.logicalName()
-                    + " of " + property.declaringType() + ", which this compilation does not declare", host);
+                    + " of " + property.declaringType() + Refusals.UNDECLARED_SUFFIX, host);
             return;
         }
         for (Element member : signatures.members().declared(declaring, property.declarationName())) {

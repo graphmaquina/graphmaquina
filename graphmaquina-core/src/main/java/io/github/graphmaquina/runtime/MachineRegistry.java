@@ -27,6 +27,7 @@ import io.github.graphmaquina.internal.CallFailureFlows;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.FrozenFlow;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Messages;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.util.ArrayList;
@@ -174,7 +175,7 @@ public final class MachineRegistry implements AutoCloseable {
                     ImplicitAsyncEdges.firstAsyncImplicitEdge(builder.definition(), exitsByChild);
             if (edge.isPresent()) {
                 throw new IllegalStateException("the machine " + builder.key() + " can run the asynchronous edge "
-                        + edge.get().describe() + " implicitly and does not declare asyncTimeout(...)");
+                        + edge.get().describe() + " implicitly" + Messages.MISSING_TIMEOUT_SUFFIX);
             }
         }
         boolean automatic = false;
@@ -276,7 +277,7 @@ public final class MachineRegistry implements AutoCloseable {
             if (child.isEmpty()) {
                 throw new IllegalStateException("the sub-machine of "
                         + EdgeTexts.describeState(definition.key(), state) + " is "
-                        + spec.childKey() + ", which is not in the registry");
+                        + spec.childKey() + Messages.UNREGISTERED_SUFFIX);
             }
             if (child.get().definition() != spec.child()) {
                 throw new IllegalStateException("the sub-machine of "
@@ -446,7 +447,7 @@ public final class MachineRegistry implements AutoCloseable {
                                          Throwable error) {
         if (log.trace()) {
             log.trace("watch-lookup-threw watcher=" + watcher.machine().key() + " moved=" + CallLog.show(moved)
-                    + " error=" + CallLog.show(error));
+                    + LogLabels.ERROR_PREFIX + CallLog.show(error));
         }
     }
 

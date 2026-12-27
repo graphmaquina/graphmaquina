@@ -36,6 +36,27 @@ public final class Messages {
     /** Comes, in a refusal of a thread, between what was used and what its own thread is running. */
     public static final String WRONG_THREAD_TEXT = " can only be used from the thread running ";
 
+    /** Names a context of a callback, before the machine it belongs to. */
+    public static final String CONTEXT_PREFIX = "the context of ";
+
+    /** Ends the refusal of a callback or an accessor that answered null, after what names it. */
+    public static final String NULL_RESULT_SUFFIX = " returned null";
+
+    /** Ends the refusal of an asynchronous callback that answered no stage at all, after what names it. */
+    public static final String NULL_STAGE_SUFFIX = " returned a null stage";
+
+    /** Ends the refusal of a machine that needs a timeout for its asynchronous edges, after why it needs one. */
+    public static final String MISSING_TIMEOUT_SUFFIX = " and does not declare asyncTimeout(...)";
+
+    /** Refuses a request for a machine that the registry lacks, before what names the request. */
+    public static final String NO_MACHINE_PREFIX = "no machine is registered for ";
+
+    /** Ends the refusal of a registry that lacks a machine, after what names that machine. */
+    public static final String UNREGISTERED_SUFFIX = ", which is not in the registry";
+
+    /** Ends the refusal of an input by a machine that takes none, after what names the machine. */
+    public static final String NO_INPUT_SUFFIX = " does not support operation input";
+
     /** Stands for a state that was not read and for a destination that was never selected. */
     public static final String UNKNOWN_TEXT = "?";
 
@@ -44,6 +65,11 @@ public final class Messages {
     /** Refuses a node that a graph does not hold, null among them. */
     public static String describeUnknownNode(Object node) {
         return "unknown node: " + node;
+    }
+
+    /** Refuses the null that the {@code ownerOf} of the watch of the state {@code stateText} names returned. */
+    public static String describeNullOwner(@NonNull String stateText) {
+        return "the ownerOf of " + stateText + NULL_RESULT_SUFFIX;
     }
 
     /** Refuses {@code state}, which is no constant of {@code states}, by its {@code name()}. */

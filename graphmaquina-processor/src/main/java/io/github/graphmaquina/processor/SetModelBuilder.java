@@ -5,6 +5,7 @@ import io.github.graphmaquina.annotation.StateGraphs;
 import io.github.graphmaquina.api.Machines;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.source.MachineHeaders;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
@@ -146,8 +147,8 @@ final class SetModelBuilder {
     private boolean isTopLevelMachines(TypeElement type, AnnotationMirror set) {
         if (type.getNestingKind() != NestingKind.TOP_LEVEL) {
             diagnostics.error(DiagnosticCode.SG502,
-                    type.getSimpleName() + " must be a top-level interface extending Machines:"
-                    + " the generated companion lives next to it in the package", type, set);
+                    type.getSimpleName() + " must be a top-level interface extending Machines"
+                    + MachineHeaders.COMPANION_PLACE_RULE, type, set);
             return false;
         }
         if (type.getKind() != ElementKind.INTERFACE || !signatures.subtype(type.asType(), Machines.class)) {
@@ -209,11 +210,8 @@ final class SetModelBuilder {
         boolean any = false;
         for (ExecutableElement inherited : signatures.inheritedAbstract(type, BUILT_IN)) {
             any = true;
-            diagnostics.error(DiagnosticCode.SG510, type.getSimpleName() + " inherits the abstract method "
-                    + inherited.getSimpleName() + " from "
-                    + ((TypeElement) inherited.getEnclosingElement()).getQualifiedName() + ", which the"
-                    + " generated companion would not implement: declare every accessor on " + type.getSimpleName()
-                    + " itself", type, set);
+            diagnostics.error(DiagnosticCode.SG510, Refusals.describeUnimplemented(type, inherited, "accessor"), type,
+                    set);
             if (inherited.getReturnType() instanceof DeclaredType returned && isMachine(returned.asElement())) {
                 // The machine it returns is named by the set all the same: a watch of it is not missing too.
                 seen.add(ElementNames.type((TypeElement) returned.asElement()));
@@ -299,9 +297,8 @@ final class SetModelBuilder {
         diagnostics.error(DiagnosticCode.SG510,
                 method.getSimpleName() + " holds " + machine.types().facade().getQualifiedName()
                 + ", which the companion of " + set.getSimpleName() + " builds with "
-                + Accessibility.joinNames(inaccessible) + ", which " + packageName.describe()
-                + ", where that companion is generated, cannot access: make "
-                + (inaccessible.size() == 1 ? "it" : "them") + " public, or declare the set in the package of "
+                + Accessibility.describeInaccessible(inaccessible, packageName, "that companion")
+                + ", or declare the set in the package of "
                 + machine.facadeName(), method);
         return false;
     }
@@ -343,21 +340,16 @@ final class SetModelBuilder {
             takes = "the timeout shared by the set's asynchronous machines, then every class with instance members its"
                     + " machines use";
         }
-        String builder = StructuralChecks.describeFactory(SetGenerator.BUILDER_FACTORY, parameters);
-        String companion = StructuralChecks.describeCompanion(model.setName());
+        CompanionFactory builder =
+                CompanionFactory.of(model.setName(), SetGenerator.BUILDER_FACTORY, parameters, takes);
         for (ExecutableElement method : clashing) {
             if (method.getEnclosingElement().equals(type)) {
                 diagnostics.error(DiagnosticCode.SG510,
-                        builder + " is the static " + builder + " " + companion + " declares, which"
-                        + " takes " + takes + ": give the " + (method.isDefault() ? "method" : "accessor")
-                        + " another name", method);
+                        builder.describeClash(method.isDefault() ? "method" : "accessor"), method);
                 return;
             }
         }
-        diagnostics.error(DiagnosticCode.SG510, type.getSimpleName() + " inherits " + builder + " from "
-                + ((TypeElement) clashing.get(0).getEnclosingElement()).getQualifiedName() + ", but " + companion
-                + " declares a static " + builder + ", which takes " + takes + ": give that method another name",
-                type, set);
+        diagnostics.error(DiagnosticCode.SG510, builder.describeInheritedClash(type, clashing.get(0)), type, set);
     }
 
     /** Whether {@code element} declares a graph this library generates an API for. */

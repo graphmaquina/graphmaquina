@@ -158,21 +158,19 @@ final class TypedMachineModelBuilder {
             // An invalid declaration is SG502; a declaration whose E, S and T do not resolve is SG601.
             if (type.getKind() != ElementKind.INTERFACE) {
                 header.report(diagnostics, DiagnosticCode.SG502,
-                        type.getSimpleName() + " must be an interface extending"
-                        + " Machine<E, S, T>");
+                        type.getSimpleName() + Refusals.MACHINE_INTERFACE_RULE);
             } else {
                 header.report(diagnostics, DiagnosticCode.SG601,
                         type.getSimpleName() + " does not resolve Machine<E, S, T>"
-                        + " to a concrete entity type and two distinct enum types for its states and its"
-                        + " transition identifiers");
+                        + " to" + Refusals.MACHINE_TYPES_RULE);
             }
             return Optional.empty();
         }
         MachineTypes types = resolved.get();
         if (StructuralChecks.hasParameterizedEntity(types)) {
             header.report(diagnostics, DiagnosticCode.SG601,
-                    type.getSimpleName() + " declares its entity as " + types.entity()
-                    + ", a parameterized type: generated code names the entity by its class, so the entity type must"
+                    type.getSimpleName() + Refusals.describeParameterizedEntity(types)
+                    + ": generated code names the entity by its class, so the entity type must"
                     + " not be parameterized");
             return Optional.empty();
         }

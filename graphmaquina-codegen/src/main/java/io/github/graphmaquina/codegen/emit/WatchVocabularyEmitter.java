@@ -150,13 +150,13 @@ final class WatchVocabularyEmitter {
             "One watch rule: the condition or the filter over the peers' states that must hold,",
             "and the transition of {@link " + owner.facade() + "} the entity executes.");
         writer.element(MachineVocabularyEmitter.classOf(ConditionSymbol.class).array(), When.CONDITION, "{}",
-            "the condition that must hold, at most one; none by default");
+            "the condition that must hold" + VocabularyWriter.AT_MOST_ONE_SUFFIX);
         writer.element(RenderedType.of(peer.stateType()).array(), When.ALL_IN, "{}",
-            "the state all the peers, at least one, must be in; none by default");
+            "the state all the peers, at least one, must be in" + VocabularyWriter.NO_DEFAULT_SUFFIX);
         writer.element(RenderedType.of(peer.stateType()).array(), When.ANY_IN, "{}",
-            "the state at least one peer must be in; none by default");
+            "the state at least one peer must be in" + VocabularyWriter.NO_DEFAULT_SUFFIX);
         writer.element(RenderedType.of(peer.stateType()).array(), When.NONE_IN, "{}",
-            "the state no peer may be in, which holds for no peers too; none by default");
+            "the state no peer may be in, which holds for no peers too" + VocabularyWriter.NO_DEFAULT_SUFFIX);
         writer.element(RenderedType.of(owner.transitionType()), When.TRANSITION,
             "the transition the owner executes when the rule holds");
         writer.close();
@@ -172,11 +172,11 @@ final class WatchVocabularyEmitter {
         writer.element(RenderedType.of(owner.stateType()), Submachine.STATE,
             "the state of the parent that holds the child");
         writer.element(property.array(), Submachine.CHILD, "{}",
-            "the property of the parent that reads the child, at most one; none by default");
+            "the property of the parent that reads the child" + VocabularyWriter.AT_MOST_ONE_SUFFIX);
         writer.element(property.array(), Submachine.PARENT, "{}",
-            "the property of the child that reads the parent, at most one; none by default");
+            "the property of the child that reads the parent" + VocabularyWriter.AT_MOST_ONE_SUFFIX);
         writer.element(MachineVocabularyEmitter.classOf(LookupSymbol.class).array(), Submachine.PARENT_LOOKUP, "{}",
-            "the lookup that finds the parent of a child, at most one; none by default");
+            "the lookup that finds the parent of a child" + VocabularyWriter.AT_MOST_ONE_SUFFIX);
         writer.element(writer.array(VocabularyAnnotation.EXIT), Submachine.EXITS,
             "the exits, one per terminal state of the child");
         writer.close();

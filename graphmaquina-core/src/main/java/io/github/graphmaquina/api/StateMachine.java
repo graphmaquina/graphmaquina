@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.internal.Messages;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -139,7 +140,7 @@ public interface StateMachine<E, S extends Enum<S>, T extends Enum<T>> {
      * @throws UnsupportedOperationException if this machine does not support operation input
      */
     default Outcome<E, S, T> execute(@NonNull E entity, @NonNull T transition, @NonNull Object input) {
-        throw new UnsupportedOperationException("this StateMachine does not support operation input");
+        throw new UnsupportedOperationException("this StateMachine" + Messages.NO_INPUT_SUFFIX);
     }
 
     /**

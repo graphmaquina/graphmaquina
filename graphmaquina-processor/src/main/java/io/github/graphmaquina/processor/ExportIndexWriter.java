@@ -73,8 +73,7 @@ final class ExportIndexWriter {
             diagnostics.error(DiagnosticCode.SG602,
                     "the index of this compilation names "
                     + unprocessed.stream().map(TypeName::value).collect(Collectors.joining(", "))
-                    + ", which this compilation never processed: javac does not process a source it compiles"
-                    + " implicitly, from the source path, so pass every source of the compilation to javac");
+                    + ", which this compilation never processed: " + Refusals.IMPLICIT_SOURCE_RULE);
             return;
         }
         if (!unverified.isEmpty()) {
@@ -113,7 +112,7 @@ final class ExportIndexWriter {
             }
             return true;
         } catch (IOException | CodegenException failure) {
-            diagnostics.error(DiagnosticCode.SG599, "could not write " + GenerationFiles.PENDING_INDEX + ": "
+            diagnostics.error(DiagnosticCode.SG599, Refusals.WRITE_FAILED_PREFIX + GenerationFiles.PENDING_INDEX + ": "
                     + failure.getMessage());
             return false;
         }

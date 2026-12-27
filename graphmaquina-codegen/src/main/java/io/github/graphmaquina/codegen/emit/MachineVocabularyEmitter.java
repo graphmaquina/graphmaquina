@@ -170,9 +170,10 @@ final class MachineVocabularyEmitter {
             "own.");
         writer.element(state, Definition.INITIAL, "the initial state, from which every state must be reachable");
         writer.element(state.array(), Definition.TERMINALS, "{}",
-            "the terminal states, which no edge leaves; none by default");
+            "the terminal states, which no edge leaves" + VocabularyWriter.NO_DEFAULT_SUFFIX);
         writer.element(state.array(), Definition.ALLOWS_CYCLE, "{}",
-            "the states that allow a cycle, one of which every cycle must pass through; none by default");
+            "the states that allow a cycle, one of which every cycle must pass through"
+                + VocabularyWriter.NO_DEFAULT_SUFFIX);
         writer.element(RenderedType.of(SharedTypeNames.AUTOMATIC_CHAIN), Definition.AUTOMATIC_CHAIN,
             SharedTypeNames.AUTOMATIC_CHAIN + "." + AutomaticChain.AFTER_COMMIT.name(),
             "when the machine takes its automatic edges; after a commit by default");
@@ -183,7 +184,7 @@ final class MachineVocabularyEmitter {
         writer.array(classOf(HookSymbol.class), Definition.AFTER_COMMIT,
             "Default hook for ACTION/MOVE edges; an edge hook replaces it. Empty inherits on an edge.",
             "",
-            "@return the default hook, at most one; none by default");
+            "@return the default hook" + VocabularyWriter.AT_MOST_ONE_SUFFIX);
         writer.close();
     }
 
@@ -229,11 +230,12 @@ final class MachineVocabularyEmitter {
         writer.element(classOf(ActionSymbol.class).array(), Transition.ACTION, "{}",
             "the action of the edge, at most one; none makes the edge a move");
         writer.element(classOf(GuardSymbol.class).array(), Transition.GUARDS, "{}",
-            "the guards of the edge, run in declaration order; none by default");
+            "the guards of the edge, run in declaration order" + VocabularyWriter.NO_DEFAULT_SUFFIX);
         writer.element(transition.array(), Transition.ON_FAILURE, "{}",
-            "the fallback transition of a failure no recovery rule takes, at most one; none by default");
+            "the fallback transition of a failure no recovery rule takes" + VocabularyWriter.AT_MOST_ONE_SUFFIX);
         writer.element(classOf(Throwable.class).array(), Transition.FAILS_ON, "{}",
-            "the throwable types of the action admitted as failures, for {@code onFailure}; none by default");
+            "the throwable types of the action admitted as failures, for {@code onFailure}"
+                + VocabularyWriter.NO_DEFAULT_SUFFIX);
         writer.array(new RenderedType(writer.reference(VocabularyAnnotation.RECOVERY).value()), Transition.RECOVERIES,
             "The recovery rules of this edge, each a {@link " + writer.reference(VocabularyAnnotation.RECOVERY)
                 + "}, which need an action.",
@@ -244,7 +246,7 @@ final class MachineVocabularyEmitter {
             "",
             "@return the recovery rules, none by default");
         writer.element(RenderedType.of(Timeout.class).array(), Transition.TIMEOUT, "{}",
-            "the timeout of the asynchronous action, at most one; none by default");
+            "the timeout of the asynchronous action" + VocabularyWriter.AT_MOST_ONE_SUFFIX);
         writer.element(RenderedType.of(boolean.class), Transition.AUTOMATIC, "false",
             "whether the edge is automatic, tried from its origin after a commit, or only on advance when the"
                 + " Definition's automaticChain is ON_ADVANCE; false by default");
@@ -281,7 +283,7 @@ final class MachineVocabularyEmitter {
         writer.element(transition, Recovery.TRANSITION,
             "the transition the rule takes, resolved from the origin the entity is in");
         writer.element(classOf(Throwable.class).array(), Recovery.FAILS_ON, "{}",
-            "the throwable types of the action the rule takes; none by default");
+            "the throwable types of the action the rule takes" + VocabularyWriter.NO_DEFAULT_SUFFIX);
         writer.element(RenderedType.of(boolean.class), Recovery.CONTINUE_CHAIN, "false",
             "whether the rule continues the chain of automatic attempts after it takes its transition;"
                 + " false by default");

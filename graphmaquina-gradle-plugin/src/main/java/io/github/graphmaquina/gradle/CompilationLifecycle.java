@@ -99,6 +99,16 @@ public final class CompilationLifecycle {
     }
 
     /**
+     * What a user pastes inside the block of the source set: {@code kotlinText} in a Kotlin DSL build script,
+     * {@code groovyText} in a Groovy DSL one.
+     */
+    static String describeSourceSetBlock(String kotlinText, String groovyText) {
+        return "inside the source set's block:" + System.lineSeparator()
+                + "    Kotlin DSL: " + kotlinText + System.lineSeparator()
+                + "    Groovy DSL: " + groovyText;
+    }
+
+    /**
      * What both steps share: the launcher and classpath the generator runs under, and the request it reads.
      *
      * <p>Instances are created through {@code ObjectFactory.newInstance}, which implements the property getters
@@ -600,10 +610,8 @@ public final class CompilationLifecycle {
                     + " source set do not filter: replacing the source set's java directories with"
                     + " java.setSrcDirs(...) or java.srcDirs = [...] drops it, and so does a source or a pattern set"
                     + " on " + compilation + " itself. Add directories with java.srcDir(...) instead of replacing"
-                    + " them, or add the generated directory again after the replacement, inside the source set's"
-                    + " block:" + System.lineSeparator()
-                    + "    Kotlin DSL: " + kotlin + System.lineSeparator()
-                    + "    Groovy DSL: " + groovy + System.lineSeparator()
+                    + " them, or add the generated directory again after the replacement, "
+                    + describeSourceSetBlock(kotlin, groovy) + System.lineSeparator()
                     + "Neither line undoes a source or a pattern set on " + compilation + " itself, which filters"
                     + " the generated directory whatever the source set holds: when that is what leaves the file"
                     + " out, remove that setting from " + compilation + ".";

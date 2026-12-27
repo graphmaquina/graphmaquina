@@ -9,6 +9,7 @@ import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.internal.Texts;
 import java.util.ArrayList;
 import java.util.List;
@@ -198,7 +199,7 @@ final class Submachines {
         }
         if (tx.log().trace()) {
             tx.log().trace(depth, "submachine-exit " + CallLog.show(child) + " terminal=" + terminal.name()
-                    + " parent=" + CallLog.show(parentRef) + " exit=" + exit.get().name());
+                    + LogLabels.PARENT_PREFIX + CallLog.show(parentRef) + " exit=" + exit.get().name());
         }
         if (depth + 1 > tx.uow().maxDepth()) {
             throw tx.poisonIfNested(depth, Transaction.keepingOriginal(new CascadeDepthExceededException(tx.call(),
@@ -290,7 +291,7 @@ final class Submachines {
         }
         if (parent == null) {
             throw bindingAbort(tx, machine, ref, from, id, depth,
-                    "the parentOf of " + bindingName(binding) + " returned null", Optional.empty());
+                    "the parentOf of " + bindingName(binding) + Messages.NULL_RESULT_SUFFIX, Optional.empty());
         }
         if (parent.isEmpty()) {
             return Optional.empty();
@@ -332,7 +333,7 @@ final class Submachines {
         }
         if (child == null) {
             throw bindingAbort(tx, machine, ref, from, id, depth,
-                    "the childOf of " + bindingName(binding) + " returned null", Optional.empty());
+                    "the childOf of " + bindingName(binding) + Messages.NULL_RESULT_SUFFIX, Optional.empty());
         }
         if (child.isEmpty()) {
             return Optional.empty();
@@ -470,7 +471,8 @@ final class Submachines {
         tx.uow().appendStart(new LogEntry.Start(childRef, previous, initial, parentRef, spec.state(), depth));
         if (tx.log().trace()) {
             tx.log().trace(depth, "submachine-start " + CallLog.show(childRef) + " " + previous.name() + " -> "
-                    + initial.name() + " parent=" + CallLog.show(parentRef) + " node=" + spec.state().name());
+                    + initial.name() + LogLabels.PARENT_PREFIX + CallLog.show(parentRef)
+                    + LogLabels.NODE_PREFIX + spec.state().name());
         }
         if (childMachine.bindsSubmachines()) {
             Optional<SubmachineSpec<P, Q, U, ?, ?, ?>> grandchild = childMachine.definition().submachine(initial);
@@ -502,7 +504,8 @@ final class Submachines {
         }
         if (child == null) {
             throw entryAbort(tx, machine, ref, edge, depth,
-                    "the childOf of " + bindingName(parentMachine, spec) + " returned null", Optional.empty());
+                    "the childOf of " + bindingName(parentMachine, spec) + Messages.NULL_RESULT_SUFFIX,
+                    Optional.empty());
         }
         if (child.isEmpty()) {
             throw entryAbort(tx, machine, ref, edge, depth,

@@ -39,9 +39,11 @@ import lombok.NonNull;
  */
 public final class MachineHeaders {
 
+    /** Why a facade or a set is a top-level interface, which ends the refusal of one that is not. */
+    public static final String COMPANION_PLACE_RULE = ": the generated companion lives next to it in the package";
+
     /** What a refusal says, after its subject, of a facade or a set that is nested or local. */
-    public static final String NESTED_FACADE_STATEMENT =
-            " must be a top-level interface: the generated companion lives next to it in the package";
+    public static final String NESTED_FACADE_STATEMENT = " must be a top-level interface" + COMPANION_PLACE_RULE;
 
     /** What a refusal says, between the two names, of a peer that its owner declares twice. */
     public static final String REPEATED_PEER_STATEMENT = " is declared twice as a peer of ";
@@ -80,7 +82,7 @@ public final class MachineHeaders {
     static Resolved resolveDeclaration(DeclarationIndex index, TypeHeader header) {
         TypeName facade = header.canonicalName();
         SourceLocation origin = header.origin().orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
-                "the machine interface " + facade + " is not an original source declaration"));
+                "the machine interface " + facade + TypeHeader.NOT_ORIGINAL_SUFFIX));
         if (!header.typeParameters().isEmpty()) {
             // The vocabulary names its machine by a class literal, and a raw literal of a generic type is not a
             // Class<? extends Machine<?, ?, ?>>, so nothing generated for such a facade could compile.
@@ -185,9 +187,9 @@ public final class MachineHeaders {
             Optional<String> reason = index.inaccessibilityReason(named, graph.packageName());
             if (reason.isPresent()) {
                 throw new CodegenException(DiagnosticCode.SG608,
-                        "the peer machine " + peer + " declared by "
-                        + graph.facade() + " cannot be named from " + graph.packageName().describe()
-                        + ", where its pair vocabulary is generated: " + reason.get(), graph.origin());
+                        ApiEmitter.describePeer(peer.value(), graph.facade()) + " cannot be named from "
+                        + graph.packageName().describe() + ", where its pair vocabulary is generated: "
+                        + reason.get(), graph.origin());
             }
         }
         index.requireUnobscured(graph.packageName(), "the pair vocabulary generated for the machine "
@@ -372,8 +374,7 @@ public final class MachineHeaders {
             for (SpelledName literal : marker.classLiterals()) {
                 TypeHeader peer = index.resolveInHeader(header, literal)
                         .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601,
-                                "the peer machine " + literal
-                                + " declared by " + header.canonicalName() + " is unresolved",
+                                ApiEmitter.describePeer(literal.value(), header.canonicalName()) + " is unresolved",
                                 marker.origin().orElse(origin)));
                 if (peers.stream().anyMatch((TypeHeader declared) -> declared == peer)) {
                     throw new CodegenException(DiagnosticCode.SG608,

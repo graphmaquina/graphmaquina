@@ -463,7 +463,7 @@ public final class ExportDeclarations {
      */
     private static SourceLocation origin(TypeHeader host) {
         return host.origin().orElseThrow(() -> new IllegalStateException(
-                "the host " + host.canonicalName() + " is not an original source declaration"));
+                "the host " + host.canonicalName() + TypeHeader.NOT_ORIGINAL_SUFFIX));
     }
 
     private static CodegenException sharedContainer(TypeName container, TypeHeader first, TypeHeader second) {

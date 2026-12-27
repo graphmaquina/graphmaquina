@@ -178,6 +178,7 @@ final class Attempts {
      */
     private static String refused(StepResult.Rejected<?, ?> rejected) {
         return "candidate " + rejected.transition().name() + " refused " + rejected.kind().name()
-                + (rejected.guard().isPresent() ? " guard=" + rejected.guard().get() : "") + ": " + rejected.reason();
+                + (rejected.guard().isPresent() ? LogLabels.GUARD_PREFIX + rejected.guard().get() : "")
+                + ": " + rejected.reason();
     }
 }

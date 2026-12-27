@@ -6,11 +6,8 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.codegen.SharedTypeNames;
-import io.github.graphmaquina.codegen.emit.SymbolNames;
 import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.codegen.name.MemberName;
-import io.github.graphmaquina.codegen.name.SimpleName;
-import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.MachineHeaders;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -192,10 +189,8 @@ final class StructuralChecks {
                         + " has, or leave the redeclaration out", facade);
                 continue;
             }
-            diagnostics.error(DiagnosticCode.SG504, facade.getSimpleName() + " inherits the abstract method "
-                    + method.getSimpleName() + " from " + from
-                    + ", which the generated companion would not implement: declare every operation, check and"
-                    + " choice on " + facade.getSimpleName() + " itself", facade);
+            diagnostics.error(DiagnosticCode.SG504,
+                    Refusals.describeUnimplemented(facade, method, "operation, check and choice"), facade);
         }
     }
 
@@ -263,7 +258,7 @@ final class StructuralChecks {
         diagnostics.error(DiagnosticCode.SG504, "an operation is declared as Outcome<" + types.entityName() + ", "
                 + types.statesName() + ", " + types.transitionsName() + "> " + method.getSimpleName() + "("
                 + types.entityName() + ") or " + method.getSimpleName() + "(" + types.entityName()
-                + ", I), without varargs or method type parameters on input operations", method);
+                + ", I)" + Refusals.METHOD_SHAPE_RULE + " on input operations", method);
         return false;
     }
 
@@ -462,42 +457,14 @@ final class StructuralChecks {
         if (clashing.isEmpty()) {
             return;
         }
-        String factory = describeFactory(name, parameters);
-        String companion = describeCompanion(model.facadeName());
+        CompanionFactory factory = CompanionFactory.of(model.facadeName(), name, parameters, takenDescription);
         for (ExecutableElement method : clashing) {
             if (method.getEnclosingElement().equals(facade)) {
-                diagnostics.error(DiagnosticCode.SG504, factory + " is the static " + factory + " " + companion
-                        + " declares, which takes " + takenDescription + ": give the method another name", method);
+                diagnostics.error(DiagnosticCode.SG504, factory.describeClash("method"), method);
                 return;
             }
         }
-        diagnostics.error(DiagnosticCode.SG504, facade.getSimpleName() + " inherits " + factory + " from "
-                + ((TypeElement) clashing.get(0).getEnclosingElement()).getQualifiedName() + ", but " + companion
-                + " declares a static " + factory + ", which takes " + takenDescription
-                + ": give that method another name",
-                facade);
-    }
-
-    /** {@code name(A, B)}: the method {@code name} with the simple names of the classes {@code parameters} are. */
-    static String describeFactory(MemberName name, List<TypeMirror> parameters) {
-        List<String> classes = new ArrayList<>();
-        for (TypeMirror parameter : parameters) {
-            classes.add(((DeclaredType) parameter).asElement().getSimpleName().toString());
-        }
-        return name + "(" + String.join(", ", classes) + ")";
-    }
-
-    /**
-     * The companion of the facade or set named {@code declaration}, as a diagnostic names it: {@code the generated
-     * <Name>Runtime}, or {@code the companion of <declaration>} when that name has no PascalCase form, which the
-     * processor refuses as {@code SG603} while it checks the declaration all the same.
-     */
-    static String describeCompanion(SimpleName declaration) {
-        try {
-            return "the generated " + SymbolNames.runtimeName(new SpelledName(declaration.value()));
-        } catch (IllegalArgumentException unnamed) {
-            return "the companion of " + declaration;
-        }
+        diagnostics.error(DiagnosticCode.SG504, factory.describeInheritedClash(facade, clashing.get(0)), facade);
     }
 
     /**

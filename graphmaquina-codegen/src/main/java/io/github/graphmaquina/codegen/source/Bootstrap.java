@@ -286,7 +286,7 @@ public final class Bootstrap {
                         }
                     });
         } catch (IOException failure) {
-            throw new UncheckedIOException("cannot read the original sources under " + directory, failure);
+            throw SourceDeclarations.unreadable(directory, failure);
         }
         files.sort(Comparator.<Path>naturalOrder());
         return List.copyOf(files);

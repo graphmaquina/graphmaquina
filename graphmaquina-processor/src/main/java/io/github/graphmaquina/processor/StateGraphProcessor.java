@@ -325,8 +325,7 @@ public final class StateGraphProcessor extends AbstractProcessor {
                 || !manifests.isListed(name) && AwaitedTypes.fromSource(processingEnv.getElementUtils(), machine))) {
             diagnostics.error(DiagnosticCode.SG602,
                     set.getQualifiedName() + " holds " + name + ", which this compilation never"
-                    + " processed, so neither gets a companion: javac does not process a source it compiles"
-                    + " implicitly, from the source path, so pass every source of the compilation to javac", set);
+                    + " processed, so neither gets a companion: " + Refusals.IMPLICIT_SOURCE_RULE, set);
             return Optional.empty();
         }
         Optional<String> unlisted = manifests.isListed(name) ? Optional.empty() : missingIndex.unlistedReason(machine);
@@ -461,15 +460,16 @@ public final class StateGraphProcessor extends AbstractProcessor {
         Emitted ahead = generated.putIfAbsent(qualifiedName, companion);
         if (ahead != null) {
             if (!ahead.source().equals(companion.source())) {
-                diagnostics.error(DiagnosticCode.SG599, "could not write " + qualifiedName + " again: a type it depends"
-                        + " on came after it was written", origin);
+                diagnostics.error(DiagnosticCode.SG599, Refusals.WRITE_FAILED_PREFIX + qualifiedName
+                        + " again: a type it depends on came after it was written", origin);
             }
             return;
         }
         try {
             sources.write(qualifiedName, companion.source(), origin);
         } catch (IOException e) {
-            diagnostics.error(DiagnosticCode.SG599, "could not write " + qualifiedName + ": " + e.getMessage(), origin);
+            diagnostics.error(DiagnosticCode.SG599, Refusals.WRITE_FAILED_PREFIX + qualifiedName + ": "
+                    + e.getMessage(), origin);
             return;
         }
         scope.wrote(qualifiedName, origin, companion.written());

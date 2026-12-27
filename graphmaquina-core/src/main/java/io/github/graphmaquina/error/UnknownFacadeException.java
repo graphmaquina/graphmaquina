@@ -1,5 +1,6 @@
 package io.github.graphmaquina.error;
 
+import io.github.graphmaquina.internal.Messages;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -14,7 +15,7 @@ public final class UnknownFacadeException extends StateMachineException {
     private final List<Class<?>> registered;
 
     public UnknownFacadeException(Class<?> requested, Collection<Class<?>> registered) {
-        super("no machine is registered for the facade " + Objects.requireNonNull(requested, "requested").getName()
+        super(Messages.NO_MACHINE_PREFIX + "the facade " + Objects.requireNonNull(requested, "requested").getName()
                 + "; registered facades: " + names(Objects.requireNonNull(registered, "registered")));
         this.requested = requested;
         this.registered = List.copyOf(registered);

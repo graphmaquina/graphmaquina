@@ -175,9 +175,8 @@ final class TypedSubmachineReader {
         }
         DiagnosticAnchor.of(facade, submachine).report(diagnostics, DiagnosticCode.SG509,
                 child.facade().getQualifiedName()
-                + " is bound as a sub-machine with " + Accessibility.joinNames(inaccessible) + ", which "
-                + packageName.describe() + ", where the companion of " + facade.getSimpleName()
-                + " is generated, cannot access: make " + (inaccessible.size() == 1 ? "it" : "them") + " public");
+                + " is bound as a sub-machine with " + Accessibility.describeInaccessible(inaccessible, packageName,
+                        "the companion of " + facade.getSimpleName()));
         return false;
     }
 

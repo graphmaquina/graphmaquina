@@ -7,6 +7,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.internal.Messages;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -227,7 +228,7 @@ public final class StateMachines {
             }
             if (definition.hasAsync() && asyncTimeout.isEmpty()) {
                 throw new IllegalStateException("the machine " + key()
-                        + " has asynchronous transitions and does not declare asyncTimeout(...)");
+                        + " has asynchronous transitions" + Messages.MISSING_TIMEOUT_SUFFIX);
             }
             MachineKey<E, S, T> key = definition.key();
             boolean onAdvanceOnly = automaticChainOf(definition) == AutomaticChain.ON_ADVANCE;
@@ -252,7 +253,7 @@ public final class StateMachines {
                 if (!keys.contains(watch.peer())) {
                     throw new IllegalStateException("the watch of "
                             + EdgeTexts.describeState(validatedKey(), watch.state())
-                            + " points to " + watch.peer() + ", which is not in the registry");
+                            + " points to " + watch.peer() + Messages.UNREGISTERED_SUFFIX);
                 }
             }
         }
@@ -266,7 +267,7 @@ public final class StateMachines {
             AutomaticChain chain = definition.automaticChain();
             if (chain == null) {
                 throw new NullPointerException("automaticChain() of the definition of " + definition.key()
-                        + " returned null");
+                        + Messages.NULL_RESULT_SUFFIX);
             }
             return chain;
         }

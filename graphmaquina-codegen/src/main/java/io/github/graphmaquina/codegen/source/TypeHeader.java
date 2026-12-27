@@ -47,6 +47,9 @@ public record TypeHeader(@NonNull TypeName canonicalName, @NonNull ElementKind k
         List<Marker> markers, List<LocalMarker> localMarkers, List<MemberName> constants, @NonNull Scope scope,
         @NonNull Optional<SourceLocation> origin) {
 
+    /** What a refusal says, after its subject, of a declaration that has no position in an original source. */
+    static final String NOT_ORIGINAL_SUFFIX = " is not an original source declaration";
+
     public TypeHeader {
         modifiers = Set.copyOf(modifiers);
         typeParameters = List.copyOf(typeParameters);

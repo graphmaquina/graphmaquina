@@ -146,13 +146,14 @@ final class TypedOperations {
      */
     private boolean runsItsEdges(ExecutableElement method, TransitionName identifier, List<TransitionModel> edges) {
         if (TypedChecks.marked(edges, identifier, TransitionModel::gate)) {
-            diagnostics.error(DiagnosticCode.SG517, method.getSimpleName() + " executes " + identifier + ", which is a"
-                    + " gate: no operation runs a gate; declare it on the facade and ask it with a Check", method);
+            diagnostics.error(DiagnosticCode.SG517, method.getSimpleName() + " executes " + identifier
+                    + Refusals.GATE_PREFIX + "no operation runs a gate; declare it on the facade and ask it with a"
+                    + " Check", method);
             return false;
         }
         if (TypedChecks.marked(edges, identifier, TransitionModel::external)) {
-            diagnostics.error(DiagnosticCode.SG517, method.getSimpleName() + " executes " + identifier + ", which is"
-                    + " external: another system takes it, so no operation runs it; declare it on the facade", method);
+            diagnostics.error(DiagnosticCode.SG517, method.getSimpleName() + " executes " + identifier
+                    + Refusals.EXTERNAL_PREFIX + "operation runs it; declare it on the facade", method);
             return false;
         }
         return true;

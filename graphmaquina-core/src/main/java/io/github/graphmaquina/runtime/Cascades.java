@@ -186,8 +186,8 @@ final class Cascades {
         Outcome<P, Q, U> outcome = StepResult.outcomeOf(peer,
                 Steps.transition(tx, machine, peer, id, depth, Optional.empty()));
         if (tx.log().trace()) {
-            tx.log().trace(caller.contextDepth(), "cascade-result " + CallLog.show(ref) + " " + id.name() + " code="
-                    + outcome.code().name());
+            tx.log().trace(caller.contextDepth(), "cascade-result " + CallLog.show(ref) + " " + id.name()
+                    + LogLabels.CODE_PREFIX + outcome.code().name());
         }
         return outcome;
     }
@@ -315,7 +315,7 @@ final class Cascades {
         }
         if (target.isPresent()) {
             tx.log().trace(caller.contextDepth(), "collect-rollback " + CallLog.show(target.get()) + " "
-                    + id.name() + " error=" + CallLog.show(abort));
+                    + id.name() + LogLabels.ERROR_PREFIX + CallLog.show(abort));
         }
         errors.add(abort);
         tx.uow().clearPoison();

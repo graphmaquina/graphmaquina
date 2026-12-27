@@ -175,7 +175,7 @@ final class CompilerConfiguration {
             + execution.goal() + " goal for this project, and each of them compiles " + request.sourcesOutput()
             + ", the vocabulary the StateGraph generator writes for this"
             + " compilation, which StateGraph supports for one javac only: the later one would fail on the classes the"
-            + " earlier one wrote, after the preparation retired the outputs of the previous compilation. Keep one of"
+            + " earlier one wrote," + CompilerExecutionOrder.RETIRED_OUTPUTS_CONSEQUENCE + " Keep one of"
             + " them, bind the others to the phase none, or give them <compileSourceRoots> of their own that leave out"
             + " that directory.");
     }
@@ -464,7 +464,7 @@ final class CompilerConfiguration {
             if (selected.isEmpty()) {
                 selected = Optional.ofNullable(
                     toolchains.getToolchainFromBuildContext(ToolchainType.JDK.value(), session));
-                selection = "the jdk toolchain selected for this build, ";
+                selection = ToolchainType.SELECTED_JDK_TEXT + ", ";
             }
         }
         Optional<Executable> javac = selected.flatMap(JdkTool.JAVAC::in);
@@ -575,7 +575,7 @@ final class CompilerConfiguration {
             + " the SourceFile attribute, which javac writes only when it is given no -g: option or one that lists"
             + " source. StateGraph does not support that: the completion attributes each class file to the source it"
             + " was compiled from through that attribute, so it would find no class of this compilation to publish,"
-            + " after the preparation retired the outputs of the previous compilation. Remove "
+            + CompilerExecutionOrder.RETIRED_OUTPUTS_CONSEQUENCE + " Remove "
             + (one ? "that setting" : "those settings") + ", or have one -g: option list source, as"
             + " <debuglevel>lines,vars,source</debuglevel> does.");
     }
@@ -605,8 +605,8 @@ final class CompilerConfiguration {
         Optional<Setting> directory = settings.setting(execution.outputParameter(), File.class);
         String writes = " execution of maven-compiler-plugin write its classes ";
         String consequence = ", while StateGraph completes this compilation in " + expected + ", the class output of"
-            + " the project: the completion would find no class of this compilation to publish there, after the"
-            + " preparation retired the outputs of the previous compilation.";
+            + " the project: the completion would find no class of this compilation to publish there,"
+            + CompilerExecutionOrder.RETIRED_OUTPUTS_CONSEQUENCE;
         if (directory.isPresent() && !canonical(absolute(directory.get().value())).equals(canonical(expected))) {
             throw new MojoExecutionException(directory.get() + " makes the " + id + writes + "to "
                 + absolute(directory.get().value()) + consequence + " Leave outputDirectory unset for that execution,"

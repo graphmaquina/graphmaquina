@@ -57,8 +57,9 @@ final class FailureRoutes {
         T recoveryId = recovery.orElseThrow();
         if (tx.log().trace()) {
             tx.log().trace(depth, "route " + failing.transition().name() + " -> " + recoveryId.name() + " rollback-to="
-                    + savepoint + (failureKind.isPresent() ? " kind=" + failureKind.get().getSimpleName() : "")
-                    + " reason=\"" + reason + "\"");
+                    + savepoint + (failureKind.isPresent()
+                            ? LogLabels.FAILURE_KIND_PREFIX + failureKind.get().getSimpleName() : "")
+                    + LogLabels.REASON_PREFIX + reason + "\"");
         }
         TransitionSpec<E, S, T> route = machine.definition().findTransition(from, recoveryId).orElseThrow();
         // The failed action has ended. Keep one frame for the entity, now identifying the recovery edge.
@@ -89,7 +90,7 @@ final class FailureRoutes {
             Transaction tx, DefaultStateMachine<E, S, T> machine, EntityRef ref, TransitionSpec<E, S, T> failing,
             int depth, String reason, Optional<Throwable> cause, Optional<ActionName> actionName) {
         if (tx.log().trace()) {
-            tx.log().trace(depth, "unhandled " + failing.transition().name() + " reason=\"" + reason + "\"");
+            tx.log().trace(depth, "unhandled " + failing.transition().name() + LogLabels.REASON_PREFIX + reason + "\"");
         }
         AbortDetails details = tx.details(machine, ref, failing.from(), Optional.of(failing.transition()),
                 Optional.of(failing.to()), actionName);

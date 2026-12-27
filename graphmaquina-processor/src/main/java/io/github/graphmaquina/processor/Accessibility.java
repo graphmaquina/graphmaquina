@@ -52,9 +52,14 @@ final class Accessibility {
         return found;
     }
 
-    /** {@code types} as a diagnostic lists them. */
-    static String joinNames(Set<TypeName> types) {
-        return types.stream().map(TypeName::value).collect(Collectors.joining(" and "));
+    /**
+     * Refuses {@code inaccessible}, types that code in {@code packageName} cannot access, where {@code companionText},
+     * the companion that would name them, is generated; it ends with what makes them accessible.
+     */
+    static String describeInaccessible(Set<TypeName> inaccessible, PackageName packageName, String companionText) {
+        return inaccessible.stream().map(TypeName::value).collect(Collectors.joining(" and ")) + ", which "
+                + packageName.describe() + ", where " + companionText + " is generated, cannot access: make "
+                + (inaccessible.size() == 1 ? "it" : "them") + " public";
     }
 
     private static void collect(TypeElement type, PackageName packageName, Set<TypeName> found) {

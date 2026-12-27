@@ -131,7 +131,7 @@ final class TypedChoices {
      */
     void checkAlone(ExecutableElement method, AnnotationMirror choice, VocabularyAnnotation other) {
         DiagnosticAnchor.of(method, choice).report(diagnostics, DiagnosticCode.SG516, method.getSimpleName()
-                + " carries a Choice and a " + other.simpleName() + ": a Choice is declared on a method of its own,"
+                + " carries a Choice and a " + other.simpleName() + ": a Choice" + Refusals.OWN_METHOD_RULE + ","
                 + " without a Transition or a Check");
     }
 
@@ -169,8 +169,8 @@ final class TypedChoices {
         }
         MemberName name = ElementNames.member(method);
         diagnostics.error(DiagnosticCode.SG516, name + " must be declared as " + name + "(" + types.entityName()
-                + ") or " + name + "(" + types.entityName() + ", I), the entity and at most one input, without"
-                + " varargs or method type parameters", method);
+                + ") or " + name + "(" + types.entityName() + ", I), the entity and at most one input"
+                + Refusals.METHOD_SHAPE_RULE, method);
         return false;
     }
 
@@ -232,11 +232,11 @@ final class TypedChoices {
      */
     private static Optional<String> misuse(TransitionName candidate, boolean check, Graph graph) {
         if (TypedChecks.marked(graph.edges(), candidate, TransitionModel::external)) {
-            return Optional.of(", which is external: another system takes it, so no Choice names it");
+            return Optional.of(Refusals.EXTERNAL_PREFIX + "Choice names it");
         }
         if (!check && TypedChecks.marked(graph.edges(), candidate, TransitionModel::gate)) {
-            return Optional.of(", which is a gate: only a check asks a gate, so a Choice that runs names none; return"
-                    + " ChoiceEligibility to check it");
+            return Optional.of(Refusals.GATE_PREFIX + "only a check asks a gate, so a Choice that runs names none;"
+                    + " return ChoiceEligibility to check it");
         }
         return Optional.empty();
     }

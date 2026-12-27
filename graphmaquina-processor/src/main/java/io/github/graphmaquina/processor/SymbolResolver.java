@@ -153,9 +153,8 @@ final class SymbolResolver {
             return true;
         }
         anchor.report(diagnostics, DiagnosticCode.SG505, descriptor.qualifiedName() + " makes the companion of "
-                + machine.facade().getSimpleName() + " name " + Accessibility.joinNames(inaccessible) + ", which "
-                + packageName.describe() + ", where that companion is generated, cannot access: make "
-                + (inaccessible.size() == 1 ? "it" : "them") + " public");
+                + machine.facade().getSimpleName() + " name "
+                + Accessibility.describeInaccessible(inaccessible, packageName, "that companion"));
         return false;
     }
 

@@ -11,6 +11,7 @@ import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.error.StateMachineException;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.internal.Texts;
 import io.github.graphmaquina.name.GuardName;
 import java.util.Optional;
@@ -240,12 +241,12 @@ final class Steps {
     private static void traceCheck(Transaction tx, EntityRef ref, int depth, Submachines.BindingCheck check) {
         if (check.detachedReason().isPresent()) {
             if (tx.log().trace()) {
-                tx.log().trace(depth, "detached " + CallLog.show(ref) + " reason=\""
+                tx.log().trace(depth, "detached " + CallLog.show(ref) + LogLabels.REASON_PREFIX
                         + check.detachedReason().get() + "\"");
             }
         } else if (check.holder().isPresent() && tx.log().trace()) {
-            tx.log().trace(depth, "binding " + CallLog.show(ref) + " parent="
-                    + CallLog.show(check.holder().get().parent()) + " node="
+            tx.log().trace(depth, "binding " + CallLog.show(ref) + LogLabels.PARENT_PREFIX
+                    + CallLog.show(check.holder().get().parent()) + LogLabels.NODE_PREFIX
                     + check.holder().get().binding().spec().state().name());
         }
     }
@@ -393,12 +394,12 @@ final class Steps {
         if (verdict == null) {
             throw tx.abort(machine, ref, transition.from(), Optional.of(transition.transition()),
                     Optional.of(transition.to()), Optional.empty(), depth,
-                    "the guard " + guard.name() + " returned null", Optional.empty());
+                    "the guard " + guard.name() + Messages.NULL_RESULT_SUFFIX, Optional.empty());
         }
         if (tx.log().trace()) {
             String said = verdict instanceof GuardResult.Reject reject
-                    ? " REJECT reason=\"" + reject.reason() + "\"" : " PASS";
-            tx.log().trace(depth, "guard " + guard.name() + said + " elapsed="
+                    ? " REJECT" + LogLabels.REASON_PREFIX + reject.reason() + "\"" : " PASS";
+            tx.log().trace(depth, "guard " + guard.name() + said + LogLabels.ELAPSED_PREFIX
                     + CallLog.showMicros(System.nanoTime() - started));
         }
         return verdict;
@@ -467,14 +468,14 @@ final class Steps {
         }
         if (stage == null) {
             throw tx.abort(machine, ref, transition.from(), id, to, Optional.empty(), depth,
-                    "the guard " + guard.name() + " returned a null stage", Optional.empty());
+                    "the guard " + guard.name() + Messages.NULL_STAGE_SUFFIX, Optional.empty());
         }
         try {
             Optional<GuardResult> result = Actions.await(tx, machine, ref, transition.from(), id, to, Optional.empty(),
                     "the guard " + guard.name(), stage, tx.uow().deadlineNanos());
             if (result.isEmpty()) {
                 throw tx.abort(machine, ref, transition.from(), id, to, Optional.empty(), depth,
-                        "the guard " + guard.name() + " returned null", Optional.empty());
+                        "the guard " + guard.name() + Messages.NULL_RESULT_SUFFIX, Optional.empty());
             }
             return result.orElseThrow();
         } catch (EngineAbort aborted) {

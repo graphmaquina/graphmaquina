@@ -159,13 +159,12 @@ final class TypedPairs {
         Optional<MachineTypes> resolved = structure.machineTypes(peer);
         if (resolved.isEmpty()) {
             DiagnosticAnchor.of(facade, declared).report(diagnostics, DiagnosticCode.SG509, peer.getQualifiedName()
-                    + " must be an interface extending Machine<E, S, T> with a concrete entity type and two"
-                    + " distinct enum types for its states and its transition identifiers");
+                    + Refusals.MACHINE_INTERFACE_RULE + " with" + Refusals.MACHINE_TYPES_RULE);
             return Optional.empty();
         }
         if (StructuralChecks.hasParameterizedEntity(resolved.get())) {
             DiagnosticAnchor.of(facade, declared).report(diagnostics, DiagnosticCode.SG509, peer.getQualifiedName()
-                    + " declares its entity as " + resolved.get().entity() + ", a parameterized type, which "
+                    + Refusals.describeParameterizedEntity(resolved.get()) + ", which "
                     + use.refusal);
             return Optional.empty();
         }

@@ -197,8 +197,8 @@ final class CallLog {
                 case LogEntry.Hop hop -> debug("committed " + show(hop.ref()) + " " + EdgeTexts.describe(hop.from(),
                         hop.spec().transition(), hop.to()) + " depth=" + hop.depth());
                 case LogEntry.Start start -> debug("started " + show(start.ref()) + " " + start.previous().name()
-                        + " -> " + start.initial().name() + " parent=" + show(start.parent()) + " node="
-                        + start.node().name() + " depth=" + start.depth());
+                        + " -> " + start.initial().name() + LogLabels.PARENT_PREFIX + show(start.parent()) 
+                        + LogLabels.NODE_PREFIX + start.node().name() + " depth=" + start.depth());
             }
         }
     }
@@ -217,16 +217,18 @@ final class CallLog {
             }
         }
         Optional<String> reason = outcome.explanation();
-        debug("end code=" + outcome.code().name() + " state=" + outcome.recordedState().name() + entityField()
-                + " records=" + outcome.records().size() + " starts=" + outcome.starts().size() + " reactions="
-                + reactions.size() + " aborted=" + aborted + " automatic=" + outcome.automaticSteps().size()
-                + (reason.isPresent() ? " reason=\"" + reason.get() + "\"" : "") + " elapsed=" + elapsed());
+        debug("end" + LogLabels.CODE_PREFIX + outcome.code().name() + " state=" + outcome.recordedState().name()
+                + entityField() + " records=" + outcome.records().size() + " starts=" + outcome.starts().size()
+                + " reactions=" + reactions.size() + " aborted=" + aborted
+                + " automatic=" + outcome.automaticSteps().size()
+                + (reason.isPresent() ? LogLabels.REASON_PREFIX + reason.get() + "\"" : "")
+                + LogLabels.ELAPSED_PREFIX + elapsed());
     }
 
     /** {@code failed phase=<phase> written=<states written>[ entity=<ref>] error=<error> elapsed=<us>}. */
     void failed(CallFailure failure) {
         debug("failed phase=" + failure.phase().name() + " written=" + failure.statesWritten().name() + entityField()
-                + " error=" + show(failure.error()) + " elapsed=" + elapsed());
+                + LogLabels.ERROR_PREFIX + show(failure.error()) + LogLabels.ELAPSED_PREFIX + elapsed());
     }
 
     /**
@@ -240,18 +242,18 @@ final class CallLog {
         switch (verdict) {
             case Eligibility.Eligible<?, ?, ?> eligible -> debug("end verdict=ELIGIBLE transition="
                     + eligible.transition().name() + " state=" + eligible.from().name() + entityField()
-                    + " elapsed=" + elapsed());
+                    + LogLabels.ELAPSED_PREFIX + elapsed());
             case Eligibility.Ineligible<?, ?, ?> ineligible -> debug("end verdict=INELIGIBLE transition="
                     + ineligible.transition().name() + " kind=" + ineligible.kind().name()
-                    + (ineligible.guard().isPresent() ? " guard=" + ineligible.guard().get() : "")
-                    + " state=" + ineligible.from().name() + entityField() + " reason=\"" + ineligible.reason()
-                    + "\" elapsed=" + elapsed());
+                    + (ineligible.guard().isPresent() ? LogLabels.GUARD_PREFIX + ineligible.guard().get() : "")
+                    + " state=" + ineligible.from().name() + entityField() + LogLabels.REASON_PREFIX
+                    + ineligible.reason() + "\"" + LogLabels.ELAPSED_PREFIX + elapsed());
         }
     }
 
     /** {@code failed error=<error> elapsed=<us>}: the {@code EligibilityCheckException} the check throws. */
     void checkFailed(EligibilityCheckException failure) {
-        debug("failed error=" + show(failure) + " elapsed=" + elapsed());
+        debug("failed" + LogLabels.ERROR_PREFIX + show(failure) + LogLabels.ELAPSED_PREFIX + elapsed());
     }
 
     private String entityField() {

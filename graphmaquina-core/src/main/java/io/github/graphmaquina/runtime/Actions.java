@@ -7,6 +7,7 @@ import io.github.graphmaquina.api.ActionStatus;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.error.CallFailedException;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.internal.Texts;
 import io.github.graphmaquina.name.ActionName;
 import java.util.Optional;
@@ -118,15 +119,17 @@ final class Actions {
         } catch (RuntimeException thrown) {
             Throwable cause = thrown instanceof ActionFailure || thrown instanceof EngineAbort
                     ? thrown.getCause() : thrown;
-            log.trace(ctx.depth(), name + " THREW error=" + cause.getClass().getName() + " elapsed="
-                    + CallLog.showMicros(System.nanoTime() - started));
+            log.trace(ctx.depth(), name + " THREW" + LogLabels.ERROR_PREFIX + cause.getClass().getName()
+                    + LogLabels.ELAPSED_PREFIX + CallLog.showMicros(System.nanoTime() - started));
             throw thrown;
         }
         String end = outcome instanceof ActionOutcome.Failed failed
-                ? " FAILED" + (failed.failureKind().isPresent() ? " kind=" + failed.failureKind().get().getSimpleName()
-                        : "") + " reason=\"" + failed.reason() + "\""
+                ? " FAILED" + (failed.failureKind().isPresent() ? LogLabels.FAILURE_KIND_PREFIX
+                        + failed.failureKind().get().getSimpleName() : "")
+                        + LogLabels.REASON_PREFIX + failed.reason() + "\""
                 : " OK";
-        log.trace(ctx.depth(), name + end + " elapsed=" + CallLog.showMicros(System.nanoTime() - started));
+        log.trace(ctx.depth(), name + end + LogLabels.ELAPSED_PREFIX
+                + CallLog.showMicros(System.nanoTime() - started));
         return outcome;
     }
 
@@ -162,8 +165,8 @@ final class Actions {
         };
         if (outcome == null) {
             throw new EngineAbort(tx.unpoisonedAbort(machine, ref, ctx.from(), Optional.of(ctx.transition()),
-                    Optional.of(ctx.to()), Optional.of(action.name()), "the action " + action.name() + " returned null",
-                    Optional.empty()));
+                    Optional.of(ctx.to()), Optional.of(action.name()),
+                    "the action " + action.name() + Messages.NULL_RESULT_SUFFIX, Optional.empty()));
         }
         return outcome;
     }
@@ -190,7 +193,7 @@ final class Actions {
         if (stage == null) {
             throw new EngineAbort(tx.unpoisonedAbort(machine, ref, ctx.from(), Optional.of(ctx.transition()),
                     Optional.of(ctx.to()), Optional.of(action.name()),
-                    "the action " + action.name() + " returned a null stage", Optional.empty()));
+                    "the action " + action.name() + Messages.NULL_STAGE_SUFFIX, Optional.empty()));
         }
         long deadline = edgeDeadline(tx, edgeBudget);
         if (tx.log().trace()) {
@@ -202,7 +205,7 @@ final class Actions {
         if (result.isEmpty()) {
             throw new EngineAbort(tx.unpoisonedAbort(machine, ref, ctx.from(), Optional.of(ctx.transition()),
                     Optional.of(ctx.to()), Optional.of(action.name()),
-                    "the action " + action.name() + " returned null", Optional.empty()));
+                    "the action " + action.name() + Messages.NULL_RESULT_SUFFIX, Optional.empty()));
         }
         return result.orElseThrow();
     }

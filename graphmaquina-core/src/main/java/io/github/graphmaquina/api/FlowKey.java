@@ -52,7 +52,7 @@ public final class FlowKey<V> {
 
     private static <V> FlowKey<V> create(@NonNull String name, @NonNull Class<V> type, boolean visible) {
         if (name.isBlank()) {
-            throw new IllegalArgumentException("flow key name must not be blank");
+            throw new IllegalArgumentException("flow key " + Messages.BLANK_NAME_MESSAGE);
         }
         if (type.isPrimitive()) {
             throw new IllegalArgumentException("flow key type" + Messages.PRIMITIVE_TYPE_SUFFIX);

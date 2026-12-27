@@ -198,7 +198,7 @@ final class ManifestChecks {
                 found.filter((TypeElement element) -> element.getKind() == ElementKind.ENUM);
         if (declaration.isEmpty()) {
             return Optional.of("describes the machine " + graph.facade() + " over the " + parameter + " enum " + type
-                + ", which this compilation does not declare");
+                + Refusals.UNDECLARED_SUFFIX);
         }
         List<N> declared = new ArrayList<>();
         for (Element member : declaration.get().getEnclosedElements()) {
@@ -234,7 +234,7 @@ final class ManifestChecks {
                 .filter((TypeElement found) -> found.getKind() == ElementKind.ANNOTATION_TYPE);
         if (element.isEmpty()) {
             return Optional.of("lists the annotation type " + type
-                + ", which this compilation does not declare as an annotation");
+                + Refusals.UNDECLARED_SUFFIX + " as an annotation");
         }
         Optional<Annotations.Values<AnnotationElement.GeneratedVocabulary>> metadata =
                 annotations.vocabulary(element.get());
@@ -281,7 +281,7 @@ final class ManifestChecks {
                 Optional.ofNullable(CanonicalNames.type(members, symbol.qualifiedName(), hostPackage));
         if (element.isEmpty()) {
             return Optional.of("describes the symbol " + symbol.qualifiedName()
-                + ", which this compilation does not declare");
+                + Refusals.UNDECLARED_SUFFIX);
         }
         Optional<Annotations.Values<AnnotationElement.GeneratedSymbol>> metadata = annotations.symbol(element.get());
         if (metadata.isEmpty()) {
@@ -316,7 +316,7 @@ final class ManifestChecks {
         }
         if (host.isEmpty() || hostType.isEmpty()) {
             return Optional.of("describes the symbol " + symbol.qualifiedName() + " on the host " + symbol.host()
-                + ", which this compilation does not declare");
+                + Refusals.UNDECLARED_SUFFIX);
         }
         return originals(symbol, hostType.get(), members, new AwaitedTypes(members, types));
     }
@@ -334,7 +334,7 @@ final class ManifestChecks {
                     && !awaited.hide(host, candidate)) {
                 return Optional.of("describes " + symbol.qualifiedName() + " over " + candidate.declaringType()
                     + '.' + candidate.name() + candidate.parameterTypes() + " returning " + candidate.returnType()
-                    + ", which that type no longer declares with the same signature");
+                    + Refusals.LOST_MEMBER_SUFFIX + " with the same signature");
             }
         }
         Optional<PropertyDescriptor> property = symbol.property();
@@ -343,7 +343,7 @@ final class ManifestChecks {
                 member.getSimpleName().contentEquals(property.get().declarationName().value()))) {
             return Optional.of("describes " + symbol.qualifiedName() + " over "
                 + property.get().declaringType() + '.' + property.get().declarationName()
-                + ", which that type no longer declares");
+                + Refusals.LOST_MEMBER_SUFFIX);
         }
         return Optional.empty();
     }

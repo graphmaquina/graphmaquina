@@ -220,12 +220,12 @@ final class OriginalSources {
                 + " When " + compilationLabel
                 + " is given a source in place of the source set's, give the source set the directories "
                 + compilationLabel + " compiles, " + directories + ", in place of its own, add the generated directory"
-                + " back after them, and remove that source from " + compilationLabel + "; inside the source set's"
-                + " block:" + System.lineSeparator()
-                + "    Kotlin DSL: java.setSrcDirs(listOf<String>(" + String.join(", ", kotlin) + ")); "
-                + CompilationLifecycle.kotlinGeneratedSourcesLine(generation) + System.lineSeparator()
-                + "    Groovy DSL: java.srcDirs = [" + String.join(", ", groovy) + "]; "
-                + CompilationLifecycle.groovyGeneratedSourcesLine(generation);
+                + " back after them, and remove that source from " + compilationLabel + "; "
+                + CompilationLifecycle.describeSourceSetBlock(
+                        "java.setSrcDirs(listOf<String>(" + String.join(", ", kotlin) + ")); "
+                                + CompilationLifecycle.kotlinGeneratedSourcesLine(generation),
+                        "java.srcDirs = [" + String.join(", ", groovy) + "]; "
+                                + CompilationLifecycle.groovyGeneratedSourcesLine(generation));
     }
 
     /** The path of {@code directory} as a Kotlin string literal. */

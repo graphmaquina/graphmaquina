@@ -136,8 +136,8 @@ final class RuntimeNameCheck {
         if (volume.isPresent()) {
             diagnostics.error(DiagnosticCode.SG603, "the generated runtimes " + twin + " of "
                     + runtimeOrigins.get(twin).getQualifiedName() + " and " + name + " of "
-                    + type.getQualifiedName() + " differ only in case, and the volume of " + volume.get()
-                    + " does not tell their files apart", type);
+                    + type.getQualifiedName() + " differ only in case"
+                    + CaseFolding.describeBlindVolume(volume.get(), "files"), type);
             refused.add(declared);
             return false;
         }
@@ -178,8 +178,8 @@ final class RuntimeNameCheck {
      */
     private Optional<String> caseBlindVolume() {
         Map<StandardLocation, String> descriptions = new LinkedHashMap<>();
-        descriptions.put(StandardLocation.SOURCE_OUTPUT, "the generated sources ");
-        descriptions.put(StandardLocation.CLASS_OUTPUT, "the class output ");
+        descriptions.put(StandardLocation.SOURCE_OUTPUT, CaseFolding.SOURCE_OUTPUT_PREFIX);
+        descriptions.put(StandardLocation.CLASS_OUTPUT, CaseFolding.CLASS_OUTPUT_PREFIX);
         for (Map.Entry<StandardLocation, String> output : descriptions.entrySet()) {
             try {
                 FileObject probe = environment.getFiler().getResource(output.getKey(), "", "graphmaquina-case");

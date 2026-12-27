@@ -429,11 +429,11 @@ public abstract class StateGraphMojo extends AbstractMojo {
         if (toolchain != null) {
             Optional<Executable> tool = JdkTool.JAVA.in(toolchain);
             if (tool.isEmpty()) {
-                throw new MojoExecutionException("the jdk toolchain selected for this build, " + toolchain
+                throw new MojoExecutionException(ToolchainType.SELECTED_JDK_TEXT + ", " + toolchain
                     + ", provides no 'java' tool, so the StateGraph generator cannot be started."
                     + " Select a jdk toolchain that provides one, or configure <javaExecutable>.");
             }
-            return requireJdk(tool.get(), "the java of the jdk toolchain selected for this build");
+            return requireJdk(tool.get(), "the java of " + ToolchainType.SELECTED_JDK_TEXT);
         }
         return requireJdk(new Executable(JdkTool.JAVA.in(Jdk.running()).toString()),
             "the java of the JVM running Maven");
@@ -522,9 +522,8 @@ public abstract class StateGraphMojo extends AbstractMojo {
      */
     private CompilerConfiguration compiler(CompilerExecution execution) {
         return CompilerConfiguration.of(project, session, execution, lifecycles, generatedSources(execution))
-            .orElseThrow(() -> new IllegalStateException("maven-compiler-plugin runs no execution of its "
-                + execution.goal() + " goal in the default lifecycle of this project, which the goal should have"
-                + " skipped"));
+            .orElseThrow(() -> new IllegalStateException(CompilerExecutionOrder.describeMissing(execution)
+                + ", which the goal should have skipped"));
     }
 
     /**

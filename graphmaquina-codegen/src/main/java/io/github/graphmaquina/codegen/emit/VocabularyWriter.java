@@ -24,6 +24,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 final class VocabularyWriter {
 
+    /** Ends the description of an element that may be left out. */
+    static final String NO_DEFAULT_SUFFIX = "; none by default";
+
+    /** Ends the description of an element that takes one value and may be left out. */
+    static final String AT_MOST_ONE_SUFFIX = ", at most one" + NO_DEFAULT_SUFFIX;
+
     private final JavaSource source;
     /** The simple name of the vocabulary, which its own annotations write to name one another. */
     private final SimpleName vocabulary;

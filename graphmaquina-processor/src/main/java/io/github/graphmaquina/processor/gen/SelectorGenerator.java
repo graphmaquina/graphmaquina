@@ -44,9 +44,9 @@ final class SelectorGenerator {
         List<String> tags = List.of("@param entity the entity", "@param transition the identifier");
         out.blank();
         out.javadoc("Runs the operation without input that {@link " + facade + "} declares for {@code transition}, as"
-                + " calling it does. It refuses a null argument with a {@code NullPointerException} that names the"
-                + " parameter, and any other identifier with an {@code IllegalArgumentException}, before anything"
-                + " runs.", tagsWith(tags, "@return the outcome of the operation"));
+                + " calling it does." + MachineGenerator.NULL_REFUSAL_JAVADOC
+                + ", and any other identifier with an {@code IllegalArgumentException}, before anything runs.",
+                tagsWith(tags, "@return the outcome of the operation"));
         out.line("@" + names.of(CompanionTypes.OVERRIDE));
         String arguments = MachineGenerator.renderTypeArguments(model.types(), names);
         out.open("public " + names.of(CompanionTypes.OUTCOME) + arguments + " execute(" + e + " entity, " + t
@@ -54,8 +54,8 @@ final class SelectorGenerator {
         switchOver(out, objects, refusal, operations, "\" has no operation without input on " + facade + "\"");
         out.blank();
         out.javadoc("Runs the check without input that {@link " + facade + "} declares for {@code transition}, as"
-                + " calling it does: it writes no state, runs no action and tells no observer. It refuses a null"
-                + " argument with a {@code NullPointerException} that names the parameter, and any other identifier"
+                + " calling it does" + MachineGenerator.NO_EFFECT_JAVADOC + MachineGenerator.NULL_REFUSAL_JAVADOC
+                + ", and any other identifier"
                 + " with an {@code IllegalArgumentException}, before anything runs.",
                 tagsWith(tags, "@return the answer of the check"));
         out.line("@" + names.of(CompanionTypes.OVERRIDE));

@@ -108,7 +108,7 @@ final class DefaultGuardContext<E, S extends Enum<S>, T extends Enum<T>>
             throw new StaleContextException(machine.key(), entity);
         }
         if (Thread.currentThread() != owner) {
-            throw new WrongThreadException("the context of " + machine.key()
+            throw new WrongThreadException(Messages.CONTEXT_PREFIX + machine.key()
                     + Messages.WRONG_THREAD_TEXT + "test(): " + owner.getName());
         }
     }
