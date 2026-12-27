@@ -33,6 +33,8 @@ public final class SourceFiles {
 
     /** What the name of a source file ends with. */
     public static final String SUFFIX = ".java";
+    /** What the name of a class file ends with. */
+    public static final String CLASS_SUFFIX = ".class";
 
     private SourceFiles() {
     }
@@ -65,7 +67,7 @@ public final class SourceFiles {
 
     /** The file below {@code root} that javac writes {@code type}, a top-level type, to. */
     public static Path classFile(Path root, TypeName type) {
-        return root.resolve(type.value().replace('.', '/') + ".class");
+        return root.resolve(type.value().replace('.', '/') + CLASS_SUFFIX);
     }
 
     /** The jar named {@code name}, without its extension, in {@code directory}. */

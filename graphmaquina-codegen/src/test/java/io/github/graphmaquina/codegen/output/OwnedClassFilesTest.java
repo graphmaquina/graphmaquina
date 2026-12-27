@@ -148,7 +148,7 @@ class OwnedClassFilesTest {
                 %s}
                 """;
         TypeName alike = new TypeName("ax.Docs");
-        Path classes = compile(Map.of(Fx.DOCS, unit.formatted("fx", members), alike,
+        Path classes = compile(Map.of(Fx.DOCS, unit.formatted(Fx.PACKAGE, members), alike,
                 unit.formatted("ax", members)));
 
         List<Path> owned = OwnedClassFiles.enumerate(classes, Set.of(Fx.DOCS, alike));
@@ -157,7 +157,7 @@ class OwnedClassFilesTest {
         for (TypeName unitType : List.of(alike, Fx.DOCS)) {
             Path unitFile = SourceFiles.classFile(classes, unitType);
             for (SimpleName name : nested) {
-                expected.add(unitFile.resolveSibling("Docs$" + name + ".class"));
+                expected.add(unitFile.resolveSibling("Docs$" + name + SourceFiles.CLASS_SUFFIX));
             }
             expected.add(unitFile);
         }

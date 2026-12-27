@@ -121,7 +121,7 @@ class OutputRootsTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void keepsAFileOfAMovedProcessorOutputThatIsNoCompanion(boolean interrupted) throws IOException {
-        Files.createDirectory(request.processorSourcesOutput().resolve("fx"));
+        Files.createDirectory(request.processorSourcesOutput().resolve(Fx.DIRECTORY));
         Path manual = Files.writeString(SourceFiles.source(request.processorSourcesOutput(), DOCS_RUNTIME),
                 UnitFiles.BY_HAND);
         Path companion = Files.writeString(SourceFiles.source(request.processorSourcesOutput(), OLD_RUNTIME),
