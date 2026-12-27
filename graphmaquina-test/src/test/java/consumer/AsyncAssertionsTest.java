@@ -363,7 +363,7 @@ class AsyncAssertionsTest {
     private static final class UnreadableFailure extends RuntimeException {
         @Override
         public String getMessage() {
-            throw new IllegalStateException("the message cannot be read");
+            throw new IllegalStateException(Reason.MESSAGE_UNREADABLE.text());
         }
     }
 
@@ -377,7 +377,7 @@ class AsyncAssertionsTest {
     /** How a failure report shows {@code failure}: its class and identity, and what printing it threw. */
     private static String shown(UnreadableFailure failure) {
         return UnreadableFailure.class.getName() + "@" + Integer.toHexString(System.identityHashCode(failure))
-                + " (toString() threw java.lang.IllegalStateException: the message cannot be read)";
+                + " (toString() threw java.lang.IllegalStateException: " + Reason.MESSAGE_UNREADABLE.text() + ")";
     }
 
     /** A stage that answers only through its own callbacks, as the interface allows: it refuses the conversion. */

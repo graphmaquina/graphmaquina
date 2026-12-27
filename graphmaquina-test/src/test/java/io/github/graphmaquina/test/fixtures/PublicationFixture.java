@@ -115,10 +115,10 @@ public final class PublicationFixture {
         return StateGraph.define(KEY)
                 .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
                 .allowsCycle(TicketState.READY)
-                .statePolicy(TicketState.READY, "publish the ticket")
-                .statePolicy(TicketState.RETRY_PENDING, "retry the publication explicitly")
-                .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
-                .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review");
+                .statePolicy(TicketState.READY, Policy.PUBLISH_THE_TICKET.text())
+                .statePolicy(TicketState.RETRY_PENDING, Policy.RETRY_EXPLICITLY.text())
+                .statePolicy(TicketState.REJECTED_BY_PROVIDER, Policy.CLOSE_THE_REJECTED.text())
+                .statePolicy(TicketState.INTEGRATION_FAILED, Policy.CLOSE_AFTER_REVIEW.text());
     }
 
     private static TransitionBuilder<Ticket, TicketState, TicketChange> rules(

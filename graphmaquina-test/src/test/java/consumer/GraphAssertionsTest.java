@@ -581,7 +581,7 @@ class GraphAssertionsTest {
     private static GraphDefinition<String, Cycle, CycleId> graphWithoutTerminals() {
         return StateGraph.define(MachineKey.of(String.class, Cycle.class, CycleId.class))
                 .initial(Cycle.A).allowsCycle(Cycle.A)
-                .statePolicy(Cycle.A, "go forward").statePolicy(Cycle.B, "go back")
+                .statePolicy(Cycle.A, Policy.UNREAD.text()).statePolicy(Cycle.B, Policy.UNREAD.text())
                 .transition(CycleId.FORWARD, Cycle.A, Cycle.B).endTransition()
                 .transition(CycleId.BACK, Cycle.B, Cycle.A).endTransition()
                 .build();
@@ -591,7 +591,7 @@ class GraphAssertionsTest {
     private static GraphDefinition<String, Cycle, CycleId> parallelGraph() {
         return StateGraph.define(MachineKey.of(String.class, Cycle.class, CycleId.class))
                 .initial(Cycle.A).terminal(Cycle.B)
-                .statePolicy(Cycle.A, "go forward")
+                .statePolicy(Cycle.A, Policy.UNREAD.text())
                 .transition(CycleId.FORWARD, Cycle.A, Cycle.B).endTransition()
                 .transition(CycleId.BACK, Cycle.A, Cycle.B).endTransition()
                 .build();
@@ -605,7 +605,7 @@ class GraphAssertionsTest {
                 .watch(WatchState.WAITING, TestDomain.KEY, owner -> List.<Entity>of(),
                         peer -> Optional.of(EntityId.OWNER.text()))
                     .when(READY_CONDITION,
-                            (owner, peers, view) -> { throw new AssertionError("the condition ran"); })
+                            (owner, peers, view) -> { throw new AssertionError(Reason.CONDITION_RAN.text()); })
                         .execute(WatchId.FINISH)
                     .endWatch()
                 .build();

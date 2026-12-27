@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.test.GraphAssertions;
+import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.TicketGraphFixture;
 import io.github.graphmaquina.test.fixtures.TicketGraphFixture.Id;
 import io.github.graphmaquina.test.fixtures.TicketGraphFixture.State;
@@ -30,7 +31,7 @@ class GraphContractTest {
         GraphDefinition<Ticket, State, Id> graph = TicketGraphFixture.builder().build();
         GraphAssertions.assertThat(graph).hasNoTransition(OPEN, APPROVE)
                 .hasTransitionsExactly(OPEN, SUBMIT).transition(OPEN, SUBMIT).hasTarget(REVIEW);
-        GraphAssertions.assertThat(graph).policy(OPEN).hasDefaultReason("submit first");
+        GraphAssertions.assertThat(graph).policy(OPEN).hasDefaultReason(Policy.SUBMIT_FIRST.text());
     }
 
     @Test

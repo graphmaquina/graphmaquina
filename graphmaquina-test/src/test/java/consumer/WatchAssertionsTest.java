@@ -252,7 +252,7 @@ class WatchAssertionsTest {
     private static GraphDefinition<String, WatchState, WatchId> watchGraph(
             List<WatchRuleExpectation<WatchId>> rules) {
         WatchCondition<String, Entity, State, Id> condition = (owner, peers, view) -> {
-            throw new AssertionError("the condition ran");
+            throw new AssertionError(Reason.CONDITION_RAN.text());
         };
         WatchBuilder<String, WatchState, WatchId, Entity, State, Id> watch = base()
                 .watch(WatchState.WAITING, TestDomain.KEY, owner -> List.<Entity>of(),

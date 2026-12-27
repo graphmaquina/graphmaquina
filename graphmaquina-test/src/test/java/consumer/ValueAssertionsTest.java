@@ -458,7 +458,7 @@ class ValueAssertionsTest {
 
         @Override
         public String getMessage() {
-            throw new IllegalStateException("the message cannot be read");
+            throw new IllegalStateException(Reason.MESSAGE_UNREADABLE.text());
         }
     }
 

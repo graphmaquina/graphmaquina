@@ -5,12 +5,22 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * The waits that the tests of the controlled asynchronous fixtures share. Each gives up after two seconds with an
- * {@link AssertionError} that says what never happened, instead of hanging the build.
+ * {@link AssertionError} that says what never happened, instead of hanging the build. The constants are what those
+ * tests say when a wait or an expectation of theirs fails.
  */
 final class BoundedWaits {
 
     /** Said of a wait that was interrupted and lost the interrupt. */
     static final String KEEPS_THE_INTERRUPT = "the wait must leave the interrupt flag set";
+
+    /** Said of the two side effects of a test that holds the first one back. */
+    static final String FIRST_NOT_ENTERED = "first side effect was not entered";
+    static final String FIRST_NOT_RELEASED = "first side effect was not released";
+
+    static final String SIDE_EFFECT_NOT_RELEASED = "the side effect was not released";
+    static final String FIRST_ENTERED_IS_LISTED_FIRST = "the invocation that entered first is listed first";
+    static final String HANDED_OUT_LIST_DOES_NOT_GROW = "a list already handed out does not grow";
+    static final String STAGE_OF_THE_ERROR_IS_SETTLED = "the stage of a hook that threw an Error is settled";
 
     private BoundedWaits() { }
 

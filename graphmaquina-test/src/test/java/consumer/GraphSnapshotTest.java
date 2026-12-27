@@ -14,6 +14,7 @@ import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PUBLISH_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.QUOTA_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.READY_CONDITION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.STALLED_CONDITION;
@@ -261,7 +262,7 @@ class GraphSnapshotTest {
         expected.put(path("/transitions/A/ADVANCE/action/name"), ADVANCE_ACTION.value());
         expected.put(path("/transitions/A/ADVANCE/failsOn/count"), "0");
         expected.put(path("/transitions/A/ADVANCE/guards/0/async"), TRUE);
-        expected.put(path("/transitions/A/ADVANCE/guards/0/name"), "quota");
+        expected.put(path("/transitions/A/ADVANCE/guards/0/name"), QUOTA_GUARD.value());
         expected.put(path("/transitions/A/ADVANCE/guards/count"), "1");
         expected.put(path("/transitions/A/ADVANCE/kind"), TransitionKind.ACTION.name());
         expected.put(path("/transitions/A/ADVANCE/to"), Step.B.name());
@@ -497,7 +498,7 @@ class GraphSnapshotTest {
                 .transition(Move.ADVANCE, Step.A, Step.B).endTransition()
                 .transition(Move.SKIP, Step.A, Step.C).endTransition()
                 .build();
-        assertEquals(List.of(change(path("/policies/A/otherwise"), "a branches").to("a moves on")),
+        assertEquals(List.of(change(path("/policies/A/otherwise"), Policy.BRANCHES.text()).to("a moves on")),
                 diff(child, reworded));
         assertEquals(GraphSnapshot.capture(SnapshotGraphs.submachineGraph(Verdict.DROP, child)).serialize(),
                 GraphSnapshot.capture(SnapshotGraphs.submachineGraph(Verdict.DROP, reworded)).serialize());

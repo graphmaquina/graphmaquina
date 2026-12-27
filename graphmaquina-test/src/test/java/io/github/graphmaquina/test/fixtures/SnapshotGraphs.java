@@ -15,7 +15,6 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.dsl.WatchBuilder;
 import io.github.graphmaquina.name.ActionName;
-import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
 import java.io.IOException;
 import java.time.Duration;
@@ -177,7 +176,7 @@ public final class SnapshotGraphs {
         return StateGraph.define(STEP_KEY).initial(Step.A).terminal(Step.C)
                 .statePolicy(Step.A, "a advances or skips").statePolicy(Step.B, "b only finishes")
                 .transition(Move.ADVANCE, Step.A, Step.B).action(CallbackNames.ADVANCE_ACTION, STEP_ACTION)
-                    .asyncGuard(new GuardName("quota"), STEP_ASYNC_GUARD).endTransition()
+                    .asyncGuard(CallbackNames.QUOTA_GUARD, STEP_ASYNC_GUARD).endTransition()
                 .transition(Move.SKIP, Step.A, Step.C).endTransition()
                 .transition(Move.SKIP, Step.B, Step.C).endTransition()
                 .build();
@@ -190,11 +189,11 @@ public final class SnapshotGraphs {
      */
     public static GraphDefinition<String, Step, Move> branchGraph(boolean terminalB) {
         GraphBuilder<String, Step, Move> start = StateGraph.define(STEP_KEY).initial(Step.A).terminal(Step.C)
-                .statePolicy(Step.A, "a branches");
+                .statePolicy(Step.A, Policy.BRANCHES.text());
         if (terminalB) {
             start = start.terminal(Step.B);
         } else {
-            start = start.statePolicy(Step.B, "b does not go back")
+            start = start.statePolicy(Step.B, Policy.NO_WAY_BACK.text())
                     .transition(Move.SKIP, Step.B, Step.C).endTransition();
         }
         return start.transition(Move.ADVANCE, Step.A, Step.B).endTransition()
@@ -417,10 +416,10 @@ public final class SnapshotGraphs {
             TransitionBuilder<String, TicketState, TicketChange> publish = StateGraph.define(TICKET_KEY)
                     .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
                     .allowsCycle(TicketState.READY)
-                    .statePolicy(TicketState.READY, "publish the ticket")
-                    .statePolicy(TicketState.RETRY_PENDING, "retry the publication explicitly")
-                    .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
-                    .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review")
+                    .statePolicy(TicketState.READY, Policy.PUBLISH_THE_TICKET.text())
+                    .statePolicy(TicketState.RETRY_PENDING, Policy.RETRY_EXPLICITLY.text())
+                    .statePolicy(TicketState.REJECTED_BY_PROVIDER, Policy.CLOSE_THE_REJECTED.text())
+                    .statePolicy(TicketState.INTEGRATION_FAILED, Policy.CLOSE_AFTER_REVIEW.text())
                     .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
                     .action(CallbackNames.PUBLISH_ACTION, PUBLISH_ACTION);
             for (RecoveryRule<TicketChange> rule : rules) {

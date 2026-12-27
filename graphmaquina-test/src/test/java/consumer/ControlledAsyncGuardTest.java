@@ -112,10 +112,10 @@ class ControlledAsyncGuardTest {
             assertTrue(laterCall.complete(GuardResult.reject("still closed")));
             AsyncAssertions.await(secondResult, GENEROUS).isRejected().hasReason("still closed");
             List<PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult>> history = gate.invocations();
-            assertEquals(List.of(call, laterCall), history, "the invocation that entered first is listed first");
+            assertEquals(List.of(call, laterCall), history, BoundedWaits.FIRST_ENTERED_IS_LISTED_FIRST);
             assertSame(first, history.get(0).call().entity());
             assertSame(later, history.get(1).call().entity());
-            assertEquals(List.of(call), recorded, "a list already handed out does not grow");
+            assertEquals(List.of(call), recorded, BoundedWaits.HANDED_OUT_LIST_DOES_NOT_GROW);
         }
     }
 
@@ -131,7 +131,7 @@ class ControlledAsyncGuardTest {
                 .onCall((GuardContext<Parcel, Status, Move> context) -> {
                     if (context.entity().id().equals(EntityId.FIRST)) {
                         firstEntered.countDown();
-                        awaitLatch(releaseFirst, "first side effect was not released");
+                        awaitLatch(releaseFirst, BoundedWaits.FIRST_NOT_RELEASED);
                     }
                 });
         ControlledAsyncAction<Parcel, Status, Move> send = ControlledAsyncAction.create();
@@ -142,7 +142,7 @@ class ControlledAsyncGuardTest {
             CompletableFuture<Outcome<Parcel, Status, Move>> firstResult =
                     registry.of(PARCEL).async().execute(first, Move.SEND);
             try {
-                awaitLatch(firstEntered, "first side effect was not entered");
+                awaitLatch(firstEntered, BoundedWaits.FIRST_NOT_ENTERED);
                 CompletableFuture<Outcome<Parcel, Status, Move>> secondResult =
                         registry.of(PARCEL).async().execute(second, Move.SEND);
                 PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult> secondCall =
@@ -232,7 +232,7 @@ class ControlledAsyncGuardTest {
         ControlledAsyncGuard<Parcel, Status, Move> gate = ControlledAsyncGuard.<Parcel, Status, Move>create()
                 .onCall((GuardContext<Parcel, Status, Move> context) -> {
                     entered.countDown();
-                    awaitLatch(release, "the side effect was not released");
+                    awaitLatch(release, BoundedWaits.SIDE_EFFECT_NOT_RELEASED);
                 });
         ControlledAsyncAction<Parcel, Status, Move> send = ControlledAsyncAction.create();
         MachineRegistry registry = gatedRegistry(gate, send);
@@ -323,7 +323,7 @@ class ControlledAsyncGuardTest {
             assertSame(boom, raised.getCause());
             List<PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult>> recorded = gate.invocations();
             assertEquals(1, recorded.size());
-            assertTrue(recorded.get(0).isDone(), "the stage of a hook that threw an Error is settled");
+            assertTrue(recorded.get(0).isDone(), BoundedWaits.STAGE_OF_THE_ERROR_IS_SETTLED);
             assertFalse(recorded.get(0).complete(GuardResult.pass()));
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
                     () -> gate.awaitInvocation(BUDGET));

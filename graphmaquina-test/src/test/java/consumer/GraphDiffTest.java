@@ -225,7 +225,7 @@ class GraphDiffTest {
     void terminalityChangesWithTheExitItRemoves() {
         assertEquals(List.of(
                         change(path("/policies/B/otherwise"),
-                                "terminal state B accepts no transitions").to("b does not go back"),
+                                "terminal state B accepts no transitions").to(Policy.NO_WAY_BACK.text()),
                         removed(path("/terminals/B"), TRUE),
                         added(path("/transitions/B/SKIP/failsOn/count"), "0"),
                         added(path("/transitions/B/SKIP/guards/count"), "0"),

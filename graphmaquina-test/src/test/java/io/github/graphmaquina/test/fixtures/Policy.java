@@ -20,6 +20,19 @@ public enum Policy {
     ONLY_PREPARE("only prepare"),
     PREPARE_BELONGS_TO_NEW("prepare belongs to NEW"),
 
+    /** Said by A and by B of {@link SnapshotGraphs#branchGraph}. */
+    BRANCHES("a branches"),
+    NO_WAY_BACK("b does not go back"),
+
+    /** Said by OPEN of the machine of {@link TicketGraphFixture}. */
+    SUBMIT_FIRST("submit first"),
+
+    /** Said by the states of a publication that wait for somebody to act. */
+    PUBLISH_THE_TICKET("publish the ticket"),
+    RETRY_EXPLICITLY("retry the publication explicitly"),
+    CLOSE_THE_REJECTED("close the rejected ticket"),
+    CLOSE_AFTER_REVIEW("close after manual review"),
+
     /** For a state whose refusals no test reads. */
     UNREAD("x");
 

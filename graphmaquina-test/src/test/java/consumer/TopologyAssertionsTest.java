@@ -13,6 +13,7 @@ import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.test.GraphAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.TopologyAssert;
+import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -335,8 +336,8 @@ class TopologyAssertionsTest {
     private static GraphDefinition<String, Loop, Turn> loopGraph() {
         return StateGraph.define(MachineKey.of(String.class, Loop.class, Turn.class))
                 .initial(Loop.A).allowsCycle(Loop.A)
-                .statePolicy(Loop.A, "go forward").statePolicy(Loop.B, "keep going")
-                .statePolicy(Loop.C, "go back")
+                .statePolicy(Loop.A, Policy.UNREAD.text()).statePolicy(Loop.B, Policy.UNREAD.text())
+                .statePolicy(Loop.C, Policy.UNREAD.text())
                 .transition(Turn.RETRY, Loop.A, Loop.A).action(new ActionName("retry"), ctx -> ActionOutcome.ok())
                     .endTransition()
                 .transition(Turn.FORWARD, Loop.A, Loop.B).endTransition()

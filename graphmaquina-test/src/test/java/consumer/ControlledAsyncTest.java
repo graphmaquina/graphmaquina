@@ -152,10 +152,10 @@ class ControlledAsyncTest {
             assertTrue(laterCall.complete(ActionOutcome.ok()));
             AsyncAssertions.await(second, GENEROUS).isApplied().hasEntitySameAs(later);
             List<PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome>> history = action.invocations();
-            assertEquals(List.of(call, laterCall), history, "the invocation that entered first is listed first");
+            assertEquals(List.of(call, laterCall), history, BoundedWaits.FIRST_ENTERED_IS_LISTED_FIRST);
             assertSame(entity, history.get(0).call().entity());
             assertSame(later, history.get(1).call().entity());
-            assertEquals(List.of(call), recorded, "a list already handed out does not grow");
+            assertEquals(List.of(call), recorded, BoundedWaits.HANDED_OUT_LIST_DOES_NOT_GROW);
         }
     }
 
@@ -348,7 +348,7 @@ class ControlledAsyncTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.<Entity, State, Id>create()
                 .onCall((TransitionContext<Entity, State, Id> context) -> {
                     entered.countDown();
-                    awaitLatch(release, "the side effect was not released");
+                    awaitLatch(release, BoundedWaits.SIDE_EFFECT_NOT_RELEASED);
                 });
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(30), action));
         try (registry; action) {
@@ -447,7 +447,7 @@ class ControlledAsyncTest {
             assertSame(boom, raised.getCause());
             List<PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome>> recorded = action.invocations();
             assertEquals(1, recorded.size());
-            assertTrue(recorded.get(0).isDone(), "the stage of a hook that threw an Error is settled");
+            assertTrue(recorded.get(0).isDone(), BoundedWaits.STAGE_OF_THE_ERROR_IS_SETTLED);
             assertFalse(recorded.get(0).complete(ActionOutcome.ok()));
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
                     () -> action.awaitInvocation(BUDGET));
@@ -492,7 +492,7 @@ class ControlledAsyncTest {
         action.onCall(context -> {
             if (context.entity().id().equals(EntityId.FIRST)) {
                 firstEntered.countDown();
-                awaitLatch(releaseFirst, "first side effect was not released");
+                awaitLatch(releaseFirst, BoundedWaits.FIRST_NOT_RELEASED);
             }
         });
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(30), action));
@@ -503,7 +503,7 @@ class ControlledAsyncTest {
                     registry.of(KEY).async().execute(first, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> secondCall;
             try {
-                awaitLatch(firstEntered, "first side effect was not entered");
+                awaitLatch(firstEntered, BoundedWaits.FIRST_NOT_ENTERED);
                 CompletableFuture<Outcome<Entity, State, Id>> secondResult =
                         registry.of(KEY).async().execute(second, Id.PREPARE);
                 secondCall = action.awaitInvocation(GENEROUS);

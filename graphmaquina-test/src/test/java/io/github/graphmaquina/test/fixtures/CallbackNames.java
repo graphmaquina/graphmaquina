@@ -29,6 +29,7 @@ public final class CallbackNames {
     public static final GuardName READY_GUARD = new GuardName("ready");
     public static final GuardName PAID_GUARD = new GuardName("paid");
     public static final GuardName REMOTE_GUARD = new GuardName("remote");
+    public static final GuardName QUOTA_GUARD = new GuardName("quota");
 
     public static final HookName AUDIT_HOOK = new HookName("audit");
     public static final HookName NOTIFY_HOOK = new HookName("notify");

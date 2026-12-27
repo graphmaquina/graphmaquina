@@ -42,7 +42,7 @@ public final class TicketGraphFixture {
         MachineKey.of(Ticket.class, State.class, Id.class);
     public static GraphBuilder<Ticket,State,Id> builder() {
         return StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE)
-            .statePolicy(State.OPEN, "submit first")
+            .statePolicy(State.OPEN, Policy.SUBMIT_FIRST.text())
             .statePolicy(State.REVIEW, "review required")
             .transition(Id.SUBMIT, State.OPEN, State.REVIEW).endTransition()
             .transition(Id.APPROVE, State.REVIEW, State.DONE)

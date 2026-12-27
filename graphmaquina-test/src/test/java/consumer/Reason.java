@@ -37,6 +37,8 @@ enum Reason {
     STATE_MOVED("the state moved"),
     NOTHING_WRITTEN("nothing written"),
     SETTER_THREW("a setter threw"),
+    CONDITION_RAN("the condition ran"),
+    MESSAGE_UNREADABLE("the message cannot be read"),
 
     /** Expected by the assertions that must find another reason. */
     READY("ready"),

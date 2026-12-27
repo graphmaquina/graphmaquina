@@ -70,7 +70,7 @@ class GraphGoldensTest {
             throws Exception {
         Path root = Files.createDirectory(Folder.ROOT.in(temp));
         Path outside = Files.createDirectory(Folder.OUTSIDE.in(temp));
-        Path inside = Files.writeString(root.resolve("inside.dot"), "old\n");
+        Path inside = Files.writeString(Golden.INSIDE.in(root), "old\n");
         Files.createSymbolicLink(Folder.AWAY.in(root), outside);
         Path external = Files.createSymbolicLink(Golden.X.in(outside), inside);
         List<Path> written = new ArrayList<>();

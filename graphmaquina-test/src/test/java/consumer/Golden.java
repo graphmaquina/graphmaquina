@@ -15,6 +15,7 @@ enum Golden {
 
     X("x.dot"),
     ABSENT("absent.dot"),
+    INSIDE("inside.dot"),
     GOLDEN_X("golden/x.dot"),
     GOLDEN_Y("golden/y.dot"),
     GOLDEN_ABSENT("golden/absent.dot"),
