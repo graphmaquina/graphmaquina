@@ -139,12 +139,14 @@ class GraphExportTest {
         assertEquals(List.of(declared, declared.reversed()),
                 List.of(List.copyOf(graph.policy(Desk.OPEN).rejectionReasons().keySet()),
                         List.copyOf(graph.policy(Desk.CLOSED).rejectionReasons().keySet())));
-        List<String> open = new ArrayList<>();
-        List<String> closed = new ArrayList<>();
-        for (Request request : declared) {
-            open.add(request.name() + ": " + refusalOf(request, Desk.OPEN));
-            closed.addFirst(request.name() + ": " + refusalOf(request, Desk.CLOSED));
-        }
+        List<String> open = List.of("HOTEL: no HOTEL while open", "BRAVO: no BRAVO while open",
+                "JULIETT: no JULIETT while open", "DELTA: no DELTA while open", "ALPHA: no ALPHA while open",
+                "GOLF: no GOLF while open", "CHARLIE: no CHARLIE while open", "INDIA: no INDIA while open",
+                "ECHO: no ECHO while open", "FOXTROT: no FOXTROT while open");
+        List<String> closed = List.of("FOXTROT: no FOXTROT once closed", "ECHO: no ECHO once closed",
+                "INDIA: no INDIA once closed", "CHARLIE: no CHARLIE once closed", "GOLF: no GOLF once closed",
+                "ALPHA: no ALPHA once closed", "DELTA: no DELTA once closed", "JULIETT: no JULIETT once closed",
+                "BRAVO: no BRAVO once closed", "HOTEL: no HOTEL once closed");
         GraphView view = GraphView.of(graph);
         assertEquals(List.of(open, closed),
                 List.of(reasons(view.policies().get(0)), reasons(view.policies().get(1))));
