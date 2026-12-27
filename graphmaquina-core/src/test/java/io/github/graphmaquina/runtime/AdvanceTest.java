@@ -33,6 +33,7 @@ import io.github.graphmaquina.api.IgnoreReason;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.StatesWritten;
@@ -452,8 +453,10 @@ class AdvanceTest {
             registry.of(LANES).advance(new Lane("l1", LaneStatus.WAITING));
             registry.of(LANES).advance(new Lane("l2", LaneStatus.READY));
         }
-        assertEquals(List.of("started Lane/LaneStatus advance", "completed Lane/LaneStatus advance IGNORED",
-                "started Lane/LaneStatus advance", "completed Lane/LaneStatus advance APPLIED"), recorder.events);
+        AskedCall advance = AskedCall.unnamed(LANES, CallRequest.ADVANCE);
+        assertEquals(List.of(advance.started(), advance.completed(OutcomeStatus.IGNORED),
+                advance.started(), advance.completed(OutcomeStatus.APPLIED)),
+                recorder.events);
     }
 
     /** An advance that ends before any candidate, because the state cannot be read, still ends for the observers. */
@@ -471,8 +474,10 @@ class AdvanceTest {
             error = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(LANES).advance(new Lane("l1", LaneStatus.READY)));
         }
-        assertEquals(List.of("started Lane/LaneStatus advance",
-                "failed Lane/LaneStatus advance RESOLVE NONE TransitionAbortedException"), recorder.events);
+        AskedCall advance = AskedCall.unnamed(LANES, CallRequest.ADVANCE);
+        assertEquals(List.of(advance.started(),
+                advance.failed(CallPhase.RESOLVE, StatesWritten.NONE, TransitionAbortedException.class)),
+                recorder.events);
         assertSame(error, recorder.delivered.get(1));
     }
 

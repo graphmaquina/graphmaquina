@@ -36,6 +36,7 @@ import io.github.graphmaquina.api.IgnoreReason;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
@@ -305,8 +306,8 @@ class ChoiceTest {
                 .build()) {
             registry.of(DOCS).choose(new Doc("1", DRAFT), List.of(PUBLISH, SUBMIT));
         }
-        assertEquals(List.of("started Doc/DocStatus choose", "completed Doc/DocStatus choose APPLIED"),
-                recorder.events);
+        AskedCall choice = AskedCall.unnamed(DOCS, CallRequest.CHOOSE);
+        assertEquals(List.of(choice.started(), choice.completed(OutcomeStatus.APPLIED)), recorder.events);
         MachineCall call = recorder.calls.get(0);
         assertEquals(List.of(CallRequest.CHOOSE, CallOrigin.APPLICATION, Optional.empty()),
                 List.of(call.request(), call.origin(), call.transition()));

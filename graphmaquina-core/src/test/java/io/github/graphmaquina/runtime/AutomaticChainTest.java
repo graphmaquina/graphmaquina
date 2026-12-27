@@ -29,6 +29,7 @@ import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -383,12 +384,12 @@ class AutomaticChainTest {
         try (MachineRegistry registry = observed(verifier, recorder)) {
             registry.of(ACCOUNTS).execute(account(NEW, false), SET_PASSWORD);
         }
-        assertEquals(List.of("started Account/AccountStatus SET_PASSWORD",
-                "started Account/AccountStatus advance (automatic step)",
-                "completed Account/AccountStatus advance (automatic step) APPLIED",
-                "started Account/AccountStatus advance (automatic step)",
-                "completed Account/AccountStatus advance (automatic step) IGNORED",
-                "completed Account/AccountStatus SET_PASSWORD APPLIED"), recorder.events);
+        AskedCall password = AskedCall.execute(ACCOUNTS, SET_PASSWORD);
+        AskedCall step = AskedCall.automaticStep(ACCOUNTS);
+        assertEquals(List.of(password.started(),
+                step.started(), step.completed(OutcomeStatus.APPLIED),
+                step.started(), step.completed(OutcomeStatus.IGNORED),
+                password.completed(OutcomeStatus.APPLIED)), recorder.events);
         MachineCall attempt = recorder.calls.get(1);
         assertEquals(List.of(CallRequest.ADVANCE, CallOrigin.AUTOMATIC_STEP, Optional.empty()),
                 List.of(attempt.request(), attempt.origin(), attempt.transition()));

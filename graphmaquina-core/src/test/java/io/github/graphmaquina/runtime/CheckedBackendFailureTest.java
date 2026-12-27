@@ -11,6 +11,7 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
 import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
+import static io.github.graphmaquina.runtime.AskedCall.SUBMIT_OF_A_DOC;
 import static io.github.graphmaquina.runtime.FlowKeys.HIDDEN_NOTE;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
@@ -20,13 +21,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
-import io.github.graphmaquina.api.CallFailure;
+import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.FlowEntry;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.OutcomeStatus;
+import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.TransitionAbortedException;
@@ -36,10 +39,8 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.LogLines;
 import java.io.IOException;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.ResourceBundle;
@@ -117,26 +118,6 @@ class CheckedBackendFailureTest {
         }
     }
 
-    /** Records how each call ends for its observers. */
-    private static MachineObserver recording(List<String> events) {
-        return new MachineObserver() {
-            @Override
-            public void onStarted(MachineCall call) {
-                events.add(Heard.STARTED.toString());
-            }
-
-            @Override
-            public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                events.add(Heard.COMPLETED.with(outcome.code()));
-            }
-
-            @Override
-            public void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
-                events.add(Heard.FAILED.with(failure.phase()));
-            }
-        };
-    }
-
     @Test
     void aFlowLineWhoseBackendThrowsACheckedExceptionNeitherAbortsNorRoutesTheStep() {
         Doc doc = new Doc("1", DRAFT);
@@ -166,12 +147,12 @@ class CheckedBackendFailureTest {
     @Test
     void aCommittedLineWhoseBackendThrowsACheckedExceptionLeavesTheCallApplied() {
         Doc doc = new Doc("1", DRAFT);
-        List<String> events = new ArrayList<>();
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         FailingHandler handler = new FailingHandler("committed");
         Logger logger = Logger.getLogger(CallLog.class.getPackageName());
         try (LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             logger.addHandler(handler);
-            try (MachineRegistry registry = MachineRegistry.builder().observer(recording(events))
+            try (MachineRegistry registry = MachineRegistry.builder().observer(recorder)
                     .add(StateMachines.from(docs(UnaryOperator.identity())).state(Doc::status, Doc::setStatus)
                             .identity(Doc::id)).build()) {
                 assertEquals(OutcomeCode.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).code());
@@ -180,7 +161,8 @@ class CheckedBackendFailureTest {
                 logger.removeHandler(handler);
             }
         }
-        assertEquals(List.of("started", "completed APPLIED"), events);
+        assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
+                SUBMIT_OF_A_DOC.completed(OutcomeStatus.APPLIED)), recorder.events);
         assertEquals(REVIEW, doc.status());
     }
 
@@ -212,7 +194,7 @@ class CheckedBackendFailureTest {
     @Test
     void aWarningBackendThatThrowsACheckedExceptionLetsTheCallRunForEveryObserver() {
         Doc doc = new Doc("1", DRAFT);
-        List<String> events = new ArrayList<>();
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         MachineObserver failing = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
@@ -223,7 +205,7 @@ class CheckedBackendFailureTest {
         Logger logger = LibraryLog.logger();
         try (LibraryLog log = LibraryLog.capture()) {
             logger.addHandler(handler);
-            try (MachineRegistry registry = MachineRegistry.builder().observer(failing).observer(recording(events))
+            try (MachineRegistry registry = MachineRegistry.builder().observer(failing).observer(recorder)
                     .add(StateMachines.from(docs(UnaryOperator.identity())).state(Doc::status, Doc::setStatus)
                             .identity(Doc::id)).build()) {
                 assertEquals(OutcomeCode.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).code());
@@ -232,34 +214,37 @@ class CheckedBackendFailureTest {
                 logger.removeHandler(handler);
             }
         }
-        assertEquals(List.of("started", "completed APPLIED"), events);
+        assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
+                SUBMIT_OF_A_DOC.completed(OutcomeStatus.APPLIED)), recorder.events);
         assertEquals(REVIEW, doc.status());
     }
 
     @Test
     void aTrailClockThatThrowsACheckedExceptionOnAHopFailsTheCall() {
         Doc doc = new Doc("1", DRAFT);
-        List<String> events = new ArrayList<>();
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         IOException offline = new IOException("clock offline");
         InstantSource clock = () -> {
             throwUndeclared(offline);
             return Instant.EPOCH;
         };
-        try (MachineRegistry registry = MachineRegistry.builder().observer(recording(events))
+        try (MachineRegistry registry = MachineRegistry.builder().observer(recorder)
                 .add(StateMachines.from(docs(UnaryOperator.identity())).state(Doc::status, Doc::setStatus)
                         .identity(Doc::id).clock(clock).recordTrail()).build()) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(doc, SUBMIT));
             assertSame(offline, thrown.getCause());
         }
-        assertEquals(List.of("started", "failed ACTION"), events);
+        assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
+                SUBMIT_OF_A_DOC.failed(CallPhase.ACTION, StatesWritten.NONE, TransitionAbortedException.class)),
+                recorder.events);
         assertEquals(DRAFT, doc.status());
     }
 
     @Test
     void aTrailClockThatThrowsACheckedExceptionOnTheFailedEntryIsSuppressed() {
         Doc doc = new Doc("1", DRAFT);
-        List<String> events = new ArrayList<>();
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         IOException offline = new IOException("clock offline");
         int[] reads = {0};
         InstantSource clock = () -> {
@@ -273,7 +258,7 @@ class CheckedBackendFailureTest {
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new IllegalArgumentException("the action failed");
                         }));
-        try (MachineRegistry registry = MachineRegistry.builder().observer(recording(events))
+        try (MachineRegistry registry = MachineRegistry.builder().observer(recorder)
                 .add(StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id)
                         .clock(clock).recordTrail()).build()) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
@@ -283,7 +268,9 @@ class CheckedBackendFailureTest {
             assertEquals(1, trail.size());
             assertInstanceOf(FlowEntry.Hop.class, trail.get(0));
         }
-        assertEquals(List.of("started", "failed ACTION"), events);
+        assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
+                SUBMIT_OF_A_DOC.failed(CallPhase.ACTION, StatesWritten.NONE, TransitionAbortedException.class)),
+                recorder.events);
         assertEquals(DRAFT, doc.status());
     }
 }

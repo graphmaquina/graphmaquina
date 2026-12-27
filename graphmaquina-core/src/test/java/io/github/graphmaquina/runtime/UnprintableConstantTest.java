@@ -11,16 +11,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.ActionOutcome;
-import io.github.graphmaquina.api.CallFailure;
+import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.CascadePolicy;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
-import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -32,7 +32,6 @@ import io.github.graphmaquina.fixtures.DisplayTexts;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.Sneaky;
 import io.github.graphmaquina.name.GuardName;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -152,33 +151,14 @@ class UnprintableConstantTest {
 
     /** A registry of papers whose state getter throws for {@code unreadable}. */
     private static MachineRegistry registry(GraphDefinition<Paper, Stage, Move> graph, Optional<Paper> unreadable,
-                                            List<String> events) {
-        return MachineRegistry.builder().observer(recording(events)).add(StateMachines.from(graph).state(
+                                            MachineObserver observer) {
+        return MachineRegistry.builder().observer(observer).add(StateMachines.from(graph).state(
                 (Paper paper) -> {
                     if (unreadable.isPresent() && paper == unreadable.get()) {
                         throw new IllegalArgumentException("the state of " + paper.id() + " cannot be read");
                     }
                     return paper.stage();
                 }, Paper::setStage).identity(Paper::id)).build();
-    }
-
-    private static MachineObserver recording(List<String> events) {
-        return new MachineObserver() {
-            @Override
-            public void onStarted(MachineCall call) {
-                events.add(Heard.STARTED.toString());
-            }
-
-            @Override
-            public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                events.add(Heard.COMPLETED.with(outcome.code()));
-            }
-
-            @Override
-            public void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
-                events.add(Heard.FAILED.with(failure.error().getClass().getSimpleName()));
-            }
-        };
     }
 
     /** What the {@code toString()} of a stage throws. */
@@ -217,8 +197,8 @@ class UnprintableConstantTest {
         boolean aggregate = cascade == Scenario.AGGREGATE;
         Optional<Paper> refused = aggregate ? Optional.of(failing) : Optional.empty();
         Optional<Paper> unreadable = aggregate ? Optional.empty() : Optional.of(failing);
-        List<String> events = new ArrayList<>();
-        try (MachineRegistry registry = registry(papers(submit, refused), unreadable, events)) {
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
+        try (MachineRegistry registry = registry(papers(submit, refused), unreadable, recorder)) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(PAPERS).execute(root, Move.SUBMIT));
             assertEquals(aggregate, thrown instanceof CascadeException);
@@ -247,15 +227,18 @@ class UnprintableConstantTest {
                 .transition(Move.PUBLISH, Stage.REVIEW, Stage.PUBLISHED).endTransition()
                 .transition(Move.ARCHIVE, Stage.PUBLISHED, Stage.ARCHIVED).endTransition()
                 .build();
-        List<String> events = new ArrayList<>();
-        try (MachineRegistry registry = registry(graph, Optional.empty(), events)) {
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
+        try (MachineRegistry registry = registry(graph, Optional.empty(), recorder)) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(PAPERS).execute(root, Move.SUBMIT));
             assertSame(guardFailure, thrown.getCause());
         } finally {
             Stage.unprintable = Optional.empty();
         }
-        assertEquals(List.of("started", "failed TransitionAbortedException"), events);
+        AskedCall submit = AskedCall.execute(PAPERS, Move.SUBMIT);
+        assertEquals(List.of(submit.started(),
+                submit.failed(CallPhase.GUARD, StatesWritten.NONE, TransitionAbortedException.class)),
+                recorder.events);
         assertEquals(Stage.DRAFT, root.stage());
     }
 
@@ -263,9 +246,9 @@ class UnprintableConstantTest {
     void anAbortNamesTheConstantsAndNotTheirDisplayText() {
         Paper root = new Paper(ROOT.id(), Stage.DRAFT);
         Paper failing = new Paper("failing", Stage.REVIEW);
-        List<String> events = new ArrayList<>();
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(papers((TransitionContext<Paper, Stage, Move> ctx) ->
-                ctx.cascade(PAPERS, failing, Move.PUBLISH), Optional.empty()), Optional.of(failing), events)) {
+                ctx.cascade(PAPERS, failing, Move.PUBLISH), Optional.empty()), Optional.of(failing), recorder)) {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(PAPERS).execute(root, Move.SUBMIT));
             assertEquals("transition aborted in Paper/Stage DRAFT -SUBMIT-> REVIEW: the cascade to Paper/Stage failed:"
@@ -278,9 +261,9 @@ class UnprintableConstantTest {
     @Test
     void aCascadeCycleNamesBothIdentifiers() {
         Paper root = new Paper(ROOT.id(), Stage.DRAFT);
-        List<String> events = new ArrayList<>();
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(papers((TransitionContext<Paper, Stage, Move> ctx) ->
-                ctx.cascade(PAPERS, root, Move.PUBLISH), Optional.empty()), Optional.empty(), events)) {
+                ctx.cascade(PAPERS, root, Move.PUBLISH), Optional.empty()), Optional.empty(), recorder)) {
             CascadeCycleException thrown = assertThrows(CascadeCycleException.class,
                     () -> registry.of(PAPERS).execute(root, Move.SUBMIT));
             assertTrue(thrown.getMessage().contains("; in flight running SUBMIT and requested PUBLISH"),
@@ -291,9 +274,9 @@ class UnprintableConstantTest {
     @Test
     void aCommitConflictNamesTheStateItExpected() {
         Paper root = new Paper(ROOT.id(), Stage.DRAFT);
-        List<String> events = new ArrayList<>();
+        ObserverTest.Recorder recorder = new ObserverTest.Recorder();
         try (MachineRegistry registry = registry(papers((TransitionContext<Paper, Stage, Move> ctx) ->
-                root.setStage(Stage.PUBLISHED), Optional.empty()), Optional.empty(), events)) {
+                root.setStage(Stage.PUBLISHED), Optional.empty()), Optional.empty(), recorder)) {
             CommitFailedException thrown = assertThrows(CommitFailedException.class,
                     () -> registry.of(PAPERS).execute(root, Move.SUBMIT));
             assertTrue(thrown.getMessage().contains(DRAFT_FOUND_PUBLISHED), thrown.getMessage());

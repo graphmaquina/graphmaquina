@@ -20,9 +20,12 @@ import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
+import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
+import static io.github.graphmaquina.runtime.AskedCall.SUBMIT_OF_A_DOC;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
+import static io.github.graphmaquina.runtime.GivenReasons.OBSERVER_INVARIANT;
 import static io.github.graphmaquina.runtime.Role.OBSERVER;
 import static io.github.graphmaquina.runtime.Role.WATCHED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,9 +50,12 @@ import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.StateMachine;
+import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.AbortDetails;
+import io.github.graphmaquina.error.AfterCommitException;
+import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.error.ReentrantTransitionException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.WatchChainExceededException;
@@ -91,10 +97,10 @@ import org.junit.jupiter.api.Test;
  */
 class ObserverTest {
 
-    /** Records every event as text, with the call, the thread and what the event delivered. */
+    /** Records every event, with the call, the thread and what the event delivered. */
     static final class Recorder implements MachineObserver {
 
-        final List<String> events = new ArrayList<>();
+        final List<CallEvent> events = new ArrayList<>();
         final List<MachineCall> calls = new ArrayList<>();
         final List<Thread> threads = new ArrayList<>();
         final List<Object> delivered = new ArrayList<>();
@@ -102,23 +108,23 @@ class ObserverTest {
 
         @Override
         public synchronized void onStarted(MachineCall call) {
-            record(call, Heard.STARTED.with(call), call);
+            record(call, AskedCall.of(call).started(), call);
         }
 
         @Override
         public synchronized void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
             this.elapsed.add(elapsed);
-            record(call, Heard.COMPLETED.with(call) + " " + outcome.status(), outcome);
+            record(call, AskedCall.of(call).completed(outcome.status()), outcome);
         }
 
         @Override
         public synchronized void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
             this.elapsed.add(elapsed);
-            record(call, Heard.FAILED.with(call) + " " + failure.phase() + " " + failure.statesWritten() + " "
-                    + failure.error().getClass().getSimpleName(), failure.error());
+            record(call, AskedCall.of(call).failed(failure.phase(), failure.statesWritten(),
+                    failure.error().getClass()), failure.error());
         }
 
-        private void record(MachineCall call, String event, Object payload) {
+        private void record(MachineCall call, CallEvent event, Object payload) {
             events.add(event);
             calls.add(call);
             threads.add(Thread.currentThread());
@@ -167,9 +173,9 @@ class ObserverTest {
         return records;
     }
 
-    /** The warning the library logs when {@code observer} throws {@code thrown} in {@code callback} of DOCS SUBMIT. */
-    private static String warning(MachineObserver observer, String callback, Throwable thrown) {
-        return "WARNING: the observer " + observer.getClass().getName() + " threw in " + callback
+    /** The warning the library logs when {@code observer} throws {@code thrown} in {@code heard} of DOCS SUBMIT. */
+    private static String warning(MachineObserver observer, Heard heard, Throwable thrown) {
+        return "WARNING: the observer " + observer.getClass().getName() + " threw in " + heard.callback()
                 + " for Doc/DocStatus SUBMIT | " + thrown;
     }
 
@@ -182,10 +188,14 @@ class ObserverTest {
             registry.of(DOCS).execute(doc, SUBMIT);
             registry.of(DOCS).reevaluate(doc);
         }
+        AskedCall reevaluation = AskedCall.unnamed(DOCS, CallRequest.REEVALUATE);
         assertEquals(List.of(
-                "started Doc/DocStatus SUBMIT", "completed Doc/DocStatus SUBMIT APPLIED",
-                "started Doc/DocStatus SUBMIT", "completed Doc/DocStatus SUBMIT REJECTED",
-                "started Doc/DocStatus reevaluate", "completed Doc/DocStatus reevaluate IGNORED"), recorder.events);
+                SUBMIT_OF_A_DOC.started(),
+                SUBMIT_OF_A_DOC.completed(OutcomeStatus.APPLIED),
+                SUBMIT_OF_A_DOC.started(),
+                SUBMIT_OF_A_DOC.completed(OutcomeStatus.REJECTED),
+                reevaluation.started(),
+                reevaluation.completed(OutcomeStatus.IGNORED)), recorder.events);
         for (int event = 0; event < recorder.calls.size(); event += 2) {
             assertSame(recorder.calls.get(event), recorder.calls.get(event + 1));
         }
@@ -207,18 +217,19 @@ class ObserverTest {
                             self.get().of(DOCS).execute(new Doc("2", DRAFT), DISCARD);
                             return ActionOutcome.ok();
                         }));
+        Class<? extends Throwable> refused;
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             self.set(registry);
             StateMachine raw = registry.of(DOCS);
             assertThrows(NullPointerException.class, () -> registry.of(DOCS).execute(null, SUBMIT));
             assertThrows(IllegalArgumentException.class, () -> raw.execute(new Doc("3", DRAFT), ItemTransition.PACK));
             assertEquals(List.of(), recorder.events);
-            assertThrows(RuntimeException.class, () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
+            refused = assertThrows(RuntimeException.class,
+                    () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT)).getClass();
         }
         assertEquals(2, recorder.events.size());
-        assertEquals("started Doc/DocStatus SUBMIT", recorder.events.get(0));
-        assertTrue(recorder.events.get(1).startsWith("failed Doc/DocStatus SUBMIT ACTION NONE "),
-                recorder.events.get(1));
+        assertEquals(SUBMIT_OF_A_DOC.started(), recorder.events.get(0));
+        assertEquals(SUBMIT_OF_A_DOC.failed(CallPhase.ACTION, StatesWritten.NONE, refused), recorder.events.get(1));
     }
 
     @Test
@@ -229,11 +240,13 @@ class ObserverTest {
             Item item = new Item("i1", ItemStatus.PACKING, Optional.of(order));
             registry.of(ITEMS).execute(item, ItemTransition.PACK);
         }
+        AskedCall pack = AskedCall.execute(ITEMS, ItemTransition.PACK);
+        AskedCall reaction = AskedCall.watchReaction(ORDERS);
         assertEquals(List.of(
-                "started Item/ItemStatus PACK",
-                "started Order/OrderStatus reevaluate (watch reaction)",
-                "completed Order/OrderStatus reevaluate (watch reaction) APPLIED",
-                "completed Item/ItemStatus PACK APPLIED"), recorder.events);
+                pack.started(),
+                reaction.started(),
+                reaction.completed(OutcomeStatus.APPLIED),
+                pack.completed(OutcomeStatus.APPLIED)), recorder.events);
         assertEquals(CallRequest.REEVALUATE, recorder.calls.get(1).request());
         assertEquals(CallOrigin.WATCH_REACTION, recorder.calls.get(1).origin());
         assertEquals(Optional.empty(), recorder.calls.get(1).transition());
@@ -251,76 +264,75 @@ class ObserverTest {
     @Test
     void onFailedReceivesTheVeryFailureWithItsPhaseAndTheStatesWritten() {
         IllegalStateException boom = new IllegalStateException(BOOM);
-        Map<String, Scenario> scenarios = new LinkedHashMap<>();
-        scenarios.put("guard", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
+        List<Scenario> scenarios = new ArrayList<>();
+        scenarios.add(new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .guard(CAN_SUBMIT_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw boom;
                 })), Doc::setStatus));
-        scenarios.put("action", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
+        scenarios.add(new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw boom;
                 })), Doc::setStatus));
-        scenarios.put("pre-check", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
+        scenarios.add(new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                    // The check before the commit reads another state than the one the step started from.
                     ctx.entity().setStatus(PUBLISHED);
                     return ActionOutcome.ok();
                 })), Doc::setStatus));
-        scenarios.put("setter", new Scenario(plain(), (Doc doc, DocStatus status) -> {
+        scenarios.add(new Scenario(plain(), (Doc doc, DocStatus status) -> {
             throw boom;
         }));
-        scenarios.put("hook", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
+        scenarios.add(new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .afterCommit(NOTIFY_HOOK, (Doc doc) -> {
                     throw boom;
                 })), Doc::setStatus));
-        List<String> ends = new ArrayList<>();
-        for (Map.Entry<String, Scenario> scenario : scenarios.entrySet()) {
+        List<CallEvent> ends = new ArrayList<>();
+        for (Scenario scenario : scenarios) {
             Recorder recorder = new Recorder();
-            try (MachineRegistry registry = registry(scenario.getValue().graph(), scenario.getValue().setter(),
-                    recorder)) {
+            try (MachineRegistry registry = registry(scenario.graph(), scenario.setter(), recorder)) {
                 RuntimeException thrown = assertThrows(RuntimeException.class,
                         () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT));
                 assertSame(thrown, recorder.delivered.get(1));
-                ends.add(scenario.getKey() + ": " + recorder.events.get(1));
+                ends.add(recorder.events.get(1));
             }
         }
         assertEquals(List.of(
-                "guard: failed Doc/DocStatus SUBMIT GUARD NONE TransitionAbortedException",
-                "action: failed Doc/DocStatus SUBMIT ACTION NONE TransitionAbortedException",
-                "pre-check: failed Doc/DocStatus SUBMIT COMMIT NONE CommitFailedException",
-                "setter: failed Doc/DocStatus SUBMIT COMMIT PARTIAL CommitFailedException",
-                "hook: failed Doc/DocStatus SUBMIT HOOK ALL AfterCommitException"), ends);
+                SUBMIT_OF_A_DOC.failed(CallPhase.GUARD, StatesWritten.NONE, TransitionAbortedException.class),
+                SUBMIT_OF_A_DOC.failed(CallPhase.ACTION, StatesWritten.NONE, TransitionAbortedException.class),
+                SUBMIT_OF_A_DOC.failed(CallPhase.COMMIT, StatesWritten.NONE, CommitFailedException.class),
+                SUBMIT_OF_A_DOC.failed(CallPhase.COMMIT, StatesWritten.PARTIAL, CommitFailedException.class),
+                SUBMIT_OF_A_DOC.failed(CallPhase.HOOK, StatesWritten.ALL, AfterCommitException.class)), ends);
     }
 
     @Test
     void anErrorIsObservedWithItsPhaseAndPropagatesUnchanged() {
         AssertionError broken = new AssertionError("broken");
-        Map<String, Scenario> scenarios = new LinkedHashMap<>();
-        scenarios.put("action", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
+        List<Scenario> scenarios = new ArrayList<>();
+        scenarios.add(new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .action(SUBMIT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw broken;
                 })), Doc::setStatus));
-        scenarios.put("setter", new Scenario(plain(), (Doc doc, DocStatus status) -> {
+        scenarios.add(new Scenario(plain(), (Doc doc, DocStatus status) -> {
             throw broken;
         }));
-        scenarios.put("hook", new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
+        scenarios.add(new Scenario(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .afterCommit(NOTIFY_HOOK, (Doc doc) -> {
                     throw broken;
                 })), Doc::setStatus));
-        List<String> ends = new ArrayList<>();
-        for (Map.Entry<String, Scenario> scenario : scenarios.entrySet()) {
+        List<CallEvent> ends = new ArrayList<>();
+        for (Scenario scenario : scenarios) {
             Recorder recorder = new Recorder();
-            try (MachineRegistry registry = registry(scenario.getValue().graph(), scenario.getValue().setter(),
-                    recorder)) {
+            try (MachineRegistry registry = registry(scenario.graph(), scenario.setter(), recorder)) {
                 assertSame(broken, assertThrows(AssertionError.class,
                         () -> registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT)));
                 assertSame(broken, recorder.delivered.get(1));
-                ends.add(scenario.getKey() + ": " + recorder.events.get(1));
+                ends.add(recorder.events.get(1));
             }
         }
         assertEquals(List.of(
-                "action: failed Doc/DocStatus SUBMIT ACTION NONE AssertionError",
-                "setter: failed Doc/DocStatus SUBMIT COMMIT PARTIAL AssertionError",
-                "hook: failed Doc/DocStatus SUBMIT HOOK ALL AssertionError"), ends);
+                SUBMIT_OF_A_DOC.failed(CallPhase.ACTION, StatesWritten.NONE, AssertionError.class),
+                SUBMIT_OF_A_DOC.failed(CallPhase.COMMIT, StatesWritten.PARTIAL, AssertionError.class),
+                SUBMIT_OF_A_DOC.failed(CallPhase.HOOK, StatesWritten.ALL, AssertionError.class)), ends);
     }
 
     /** The reaction ends in RESOLVE and the call that triggered it in REACTIONS, after its own commit. */
@@ -345,11 +357,13 @@ class ObserverTest {
         try (MachineRegistry registry = registry(graph, Doc::setStatus, recorder)) {
             assertSame(broken, assertThrows(AssertionError.class, () -> registry.of(DOCS).execute(watched, SUBMIT)));
         }
+        AskedCall reaction = AskedCall.watchReaction(DOCS);
         assertEquals(List.of(
-                "started Doc/DocStatus SUBMIT",
-                "started Doc/DocStatus reevaluate (watch reaction)",
-                "failed Doc/DocStatus reevaluate (watch reaction) RESOLVE NONE AssertionError",
-                "failed Doc/DocStatus SUBMIT REACTIONS ALL AssertionError"), recorder.events);
+                SUBMIT_OF_A_DOC.started(),
+                reaction.started(),
+                reaction.failed(CallPhase.RESOLVE, StatesWritten.NONE, AssertionError.class),
+                SUBMIT_OF_A_DOC.failed(CallPhase.REACTIONS, StatesWritten.ALL, AssertionError.class)),
+                recorder.events);
         assertEquals(REVIEW, watched.status());
         assertEquals(PUBLISHED, observer.status());
     }
@@ -385,8 +399,8 @@ class ObserverTest {
             WatchChainExceededException cause = assertInstanceOf(WatchChainExceededException.class, second.cause());
             assertEquals(CallRequest.REEVALUATE, recorder.calls.get(2).request());
             assertEquals(CallOrigin.WATCH_REACTION, recorder.calls.get(2).origin());
-            assertEquals("failed Doc/DocStatus reevaluate (watch reaction) RESOLVE NONE WatchChainExceededException",
-                    recorder.events.get(3));
+            assertEquals(AskedCall.watchReaction(DOCS).failed(CallPhase.RESOLVE, StatesWritten.NONE,
+                    WatchChainExceededException.class), recorder.events.get(3));
             assertSame(cause, recorder.delivered.get(3));
             assertSame(cause.call(), recorder.calls.get(3));
             assertSame(recorder.calls.get(2), recorder.calls.get(3));
@@ -420,11 +434,13 @@ class ObserverTest {
             Reaction.Aborted aborted = assertInstanceOf(Reaction.Aborted.class, applied.reactions().get(0));
             TransitionAbortedException cause = assertInstanceOf(TransitionAbortedException.class, aborted.cause());
             assertSame(boom, cause.getCause());
+            AskedCall reaction = AskedCall.watchReaction(DOCS);
             assertEquals(List.of(
-                    "started Doc/DocStatus SUBMIT",
-                    "started Doc/DocStatus reevaluate (watch reaction)",
-                    "failed Doc/DocStatus reevaluate (watch reaction) ACTION NONE TransitionAbortedException",
-                    "completed Doc/DocStatus SUBMIT APPLIED"), recorder.events);
+                    SUBMIT_OF_A_DOC.started(),
+                    reaction.started(),
+                    reaction.failed(CallPhase.ACTION, StatesWritten.NONE,
+                            TransitionAbortedException.class),
+                    SUBMIT_OF_A_DOC.completed(OutcomeStatus.APPLIED)), recorder.events);
             assertSame(cause, recorder.delivered.get(2));
             assertSame(cause.call(), recorder.calls.get(2));
         }
@@ -449,40 +465,41 @@ class ObserverTest {
         try (LibraryLog log = LibraryLog.capture();
              MachineRegistry registry = registry(plain(), Doc::setStatus, failing, after)) {
             assertEquals(OutcomeStatus.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).status());
-            assertEquals(List.of(warning(failing, "onStarted", boom), warning(failing, "onCompleted", boom)),
-                    logged(log));
+            assertEquals(List.of(warning(failing, Heard.STARTED, boom),
+                    warning(failing, Heard.COMPLETED, boom)), logged(log));
         }
         assertEquals(REVIEW, doc.status());
-        assertEquals(List.of("started Doc/DocStatus SUBMIT", "completed Doc/DocStatus SUBMIT APPLIED"), after.events);
+        assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
+                SUBMIT_OF_A_DOC.completed(OutcomeStatus.APPLIED)), after.events);
     }
 
     @Test
     void anObserverWhoseOnStartedThrewStillReceivesItsEndEvent() {
-        List<CallEvent> seen = new ArrayList<>();
+        List<Heard> seen = new ArrayList<>();
         IllegalStateException notReady = new IllegalStateException(NOT_READY);
         MachineObserver observer = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
-                seen.add(CallEvent.STARTED);
+                seen.add(Heard.STARTED);
                 throw notReady;
             }
 
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                seen.add(CallEvent.COMPLETED);
+                seen.add(Heard.COMPLETED);
             }
         };
         try (LibraryLog log = LibraryLog.capture();
              MachineRegistry registry = registry(plain(), Doc::setStatus, observer)) {
             registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
-            assertEquals(List.of(warning(observer, "onStarted", notReady)), logged(log));
+            assertEquals(List.of(warning(observer, Heard.STARTED, notReady)), logged(log));
         }
-        assertEquals(List.of(CallEvent.STARTED, CallEvent.COMPLETED), seen);
+        assertEquals(List.of(Heard.STARTED, Heard.COMPLETED), seen);
     }
 
     @Test
     void anErrorFromAnObserverPropagatesAfterTheCommitAndFreesTheThread() {
-        AssertionError broken = new AssertionError("observer invariant");
+        AssertionError broken = new AssertionError(OBSERVER_INVARIANT);
         Doc doc = new Doc("1", DRAFT);
         MachineObserver observer = new MachineObserver() {
             @Override
@@ -520,31 +537,34 @@ class ObserverTest {
             self.set(registry);
             assertEquals(OutcomeStatus.APPLIED, registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT).status());
             assertEquals(1, refusals.size());
-            assertEquals(List.of(warning(observer, "onCompleted", refusals.get(0))), logged(log));
+            assertEquals(List.of(warning(observer, Heard.COMPLETED, refusals.get(0))), logged(log));
         }
         assertEquals(DRAFT, other.status());
     }
 
+    /** What the observer added at {@code position}, counting from one, heard. */
+    private record Notice(int position, Heard heard) { }
+
     @Test
     void observersAreNotifiedInTheOrderTheyWereAdded() {
-        List<String> seen = new ArrayList<>();
-        try (MachineRegistry registry = registry(plain(), Doc::setStatus, named("first", seen),
-                named("second", seen))) {
+        List<Notice> seen = new ArrayList<>();
+        try (MachineRegistry registry = registry(plain(), Doc::setStatus, observerAt(1, seen), observerAt(2, seen))) {
             registry.of(DOCS).execute(new Doc("1", DRAFT), SUBMIT);
         }
-        assertEquals(List.of("first started", "second started", "first completed", "second completed"), seen);
+        assertEquals(List.of(new Notice(1, Heard.STARTED), new Notice(2, Heard.STARTED),
+                new Notice(1, Heard.COMPLETED), new Notice(2, Heard.COMPLETED)), seen);
     }
 
-    private static MachineObserver named(String name, List<String> seen) {
+    private static MachineObserver observerAt(int position, List<Notice> seen) {
         return new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
-                seen.add(name + " started");
+                seen.add(new Notice(position, Heard.STARTED));
             }
 
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                seen.add(name + " completed");
+                seen.add(new Notice(position, Heard.COMPLETED));
             }
         };
     }
@@ -556,8 +576,8 @@ class ObserverTest {
             Outcome<Doc, DocStatus, DocTransition> outcome =
                     registry.of(DOCS).async().execute(new Doc("1", DRAFT), SUBMIT).join();
             synchronized (recorder) {
-                assertEquals(List.of("started Doc/DocStatus SUBMIT", "completed Doc/DocStatus SUBMIT APPLIED"),
-                        recorder.events);
+                assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
+                        SUBMIT_OF_A_DOC.completed(OutcomeStatus.APPLIED)), recorder.events);
                 assertSame(recorder.threads.get(0), recorder.threads.get(1));
                 assertNotSame(Thread.currentThread(), recorder.threads.get(0));
                 assertSame(outcome, recorder.delivered.get(1));
@@ -632,8 +652,8 @@ class ObserverTest {
             assertEquals(2, byThread.size());
             for (List<Integer> events : byThread.values()) {
                 assertEquals(2, events.size());
-                assertTrue(recorder.events.get(events.get(0)).startsWith("started "));
-                assertTrue(recorder.events.get(events.get(1)).startsWith("completed "));
+                assertInstanceOf(CallEvent.Started.class, recorder.events.get(events.get(0)));
+                assertInstanceOf(CallEvent.Completed.class, recorder.events.get(events.get(1)));
                 assertSame(recorder.calls.get(events.get(0)), recorder.calls.get(events.get(1)));
             }
         }
@@ -660,6 +680,7 @@ class ObserverTest {
             assertSame(assertThrows(TransitionAbortedException.class, () -> registry.of(DOCS).execute(doc, SUBMIT)),
                     thrown.get());
         }
-        assertEquals("failed Doc/DocStatus SUBMIT GUARD NONE TransitionAbortedException", recorder.events.get(1));
+        assertEquals(SUBMIT_OF_A_DOC.failed(CallPhase.GUARD, StatesWritten.NONE,
+                TransitionAbortedException.class), recorder.events.get(1));
     }
 }

@@ -35,6 +35,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.StatesWritten;
@@ -278,12 +279,14 @@ class AutomaticChainFailureTest {
             assertSame(crash, assertThrows(AssertionError.class,
                     () -> registry.of(ACCOUNTS).execute(account, SET_PASSWORD)));
         }
-        assertEquals(List.of("started Account/AccountStatus SET_PASSWORD",
-                "started Account/AccountStatus advance (automatic step)",
-                "completed Account/AccountStatus advance (automatic step) APPLIED",
-                "started Account/AccountStatus advance (automatic step)",
-                "failed Account/AccountStatus advance (automatic step) ACTION NONE AssertionError",
-                "failed Account/AccountStatus SET_PASSWORD AUTOMATIC_STEPS ALL AssertionError"), recorder.events);
+        AskedCall password = AskedCall.execute(ACCOUNTS, SET_PASSWORD);
+        AskedCall step = AskedCall.automaticStep(ACCOUNTS);
+        assertEquals(List.of(password.started(),
+                step.started(), step.completed(OutcomeStatus.APPLIED),
+                step.started(),
+                step.failed(CallPhase.ACTION, StatesWritten.NONE, AssertionError.class),
+                password.failed(CallPhase.AUTOMATIC_STEPS, StatesWritten.ALL, AssertionError.class)),
+                recorder.events);
         assertEquals(INFO_SET, account.status());
     }
 }
