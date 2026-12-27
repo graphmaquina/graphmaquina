@@ -42,9 +42,9 @@ class AutomaticChainValidationTest {
     /** DRAFT is initial, ARCHIVED terminal, and the three other states reject by policy. */
     private static GraphBuilder<Doc, DocStatus, DocTransition> docs() {
         return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published or sent back")
-                .statePolicy(PUBLISHED, "a publication is archived");
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED)
+                .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED_OR_SENT_BACK)
+                .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED);
     }
 
     /** No edge is automatic: SUBMIT takes a draft to REVIEW, PUBLISH to PUBLISHED, ARCHIVE to ARCHIVED. */
@@ -66,7 +66,7 @@ class AutomaticChainValidationTest {
         if (submitIsAutomatic) {
             submit = submit.automatic();
         }
-        submit = submit.action("submit", SUCCEEDS);
+        submit = submit.action(CallbackNames.SUBMIT.value(), SUCCEEDS);
         submit = viaRecovery
                 ? submit.recoverAndContinue(Declined.class, DISCARD)
                 : submit.onFailureAndContinue(DISCARD);
@@ -143,6 +143,6 @@ class AutomaticChainValidationTest {
         builder.build();
         IllegalStateException thrown = assertThrows(IllegalStateException.class,
                 () -> builder.automaticChain(AutomaticChain.ON_ADVANCE));
-        assertEquals("build() was already called on the graph Doc/DocStatus", thrown.getMessage());
+        assertEquals(RefusalTexts.DOC_GRAPH_ALREADY_BUILT, thrown.getMessage());
     }
 }

@@ -40,8 +40,8 @@ class MachineOutlineConstructionTest {
     private static final String REJECTED = "reason";
     private static final String STATES_REFUSED = "M: states must be non-empty and distinct";
 
-    /** States the outline does not declare. */
-    private static final class NoState {
+    /** States that no outline declares, here or in {@link MachineOutlineValidatorTest}. */
+    static final class NoState {
         static final StateName NOPE = new StateName("NOPE");
         static final StateName ALSO_NOPE = new StateName("ALSO_NOPE");
         static final StateName NOPE1 = new StateName("NOPE1");
@@ -54,8 +54,8 @@ class MachineOutlineConstructionTest {
         private NoState() { }
     }
 
-    /** Transitions the outline does not declare. */
-    private static final class NoTransition {
+    /** Transitions that no outline declares, here or in {@link MachineOutlineValidatorTest}. */
+    static final class NoTransition {
         static final TransitionName NOPE = new TransitionName("NOPE");
         static final TransitionName MISSING = new TransitionName("MISSING");
         static final TransitionName NOPE_ID = new TransitionName("NOPE_ID");

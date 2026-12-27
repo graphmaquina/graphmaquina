@@ -45,9 +45,9 @@ class EdgeKindValidationTest {
 
     private static GraphBuilder<Doc, DocStatus, DocTransition> docs() {
         return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived");
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED)
+                .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED)
+                .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED);
     }
 
     /** DRAFT submits, REVIEW publishes, PUBLISHED archives; {@code extra} adds the edges under test. */
@@ -117,7 +117,8 @@ class EdgeKindValidationTest {
     void sg112AnExternalEdgeWithAGuard() {
         assertEquals(EXTERNAL_FAULT, codes(with((GraphBuilder<Doc, DocStatus, DocTransition> graph) ->
                 graph.transition(SEND_BACK, PUBLISHED, DRAFT).external()
-                        .guard("open", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
+                        .guard(CallbackNames.OPEN.value(),
+                                (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.pass())
                         .endTransition()
                         .allowsCycle(DRAFT))));
     }
@@ -181,7 +182,7 @@ class EdgeKindValidationTest {
                 DocNames.DRAFT, Set.of(DONE), Set.of(),
                 List.of(OutlineParts.move(DocNames.DRAFT, DocNames.SUBMIT, DocNames.REVIEW), gate,
                         OutlineParts.move(DocNames.REVIEW, FINISH, DONE)),
-                List.of(new PolicyOutline(DocNames.DRAFT, "a draft is submitted", Map.of()),
+                List.of(new PolicyOutline(DocNames.DRAFT, DocReasons.DRAFT_SUBMITTED, Map.of()),
                         new PolicyOutline(DocNames.REVIEW, "a review finishes", Map.of()),
                         new PolicyOutline(DONE, "a finished doc stays", Map.of())),
                 watches, submachines, List.of(), AutomaticChain.AFTER_COMMIT);
@@ -209,7 +210,8 @@ class EdgeKindValidationTest {
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).gate().endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                .action("publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                .action(CallbackNames.PUBLISH.value(),
+                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                 .onFailure(RETOUCH)
                 .endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()));
@@ -234,7 +236,8 @@ class EdgeKindValidationTest {
         return retouch.apply(docs()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                .action("publish", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
+                .action(CallbackNames.PUBLISH.value(),
+                        (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
                 .onFailure(RETOUCH)
                 .endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition());

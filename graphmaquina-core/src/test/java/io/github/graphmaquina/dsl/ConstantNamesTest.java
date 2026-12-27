@@ -33,6 +33,8 @@ import org.junit.jupiter.api.Test;
  */
 class ConstantNamesTest {
 
+    private static final String START_REASON = "start moves on";
+
     /** The entity of these graphs; nothing ever reads it. */
     static final class Box { }
 
@@ -113,10 +115,11 @@ class ConstantNamesTest {
         MachineKey<Box, Opaque, OpaqueMove> key = MachineKey.of(Box.class, Opaque.class, OpaqueMove.class);
         GraphDefinition<Box, Opaque, OpaqueMove> graph = StateGraph.define(key)
                 .initial(Opaque.START).terminal(Opaque.END)
-                .statePolicy(Opaque.START, "start moves on").statePolicy(Opaque.WAIT, "waits for its child")
+                .statePolicy(Opaque.START, START_REASON).statePolicy(Opaque.WAIT, "waits for its child")
                 .reject(Opaque.START, OpaqueMove.FINISH, "nothing to finish yet")
                 .transition(OpaqueMove.GO, Opaque.START, Opaque.WAIT)
-                    .guard("open", (GuardContext<Box, Opaque, OpaqueMove> ctx) -> GuardResult.pass())
+                    .guard(CallbackNames.OPEN.value(),
+                            (GuardContext<Box, Opaque, OpaqueMove> ctx) -> GuardResult.pass())
                     .action("go", (TransitionContext<Box, Opaque, OpaqueMove> ctx) -> ActionOutcome.ok())
                     .onFailure(OpaqueMove.BACK)
                     .endTransition()
@@ -140,7 +143,7 @@ class ConstantNamesTest {
         RecoveryRule<OpaqueMove> rule = new RecoveryRule<>(Jammed.class, OpaqueMove.BACK, List.of(), false);
         TransitionSpec<Box, Opaque, OpaqueMove> spec = new TransitionSpec<>(Opaque.START, OpaqueMove.GO, Opaque.END,
                 Optional.empty(), List.of(), Optional.empty(), List.of(), Optional.empty(), Optional.empty());
-        StatePolicy<Opaque, OpaqueMove> policy = new StatePolicy<>(Opaque.START, "start moves on",
+        StatePolicy<Opaque, OpaqueMove> policy = new StatePolicy<>(Opaque.START, START_REASON,
                 Map.of(OpaqueMove.FINISH, "nothing to finish yet"));
         WatchSpec<Box, Opaque, OpaqueMove, Box, Opaque, OpaqueMove> watch = new WatchSpec<>(Opaque.START,
                 MachineKey.of(Box.class, Opaque.class, OpaqueMove.class), (Box box) -> List.of(),
@@ -150,7 +153,7 @@ class ConstantNamesTest {
                                 PeerView<Box, Opaque, OpaqueMove> view) -> false), OpaqueMove.GO)));
         assertEquals(OpaqueMove.BACK, rule.transition());
         assertEquals(OpaqueMove.GO, spec.transition());
-        assertEquals("start moves on", policy.reasonFor(OpaqueMove.GO));
+        assertEquals(START_REASON, policy.reasonFor(OpaqueMove.GO));
         assertEquals(Opaque.START, watch.state());
     }
 
@@ -158,7 +161,7 @@ class ConstantNamesTest {
     void draftProblemsNameConstantsByName() {
         GraphBuilder<Box, Shown, ShownMove> builder = StateGraph.define(SHOWN)
                 .initial(Shown.START).terminal(Shown.END)
-                .statePolicy(Shown.START, "start moves on").statePolicy(Shown.START, "again")
+                .statePolicy(Shown.START, START_REASON).statePolicy(Shown.START, "again")
                 .reject(Shown.START, ShownMove.BACK, "no").reject(Shown.START, ShownMove.BACK, "still no")
                 .transition(ShownMove.GO, Shown.START, Shown.END).onFailure(ShownMove.BACK).endTransition();
         // A condition left without its execute(...): the chain is dropped and the graph built from its builder.
@@ -180,7 +183,7 @@ class ConstantNamesTest {
     @Test
     void lateCallsNameConstantsByName() {
         GraphBuilder<Box, Shown, ShownMove> builder = StateGraph.define(SHOWN).initial(Shown.START)
-                .terminal(Shown.END).statePolicy(Shown.START, "start moves on");
+                .terminal(Shown.END).statePolicy(Shown.START, START_REASON);
         TransitionBuilder<Box, Shown, ShownMove> edge = builder.transition(ShownMove.GO, Shown.START, Shown.END);
         WatchBuilder<Box, Shown, ShownMove, Box, Shown, ShownMove> watch = builder.watch(Shown.START, SHOWN,
                 (Box box) -> List.of(), (Box peer) -> Optional.<Box>empty());

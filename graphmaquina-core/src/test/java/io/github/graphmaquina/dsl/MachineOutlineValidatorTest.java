@@ -23,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.dsl.MachineOutlineConstructionTest.NoState;
+import io.github.graphmaquina.dsl.MachineOutlineConstructionTest.NoTransition;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
@@ -43,6 +45,9 @@ class MachineOutlineValidatorTest {
     private static final TransitionName X_SLASH_Y = new TransitionName("X/Y");
     private static final TransitionName Y = new TransitionName("Y");
     private static final TransitionName GO = new TransitionName("GO");
+    private static final InvalidGraphException.Problem NO_RECOVERY_ARCHIVE = new InvalidGraphException.Problem(
+            DiagnosticCode.SG301,
+            "REVIEW -PUBLISH-> PUBLISHED declares recovery ARCHIVE, but no transition ARCHIVE leaves REVIEW");
 
     private static List<DiagnosticCode> codes(List<InvalidGraphException.Problem> problems) {
         List<DiagnosticCode> codes = new ArrayList<>();
@@ -212,9 +217,7 @@ class MachineOutlineValidatorTest {
                 move(DRAFT, SUBMIT, REVIEW),
                 recovering(REVIEW, PUBLISH, PUBLISHED, TransitionKind.ACTION, Optional.empty(), ARCHIVE, ARCHIVE),
                 move(REVIEW, SEND_BACK, DRAFT), move(PUBLISHED, ARCHIVE, ARCHIVED));
-        assertEquals(List.of(new InvalidGraphException.Problem(DiagnosticCode.SG301,
-                        "REVIEW -PUBLISH-> PUBLISHED declares recovery ARCHIVE, but no transition ARCHIVE leaves"
-                                + " REVIEW")),
+        assertEquals(List.of(NO_RECOVERY_ARCHIVE),
                 MachineOutlineValidator.validate(outline));
     }
 
@@ -226,9 +229,7 @@ class MachineOutlineValidatorTest {
                 recovering(REVIEW, PUBLISH, PUBLISHED, TransitionKind.ACTION, Optional.of(ARCHIVE), ARCHIVE),
                 move(REVIEW, SEND_BACK, DRAFT), move(PUBLISHED, ARCHIVE, ARCHIVED));
         assertEquals(List.of(
-                        new InvalidGraphException.Problem(DiagnosticCode.SG301,
-                                "REVIEW -PUBLISH-> PUBLISHED declares recovery"
-                                + " ARCHIVE, but no transition ARCHIVE leaves REVIEW"),
+                        NO_RECOVERY_ARCHIVE,
                         new InvalidGraphException.Problem(DiagnosticCode.SG301,
                                 "REVIEW -PUBLISH-> PUBLISHED declares onFailure ="
                                 + " ARCHIVE, but no transition ARCHIVE leaves REVIEW")),
@@ -246,9 +247,7 @@ class MachineOutlineValidatorTest {
                         new InvalidGraphException.Problem(DiagnosticCode.SG301,
                                 "REVIEW -PUBLISH-> PUBLISHED declares recovery"
                                 + " DISCARD, but no transition DISCARD leaves REVIEW"),
-                        new InvalidGraphException.Problem(DiagnosticCode.SG301,
-                                "REVIEW -PUBLISH-> PUBLISHED declares recovery"
-                                + " ARCHIVE, but no transition ARCHIVE leaves REVIEW"),
+                        NO_RECOVERY_ARCHIVE,
                         new InvalidGraphException.Problem(DiagnosticCode.SG301,
                                 "REVIEW -PUBLISH-> PUBLISHED declares onFailure ="
                                 + " RETOUCH, but no transition RETOUCH leaves REVIEW")),
@@ -273,19 +272,20 @@ class MachineOutlineValidatorTest {
     @Test
     void outlineMustUseKnownStatesAndIdentifiers() {
         MachineName machine = new MachineName("X");
-        TransitionName unknown = new TransitionName("NOPE");
         assertThrows(IllegalArgumentException.class, () -> new MachineOutline(machine, STATES, CATALOG,
-                new StateName("NOPE"), Set.of(), Set.of(), List.of(), List.of(), List.of()));
+                NoState.NOPE, Set.of(), Set.of(), List.of(), List.of(), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new MachineOutline(machine, STATES, CATALOG, DRAFT, Set.of(),
-                Set.of(), List.of(move(DRAFT, unknown, REVIEW)), List.of(), List.of()));
+                Set.of(), List.of(move(DRAFT, NoTransition.NOPE, REVIEW)), List.of(), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new MachineOutline(machine, STATES, CATALOG, DRAFT, Set.of(),
-                Set.of(), List.of(action(REVIEW, PUBLISH, PUBLISHED, Optional.of(unknown))), List.of(), List.of()));
+                Set.of(), List.of(action(REVIEW, PUBLISH, PUBLISHED, Optional.of(NoTransition.NOPE))), List.of(),
+                List.of()));
         assertThrows(IllegalArgumentException.class, () -> new MachineOutline(machine, STATES, CATALOG, DRAFT, Set.of(),
                 Set.of(),
-                List.of(recovering(REVIEW, PUBLISH, PUBLISHED, TransitionKind.ACTION, Optional.empty(), unknown)),
+                List.of(recovering(REVIEW, PUBLISH, PUBLISHED, TransitionKind.ACTION, Optional.empty(),
+                        NoTransition.NOPE)),
                 List.of(), List.of()));
         assertThrows(IllegalArgumentException.class, () -> new MachineOutline(machine, STATES, CATALOG, DRAFT, Set.of(),
-                Set.of(), List.of(), List.of(), List.of(new WatchOutline(DRAFT, List.of(unknown)))));
+                Set.of(), List.of(), List.of(), List.of(new WatchOutline(DRAFT, List.of(NoTransition.NOPE)))));
     }
 
     /** V states and V x degree declared edges: the outline holds exactly those, and validation accepts them. */
