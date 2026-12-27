@@ -25,8 +25,8 @@
     Class, a Path), so that a typo or a swapped pair does not compile. A checker cannot tell a text from a type, so
     the name has to say it, with its last word: fooText, FOO_TEXT or text. Renaming a type to pass is not a way out,
     and is what the review of a change has to look for. "spelling" is for a text at the boundary that becomes a type
-    in that method, and "label" for the name that a call of the DSL declares. Two more, RepeatedString and
-    ConstantAsText, forbid a text written twice and the name of a constant written as text. StringRulesTest, in
+    in that method, and "label" for the word that a message or a log prints for a constant. Two more, RepeatedString
+    and ConstantAsText, forbid a text written twice and the name of a constant written as text. StringRulesTest, in
     buildSrc, holds what the four refuse and admit.
 -->
 <module name="Checker">
