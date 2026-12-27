@@ -522,8 +522,7 @@ class CascadeRecoveryTest {
             try (MachineRegistry registry = registry(ticketGraph, failingListings(), 10)) {
                 Ticket ticket = new Ticket("t1");
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
-                        () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH),
-                        ending.getKey());
+                        () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH), ending.getKey());
                 ends.add(new End(ending.getKey() + ": the poison " + (error == caught.get()) + ", calls " + ticket.calls
                         + "; " + writtenTicket(ticket) + "; journal " + ActionEnd.of(error.journal()),
                         written(listing)));
