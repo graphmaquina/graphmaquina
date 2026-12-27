@@ -38,7 +38,7 @@ final class OwnVocabulary {
             return true;
         }
         DiagnosticAnchor.of(element, mirror).report(diagnostics, DiagnosticCode.SG606,
-                pairs.describeForeign(TypedPairs.Subject.MACHINE, mirror, facade));
+                pairs.describeForeign(TypedPairs.Origin.MACHINE, mirror, facade));
         return false;
     }
 }

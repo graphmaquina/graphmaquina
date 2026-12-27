@@ -7,6 +7,7 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.model.SymbolDescriptor;
+import io.github.graphmaquina.codegen.name.FileKind;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -120,7 +121,7 @@ final class ExportIndexWriter {
 
     /** The bytes of {@code index}, written by the codec to a file of this run and read back. */
     private static byte[] encode(ExportIndex index) throws IOException {
-        Path staged = Files.createTempFile("graphmaquina-pending-exports", ".json");
+        Path staged = Files.createTempFile("graphmaquina-pending-exports", FileKind.JSON_DOCUMENT.toString());
         try {
             ManifestCodec.writeExports(staged, index);
             return Files.readAllBytes(staged);

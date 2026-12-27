@@ -5,6 +5,7 @@ import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.ToolVersion;
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.PublishedEntries;
@@ -25,6 +26,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -71,16 +73,27 @@ final class ManifestChecks {
     /** What a manifest claims of a type it names, which starts the reason not to trust the claim. */
     @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     private enum Claim {
-        ANNOTATION_TYPE("lists the annotation type"),
-        VOCABULARY("lists"),
-        MACHINE("describes the machine"),
-        SYMBOL("describes the symbol"),
-        SYMBOL_DETAIL("describes");
+        ANNOTATION_TYPE(Verb.LISTS, ProcessorSubject.ANNOTATION_TYPE::describe),
+        VOCABULARY(Verb.LISTS, TypeName::value),
+        MACHINE(Verb.DESCRIBES, Subject.Type.MACHINE::describe),
+        SYMBOL(Verb.DESCRIBES, (TypeName type) -> Subject.Member.SYMBOL.describe() + " " + type),
+        SYMBOL_DETAIL(Verb.DESCRIBES, TypeName::value);
 
-        private final String statement;
+        private final Verb verb;
+        private final Function<TypeName, String> subjectDescription;
 
         String describe(TypeName type) {
-            return statement + " " + type;
+            return verb + " " + subjectDescription.apply(type);
+        }
+    }
+
+    /** What a manifest does with a type it names, printed as the claim says it. */
+    private enum Verb {
+        LISTS, DESCRIBES;
+
+        @Override
+        public String toString() {
+            return name().toLowerCase(Locale.ROOT);
         }
     }
 
@@ -326,7 +339,7 @@ final class ManifestChecks {
         MemberName member = new MemberName(
                 (String) metadata.get().value(AnnotationElement.GeneratedSymbol.MEMBER).getValue());
         if (!member.equals(symbol.member())) {
-            return Optional.of(describeNamed(claim + " as the member " + symbol.member(), member));
+            return Optional.of(describeNamed(claim + " as " + Subject.Member.MEMBER.describe(symbol.member()), member));
         }
         // By name: the type may have been generated against a version of the library with a role this one lacks.
         Set<MemberName> declared = new LinkedHashSet<>();
@@ -349,7 +362,7 @@ final class ManifestChecks {
     }
 
     private static String describeHost(SymbolDescriptor symbol) {
-        return " on the host " + symbol.host();
+        return " on " + Subject.Type.HOST.describe(symbol.host());
     }
 
     /** Ends {@code statement}, about what a generated type names, with {@code named}, what it names instead. */

@@ -153,8 +153,8 @@ final class StructuralChecks {
         if (type.getNestingKind() == NestingKind.TOP_LEVEL) {
             return true;
         }
-        anchor.report(diagnostics, DiagnosticCode.SG502, type.getSimpleName()
-                + MachineHeaders.NESTED_FACADE_STATEMENT);
+        anchor.report(diagnostics, DiagnosticCode.SG502,
+                MachineHeaders.describeNestedFacade(ElementNames.simple(type)));
         return false;
     }
 

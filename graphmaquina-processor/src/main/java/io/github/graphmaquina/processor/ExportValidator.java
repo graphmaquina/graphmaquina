@@ -8,6 +8,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.model.MemberDescriptor;
 import io.github.graphmaquina.codegen.model.PropertyDescriptor;
@@ -220,7 +221,7 @@ final class ExportValidator {
 
     /** What the symbol or the getter that {@code exporterText} names exports {@code property} as. */
     private static String describeExport(String exporterText, PropertyDescriptor property) {
-        return exporterText + " exports the property " + property.logicalName();
+        return exporterText + " exports " + Subject.Member.PROPERTY.describe(property.logicalName());
     }
 
     /**

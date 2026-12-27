@@ -46,7 +46,7 @@ final class Refusals {
 
     /** The companion of {@code declaration}, a facade or a set, named by what it is for. */
     static String describeCompanionOf(SimpleName declaration) {
-        return "the companion of " + declaration;
+        return ProcessorSubject.COMPANION.describe() + " of " + declaration;
     }
 
     /** The watch a facade declares of {@code state}. */

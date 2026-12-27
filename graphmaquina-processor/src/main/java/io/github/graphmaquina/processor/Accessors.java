@@ -54,8 +54,8 @@ final class Accessors {
     /** The names a reader of {@code property} may have, in the order they are tried. */
     static List<MemberName> readerNames(MemberName property) {
         String capitalized = capitalize(property);
-        return List.of(property, new MemberName(PropertyNames.GETTER_PREFIX + capitalized),
-                new MemberName(PropertyNames.BOOLEAN_GETTER_PREFIX + capitalized));
+        return List.of(property, PropertyNames.Prefix.GET.reader(capitalized),
+                PropertyNames.Prefix.IS.reader(capitalized));
     }
 
     /** The names a writer of {@code property} may have, in the order they are tried. */

@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.annotation.GenerateGraphApi;
 import io.github.graphmaquina.annotation.GraphPeers;
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.MachineHeaders;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
@@ -62,7 +63,7 @@ final class TypedPairs {
 
     /** What a vocabulary annotation was generated for. */
     @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-    enum Subject {
+    enum Origin {
         MACHINE("is the vocabulary of"),
         PAIR("is the vocabulary of a pair of");
 
@@ -101,7 +102,8 @@ final class TypedPairs {
             DiagnosticAnchor anchor = DiagnosticAnchor.of(facade, mirror.get(), value);
             if (declared.containsKey(name)) {
                 anchor.report(diagnostics, DiagnosticCode.SG608,
-                        name + MachineHeaders.REPEATED_PEER_STATEMENT + facade.getSimpleName());
+                        MachineHeaders.describeRepeatedPeer(name,
+                                new SpelledName(facade.getSimpleName().toString())));
                 continue;
             }
             declared.put(name, peer.get());
@@ -125,7 +127,7 @@ final class TypedPairs {
         TypeElement declaration = (TypeElement) declared.getAnnotationType().asElement();
         if (!generatedFor(declared, facade)) {
             DiagnosticAnchor.of(facade, declared).report(diagnostics, DiagnosticCode.SG606,
-                    describeForeign(Subject.PAIR, declared, facade));
+                    describeForeign(Origin.PAIR, declared, facade));
             return Optional.empty();
         }
         Optional<TypeElement> peer = peerOf(declared);
@@ -184,9 +186,9 @@ final class TypedPairs {
         return machine(declared) instanceof DeclaredType owner && owner.asElement().equals(machine);
     }
 
-    /** Refuses {@code declared} on {@code facade}: it was generated for another machine, as {@code subject} says. */
-    String describeForeign(Subject subject, AnnotationMirror declared, TypeElement facade) {
-        return ((TypeElement) declared.getAnnotationType().asElement()).getQualifiedName() + " " + subject.statement
+    /** Refuses {@code declared} on {@code facade}: it was generated for another machine, as {@code origin} says. */
+    String describeForeign(Origin origin, AnnotationMirror declared, TypeElement facade) {
+        return ((TypeElement) declared.getAnnotationType().asElement()).getQualifiedName() + " " + origin.statement
                 + " " + machine(declared) + ", not of " + facade.getQualifiedName();
     }
 

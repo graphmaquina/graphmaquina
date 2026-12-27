@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.SpelledName;
@@ -22,8 +23,6 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.util.ElementFilter;
 import javax.lang.model.util.Elements;
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
 
 /**
  * Refuses, as {@code SG603}, a facade or a set whose generated companion would write a name that the companion's
@@ -93,32 +92,6 @@ final class CompanionScope {
         this.companions = companions;
     }
 
-    /** What a name of the companion's scope stands for, named after its constant: {@code the member type}. */
-    private enum Subject {
-        PACKAGE, TYPE, MEMBER_TYPE, COMPANION, CONSTANT, FIELD;
-
-        private String label() {
-            return name().toLowerCase(Locale.ROOT).replace('_', ' ');
-        }
-
-        String describe(SpelledName name) {
-            return "the " + label() + " " + name;
-        }
-
-        String describe(SimpleName name) {
-            return describe(new SpelledName(name.value()));
-        }
-
-        String describe(TypeName name) {
-            return describe(SpelledName.of(name));
-        }
-
-        /** What frees the name of a subject the diagnostic has named already. */
-        String describeRemedy() {
-            return describeRename("that " + label());
-        }
-    }
-
     /** Where the companion reads a name that something else takes, named after its constant. */
     private enum Place {
         /** Anywhere in its body. */
@@ -133,24 +106,27 @@ final class CompanionScope {
     }
 
     /** What the companion means by the first identifier of a qualified name it writes. */
-    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     private enum Head {
-        PACKAGE(Subject.PACKAGE),
-        UNNAMED_PACKAGE_TYPE(Subject.TYPE);
+        PACKAGE, UNNAMED_PACKAGE_TYPE;
 
-        private final Subject subject;
+        private String describe(SimpleName name) {
+            return switch (this) {
+                case PACKAGE -> ProcessorSubject.PACKAGE.describe(name);
+                case UNNAMED_PACKAGE_TYPE -> Subject.Type.TYPE.describe(name);
+            };
+        }
 
         /** Says, after what takes {@code name}, what it no longer means, up to the remedy. */
         String describeLost(SimpleName name) {
             return switch (this) {
                 case PACKAGE -> ", not a package: ";
-                case UNNAMED_PACKAGE_TYPE -> ", not " + subject.describe(name) + " of the unnamed package: ";
+                case UNNAMED_PACKAGE_TYPE -> ", not " + describe(name) + " of the unnamed package: ";
             };
         }
 
         /** What the author can rename: what {@code taker} names or what {@code name} meant, or the latter alone. */
         String describeRemedy(Taker taker, SimpleName name) {
-            String meant = subject.describe(name);
+            String meant = describe(name);
             return taker.remedy().map((String remedy) -> remedy + " or " + meant)
                     .orElseGet(() -> describeRename(meant));
         }
@@ -204,16 +180,21 @@ final class CompanionScope {
 
     /** {@code the companion <simple name> of <declaration>}, as a diagnostic names it. */
     private static String describeCompanion(SimpleName companion, TypeName declaration) {
-        return Subject.COMPANION.describe(companion) + " of " + declaration;
+        return ProcessorSubject.COMPANION.describe(companion) + " of " + declaration;
     }
 
     private static String describeRename(String subjectText) {
         return "rename " + subjectText;
     }
 
+    /** What frees the name of a type the diagnostic has named already. */
+    private static String describeTypeRemedy() {
+        return describeRename("that type");
+    }
+
     /** {@code type} where the companion writes it as {@code simple}. */
     private static String describeImported(TypeName type, SimpleName simple) {
-        return Subject.TYPE.describe(type) + " as " + simple;
+        return Subject.Type.TYPE.describe(type) + " as " + simple;
     }
 
     /**
@@ -235,7 +216,7 @@ final class CompanionScope {
         boolean admitted = true;
         for (WrittenCompanion earlier : earlier(ElementNames.packageOf(declaration))) {
             if (earlier.describeTakenBy(simple).isPresent()) {
-                Taker taker = new Taker("would name " + Subject.COMPANION.describe(name) + " of "
+                Taker taker = new Taker("would name " + ProcessorSubject.COMPANION.describe(name) + " of "
                         + declaration.getQualifiedName() + ", which this round reserves",
                         Optional.of(describeRename(declaration.getQualifiedName().toString())));
                 diagnostics.error(DiagnosticCode.SG603, earlier.describeRefusal(simple, taker), declaration);
@@ -271,8 +252,8 @@ final class CompanionScope {
                             || !reported.add(new TakenName(earlier.name(), ElementNames.type(type)))) {
                         continue;
                     }
-                    Taker taker = new Taker("now names " + Subject.TYPE.describe(ElementNames.type(type))
-                            + ", new in a later round", Optional.of(Subject.TYPE.describeRemedy()));
+                    Taker taker = new Taker("now names " + Subject.Type.TYPE.describe(ElementNames.type(type))
+                            + ", new in a later round", Optional.of(describeTypeRemedy()));
                     diagnostics.error(DiagnosticCode.SG603, earlier.describeRefusal(simple, taker), declaration);
                 }
             }
@@ -314,7 +295,7 @@ final class CompanionScope {
             SimpleName name = root.getKey();
             Taker taker = first(name, typeScopes);
             if (taker == null && topLevelType(PackageName.JAVA_LANG, name) != null) {
-                taker = new Taker(Subject.TYPE.describe(PackageName.JAVA_LANG.type(name)));
+                taker = new Taker(Subject.Type.TYPE.describe(PackageName.JAVA_LANG.type(name)));
             }
             if (taker != null) {
                 refuse(declaration, prefix + root.getValue(), Place.SCOPE, name, taker, Head.PACKAGE);
@@ -375,7 +356,7 @@ final class CompanionScope {
                 diagnostics.error(DiagnosticCode.SG603,
                         prefix + describeImported(simple.getValue(), simple.getKey())
                         + Place.EXPRESSIONS.describe(simple.getKey()) + " names " + taker.description() + ": "
-                        + taker.remedy().orElseGet(() -> describeRename(Subject.TYPE.describe(simple.getValue()))),
+                        + taker.remedy().orElseGet(() -> describeRename(Subject.Type.TYPE.describe(simple.getValue()))),
                         declaration);
                 admitted = false;
             }
@@ -403,31 +384,35 @@ final class CompanionScope {
                                          Written written) {
         PackageName owner = ElementNames.packageOf(declaration);
         Map<SimpleName, Taker> types = new LinkedHashMap<>();
-        types.put(companion, new Taker(Subject.COMPANION.describe(companion) + " itself"));
+        types.put(companion, new Taker(ProcessorSubject.COMPANION.describe(companion) + " itself"));
         for (Map.Entry<SimpleName, TypeName> simple : written.simpleNames().entrySet()) {
             if (!simple.getValue().equals(owner.type(simple.getKey()))) {
-                types.put(simple.getKey(), new Taker(Subject.TYPE.describe(simple.getValue())));
+                types.put(simple.getKey(), new Taker(Subject.Type.TYPE.describe(simple.getValue())));
             }
         }
         for (TypeElement member : ElementFilter.typesIn(elements.getAllMembers(declaration))) {
-            types.put(ElementNames.simple(member), renamed(Subject.MEMBER_TYPE,
+            types.put(ElementNames.simple(member), renamed(ProcessorSubject.MEMBER_TYPE,
                     SpelledName.of(ElementNames.type(member))));
         }
         for (SimpleName member : memberTypes) {
-            types.put(member, declared(Subject.MEMBER_TYPE, companion, member));
+            types.put(member, declared(ProcessorSubject.MEMBER_TYPE.describe(member(companion, member))));
         }
         return types;
     }
 
     /** What the author declares as {@code subject} by the name {@code name}, and can rename. */
-    private static Taker renamed(Subject subject, SpelledName name) {
-        return new Taker(subject.describe(name), Optional.of(subject.describeRemedy()));
+    private static Taker renamed(ProcessorSubject subject, SpelledName name) {
+        return new Taker(subject.describe(name), Optional.of(describeRename(subject.describeAgain())));
     }
 
-    /** What {@code companion} declares itself as {@code subject}, which nobody can rename. */
-    private static Taker declared(Subject subject, SimpleName companion, SimpleName member) {
-        return new Taker(subject.describe(new SpelledName(companion.value()).select(member))
-                + " the companion declares");
+    /** What {@code description} names, a member the companion declares itself, which nobody can rename. */
+    private static Taker declared(String description) {
+        return new Taker(description + " the companion declares");
+    }
+
+    /** {@code member} of {@code companion}, as a diagnostic spells it. */
+    private static SpelledName member(SimpleName companion, SimpleName member) {
+        return new SpelledName(companion.value()).select(member);
     }
 
     /**
@@ -442,13 +427,14 @@ final class CompanionScope {
         for (SimpleName name : names) {
             TypeElement type = topLevelType(ElementNames.packageOf(own), name);
             if (type != null) {
-                types.put(name, renamed(Subject.TYPE, SpelledName.of(ElementNames.type(type))));
+                types.put(name, new Taker(Subject.Type.TYPE.describe(ElementNames.type(type)),
+                        Optional.of(describeTypeRemedy())));
             }
         }
         for (Map.Entry<TypeName, TypeElement> companion : companions.entrySet()) {
             SimpleName name = companion.getKey().simpleName();
             if (names.contains(name) && elements.getPackageOf(companion.getValue()).equals(own)) {
-                types.put(name, new Taker(Subject.COMPANION.describe(companion.getKey())
+                types.put(name, new Taker(ProcessorSubject.COMPANION.describe(companion.getKey())
                         + " this processor reserves for " + companion.getValue().getQualifiedName()));
             }
         }
@@ -483,12 +469,12 @@ final class CompanionScope {
         Map<SimpleName, Taker> variables = new LinkedHashMap<>();
         for (VariableElement field : ElementFilter.fieldsIn(elements.getAllMembers(declaration))) {
             SimpleName name = new SimpleName(field.getSimpleName().toString());
-            variables.putIfAbsent(name, renamed(Subject.CONSTANT,
+            variables.putIfAbsent(name, renamed(ProcessorSubject.CONSTANT,
                     new SpelledName(field.getEnclosingElement().getSimpleName().toString()).select(name)));
         }
         for (VariableName field : fields) {
             SimpleName name = new SimpleName(field.value());
-            variables.put(name, declared(Subject.FIELD, companion, name));
+            variables.put(name, declared(Subject.Member.FIELD.describe() + " " + member(companion, name)));
         }
         return variables;
     }

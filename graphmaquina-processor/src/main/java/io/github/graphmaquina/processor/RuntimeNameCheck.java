@@ -1,6 +1,7 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.manifest.CompileManifest;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.name.FoldedName;
@@ -125,19 +126,19 @@ final class RuntimeNameCheck {
         TypeElement previous = runtimeOrigins.putIfAbsent(name, type);
         if (previous != null) {
             if (!previous.getQualifiedName().contentEquals(type.getQualifiedName())) {
-                diagnostics.error(DiagnosticCode.SG603, describeRuntime(name) + " is claimed by both "
-                        + previous.getQualifiedName() + " and " + type.getQualifiedName(), type);
+                diagnostics.error(DiagnosticCode.SG603, ProcessorSubject.GENERATED_RUNTIME.describe(name)
+                        + " is claimed by both " + previous.getQualifiedName() + " and " + type.getQualifiedName(),
+                        type);
                 refused.add(declared);
             }
             return false;
         }
         TypeName twin = runtimeCases.putIfAbsent(name.folded(), name);
-        Optional<String> volume = twin == null ? Optional.empty() : caseBlindVolume();
-        if (volume.isPresent()) {
+        Optional<String> foldedNames = twin == null ? Optional.empty() : describeFoldedNames();
+        if (foldedNames.isPresent()) {
             diagnostics.error(DiagnosticCode.SG603, "the generated runtimes " + twin + " of "
                     + runtimeOrigins.get(twin).getQualifiedName() + " and " + name + " of "
-                    + type.getQualifiedName() + " differ only in case"
-                    + CaseFolding.describeBlindVolume(volume.get()), type);
+                    + type.getQualifiedName() + foldedNames.get(), type);
             refused.add(declared);
             return false;
         }
@@ -160,36 +161,33 @@ final class RuntimeNameCheck {
         }
         refused.add(declared);
         if (isStaleOutput(existing, round)) {
-            diagnostics.error(DiagnosticCode.SG602, describeRuntime(name) + " of " + type.getQualifiedName()
-                    + " is still compiled from a previous compilation that nothing retired: run the generation"
-                    + " lifecycle, whose prepare-compile step retires it, or clean the build, then compile again",
-                    type);
+            diagnostics.error(DiagnosticCode.SG602, ProcessorSubject.GENERATED_RUNTIME.describe(name) + " of "
+                    + type.getQualifiedName() + " is still compiled from a previous compilation that nothing retired:"
+                    + " run the generation lifecycle, whose prepare-compile step retires it, or clean the build, then"
+                    + " compile again", type);
         } else {
-            diagnostics.error(DiagnosticCode.SG603, describeRuntime(name) + " for " + type.getQualifiedName()
-                    + " conflicts with existing type " + existing.getQualifiedName(), type);
+            diagnostics.error(DiagnosticCode.SG603, ProcessorSubject.GENERATED_RUNTIME.describe(name) + " for "
+                    + type.getQualifiedName() + " conflicts with existing type " + existing.getQualifiedName(), type);
         }
     }
 
-    private static String describeRuntime(TypeName name) {
-        return "the generated runtime " + name;
-    }
-
     /**
-     * The first output of the companions whose volume does not tell names apart by case, named as a diagnostic names
-     * it: the output of their sources, then the class output, each the directory the {@code Filer} resolves a file of
-     * the unnamed package in. Empty when each tells names apart, and for an output that is no directory of the
-     * default file system or that cannot be examined, as one a file manager keeps in memory.
+     * What ends the refusal of two companions whose names differ only in case, naming the first output of the
+     * companions whose volume does not tell names apart by case: the output of their sources, then the class output,
+     * each the directory the {@code Filer} resolves a file of the unnamed package in. Empty when each tells names
+     * apart, and for an output that is no directory of the default file system or that cannot be examined, as one a
+     * file manager keeps in memory.
      */
-    private Optional<String> caseBlindVolume() {
-        Map<StandardLocation, String> descriptions = new LinkedHashMap<>();
-        descriptions.put(StandardLocation.SOURCE_OUTPUT, CaseFolding.SOURCE_OUTPUT_PREFIX);
-        descriptions.put(StandardLocation.CLASS_OUTPUT, CaseFolding.CLASS_OUTPUT_PREFIX);
-        for (Map.Entry<StandardLocation, String> output : descriptions.entrySet()) {
+    private Optional<String> describeFoldedNames() {
+        Map<StandardLocation, Subject.Place> outputs = new LinkedHashMap<>();
+        outputs.put(StandardLocation.SOURCE_OUTPUT, Subject.Place.GENERATED_SOURCES);
+        outputs.put(StandardLocation.CLASS_OUTPUT, Subject.Place.CLASS_OUTPUT);
+        for (Map.Entry<StandardLocation, Subject.Place> output : outputs.entrySet()) {
             try {
                 FileObject probe = environment.getFiler().getResource(output.getKey(), "", "graphmaquina-case");
                 Path directory = Path.of(probe.toUri()).getParent();
                 if (directory != null && CaseFolding.folds(directory)) {
-                    return Optional.of(output.getValue() + directory);
+                    return Optional.of(CaseFolding.describeFoldedNames(output.getValue(), directory));
                 }
             } catch (IOException | IllegalArgumentException | FileSystemNotFoundException | SecurityException unknown) {
                 // An output that is no directory, or that cannot be examined, is not known to hold two names as one.
