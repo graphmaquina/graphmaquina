@@ -95,7 +95,10 @@ class CompilationSettingsFunctionalTest {
             }
             """;
 
-    /** An argument provider of the main compilation that gives the arguments of its {@code values}. */
+    /** The compiler arguments that ask for Java 17, as a list of a build script. */
+    private static final String RELEASE_17 = "listOf(\"--release=17\")";
+
+    /** An argument provider of the main compilation that gives {@link #RELEASE_17}. */
     private static final String FIXED_ARGUMENTS = """
             abstract class FixedArguments : CommandLineArgumentProvider {
                 @get:Input abstract val values: ListProperty<String>
@@ -107,6 +110,19 @@ class CompilationSettingsFunctionalTest {
                 })
             }
             """;
+
+    /** The setting of a compilation whose sources are kept in ISO-8859-1. */
+    private static final String LATIN_1_SOURCES = "options.encoding = \"ISO-8859-1\"";
+
+    /** Two settings of a compilation, each a list of debugging information without {@code source}. */
+    private static final String DEBUG_LEVEL = "options.debugOptions.debugLevel = \"lines,vars\"";
+    private static final String DEBUG_ARGUMENT = "options.compilerArgs.add(\"-g:lines,vars\")";
+
+    /** A list of debugging information javac rejects, given as a compiler argument. */
+    private static final String INVALID_DEBUG_ARGUMENT = "options.compilerArgs.add(\"-g:foo\")";
+
+    /** The directory of a Java installation that holds its launcher and its compiler. */
+    private static final Path BIN = Path.of("bin");
 
     /** Why a test that needs a toolchain above the fixture's is skipped. */
     private static final String NO_LATER_JDK = "Gradle detects no JDK above Java 21";
@@ -195,8 +211,7 @@ class CompilationSettingsFunctionalTest {
                 .findFirst();
         assumeTrue(other.isPresent(),
                 "Gradle detects no JDK 21 or later of another language version than the one its daemon runs on");
-        fixture.replaceInBuildScript("languageVersion = JavaLanguageVersion.of(21)",
-                "languageVersion = JavaLanguageVersion.of(" + other.get() + ")");
+        fixture.selectToolchain(other.get());
 
         BuildResult generation = fixture.run(GENERATE, INFO);
         Map<PrintedMark, String> reported = PrintedMark.valuesIn(fixture.run(PRINT_GENERATOR_LAUNCHER));
@@ -303,9 +318,7 @@ class CompilationSettingsFunctionalTest {
     @Test
     void honorsLocationsABuildSetsBeforeTheSourceSetExists() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        for (Map.Entry<TypeName, String> source : testDomain().entrySet()) {
-            fixture.writeFile(Path.of("src/extra/java").resolve(source.getKey().sourceFile()), source.getValue());
-        }
+        writeExtraSources(fixture);
         fixture.appendToBuildScript("""
                 tasks.withType<GenerateGraphApi>().configureEach {
                     sourcesOutput = layout.buildDirectory.dir("custom/generated/" + name)
@@ -567,8 +580,8 @@ class CompilationSettingsFunctionalTest {
         assertEquals(TaskOutcome.SUCCESS, full.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(fixture.inventoryIsSealed(MAIN));
 
-        fixture.replaceInBuildScript("listOf(\"-proc:none\", \"-proc:full\")",
-                "listOf(\"-proc:full\", \"-proc:none\")");
+        String noneLast = "listOf(\"-proc:full\", \"-proc:none\")";
+        fixture.replaceInBuildScript("listOf(\"-proc:none\", \"-proc:full\")", noneLast);
 
         BuildResult none = fixture.runFailing(JAR);
 
@@ -576,7 +589,7 @@ class CompilationSettingsFunctionalTest {
         assertTrue(none.getOutput().contains("cannot run with -proc:none"), none::getOutput);
         assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
-        fixture.replaceInBuildScript("listOf(\"-proc:full\", \"-proc:none\")",
+        fixture.replaceInBuildScript(noneLast,
                 processorOptions(lombokOnly + "," + STATEGRAPH_PROCESSOR, lombokOnly));
 
         BuildResult lists = fixture.runFailing(JAR);
@@ -635,8 +648,7 @@ class CompilationSettingsFunctionalTest {
         assertFalse(noDebug.getOutput().contains("[" + DiagnosticCode.SG602 + "]"), noDebug::getOutput);
         assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
-        fixture.replaceInBuildScript("options.isDebug = false",
-                "options.debugOptions.debugLevel = \"lines,vars\"");
+        fixture.replaceInBuildScript("options.isDebug = false", DEBUG_LEVEL);
 
         BuildResult level = fixture.runFailing(JAR);
 
@@ -646,8 +658,7 @@ class CompilationSettingsFunctionalTest {
                 level::getOutput);
         assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
-        fixture.replaceInBuildScript("options.debugOptions.debugLevel = \"lines,vars\"",
-                "options.compilerArgs.add(\"-g:lines,vars\")");
+        fixture.replaceInBuildScript(DEBUG_LEVEL, DEBUG_ARGUMENT);
 
         BuildResult argument = fixture.runFailing(JAR);
 
@@ -656,8 +667,7 @@ class CompilationSettingsFunctionalTest {
                 "cannot run with the compiler argument -g:lines,vars: javac then leaves"), argument::getOutput);
         assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
-        fixture.replaceInBuildScript("options.compilerArgs.add(\"-g:lines,vars\")",
-                "options.compilerArgs.add(\"-g:foo\")");
+        fixture.replaceInBuildScript(DEBUG_ARGUMENT, INVALID_DEBUG_ARGUMENT);
 
         BuildResult rejected = fixture.runFailing(JAR);
 
@@ -665,7 +675,7 @@ class CompilationSettingsFunctionalTest {
         assertTrue(rejected.getOutput().contains("invalid flag: -g:foo"), rejected::getOutput);
         assertFalse(rejected.getOutput().contains("SourceFile attribute"), rejected::getOutput);
 
-        fixture.replaceInBuildScript("options.compilerArgs.add(\"-g:foo\")",
+        fixture.replaceInBuildScript(INVALID_DEBUG_ARGUMENT,
                 "options.debugOptions.debugLevel = \"source\"\n"
                         + "    options.compilerArgs.addAll(listOf(\"-g:none\", \"-g:lines,vars\"))");
 
@@ -684,7 +694,7 @@ class CompilationSettingsFunctionalTest {
     @Test
     void passesTheEncodingAndTheReleaseOfTheCompilationToTheGenerator() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.replaceInBuildScript("options.encoding = \"UTF-8\"", "options.encoding = \"ISO-8859-1\"");
+        fixture.replaceInBuildScript("options.encoding = \"UTF-8\"", LATIN_1_SOURCES);
         fixture.writeSources(accentedDomain(), StandardCharsets.ISO_8859_1);
 
         BuildResult result = fixture.run(JAR);
@@ -732,8 +742,7 @@ class CompilationSettingsFunctionalTest {
                 .filter((Integer version) -> version > 21)
                 .findFirst();
         assumeTrue(later.isPresent(), NO_LATER_JDK);
-        fixture.replaceInBuildScript("languageVersion = JavaLanguageVersion.of(21)",
-                "languageVersion = JavaLanguageVersion.of(" + later.get() + ")");
+        fixture.selectToolchain(later.get());
         fixture.nameNoRelease();
 
         BuildResult result = fixture.run(JAR);
@@ -794,8 +803,7 @@ class CompilationSettingsFunctionalTest {
 
         assertEncodingContradictionRefused(fixture, refused);
 
-        String daemon = contradicting.replace("options.encoding = \"ISO-8859-1\"",
-                "options.encoding = \"ISO-8859-1\"\n    options.isFork = true");
+        String daemon = contradicting.replace(LATIN_1_SOURCES, LATIN_1_SOURCES + "\n    options.isFork = true");
         fixture.replaceInBuildScript(contradicting, daemon);
 
         BuildResult refusedInDaemon = fixture.runFailing(JAR);
@@ -892,14 +900,16 @@ class CompilationSettingsFunctionalTest {
                 + " the generation reads"), release::getOutput);
         assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
-        fixture.replaceInBuildScript("listOf(\"--release=17\")", "listOf(\"--release=21\")");
+        String release21 = "listOf(\"--release=21\")";
+        fixture.replaceInBuildScript(RELEASE_17, release21);
 
         BuildResult sameRelease = fixture.run(JAR);
 
         assertEquals(TaskOutcome.SUCCESS, sameRelease.task(COMPILE_JAVA.path()).getOutcome());
 
         fixture.nameNoEncoding();
-        fixture.replaceInBuildScript("listOf(\"--release=21\")", "listOf(\"-encoding\", \"ISO-8859-1\")");
+        String latin1 = "listOf(\"-encoding\", \"ISO-8859-1\")";
+        fixture.replaceInBuildScript(release21, latin1);
 
         BuildResult encoding = fixture.runFailing(JAR);
 
@@ -909,14 +919,15 @@ class CompilationSettingsFunctionalTest {
                 + " options.encoding and options.compilerArgs name no encoding"), encoding::getOutput);
         assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
-        fixture.replaceInBuildScript("listOf(\"-encoding\", \"ISO-8859-1\")", "listOf(\"-encoding\", \"UTF-8\")");
+        String utf8 = "listOf(\"-encoding\", \"UTF-8\")";
+        fixture.replaceInBuildScript(latin1, utf8);
 
         BuildResult sameEncoding = fixture.run(JAR);
 
         assertEquals(TaskOutcome.SUCCESS, sameEncoding.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(fixture.inventoryIsSealed(MAIN));
 
-        fixture.replaceInBuildScript("listOf(\"-encoding\", \"UTF-8\")", "listOf(\"--release=1.8\")");
+        fixture.replaceInBuildScript(utf8, "listOf(\"--release=1.8\")");
         fixture.appendToBuildScript("""
                 tasks.named<JavaCompile>("compileJava") {
                     options.compilerArgs.add("--release=17")
@@ -986,16 +997,15 @@ class CompilationSettingsFunctionalTest {
         assertEquals(17, overriding.get(RELEASE.key()).getAsInt(), overriding::toString);
 
         fixture.nameNoRelease();
-        fixture.replaceInBuildScript("listOf(\"--release=17\")",
-                "listOf(\"--release\", \"21\", \"--release\", \"17\")");
+        String release17Last = "listOf(\"--release\", \"21\", \"--release\", \"17\")";
+        fixture.replaceInBuildScript(RELEASE_17, release17Last);
 
         fixture.run(GENERATE);
 
         JsonObject last = fixture.request(MAIN);
         assertEquals(17, last.get(RELEASE.key()).getAsInt(), last::toString);
 
-        fixture.replaceInBuildScript("listOf(\"--release\", \"21\", \"--release\", \"17\")",
-                "listOf(\"--release\", \"21\", \"--release\", \"1.8\")");
+        fixture.replaceInBuildScript(release17Last, "listOf(\"--release\", \"21\", \"--release\", \"1.8\")");
 
         fixture.run(GENERATE);
 
@@ -1010,9 +1020,7 @@ class CompilationSettingsFunctionalTest {
     @Test
     void honorsARequestFileABuildSetsBeforeTheSourceSetExists() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        for (Map.Entry<TypeName, String> source : testDomain().entrySet()) {
-            fixture.writeFile(Path.of("src/extra/java").resolve(source.getKey().sourceFile()), source.getValue());
-        }
+        writeExtraSources(fixture);
         fixture.appendToBuildScript("""
                 tasks.withType<GenerateGraphApi>().configureEach {
                     requestFile = layout.buildDirectory.file("custom/requests/" + name + ".json")
@@ -1044,10 +1052,11 @@ class CompilationSettingsFunctionalTest {
                 "the logging launcher of this test is a POSIX shell script");
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
         Path log = fixture.projectDirectory().resolve("launcher.log");
-        Path java = Path.of(System.getProperty("java.home"), "bin", "java");
-        fixture.writeFile(Path.of("logging-java"),
+        Path java = Path.of(System.getProperty("java.home")).resolve(BIN).resolve("java");
+        Path launcher = Path.of("logging-java");
+        fixture.writeFile(launcher,
                 "#!/bin/sh\necho \"$*\" >> '" + log + "'\nexec '" + java + "' \"$@\"\n");
-        if (!fixture.projectDirectory().resolve("logging-java").toFile().setExecutable(true)) {
+        if (!fixture.projectDirectory().resolve(launcher).toFile().setExecutable(true)) {
             throw new IllegalStateException("cannot make the logging launcher executable");
         }
         fixture.appendToBuildScript("""
@@ -1081,8 +1090,9 @@ class CompilationSettingsFunctionalTest {
     @Test
     void runsEveryStepOverTheGeneratorClasspathTheGenerationTaskWasGiven() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
+        Path markerJar = Path.of("marker.jar");
         try (ZipOutputStream marker = new ZipOutputStream(
-                Files.newOutputStream(fixture.projectDirectory().resolve("marker.jar")))) {
+                Files.newOutputStream(fixture.projectDirectory().resolve(markerJar)))) {
             marker.putNextEntry(new ZipEntry("marker.txt"));
             marker.closeEntry();
         }
@@ -1100,7 +1110,7 @@ class CompilationSettingsFunctionalTest {
                     .filter((String line) -> line.contains("CodegenMain " + step.operation() + " --request"))
                     .toList();
             assertFalse(launches.isEmpty(), "no launch of " + step.operation() + " was logged");
-            assertTrue(launches.stream().allMatch((String line) -> line.contains("marker.jar")),
+            assertTrue(launches.stream().allMatch((String line) -> line.contains(markerJar.toString())),
                     step.operation() + " did not run over the generator classpath of the generation task: " + launches);
         }
     }
@@ -1171,6 +1181,13 @@ class CompilationSettingsFunctionalTest {
         assertEquals("[set-by-the-build.jar]", reported.get(PrintedMark.EXTRA_CLASSPATH), reported::toString);
         assertTrue(reported.get(PrintedMark.MAIN_CLASSPATH)
                 .contains("graphmaquina-codegen-" + PluginFixture.version() + ".jar"), reported::toString);
+    }
+
+    /** Writes the domain of the tests as the sources of a source set {@code extra}. */
+    private static void writeExtraSources(PluginFixture fixture) throws IOException {
+        for (Map.Entry<TypeName, String> source : testDomain().entrySet()) {
+            fixture.writeFile(Path.of("src/extra/java").resolve(source.getKey().sourceFile()), source.getValue());
+        }
     }
 
     /** The Kotlin DSL that lists one {@code -processor} option for each of {@code processors}, in that order. */
@@ -1253,7 +1270,7 @@ class CompilationSettingsFunctionalTest {
 
     /** Adds {@code feature} to {@code detected} when it is 21 or later and {@code installation} has a javac. */
     private static void addIfJdk(Set<Integer> detected, Path installation, int feature) {
-        Path bin = installation.resolve("bin");
+        Path bin = installation.resolve(BIN);
         if (feature >= 21 && (Files.isRegularFile(bin.resolve("javac"))
                 || Files.isRegularFile(bin.resolve("javac.exe")))) {
             detected.add(feature);

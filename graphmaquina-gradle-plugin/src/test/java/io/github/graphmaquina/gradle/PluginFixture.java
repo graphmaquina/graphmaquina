@@ -100,6 +100,12 @@ public final class PluginFixture {
     /** The file, in the work directory of a source set, of the request its generation task writes. */
     static final Path REQUEST_FILE = Path.of("request.json");
 
+    /** The file, in the work directory of a source set, of the inventory the completion of its compilation seals. */
+    private static final Path INVENTORY_FILE = Path.of("owned-outputs.json");
+
+    /** An encoding other than the one the generator reads by default. */
+    static final EncodingName LATIN_1 = new EncodingName("ISO-8859-1");
+
     /** Where a project keeps the jar of another build: every fixture depends on the jars of {@code lib}. */
     static final Path PRODUCER_JAR = Path.of("lib/producer.jar");
 
@@ -433,6 +439,17 @@ public final class PluginFixture {
     /** Gives the project another group than every other fixture has, so that its compilations are not theirs. */
     void moveToTheGroupOfAConsumer() throws IOException {
         replaceInBuildScript(GROUP, "group = \"cx.build\"");
+    }
+
+    /**
+     * Selects a toolchain of Java {@code version} in place of the one of Java 21 the build script declares.
+     *
+     * @param version the language version of the toolchain
+     * @throws IOException if the build script cannot be rewritten
+     */
+    public void selectToolchain(int version) throws IOException {
+        replaceInBuildScript("languageVersion = JavaLanguageVersion.of(21)",
+                "languageVersion = JavaLanguageVersion.of(" + version + ")");
     }
 
     /**
@@ -1647,7 +1664,7 @@ public final class PluginFixture {
 
     /** The binaries the sealed inventory of the main compilation excluded, relative to the classes directory. */
     private List<String> excludedBinaries() {
-        JsonObject inventory = readJson(workDirectory(FixtureSourceSet.MAIN).resolve("owned-outputs.json"));
+        JsonObject inventory = readJson(workDirectory(FixtureSourceSet.MAIN).resolve(INVENTORY_FILE));
         JsonArray excluded = inventory.getAsJsonArray("excludedBinaries");
         if (excluded.isEmpty()) {
             throw new IllegalStateException("the sealed inventory excluded no binary, so this fixture cannot"
@@ -1733,23 +1750,24 @@ public final class PluginFixture {
      * @throws IllegalStateException if that index declares no such machine
      */
     public String publishedOrigin(TypeName facade) {
-        for (JsonElement graph : readJarJson(EXPORTS).getAsJsonObject("model").getAsJsonArray("graphs")) {
+        JsonObject model = readJarJson(EXPORTS).getAsJsonObject(IndexField.MODEL.key());
+        for (JsonElement graph : model.getAsJsonArray(IndexField.GRAPHS.key())) {
             JsonObject machine = graph.getAsJsonObject();
-            if (facade.value().equals(machine.get("facade").getAsString())) {
-                return machine.getAsJsonObject("origin").get("path").getAsString();
+            if (facade.value().equals(machine.get(IndexField.FACADE.key()).getAsString())) {
+                return machine.getAsJsonObject(IndexField.ORIGIN.key()).get(IndexField.PATH.key()).getAsString();
             }
         }
         throw new IllegalStateException("the index the jar publishes declares no machine " + facade);
     }
 
     private static List<String> exportsOf(JsonObject index) {
-        JsonObject model = index.getAsJsonObject("model");
+        JsonObject model = index.getAsJsonObject(IndexField.MODEL.key());
         List<String> exports = new ArrayList<>();
-        for (JsonElement graph : model.getAsJsonArray("graphs")) {
-            exports.add(graph.getAsJsonObject().get("facade").getAsString());
+        for (JsonElement graph : model.getAsJsonArray(IndexField.GRAPHS.key())) {
+            exports.add(graph.getAsJsonObject().get(IndexField.FACADE.key()).getAsString());
         }
-        for (JsonElement symbol : model.getAsJsonArray("symbols")) {
-            exports.add(symbol.getAsJsonObject().get("qualifiedName").getAsString());
+        for (JsonElement symbol : model.getAsJsonArray(IndexField.SYMBOLS.key())) {
+            exports.add(symbol.getAsJsonObject().get(IndexField.QUALIFIED_NAME.key()).getAsString());
         }
         return List.copyOf(exports);
     }
@@ -1763,7 +1781,7 @@ public final class PluginFixture {
      */
     public boolean inventoryIsSealed(FixtureSourceSet sourceSet) {
         Path work = workDirectory(sourceSet);
-        return Files.isRegularFile(work.resolve("owned-outputs.json"))
+        return Files.isRegularFile(work.resolve(INVENTORY_FILE))
                 && !Files.exists(work.resolve("owned-outputs.pending.json"));
     }
 

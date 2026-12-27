@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import static io.github.graphmaquina.gradle.PluginFixture.LATIN_1;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -57,8 +58,8 @@ class CodegenProcessTest {
     /** A dependency whose path carries quotes. */
     private static final File CORE_JAR = new File("/r/\"core\".jar");
 
-    /** An encoding other than the one the generator reads by default. */
-    private static final EncodingName LATIN_1 = new EncodingName("ISO-8859-1");
+    /** The main sources of a project, below its directory. */
+    private static final String MAIN_SOURCES = "/src/main/java";
 
     @TempDir
     Path tempDirectory;
@@ -203,7 +204,7 @@ class CodegenProcessTest {
         String identity = "gröup \"x\":näme\\y:main\twith a tab";
 
         CodegenProcess.write(file, compiledAt(new CodegenProcess.Request(new File(SPACED),
-                files(SPACED + "/src/main/java"), files(SPACED + "/lib/dependency.jar"),
+                files(SPACED + MAIN_SOURCES), files(SPACED + "/lib/dependency.jar"),
                 new File(SPACED + "/build/ünïcode"), new File(SPACED + "/build/annotations"),
                 new File(SPACED + "/build/classes"), new File(SPACED + "/build/work"),
                 new CompilationId(identity)), 25, LATIN_1));
@@ -269,7 +270,7 @@ class CodegenProcessTest {
 
     private static CodegenProcess.Request request() {
         return new CodegenProcess.Request(new File(AWKWARD),
-                files(AWKWARD + "/src/main/java", "tab\there\nand a newline"),
+                files(AWKWARD + MAIN_SOURCES, "tab\there\nand a newline"),
                 List.of(),
                 new File(AWKWARD + "/ünïcode"), new File(AWKWARD), new File(AWKWARD), new File(AWKWARD),
                 new CompilationId("gröup \"x\":näme\\y:main"));

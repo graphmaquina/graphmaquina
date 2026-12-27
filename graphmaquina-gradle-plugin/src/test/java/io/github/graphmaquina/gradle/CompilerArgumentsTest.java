@@ -82,7 +82,7 @@ class CompilerArgumentsTest {
     /** Aliases name one charset; a name this JVM supports no charset for is the same only as itself. */
     @Test
     void comparesEncodingsByTheirCharset() {
-        Optional<EncodingName> latin = Optional.of(new EncodingName("ISO-8859-1"));
+        Optional<EncodingName> latin = Optional.of(PluginFixture.LATIN_1);
         Optional<EncodingName> unknown = Optional.of(new EncodingName("x-unknown"));
 
         assertTrue(CompilerSettings.sameEncoding(latin, Optional.of(new EncodingName("latin1"))));

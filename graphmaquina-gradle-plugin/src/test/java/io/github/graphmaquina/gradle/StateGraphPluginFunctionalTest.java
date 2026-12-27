@@ -52,6 +52,9 @@ class StateGraphPluginFunctionalTest {
     /** The package the generator emits the carrier of every compilation into, as an archive path. */
     private static final String CARRIER_PACKAGE = "io/github/graphmaquina/generated/bootstrap/";
 
+    /** The compilation that publishes the dependency of a test. */
+    private static final CompilationId LIBRARY = new CompilationId("dep:library:main");
+
     /** What a test says when a compilation that takes no part has a generation in its task graph. */
     private static final String NO_GENERATION_WIRED = "no generation is wired into that compilation";
 
@@ -402,7 +405,7 @@ class StateGraphPluginFunctionalTest {
     @Test
     void resourceOnlyDependencyManifestChangeRegenerates() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.writeDependencyJar(new CompilationId("dep:library:main"));
+        fixture.writeDependencyJar(LIBRARY);
         assertEquals(TaskOutcome.SUCCESS, fixture.run(CLASSES).task(GENERATE.path()).getOutcome());
         assertEquals(TaskOutcome.UP_TO_DATE, fixture.run(CLASSES).task(GENERATE.path()).getOutcome());
 
@@ -422,7 +425,7 @@ class StateGraphPluginFunctionalTest {
         fixture.run(CLASSES);
         List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
 
-        fixture.writeDependencyJar(new CompilationId("dep:library:main"), 2, new PluginVersion("0.0.0-other"));
+        fixture.writeDependencyJar(LIBRARY, 2, new PluginVersion("0.0.0-other"));
         BuildResult mixed = fixture.runFailing(CLASSES, STACKTRACE);
 
         assertEquals(TaskOutcome.FAILED, mixed.task(GENERATE.path()).getOutcome());
@@ -474,12 +477,12 @@ class StateGraphPluginFunctionalTest {
             PluginFixture fixture = PluginFixture.publishedPlugin(project, FIXTURE_REPOSITORY);
             Map<TypeName, String> sources = PluginFixture.recoverySources();
             String original = sources.get(OrderNames.TICKETS);
+            String fallback = "failsOn = InvalidResponseException.class,";
             String source = fallbackFirst
                     ? original.replace("recoveries = {", "failsOn = ServiceUnavailableException.class,\n"
                             + "                        recoveries = {")
-                            .replace("failsOn = InvalidResponseException.class,", "")
-                    : original.replace("failsOn = InvalidResponseException.class,",
-                            "failsOn = ServiceUnavailableException.class,");
+                            .replace(fallback, "")
+                    : original.replace(fallback, "failsOn = ServiceUnavailableException.class,");
             assertFalse(original.equals(source), "the fallback type must be replaced");
             sources.put(OrderNames.TICKETS, source);
             fixture.writeSources(sources);
