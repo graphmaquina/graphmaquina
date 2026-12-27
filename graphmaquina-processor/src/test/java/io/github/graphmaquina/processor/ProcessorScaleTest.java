@@ -4,13 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -26,23 +29,28 @@ import org.junit.jupiter.api.Test;
  */
 class ProcessorScaleTest {
 
-    private static final TypeName E0 = new TypeName("scale.E0");
-    private static final TypeName H0 = new TypeName("scale.H0");
+    private static final PackageName SCALE = new PackageName("scale");
+
+    /** The annotation of the edges of the first machine. */
+    private static final TypeName EDGE = new TypeName("scale.M0Graph.Transition");
 
     private static final int STATES = 10;
 
-    /** The types a machine has to itself: its facade and its two enums, each named after the facade. */
+    /** The types a machine has to itself: its facade, its two enums, its entity and the host of its actions. */
     @RequiredArgsConstructor
     private enum Part {
-        FACADE(""),
-        STATUS("Status"),
-        TRANSITION("Transition");
+        FACADE('M', ""),
+        STATUS('M', "Status"),
+        TRANSITION('M', "Transition"),
+        ENTITY('E', ""),
+        HOST('H', "");
 
+        private final char letter;
         private final String suffix;
 
         /** The name of this type of the {@code i}-th machine. */
         TypeName of(int i) {
-            return new TypeName("scale.M" + i + suffix);
+            return SCALE.type(new SimpleName(letter + Integer.toString(i) + suffix));
         }
     }
 
@@ -67,7 +75,7 @@ class ProcessorScaleTest {
         scans(project(4, STATES - 1));
 
         assertFalse(CountingProcessor.SCANNED_PER_ROUND.isEmpty(), "no round was counted");
-        for (List<String> round : CountingProcessor.SCANNED_PER_ROUND) {
+        for (List<Set<TypeName>> round : CountingProcessor.SCANNED_PER_ROUND) {
             assertEquals(new ArrayList<>(new LinkedHashSet<>(round)), round, "what one round was scanned for");
         }
     }
@@ -93,14 +101,15 @@ class ProcessorScaleTest {
     void readsTheValuesOfEachEdgeOnce() {
         scans(project(1, 20));
 
-        Map<String, Integer> edges = new LinkedHashMap<>();
-        CountingProcessor.VALUE_READINGS.forEach((String mirror, Integer readings) -> {
-            if (mirror.startsWith("@scale.M0Graph.Transition(")) {
-                edges.put(mirror, readings);
+        Map<CountingProcessor.ReadAnnotation, Integer> edges = new LinkedHashMap<>();
+        CountingProcessor.VALUE_READINGS.forEach((CountingProcessor.ReadAnnotation annotation, Integer readings) -> {
+            if (annotation.type().equals(EDGE)) {
+                edges.put(annotation, readings);
             }
         });
         assertEquals(20, edges.size(), "the edges whose values were read: " + edges.keySet());
-        edges.forEach((String mirror, Integer readings) -> assertEquals(1, readings, "the readings of " + mirror));
+        edges.forEach((CountingProcessor.ReadAnnotation annotation, Integer readings) ->
+                assertEquals(1, readings, "the readings of " + annotation));
     }
 
     /**
@@ -112,10 +121,11 @@ class ProcessorScaleTest {
     void listsTheMembersOfAnEntityAsManyTimesWhateverTheNamesTheConventionsProbe() {
         Map<TypeName, String> fluent = project(1, STATES - 1);
         Map<TypeName, String> setter = project(1, STATES - 1);
-        setter.put(E0, setter.get(E0).replace("public void status(", "public void setStatus("));
+        TypeName entity = Part.ENTITY.of(0);
+        setter.put(entity, setter.get(entity).replace("public void status(", "public void setStatus("));
 
-        int probingOneWriterName = listings(setter, E0);
-        int probingTwoWriterNames = listings(fluent, E0);
+        int probingOneWriterName = listings(setter, entity);
+        int probingTwoWriterNames = listings(fluent, entity);
 
         assertEquals(probingOneWriterName, probingTwoWriterNames,
                 "listings of the members of scale.E0 written by setStatus(x), then by status(x)");
@@ -135,11 +145,11 @@ class ProcessorScaleTest {
 
     private static int supertypeQueries(Map<TypeName, String> sources) {
         scans(sources);
-        return CountingProcessor.SUPERTYPE_QUERIES.getOrDefault(new RenderedType(H0.value()), 0);
+        return CountingProcessor.SUPERTYPE_QUERIES.getOrDefault(new RenderedType(Part.HOST.of(0).value()), 0);
     }
 
     private static int listings(Map<TypeName, String> sources) {
-        return listings(sources, H0);
+        return listings(sources, Part.HOST.of(0));
     }
 
     private static int listings(Map<TypeName, String> sources, TypeName type) {
@@ -176,8 +186,8 @@ class ProcessorScaleTest {
         TypeName ids = Part.TRANSITION.of(i);
         sources.put(states, EnumSources.numbered(states, 'S', STATES));
         sources.put(ids, EnumSources.numbered(ids, 'T', transitions));
-        sources.put(new TypeName("scale.E" + i), entity(i));
-        sources.put(new TypeName("scale.H" + i), host(i, transitions));
+        sources.put(Part.ENTITY.of(i), entity(i));
+        sources.put(Part.HOST.of(i), host(i, transitions));
         sources.put(Part.FACADE.of(i), facade(i, transitions));
     }
 
