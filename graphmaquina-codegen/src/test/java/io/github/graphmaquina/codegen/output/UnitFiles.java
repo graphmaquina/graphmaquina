@@ -21,8 +21,7 @@ final class UnitFiles {
     static final RelativePath CARRIER_CLASS =
             new RelativePath("io/github/graphmaquina/generated/bootstrap/GraphCompilation0123456789abcdef.class");
 
-    /** The files of {@link Fx#DOCS_GRAPH}, and of the one class it nests in these fixtures. */
-    static final RelativePath DOCS_GRAPH_SOURCE = new RelativePath("fx/DocsGraph.java");
+    /** The class files of {@link Fx#DOCS_GRAPH}, and of the one class it nests in these fixtures. */
     static final RelativePath DOCS_GRAPH_CLASS = new RelativePath("fx/DocsGraph.class");
     static final RelativePath TRANSITION_CLASS = new RelativePath("fx/DocsGraph$Transition.class");
 

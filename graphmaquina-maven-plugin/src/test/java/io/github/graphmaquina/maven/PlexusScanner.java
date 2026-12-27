@@ -31,10 +31,10 @@ import java.util.TreeSet;
 final class PlexusScanner {
 
     /** {@code SelectorUtils.REGEX_HANDLER_PREFIX}. */
-    private static final String REGEX_HANDLER_PREFIX = "%regex[";
+    static final String REGEX_HANDLER_PREFIX = "%regex[";
 
     /** {@code SelectorUtils.ANT_HANDLER_PREFIX}. */
-    private static final String ANT_HANDLER_PREFIX = "%ant[";
+    static final String ANT_HANDLER_PREFIX = "%ant[";
 
     /** {@code SelectorUtils.PATTERN_HANDLER_SUFFIX}. */
     private static final String PATTERN_HANDLER_SUFFIX = "]";

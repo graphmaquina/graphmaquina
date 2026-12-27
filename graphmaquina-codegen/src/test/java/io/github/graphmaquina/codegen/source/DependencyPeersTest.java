@@ -58,9 +58,9 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class DependencyPeersTest {
 
-    private static final PackageName PAY = new PackageName("pay");
-    /** The machine of the producer, its entity and its enums. */
+    /** The machine of the producer, its package, its entity and its enums. */
     private static final TypeName PAYMENTS = new TypeName("pay.Payments");
+    private static final PackageName PAY = PAYMENTS.topLevelPackage();
     private static final TypeName PAYMENT = new TypeName("pay.Payment");
     private static final TypeName PAYMENT_STATUS = new TypeName("pay.PaymentStatus");
     private static final TypeName PAYMENT_TRANSITION = new TypeName("pay.PaymentTransition");

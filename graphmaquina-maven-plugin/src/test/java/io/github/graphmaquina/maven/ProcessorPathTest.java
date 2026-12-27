@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ProcessorPathTest {
 
     /** The class file every path here looks for. */
-    private static final ResourceName FILE = new ResourceName("p/Probe.class");
+    static final ResourceName FILE = new ResourceName("p/Probe.class");
 
     /** The class file of a jar that does not hold {@link #FILE}. */
     private static final ResourceName OTHER = new ResourceName("q/Other.class");

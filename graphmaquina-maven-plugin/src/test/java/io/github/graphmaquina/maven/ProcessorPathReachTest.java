@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ProcessorPathReachTest {
 
-    private static final ResourceName FILE = new ResourceName("p/Probe.class");
     private static final String PROBE = """
             package p;
             @javax.annotation.processing.SupportedAnnotationTypes("*")
@@ -80,7 +79,7 @@ class ProcessorPathReachTest {
         String output = run("-d", directory.resolve("out").toString(), "-processorpath", entry.toString(),
                 "-processor", "p.Probe", source.toString());
         assertTrue(output.contains("probe ran"), "javac itself did not run the processor: " + output);
-        assertTrue(ProcessorPath.reaches(List.of(entry), FILE, Runtime.version().feature()),
+        assertTrue(ProcessorPath.reaches(List.of(entry), ProcessorPathTest.FILE, Runtime.version().feature()),
                 "javac runs the processor from " + entry + ", and the plugin says the path does not reach it");
     }
 
@@ -97,8 +96,8 @@ class ProcessorPathReachTest {
     private Path processorJar(Path name) throws IOException {
         Path jar = directory.resolve(name);
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar), manifest())) {
-            out.putNextEntry(new JarEntry(FILE.value()));
-            out.write(Files.readAllBytes(directory.resolve("classes").resolve(FILE.value())));
+            out.putNextEntry(new JarEntry(ProcessorPathTest.FILE.value()));
+            out.write(Files.readAllBytes(directory.resolve("classes").resolve(ProcessorPathTest.FILE.value())));
             out.closeEntry();
         }
         return jar;

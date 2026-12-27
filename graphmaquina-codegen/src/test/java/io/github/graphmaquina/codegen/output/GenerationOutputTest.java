@@ -137,7 +137,7 @@ class GenerationOutputTest {
         assertEquals(List.of(), manifest.dependencies());
         assertEquals(OutputFile.PROCESSOR_INVENTORY.in(Folder.WORK.in(directory)).toAbsolutePath(),
                 manifest.processorInventory());
-        assertTrue(manifest.ownedSources().contains(UnitFiles.DOCS_GRAPH_SOURCE),
+        assertTrue(manifest.ownedSources().contains(Fx.DOCS_GRAPH_SOURCE),
                 manifest.ownedSources().toString());
         assertTrue(manifest.ownedSources().stream().anyMatch(owned ->
                 owned.value().startsWith("io/github/graphmaquina/generated/bootstrap/GraphCompilation")),

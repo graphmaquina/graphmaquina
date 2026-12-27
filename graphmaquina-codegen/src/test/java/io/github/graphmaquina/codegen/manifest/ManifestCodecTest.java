@@ -68,7 +68,6 @@ class ManifestCodecTest {
     private static final TransitionName SHIP = new TransitionName("SHIP");
     /** Where a manifest says the processor leaves its inventory, in the tests that do not read it there. */
     private static final Path INVENTORY = OutputFile.PROCESSOR_INVENTORY.in(Path.of(""));
-    private static final RelativePath DOCS_GRAPH_SOURCE = new RelativePath("fx/DocsGraph.java");
     private static final RelativePath VALID_SOURCE = new RelativePath("fx/Valid.java");
     /** What the parameters of a test write for the NUL character, which a report of the tests cannot hold. */
     private static final String NUL = "a NUL character";
@@ -105,7 +104,7 @@ class ManifestCodecTest {
         Path compile = compileFile();
         ManifestCodec.writeCompile(compile, new CompileManifest(2, TOOL, index(DEMO),
             List.of(index(PEER)), INVENTORY,
-            List.of(DOCS_GRAPH_SOURCE)));
+            List.of(Fx.DOCS_GRAPH_SOURCE)));
         Path owned = OutputFile.OWNED_OUTPUTS.in(directory);
         ManifestCodec.writeOwned(owned, new OwnedOutputs(2, List.of(new RelativePath("fx/Docs_.java")),
             List.of(new RelativePath("fx/Docs_.class")),
@@ -597,7 +596,7 @@ class ManifestCodecTest {
     @Test
     void refusesToWriteAnOwnedSourceThatIsNoJavaSource() {
         Path file = directory.resolve("manifest.json");
-        CompileManifest manifest = manifest(INVENTORY, List.of(DOCS_GRAPH_SOURCE,
+        CompileManifest manifest = manifest(INVENTORY, List.of(Fx.DOCS_GRAPH_SOURCE,
             new RelativePath("fx/notes.txt")));
 
         CodegenException failure =

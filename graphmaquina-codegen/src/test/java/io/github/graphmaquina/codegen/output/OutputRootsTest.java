@@ -64,7 +64,7 @@ class OutputRootsTest {
         ManifestCodec.writeCompile(OutputFile.ANNOTATION_MANIFEST.in(request.workDirectory()),
                 new CompileManifest(2, ToolVersion.current(), local, List.of(),
                 OutputFile.PROCESSOR_INVENTORY.in(request.workDirectory()),
-                List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE)));
+                List.of(UnitFiles.CARRIER_SOURCE, Fx.DOCS_GRAPH_SOURCE)));
     }
 
     /**
@@ -94,15 +94,15 @@ class OutputRootsTest {
     /** A hard link is another name of the same file, so one to a source of the generation is that source and stays. */
     @Test
     void keepsAHardLinkToASourceOfTheGeneration() throws IOException {
-        Path generated = UnitFiles.DOCS_GRAPH_SOURCE.under(request.sourcesOutput());
+        Path generated = Fx.DOCS_GRAPH_SOURCE.under(request.sourcesOutput());
         Files.createDirectory(generated.getParent());
         Files.writeString(generated, GENERATED);
-        Path linked = UnitFiles.DOCS_GRAPH_SOURCE.under(request.processorSourcesOutput());
+        Path linked = Fx.DOCS_GRAPH_SOURCE.under(request.processorSourcesOutput());
         Files.createDirectory(linked.getParent());
         Path link = Files.createLink(linked, generated);
         Path stale = Files.writeString(UnitFiles.COMPANION_SOURCE.under(request.processorSourcesOutput()),
                 companion(Fx.DOCS_COMPANION));
-        sealSources(UnitFiles.DOCS_GRAPH_SOURCE, UnitFiles.COMPANION_SOURCE);
+        sealSources(Fx.DOCS_GRAPH_SOURCE, UnitFiles.COMPANION_SOURCE);
 
         CompilationOutputs.prepare(request);
 

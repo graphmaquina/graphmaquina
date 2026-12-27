@@ -65,7 +65,6 @@ class ExportDeclarationsTest {
     /** A class whose member types are named like markers. */
     private static final TypeName LIB = new TypeName("fx.Lib");
 
-    private static final MemberName STATUS = new MemberName("status");
     private static final MemberName GET_STATUS = new MemberName("getStatus");
 
     private static final SourcePath BASE_ACTIONS_PATH = new SourcePath("fx/BaseActions.java");
@@ -374,14 +373,14 @@ class ExportDeclarationsTest {
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
         SymbolDescriptor status = symbols.get(0);
         assertEquals(Fx.ORDER, status.host());
-        assertEquals(STATUS, status.member());
+        assertEquals(Fx.STATUS_PROPERTY, status.member());
         assertEquals(Set.of(SymbolKind.PROPERTY), status.kinds());
         assertEquals(List.of(), status.candidates());
 
         PropertyDescriptor property = status.property().orElseThrow();
         assertEquals(Fx.ORDER, property.declaringType());
-        assertEquals(STATUS, property.logicalName());
-        assertEquals(STATUS, property.declarationName());
+        assertEquals(Fx.STATUS_PROPERTY, property.logicalName());
+        assertEquals(Fx.STATUS_PROPERTY, property.declarationName());
         assertFalse(property.directGetter());
         assertEquals(new SourcePath("fx/Order.java"), property.origin().path());
         assertEquals(4L, property.origin().line());
@@ -489,7 +488,7 @@ class ExportDeclarationsTest {
                 symbols.stream().map(SymbolDescriptor::qualifiedName).toList());
         assertEquals(new PropertyDescriptor(Fx.ORDER, GET_STATUS, GET_STATUS, false, symbols.get(0).origin()),
                 symbols.get(0).property().orElseThrow());
-        assertEquals(new PropertyDescriptor(Fx.ORDER, STATUS, GET_STATUS, true, symbols.get(1).origin()),
+        assertEquals(new PropertyDescriptor(Fx.ORDER, Fx.STATUS_PROPERTY, GET_STATUS, true, symbols.get(1).origin()),
                 symbols.get(1).property().orElseThrow());
         assertEquals(4L, symbols.get(0).origin().line());
         assertEquals(6L, symbols.get(1).origin().line());

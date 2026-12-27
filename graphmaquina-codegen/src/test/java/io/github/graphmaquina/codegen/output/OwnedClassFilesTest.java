@@ -41,7 +41,7 @@ import org.junit.jupiter.api.io.TempDir;
 class OwnedClassFilesTest {
 
     /** The class of the unit {@link Fx#DOCS}. */
-    private static final BinaryName UNIT = new BinaryName("fx.Docs");
+    private static final BinaryName UNIT = new BinaryName(Fx.DOCS.value());
 
     @TempDir
     Path directory;

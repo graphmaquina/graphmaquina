@@ -2,7 +2,9 @@ package io.github.graphmaquina.codegen.fixture;
 
 import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
@@ -28,6 +30,9 @@ public final class Fx {
 
     /** The version of the tool in the manifests a test makes up, which is not the version of the tool under test. */
     public static final ToolVersion TOOL = new ToolVersion("2.0.0-test");
+
+    /** The property under which an entity holds its state. */
+    public static final MemberName STATUS_PROPERTY = new MemberName("status");
 
     /** The entity of the machine {@link #ORDERS}. */
     public static final TypeName ORDER = new TypeName("fx.Order");
@@ -56,6 +61,8 @@ public final class Fx {
 
     /** The vocabulary generated for {@link #DOCS}, and the annotations it declares. */
     public static final TypeName DOCS_GRAPH = new TypeName("fx.DocsGraph");
+    /** The source of {@link #DOCS_GRAPH} below the root it is generated in. */
+    public static final RelativePath DOCS_GRAPH_SOURCE = new RelativePath("fx/DocsGraph.java");
     public static final TypeName DEFINITION = new TypeName("fx.DocsGraph.Definition");
     public static final TypeName STATE_POLICY = new TypeName("fx.DocsGraph.StatePolicy");
     public static final TypeName STATE_POLICIES = new TypeName("fx.DocsGraph.StatePolicies");
