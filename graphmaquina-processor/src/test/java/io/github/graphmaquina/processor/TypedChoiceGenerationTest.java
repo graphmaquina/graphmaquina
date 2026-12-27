@@ -197,14 +197,14 @@ class TypedChoiceGenerationTest {
         sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, REJECTED, FAILED }\n");
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { PUBLISH, REJECT, APPROVE, FAIL }\n");
-        sources.put(FxTypes.UNAVAILABLE, "package fx;\n"
+        sources.put(FxTypes.UNAVAILABLE, Fixtures.PACKAGE
                 + "public record Unavailable() implements io.github.graphmaquina.api.FailureKind { }\n");
         String docs = Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
                 ", recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = FAIL)");
         sources.put(FxTypes.DOCS, docs
                 .replace("terminals = {PUBLISHED, REJECTED}", "terminals = {PUBLISHED, REJECTED, FAILED}")
-                .replace("public interface Docs",
-                        "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\npublic interface Docs"));
+                .replace(FacadeTexts.DECLARATION,
+                        "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\n" + FacadeTexts.DECLARATION));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

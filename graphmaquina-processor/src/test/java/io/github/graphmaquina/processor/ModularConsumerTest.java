@@ -25,7 +25,8 @@ class ModularConsumerTest {
      */
     @Test
     void anEnumOfTheClassPathIsFoundThoughTheModuleHasAPackageOfItsName() throws IOException {
-        Path jar = PublishedJars.publish(producer(), directory.resolve("producer.jar"), UnaryOperator.identity());
+        Path jar = PublishedJars.publish(producer(), directory.resolve(PublishedJars.PRODUCER),
+                UnaryOperator.identity());
         Map<TypeName, String> consumer = TypedFixtures.minimal();
         consumer.put(new TypeName("module-info"), "module consumer { requires java.compiler; }\n");
         consumer.put(new TypeName("shop.Own"), "package shop;\npublic final class Own { }\n");

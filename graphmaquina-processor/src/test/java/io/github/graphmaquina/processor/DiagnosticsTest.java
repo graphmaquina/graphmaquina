@@ -17,9 +17,7 @@ import org.junit.jupiter.api.Test;
 /** What the processor learns from its diagnostics: how many errors it reported, and where a value is written. */
 class DiagnosticsTest {
 
-    private static final TypeName MARKED_NAME = new TypeName("fx.Marked");
-
-    private static final Map<TypeName, String> MARKED = Map.of(MARKED_NAME,
+    private static final Map<TypeName, String> MARKED = Map.of(FxTypes.MARKED,
             "package fx;\n@SuppressWarnings(\"unused\")\npublic final class Marked { }\n");
 
     /** What a check reads to know whether anything was reported counts every error, anchored or not. */
@@ -58,10 +56,10 @@ class DiagnosticsTest {
         }));
 
         assertEquals(List.of(OptionalLong.empty(), OptionalLong.empty(),
-                OptionalLong.of(MARKED.get(MARKED_NAME).indexOf("\"unused\""))), starts, result.describe());
+                OptionalLong.of(MARKED.get(FxTypes.MARKED).indexOf("\"unused\""))), starts, result.describe());
     }
 
     private static TypeElement marked(ProcessingEnvironment environment) {
-        return environment.getElementUtils().getTypeElement(MARKED_NAME.value());
+        return environment.getElementUtils().getTypeElement(FxTypes.MARKED.value());
     }
 }

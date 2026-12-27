@@ -42,6 +42,18 @@ final class RecoveryFixtures {
                 Outcome<Ticket, TicketState, TicketChange> publish(Ticket ticket);
             """;
 
+    /** A type no recovery may list in {@code failsOn}, as the class literal that names it. */
+    static final String FORBIDDEN_TYPE = "RuntimeException.class";
+
+    /** An operation that publishes with a rule over {@link #FORBIDDEN_TYPE}. */
+    static final String FORBIDDEN_RULE = """
+            @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
+                action = TicketActionsRefs.Publish.class,
+                recoveries = @TicketsGraph.Recovery(kind = PublicationFailures.Unavailable.class,
+                    transition = SCHEDULE_RETRY, failsOn = RuntimeException.class))
+            Outcome<Ticket, TicketState, TicketChange> publish(Ticket ticket);
+            """;
+
     /** The facade up to the declaration of {@code publish}. */
     private static final String HEADER = """
             package fx;

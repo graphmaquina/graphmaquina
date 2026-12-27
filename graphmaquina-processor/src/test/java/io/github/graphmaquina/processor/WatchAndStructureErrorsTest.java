@@ -78,10 +78,7 @@ class WatchAndStructureErrorsTest {
     @Test
     void structuralCodesComeOutOfJavac() {
         Compilation.Result unreachable = Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
-                Fixtures.DOCS_BODY.replace("""
-                            @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                            Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                        """, "")));
+                Fixtures.DOCS_BODY.replace(MachineTransitionErrorsTest.SUBMIT, "")));
         assertTrue(unreachable.hasError(DiagnosticCode.SG203), unreachable.describe());
         assertEquals(Fixtures.HEADER_LINE, unreachable.lineOf(DiagnosticCode.SG203), unreachable.describe());
 

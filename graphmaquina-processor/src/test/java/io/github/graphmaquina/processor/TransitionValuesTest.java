@@ -101,7 +101,7 @@ class TransitionValuesTest {
     @Test
     void reportsTheWrongValuesOfEdgesAtEachValueInTheOrderTheyAreRead() {
         Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER
-                .replace("@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)",
+                .replace(FacadeTexts.RETURN_EDGE,
                         "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT,\n"
                         + "    timeout = {@Timeout(seconds = 1), @Timeout(seconds = 2)})"), WRONG_VALUES);
         sources.put(new TypeName("fx.Busy"),

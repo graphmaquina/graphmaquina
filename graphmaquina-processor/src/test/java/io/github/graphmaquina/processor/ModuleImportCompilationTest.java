@@ -115,7 +115,7 @@ class ModuleImportCompilationTest {
     /** The enums, then the constants above, each under its qualified name. */
     private static Map<TypeName, String> sources() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED }\n");
+        sources.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
         sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN }\n");
         sources.put(FxTypes.DOC, DOC);
         sources.put(FxTypes.DOC_ACTIONS, ACTIONS);

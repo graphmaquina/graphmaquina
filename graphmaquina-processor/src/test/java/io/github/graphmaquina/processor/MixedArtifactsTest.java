@@ -145,7 +145,7 @@ class MixedArtifactsTest {
             throws IOException {
         Path jar = producer();
         replace(jar, FxTypes.DOCS, anotherBuild(Map.of(), (String facade) ->
-                facade.replace("DocActionsRefs.Publish.class", action)));
+                facade.replace(FacadeTexts.PUBLISH_MARKER, action)));
 
         Compilation.Result result = Compilation.compileTyped(SHELF, List.of(jar));
 
@@ -196,7 +196,7 @@ class MixedArtifactsTest {
 
     /** The producer, packaged as its build publishes it. */
     private Path producer() throws IOException {
-        return PublishedJars.publish(TypedFixtures.minimal(), directory.resolve("producer.jar"),
+        return PublishedJars.publish(TypedFixtures.minimal(), directory.resolve(PublishedJars.PRODUCER),
                 UnaryOperator.identity());
     }
 

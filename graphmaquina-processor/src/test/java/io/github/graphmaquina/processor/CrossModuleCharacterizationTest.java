@@ -35,8 +35,6 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class CrossModuleCharacterizationTest {
 
-    private static final TypeName PAYMENTS = new TypeName("pay.Payments");
-    private static final TypeName PAYMENT_STATUS = new TypeName("pay.PaymentStatus");
 
     private static final TypeName SCENARIO = new TypeName("book.Scenario");
 
@@ -198,13 +196,13 @@ class CrossModuleCharacterizationTest {
      */
     @Test
     void aStateEnumAJarOffTheClasspathHoldsIsReportedAsMissing() throws Exception {
-        assertMissingEnum(Tree.PRODUCER.sources(), PAYMENT_STATUS, "the state enum pay.PaymentStatus");
+        assertMissingEnum(Tree.PRODUCER.sources(), PayTypes.PAYMENT_STATUS, "the state enum pay.PaymentStatus");
     }
 
     /** So is a transition enum another jar holds. */
     @Test
     void aTransitionEnumAJarOffTheClasspathHoldsIsReportedAsMissing() throws Exception {
-        assertMissingEnum(Tree.PRODUCER.sources(), new TypeName("pay.PaymentTransition"),
+        assertMissingEnum(Tree.PRODUCER.sources(), PayTypes.PAYMENT_TRANSITION,
                 "the transition enum pay.PaymentTransition");
     }
 
@@ -213,13 +211,13 @@ class CrossModuleCharacterizationTest {
     void anEnumPassedThroughASupertypeIsReportedAsMissing() throws Exception {
         Map<TypeName, String> producer = new LinkedHashMap<>(Tree.PRODUCER.sources());
         String supertype = "extends Machine<Payment, PaymentStatus, PaymentTransition>";
-        assertTrue(producer.get(PAYMENTS).contains(supertype));
+        assertTrue(producer.get(PayTypes.PAYMENTS).contains(supertype));
         producer.put(new TypeName("pay.Base"), "package pay;\nimport io.github.graphmaquina.api.Machine;\n"
                 + "public interface Base<E, S extends Enum<S>, T extends Enum<T>> extends Machine<E, S, T> {}\n");
-        producer.put(PAYMENTS, producer.get(PAYMENTS).replace(supertype,
+        producer.put(PayTypes.PAYMENTS, producer.get(PayTypes.PAYMENTS).replace(supertype,
                 "extends Base<Payment, PaymentStatus, PaymentTransition>"));
 
-        assertMissingEnum(producer, PAYMENT_STATUS, "the state enum pay.PaymentStatus");
+        assertMissingEnum(producer, PayTypes.PAYMENT_STATUS, "the state enum pay.PaymentStatus");
     }
 
     /** A peer literal that names no class is a different refusal from a peer that names a machine of a jar. */

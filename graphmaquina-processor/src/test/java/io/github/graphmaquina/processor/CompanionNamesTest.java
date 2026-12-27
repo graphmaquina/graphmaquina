@@ -104,7 +104,7 @@ class CompanionNamesTest {
                     public String seen() { return seen; }
                 }
                 """);
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("DocActionsRefs.Publish.class",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_MARKER,
                 "other.DocsRuntimeRefs.Publish.class"));
         sources.put(FxTypes.CONSUMER, CONSUMER.formatted(HOST_NAMED_DOCS_RUNTIME,
                 HOST_NAMED_DOCS_RUNTIME, ""));

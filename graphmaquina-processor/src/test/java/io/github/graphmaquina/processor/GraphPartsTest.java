@@ -106,8 +106,8 @@ class GraphPartsTest {
             edges.append("@DocsGraph.Transition(id = T").append(index).append(", from = DRAFT, to = PUBLISHED)\n");
         }
         sources.put(FxTypes.DOC_TRANSITION, sources.get(FxTypes.DOC_TRANSITION).replace(" }", identifiers + " }"));
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("public interface Docs", edges
-                + "public interface Docs"));
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.DECLARATION, edges
+                + FacadeTexts.DECLARATION));
         return sources;
     }
 

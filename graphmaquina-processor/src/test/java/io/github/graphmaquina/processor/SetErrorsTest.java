@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
  */
 class SetErrorsTest {
 
-    private static final TypeName HOLDER = new TypeName("fx.Holder");
     private static final TypeName DESK_RUNTIME = new TypeName("fx.DeskRuntime");
 
     /** The two accessors of the shared set, and one that holds the pages under the name of a companion's method. */
@@ -52,7 +51,7 @@ class SetErrorsTest {
     void sg502NestedSetIsRejectedAndGeneratesNothing() {
         Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY);
-        sources.put(HOLDER, """
+        sources.put(FxTypes.HOLDER, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -75,8 +74,8 @@ class SetErrorsTest {
         String set = "@io.github.graphmaquina.annotation.StateGraphs public interface Library";
 
         Compilation.Result noMachines = Compilation.compileTyped(Map.of(FxTypes.LIBRARY,
-                "package fx;\n" + set + " { }\n"));
-        Compilation.Result nested = Compilation.compileTyped(Map.of(HOLDER,
+                Fixtures.PACKAGE + set + " { }\n"));
+        Compilation.Result nested = Compilation.compileTyped(Map.of(FxTypes.HOLDER,
                 "package fx;\npublic final class Holder {\n    " + set
                         + " extends io.github.graphmaquina.api.Machines { }\n}\n"));
 

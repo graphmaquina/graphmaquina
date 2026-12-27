@@ -27,6 +27,12 @@ final class Fixtures {
     /** The one transition between {@link #TWO_DOC_STATES}. */
     static final String ONE_DOC_TRANSITION = "package fx;\npublic enum DocTransition { PUBLISH }\n";
 
+    /** The first line of a source of the package {@code fx}. */
+    static final String PACKAGE = "package fx;\n";
+
+    /** The states of a document that is reviewed and published. */
+    static final String THREE_DOC_STATES = "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED }\n";
+
     /** The states of a document that is reviewed, published and then retired. */
     static final String DOC_STATES_WITH_RETIRED = """
             package fx;
@@ -215,7 +221,7 @@ final class Fixtures {
     static final String ASYNC_ARCHIVE = "action = DocActionsRefs.ArchiveAsync.class, timeout = @Timeout(seconds = 2)";
 
     /** What {@link #DOCS_BODY} spells to publish, so a test can bind the operation to another host. */
-    static final String PUBLISH_BINDING = "action = DocActionsRefs.Publish.class,\n"
+    static final String PUBLISH_BINDING = FacadeTexts.PUBLISH_ACTION + ",\n"
             + "            guards = DocActionsRefs.Approved.class, onFailure = RETURN,"
             + " afterCommit = DocActionsRefs.Notify.class";
 
@@ -278,7 +284,7 @@ final class Fixtures {
     /** A Docs interface with the given type-level annotations and member declarations. */
     static String docs(String typeAnnotations, String members) {
         return DOCS_IMPORTS + typeAnnotations
-                + "public interface Docs extends Machine<Doc, DocStatus, DocTransition> {\n" + members + "}\n";
+                + FacadeTexts.OPENING + members + "}\n";
     }
 
     /** The domain plus a Docs interface. */
@@ -312,8 +318,7 @@ final class Fixtures {
      * action {@code publish} of its edge.
      */
     static String withPublishElements(String docs, String elements) {
-        return docs.replace("action = DocActionsRefs.Publish.class)",
-                "action = DocActionsRefs.Publish.class" + elements + ")");
+        return docs.replace(FacadeTexts.PUBLISH_ACTION + ")", FacadeTexts.PUBLISH_ACTION + elements + ")");
     }
 
     /** The shop domain, whose orders are paid with {@link #SHOP_CHARGE}. */

@@ -169,7 +169,7 @@ class TypedCheckGenerationTest {
 
     @Test
     void generatedCheckDelegatesToEligibility() {
-        Compilation.Result result = Compilation.compileTyped(withCheck("Doc doc"));
+        Compilation.Result result = Compilation.compileTyped(withCheck(FacadeTexts.Parameters.ENTITY.toString()));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -264,7 +264,7 @@ class TypedCheckGenerationTest {
      */
     @Test
     void aValidCheckCompilesAndIsNoOperation() {
-        Compilation.Result result = Compilation.compileTyped(withCheck("Doc doc"));
+        Compilation.Result result = Compilation.compileTyped(withCheck(FacadeTexts.Parameters.ENTITY.toString()));
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of(), result.errors(), result.describe());
@@ -354,7 +354,7 @@ class TypedCheckGenerationTest {
     private static Map<TypeName, String> verdicts() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.VERDICT, "package external; public record Verdict(boolean accepted) { }");
-        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED }\n");
+        sources.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
         sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { SUBMIT, APPROVE, PUBLISH }\n");
         sources.put(FxTypes.DOC_ACTIONS, VERDICT_HOST);
         sources.put(FxTypes.DOCS, VERDICT_DOCS);

@@ -20,7 +20,7 @@ final class DefaultHookFixtures {
         OMITTED(""),
         EMPTY(", afterCommit = {}"),
         PERSIST(", afterCommit = RecorderRefs.Persist.class"),
-        NOTIFIED(", afterCommit = DocActionsRefs.Notified.class"),
+        NOTIFIED(FacadeTexts.NOTIFIED_HOOK),
         PERSIST_TWICE(", afterCommit = {RecorderRefs.Persist.class, RecorderRefs.Persist.class}"),
 
         /** A class that is no generated symbol, which the test adds to the sources. */
@@ -36,9 +36,9 @@ final class DefaultHookFixtures {
 
         NONE(""),
         EMPTY_HOOK(", afterCommit = {}"),
-        NOTIFIED(", afterCommit = DocActionsRefs.Notified.class"),
+        NOTIFIED(FacadeTexts.NOTIFIED_HOOK),
         NOTIFIED_TWICE(", afterCommit = {DocActionsRefs.Notified.class, DocActionsRefs.Notified.class}"),
-        NOTIFIED_AND_FAILURE_ROUTE(", afterCommit = DocActionsRefs.Notified.class, onFailure = RETURN"),
+        NOTIFIED_AND_FAILURE_ROUTE(FacadeTexts.NOTIFIED_HOOK + ", onFailure = RETURN"),
         GUARD(", guards = DocActionsRefs.Approved.class"),
 
         /** Two guards of one member name, the second of a host the test adds to the sources. */

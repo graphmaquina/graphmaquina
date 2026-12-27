@@ -47,7 +47,7 @@ class TypedCardinalityTest {
                 none.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(HEADER,
-                publish(", afterCommit = DocActionsRefs.Notified.class")));
+                publish(FacadeTexts.NOTIFIED_HOOK)));
         assertTrue(one.success(), one.describe());
         assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(".afterCommit(\"notified\""),
                 one.generated(FxTypes.DOCS_RUNTIME));

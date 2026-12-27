@@ -103,7 +103,7 @@ class DeclaredCheckedExceptionTest {
         PUBLISH_OF_FAILURE(", action = FailureRefs.Publish.class"),
         APPROVED(", guards = DocActionsRefs.Approved.class"),
         REVIEWED(", guards = DocActionsRefs.Reviewed.class"),
-        NOTIFIED(", afterCommit = DocActionsRefs.Notified.class"),
+        NOTIFIED(FacadeTexts.NOTIFIED_HOOK),
         RECORDED(", afterCommit = DocActionsRefs.Recorded.class");
 
         private final String elements;

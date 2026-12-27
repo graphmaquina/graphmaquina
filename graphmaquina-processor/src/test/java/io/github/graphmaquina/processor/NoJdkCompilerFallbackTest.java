@@ -36,14 +36,6 @@ import org.junit.jupiter.api.Test;
  */
 class NoJdkCompilerFallbackTest {
 
-    private static final String FORBIDDEN_RULE = """
-            @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
-                action = TicketActionsRefs.Publish.class,
-                recoveries = @TicketsGraph.Recovery(kind = PublicationFailures.Unavailable.class,
-                    transition = SCHEDULE_RETRY, failsOn = RuntimeException.class))
-            Outcome<Ticket, TicketState, TicketChange> publish(Ticket ticket);
-            """;
-
     /** Loads everything but the platform from the test classpath first, and refuses every com.sun.source class. */
     private static final class RefusingLoader extends URLClassLoader {
 
@@ -94,11 +86,11 @@ class NoJdkCompilerFallbackTest {
     @Test
     void theProcessorWorksWhenComSunSourceCannotBeLoaded() throws Exception {
         try (RefusingLoader loader = loader()) {
-            Map<TypeName, String> forbidden = RecoveryFixtures.sources(FORBIDDEN_RULE);
+            Map<TypeName, String> forbidden = RecoveryFixtures.sources(RecoveryFixtures.FORBIDDEN_RULE);
             Compilation.Prepared prepared = Compilation.prepare(forbidden);
             DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
             assertFalse(run(prepared, loader, diagnostics), diagnostics.getDiagnostics().toString());
-            String literal = "RuntimeException.class";
+            String literal = RecoveryFixtures.FORBIDDEN_TYPE;
             long start = forbidden.get(FxTypes.TICKETS).indexOf(literal);
             List<Diagnostic<? extends JavaFileObject>> sg302 = diagnostics.getDiagnostics().stream()
                     .filter((Diagnostic<? extends JavaFileObject> candidate) ->

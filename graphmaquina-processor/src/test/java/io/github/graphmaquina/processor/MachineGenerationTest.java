@@ -166,7 +166,7 @@ class MachineGenerationTest {
             assertTrue(result.success(), input + "\n" + result.describe());
         }
         Map<TypeName, String> inner = new LinkedHashMap<>();
-        inner.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED }\n");
+        inner.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
         inner.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH }\n");
         inner.put(new TypeName("fx.Store"), """
                 package fx;

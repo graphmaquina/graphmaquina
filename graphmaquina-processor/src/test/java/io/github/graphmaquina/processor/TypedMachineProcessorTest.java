@@ -15,14 +15,6 @@ import org.junit.jupiter.api.Test;
  */
 class TypedMachineProcessorTest {
 
-    /** The header of the fixture every negative case varies: three states, two policies, one terminal. */
-    private static final String HEADER = """
-            @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
-                state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
-            """;
-
     /** The operations of that fixture: a move into the review and the action that publishes it. */
     private static final String OPERATIONS = """
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
@@ -53,7 +45,7 @@ class TypedMachineProcessorTest {
 
     @Test
     void reportsMoreThanOneFailureTargetAsInvalidCardinality() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
@@ -69,7 +61,7 @@ class TypedMachineProcessorTest {
     @Test
     void leavesAStateOfAnotherMachineToJavac() {
         Map<TypeName, String> sources = TypedFixtures.graph(
-                HEADER.replace("initial = DRAFT", "initial = PageStatus.OPEN"), OPERATIONS);
+                TypedFixtures.REVIEW_HEADER.replace("initial = DRAFT", "initial = PageStatus.OPEN"), OPERATIONS);
         sources.put(FxTypes.PAGE_STATUS, Fixtures.PAGE_STATUS);
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -83,7 +75,7 @@ class TypedMachineProcessorTest {
 
     @Test
     void refusesTheVocabularyOfAnotherMachine() {
-        Map<TypeName, String> sources = TypedFixtures.graph(HEADER
+        Map<TypeName, String> sources = TypedFixtures.graph(TypedFixtures.REVIEW_HEADER
                 + "@DraftsGraph.StatePolicy(state = PUBLISHED, otherwise = \"borrowed from another machine\")\n",
                 OPERATIONS);
         sources.put(new TypeName("fx.Drafts"), """
@@ -119,7 +111,7 @@ class TypedMachineProcessorTest {
      */
     @Test
     void leavesATransitionWithoutItsIdentifierToJavac() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(from = REVIEW, to = PUBLISHED, action = DocActionsRefs.Publish.class)
@@ -150,7 +142,7 @@ class TypedMachineProcessorTest {
 
     @Test
     void keepsTheOriginalNamesOfTheMembersItCalls() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
@@ -167,7 +159,7 @@ class TypedMachineProcessorTest {
 
     @Test
     void reportsAGuardAskedTwice() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
@@ -182,7 +174,7 @@ class TypedMachineProcessorTest {
 
     @Test
     void keepsTheFailsOnRestrictions() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
@@ -210,7 +202,7 @@ class TypedMachineProcessorTest {
     @Test
     void reportsABlankReason() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
-                HEADER.replace("\"a review is published\"", "\"\""), OPERATIONS));
+                TypedFixtures.REVIEW_HEADER.replace("\"a review is published\"", "\"\""), OPERATIONS));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG103), result.describe());
@@ -219,7 +211,7 @@ class TypedMachineProcessorTest {
     /** A self-loop is a real edge now; only the cycle it takes part in has to be authorised. */
     @Test
     void reportsAnUnauthorisedSelfLoop() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
                 OPERATIONS.replace("from = REVIEW, to = PUBLISHED", "from = REVIEW, to = REVIEW")));
 
         assertFalse(result.success(), result.describe());
@@ -229,7 +221,8 @@ class TypedMachineProcessorTest {
     @Test
     void reportsATerminalStateThatStillExits() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
-                HEADER.replace(FacadeTexts.ENDS_PUBLISHED, "terminals = {REVIEW, PUBLISHED}"), OPERATIONS));
+                TypedFixtures.REVIEW_HEADER.replace(FacadeTexts.ENDS_PUBLISHED, "terminals = {REVIEW, PUBLISHED}"),
+                OPERATIONS));
 
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG202), result.describe());
@@ -238,7 +231,8 @@ class TypedMachineProcessorTest {
     @Test
     void reportsARejectionOfAnIdentifierThatIsAlsoDeclared() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(
-                HEADER + "@DocsGraph.Reject(from = DRAFT, transition = SUBMIT, reason = \"already a move\")\n",
+                TypedFixtures.REVIEW_HEADER
+                        + "@DocsGraph.Reject(from = DRAFT, transition = SUBMIT, reason = \"already a move\")\n",
                 OPERATIONS));
 
         assertFalse(result.success(), result.describe());
@@ -247,7 +241,7 @@ class TypedMachineProcessorTest {
 
     @Test
     void reportsAnUnreachableState() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \
                 action = DocActionsRefs.Publish.class)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
@@ -259,7 +253,8 @@ class TypedMachineProcessorTest {
 
     @Test
     void reportsAnUndeclaredCycle() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, OPERATIONS + """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
+                OPERATIONS + """
                     @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
                     Outcome<Doc, DocStatus, DocTransition> reject(Doc doc);
                 """));

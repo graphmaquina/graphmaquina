@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.FixtureSources.replaced;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,12 +22,10 @@ import org.junit.jupiter.api.Test;
  */
 class WatchOwnerLookupTest {
 
-    private static final String RESOURCES = "/watch-owner";
-
     /** The ways back to the owner of an item, each as the watch declares it: the fixture has the first. */
     @RequiredArgsConstructor
     private enum Owner {
-        ORDER_OF("ownerLookup = OrderLookupsRefs.OrderOf.class,"),
+        ORDER_OF(FixtureSources.OWNER_LOOKUP),
         HELD_ORDER_OF("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,"),
         NO_ORDER("ownerLookup = OrderLookupsRefs.NoOrder.class,"),
         NULL_ORDER("ownerLookup = OrderLookupsRefs.NullOrder.class,"),
@@ -175,15 +174,10 @@ class WatchOwnerLookupTest {
      * {@code hosts}.
      */
     private static Map<TypeName, String> sources(Owner owner, String hosts) {
-        Map<TypeName, String> sources = FixtureSources.resource(RESOURCES);
+        Map<TypeName, String> sources = FixtureSources.watchOwner();
         sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS), Owner.ORDER_OF.line, owner.line));
         sources.put(ShopTypes.SCENARIO, replaced(sources.get(ShopTypes.SCENARIO), HOSTS, hosts));
         return sources;
     }
 
-    /** {@code text} with {@code target}, which it must contain, replaced by {@code replacement}. */
-    private static String replaced(String text, String target, String replacement) {
-        assertTrue(text.contains(target), () -> "the fixture no longer contains " + target);
-        return text.replace(target, replacement);
-    }
 }

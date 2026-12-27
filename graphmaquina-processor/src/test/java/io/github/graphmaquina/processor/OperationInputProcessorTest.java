@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.lang.reflect.AnnotatedArrayType;
@@ -28,22 +29,22 @@ class OperationInputProcessorTest {
     private static final TypeName NESTED = new TypeName("external.Nested");
 
     /** The payload of every operation whose type of payload is not what its test is about. */
-    private static final String VERDICT = "external.Verdict";
+    private static final RenderedType VERDICT = RenderedType.of(FxTypes.VERDICT);
 
     /** The supported types of payload, each as a facade spells it; a value of a primitive one cannot be null. */
     @RequiredArgsConstructor
     private enum Payload {
         RECORD(VERDICT, false),
-        NESTED_RECORD("external.Types.Nested", false),
-        STRING("String", false),
-        LIST("java.util.List<external.Verdict>", false),
-        WILDCARD_LIST("java.util.List<? extends external.Verdict>", false),
-        ARRAY("external.Verdict[]", false),
-        INT_ARRAY("int[]", false),
-        INT("int", true),
-        BOOLEAN("boolean", true);
+        NESTED_RECORD(new RenderedType("external.Types.Nested"), false),
+        STRING(new RenderedType("String"), false),
+        LIST(new RenderedType("java.util.List<external.Verdict>"), false),
+        WILDCARD_LIST(new RenderedType("java.util.List<? extends external.Verdict>"), false),
+        ARRAY(new RenderedType("external.Verdict[]"), false),
+        INT_ARRAY(new RenderedType("int[]"), false),
+        INT(new RenderedType("int"), true),
+        BOOLEAN(new RenderedType("boolean"), true);
 
-        private final String type;
+        private final RenderedType type;
         private final boolean primitive;
     }
 
@@ -150,8 +151,8 @@ class OperationInputProcessorTest {
     }
 
     /** {@link #source} with an operation whose payload is of the type {@code type}. */
-    private Map<TypeName, String> taking(String type) {
-        return source("publish(Doc doc, " + type + " value)");
+    private Map<TypeName, String> taking(RenderedType type) {
+        return source(FacadeTexts.publishTaking(type));
     }
 
     /**
@@ -229,7 +230,8 @@ class OperationInputProcessorTest {
 
     @Test
     void preservesEnumValuesInInputTypeAnnotations() throws Exception {
-        Map<TypeName, String> src = annotatedSource("@external.Mark(mode = external.Mode.YES) String");
+        Map<TypeName, String> src = annotatedSource(
+                new RenderedType("@external.Mark(mode = external.Mode.YES) String"));
         Compilation.Result result = Compilation.compileTyped(src);
         assertTrue(result.success(), result.describe());
         AnnotatedType parameter = CompanionMembers.publishing(result, String.class).getAnnotatedParameterTypes()[1];
@@ -246,16 +248,16 @@ class OperationInputProcessorTest {
                 "external.Box<@external.Mark(mode=external.Mode.YES) String>.Inner<Integer>",
                 "@external.Mark(mode=external.Mode.YES) int",
                 "@external.Mark(mode=external.Mode.YES) String @external.Mark(mode=external.Mode.NO) []")) {
-            Compilation.Result result = Compilation.compileTyped(annotatedSource(type));
+            Compilation.Result result = Compilation.compileTyped(annotatedSource(new RenderedType(type)));
             assertTrue(result.success(), type + "\n" + result.describe());
         }
     }
 
     @Test
     void preservesArrayAnnotationOrderAndNestedAnnotationValues() throws Exception {
-        Map<TypeName, String> src = annotatedSource("String @external.Mark(mode=external.Mode.YES,"
+        Map<TypeName, String> src = annotatedSource(new RenderedType("String @external.Mark(mode=external.Mode.YES,"
                 + " modes={external.Mode.NO, external.Mode.YES}, nested=@external.Nested(external.Mode.NO),"
-                + " type=int[].class, text=\"mode=YES\") [] @external.Mark(mode=external.Mode.NO) []");
+                + " type=int[].class, text=\"mode=YES\") [] @external.Mark(mode=external.Mode.NO) []"));
         Compilation.Result result = Compilation.compileTyped(src);
         assertTrue(result.success(), result.describe());
         AnnotatedArrayType array = (AnnotatedArrayType) CompanionMembers.publishing(result, String[][].class)
@@ -278,7 +280,7 @@ class OperationInputProcessorTest {
         return mark.getMethod("mode").invoke(annotation).toString();
     }
 
-    private Map<TypeName, String> annotatedSource(String type) {
+    private Map<TypeName, String> annotatedSource(RenderedType type) {
         Map<TypeName, String> src = taking(type);
         src.put(new TypeName("external.Mode"), "package external; public enum Mode { YES, NO }");
         src.put(NESTED, """

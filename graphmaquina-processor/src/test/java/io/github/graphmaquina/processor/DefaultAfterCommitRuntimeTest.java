@@ -140,7 +140,7 @@ class DefaultAfterCommitRuntimeTest {
             }
             """);
         sources.compute(FxTypes.DOCS, (key, text) -> text.replace(
-            "action = DocActionsRefs.Publish.class", "action = DocActionsRefs.Archive.class"));
+            FacadeTexts.PUBLISH_ACTION, "action = DocActionsRefs.Archive.class"));
         sources.put(FxTypes.SCENARIO, """
             package fx;
             import java.time.Duration;
@@ -197,11 +197,11 @@ class DefaultAfterCommitRuntimeTest {
     @Test void explicitSelfLoopCommitsAppliedAndRunsItsOneEffectiveHook() throws Exception {
         Map<TypeName, String> sources = sources();
         sources.compute(FxTypes.DOCS, (key, text) -> text
-            .replace("@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)\n", "")
-            .replace("    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n",
-                "    @DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)\n"
+            .replace(FacadeTexts.RETURN_EDGE + "\n", "")
+            .replace(FacadeTexts.SUBMIT_EDGE,
+                "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)\n"
                 + "    Outcome<Doc, DocStatus, DocTransition> retouch(Doc doc);\n"
-                + "    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n"));
+                + "    " + FacadeTexts.SUBMIT_EDGE));
         assertEquals(Boolean.TRUE, execute(sources, """
             library.docs().submit(doc);
             recorder.events.clear();

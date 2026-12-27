@@ -122,7 +122,7 @@ class GenericTypesTest {
         sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("List<Page>", "List<Page<String>>")
                 .replace("Collection<Page>", "Collection<Page<String>>")
                 .replace("void attach(Page page)", "void attach(Page<String> page)"));
-        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace("Machine<Page, PageStatus, PageTransition>",
+        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace(FacadeTexts.PAGES_MACHINE,
                 "Machine<Page<String>, PageStatus, PageTransition>")
                 .replace("Outcome<Page, PageStatus, PageTransition> finish(Page page)",
                         "Outcome<Page<String>, PageStatus, PageTransition> finish(Page<String> page)"));

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.FixtureSources.replaced;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -40,9 +41,6 @@ class CrossModuleCompositionTest {
     private static final TypeName DESK = new TypeName("desk.Desk");
     private static final TypeName STORE = new TypeName("app.Store");
     private static final TypeName BOOKINGS = new TypeName("book.Bookings");
-    private static final TypeName PAYMENT_STATUS = new TypeName("pay.PaymentStatus");
-    private static final TypeName PAYMENT_TRANSITION = new TypeName("pay.PaymentTransition");
-    private static final TypeName PAYMENTS = new TypeName("pay.Payments");
 
     /**
      * What {@code app.Scenario.run()} reports: the booking and its deposit once the deposit is captured, then the order
@@ -164,7 +162,7 @@ class CrossModuleCompositionTest {
         Path consumer = compiled(CrossModuleSources.consumer(), List.of(compiledAgainst));
 
         try (URLClassLoader loader = loader(consumer, List.of(rebuilt))) {
-            assertEquals(4, loader.loadClass(PAYMENT_STATUS.value()).getEnumConstants().length);
+            assertEquals(4, loader.loadClass(PayTypes.PAYMENT_STATUS.value()).getEnumConstants().length);
             InvocationTargetException failure =
                     assertThrows(InvocationTargetException.class, () -> invoke(loader, SCENARIO));
             InvalidGraphException refused = assertInstanceOf(InvalidGraphException.class, failure.getCause());
@@ -276,10 +274,10 @@ class CrossModuleCompositionTest {
         List<TypeName> domain = List.of(new TypeName("shop.Item"), new TypeName("shop.Items"),
                 new TypeName("shop.ItemStatus"), new TypeName("shop.ItemTransition"), ShopTypes.ORDER,
                 ShopTypes.ORDER_STATUS);
-        FixtureSources.resource("/watch-owner").forEach((TypeName type, String source) ->
+        FixtureSources.watchOwner().forEach((TypeName type, String source) ->
                 (domain.contains(type) ? producer : consumer).put(type, source));
         consumer.put(ShopTypes.ORDERS, replaced(consumer.get(ShopTypes.ORDERS),
-                "ownerLookup = OrderLookupsRefs.OrderOf.class,", "owner = ItemRefs.Order.class,"));
+                FixtureSources.OWNER_LOOKUP, "owner = ItemRefs.Order.class,"));
         consumer.put(ShopTypes.SCENARIO, replaced(consumer.get(ShopTypes.SCENARIO), "/* hosts */", ""));
         Path jar = published(producer, Path.of("shop.jar"));
 
@@ -317,13 +315,13 @@ class CrossModuleCompositionTest {
      */
     private static Map<TypeName, String> withVoidedPayments(Map<TypeName, String> producer) {
         Map<TypeName, String> rebuilt = new LinkedHashMap<>(producer);
-        rebuilt.put(PAYMENT_STATUS, replaced(producer.get(PAYMENT_STATUS), "    DECLINED\n",
+        rebuilt.put(PayTypes.PAYMENT_STATUS, replaced(producer.get(PayTypes.PAYMENT_STATUS), "    DECLINED\n",
                 "    DECLINED,\n    VOIDED\n"));
-        rebuilt.put(PAYMENT_TRANSITION, replaced(producer.get(PAYMENT_TRANSITION), "    DECLINE\n",
+        rebuilt.put(PayTypes.PAYMENT_TRANSITION, replaced(producer.get(PayTypes.PAYMENT_TRANSITION), "    DECLINE\n",
                 "    DECLINE,\n    VOID\n"));
-        String payments = replaced(producer.get(PAYMENTS), "terminals = {CAPTURED, DECLINED},",
+        String payments = replaced(producer.get(PayTypes.PAYMENTS), "terminals = {CAPTURED, DECLINED},",
                 "terminals = {CAPTURED, DECLINED, PaymentStatus.VOIDED},");
-        rebuilt.put(PAYMENTS, replaced(payments, "public interface Payments",
+        rebuilt.put(PayTypes.PAYMENTS, replaced(payments, "public interface Payments",
                 "@PaymentsGraph.Transition(id = PaymentTransition.VOID, from = PENDING, to = PaymentStatus.VOIDED)\n"
                 + "public interface Payments"));
         return rebuilt;
@@ -342,7 +340,7 @@ class CrossModuleCompositionTest {
 
     /** The producer's jar. */
     private Path producerJar() throws Exception {
-        return published(CrossModuleSources.producer(), Path.of("producer.jar"));
+        return published(CrossModuleSources.producer(), PublishedJars.PRODUCER);
     }
 
     /** The jar of the producer rebuilt as {@link #withVoidedPayments} says. */
@@ -387,9 +385,4 @@ class CrossModuleCompositionTest {
         return Compilation.run(loader.loadClass(type.value()));
     }
 
-    /** {@code text} with {@code target}, which it must contain, replaced by {@code replacement}. */
-    private static String replaced(String text, String target, String replacement) {
-        assertTrue(text.contains(target), () -> "the fixture no longer contains " + target);
-        return text.replace(target, replacement);
-    }
 }

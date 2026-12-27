@@ -180,7 +180,7 @@ class TypedSubmachineTest {
                 .replace("void attach(Page page)", "void attach(Page<String> page)"));
         sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES)
                 .replace("@GenerateGraphApi", "/** The parameterized page machine fixture. */ @GenerateGraphApi")
-                .replace("Machine<Page, PageStatus, PageTransition>",
+                .replace(FacadeTexts.PAGES_MACHINE,
                         "Machine<Page<String>, PageStatus, PageTransition>")
                 .replace("Outcome<Page, PageStatus, PageTransition> finish(Page page)",
                         "Outcome<Page<String>, PageStatus, PageTransition> finish(Page<String> page)"));

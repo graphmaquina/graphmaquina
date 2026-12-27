@@ -1,5 +1,9 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.SmallMachine.BOUND;
+import static io.github.graphmaquina.processor.SmallMachine.DONE;
+import static io.github.graphmaquina.processor.SmallMachine.FINISH;
+import static io.github.graphmaquina.processor.SmallMachine.OPEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,14 +40,11 @@ class SubmachineGenerationTest {
     private static final TypeName ACTIONS = new TypeName("fx.Actions");
     private static final TypeName LEAF_FACADE = new TypeName("fx.Leaf");
 
-    private static final StateName OPEN = new StateName("OPEN");
-    private static final StateName DONE = new StateName("DONE");
-    private static final TransitionName FINISH = new TransitionName("FINISH");
 
     /** The machines of {@link #initialDescendants}, each with its states and its identifiers. */
     @RequiredArgsConstructor
     private enum Descendant {
-        ROOT(new SimpleName("Root"), List.of(OPEN, new StateName("BOUND"), DONE),
+        ROOT(new SimpleName("Root"), List.of(OPEN, BOUND, DONE),
                 List.of(new TransitionName("ENTER"), new TransitionName("ACCEPT"), FINISH)),
         MID(new SimpleName("Mid"), List.of(new StateName("WAIT"), DONE), List.of(FINISH)),
         LEAF(new SimpleName("Leaf"), List.of(OPEN, DONE), List.of(FINISH)),

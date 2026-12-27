@@ -18,9 +18,6 @@ class DefaultAfterCommitTest {
     private static final HookName PERSIST = new HookName("persist");
     private static final HookName NOTIFIED = new HookName("notified");
 
-    /** The edge of the fixture's header, which declares no hook of its own. */
-    private static final String RETURN_EDGE = "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)";
-
     private static long hooks(Compilation.Result result, HookName name) {
         return result.beforeStructure(FxTypes.DOCS_RUNTIME).lines()
             .filter(line -> line.contains(".afterCommit(\"" + name + "\""))
@@ -63,7 +60,7 @@ class DefaultAfterCommitTest {
     @Test void internalActionAndMultipleFromStatesInherit() {
         Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.PERSIST, EdgeElements.NONE);
         sources.compute(FxTypes.DOCS, (key, text) -> text
-            .replace(RETURN_EDGE,
+            .replace(FacadeTexts.RETURN_EDGE,
                 "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT, action = DocActionsRefs.Publish.class)")
             .replace("@DocsGraph.Transition(id = PUBLISH, from = REVIEW,",
                 "@DocsGraph.Transition(id = PUBLISH, from = {DRAFT, REVIEW},"));
@@ -75,9 +72,9 @@ class DefaultAfterCommitTest {
     @Test void explicitMovesAndInternalEdgesReplaceDefaultWithoutUnusedInjection() {
         Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.PERSIST, EdgeElements.NOTIFIED);
         sources.compute(FxTypes.DOCS, (key, text) -> text
-            .replace(RETURN_EDGE,
+            .replace(FacadeTexts.RETURN_EDGE,
                 "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT" + EdgeElements.NOTIFIED.elements() + ")")
-            .replace("@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)",
+            .replace(FacadeTexts.SUBMIT_EDGE,
                 "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW" + EdgeElements.NOTIFIED.elements()
                     + ")"));
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -148,7 +145,7 @@ class DefaultAfterCommitTest {
     @Test void explicitSelfLoopCarriesOneEffectiveHook() {
         Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.PERSIST, EdgeElements.NONE);
         sources.compute(FxTypes.DOCS, (key, text) -> text.replace(
-            RETURN_EDGE, "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)"));
+            FacadeTexts.RETURN_EDGE, "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)"));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
         String selfLoop = result.generated(FxTypes.DOCS_RUNTIME).lines()

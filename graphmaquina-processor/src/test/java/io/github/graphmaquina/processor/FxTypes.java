@@ -57,5 +57,11 @@ final class FxTypes {
 
     static final TypeName VERDICT = new TypeName("external.Verdict");
 
+    /** A written type that holds others. */
+    static final TypeName HOLDER = new TypeName("fx.Holder");
+
+    /** A written type with an annotation that is not of the library. */
+    static final TypeName MARKED = new TypeName("fx.Marked");
+
     private FxTypes() { }
 }

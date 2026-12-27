@@ -157,7 +157,7 @@ class LaterRoundValuesTest {
     @Test
     void aMachineWaitsForTheRoundThatBringsATypeItsDeclarationsName() {
         Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
-                Fixtures.DOCS_BODY.replace("onFailure = RETURN,", """
+                Fixtures.DOCS_BODY.replace(FacadeTexts.RETURN_ROUTE, """
                     failsOn = Broken.class,
                     recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = RETURN),
                     onFailure = RETURN,"""), Fixtures.LIBRARY);

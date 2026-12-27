@@ -310,7 +310,7 @@ class TypedAutomaticTest {
 
     @Test
     void sg305ContinuingIntoAStateWithoutAutomaticEdgesReachesTheProcessor() {
-        Compilation.Result result = compile(HEADER, "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)\n",
+        Compilation.Result result = compile(HEADER, FacadeTexts.RETURN_EDGE + "\n",
                 continuing("onFailure = RETURN, onFailureContinues = true"));
 
         assertEquals(List.of("[" + DiagnosticCode.SG305 + "] the failure route RETURN of REVIEW -PUBLISH-> PUBLISHED"

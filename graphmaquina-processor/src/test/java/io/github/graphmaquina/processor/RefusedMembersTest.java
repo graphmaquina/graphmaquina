@@ -24,13 +24,8 @@ class RefusedMembersTest {
             @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, external = true)
             """;
 
-    private static final String GATE =
-            "@DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true)\n";
-
     private static final TransitionName SUBMIT = new TransitionName("SUBMIT");
     private static final TransitionName PEEK = new TransitionName("PEEK");
-
-    private static final String ELIGIBILITY = "io.github.graphmaquina.api.Eligibility<Doc, DocStatus, DocTransition>";
 
     /** What every message about the shape of a check opens with, up to the parameters it should have. */
     private static final String CHECK_SHAPE = "[" + DiagnosticCode.SG513
@@ -38,20 +33,21 @@ class RefusedMembersTest {
 
     @Test
     void aSecondCheckOfOneOperationIsNotToldOfItsShape() {
-        assertErrors(HEADER + GATE, check(SUBMIT, "canSubmit(Doc doc)") + check(SUBMIT, "maySubmit(String text)"),
+        assertErrors(HEADER + FacadeTexts.PEEK_GATE,
+                check(SUBMIT, "canSubmit(Doc doc)") + check(SUBMIT, "maySubmit(String text)"),
                 "[" + DiagnosticCode.SG514 + "] maySubmit checks SUBMIT, which canSubmit checks already: an operation"
                         + " or a gate has one Check at most");
     }
 
     @Test
     void aCheckOfAnOperationTakesTheEntity() {
-        assertErrors(HEADER + GATE, check(SUBMIT, "canSubmit()"),
+        assertErrors(HEADER + FacadeTexts.PEEK_GATE, check(SUBMIT, "canSubmit()"),
                 CHECK_SHAPE.formatted("canSubmit") + "), the parameters of submit");
     }
 
     @Test
     void aCheckOfAGateTakesTheEntity() {
-        assertErrors(HEADER + GATE, check(PEEK, "canPeek()"),
+        assertErrors(HEADER + FacadeTexts.PEEK_GATE, check(PEEK, "canPeek()"),
                 CHECK_SHAPE.formatted("canPeek") + ") or with one input after the entity, which the gate's guards"
                         + " read");
     }
@@ -81,7 +77,8 @@ class RefusedMembersTest {
 
     @Test
     void aChoiceWithAnotherResultIsNotToldOfItsCandidates() {
-        assertErrors(HEADER + GATE, "    @DocsGraph.Choice({SUBMIT, RETURN})\n    String pick(Doc doc);\n",
+        assertErrors(HEADER + FacadeTexts.PEEK_GATE,
+                "    @DocsGraph.Choice({SUBMIT, RETURN})\n    String pick(Doc doc);\n",
                 "[" + DiagnosticCode.SG516 + "] pick must return Outcome<Doc, DocStatus, DocTransition>, to run the"
                         + " choice, or ChoiceEligibility<Doc, DocStatus, DocTransition>, to check it");
     }
@@ -89,20 +86,20 @@ class RefusedMembersTest {
     /** The facade declares edges of its own, none of which is of the candidate. */
     @Test
     void aChoiceOfAnIdentifierNoEdgeOfTheFacadeDeclares() {
-        assertErrors(HEADER + GATE, "    @DocsGraph.Choice({SUBMIT, RETURN})\n    " + FacadeTexts.OUTCOME
-                + " pick(Doc doc);\n",
+        assertErrors(HEADER + FacadeTexts.PEEK_GATE,
+                "    @DocsGraph.Choice({SUBMIT, RETURN})\n    " + FacadeTexts.OUTCOME + " pick(Doc doc);\n",
                 "[" + DiagnosticCode.SG516 + "] pick names RETURN, which no edge of Docs declares: each candidate of a"
                         + " Choice is the identifier of an edge");
     }
 
     private static String check(TransitionName id, String declaration) {
-        return "    @DocsGraph.Check(id = " + id + ")\n    " + ELIGIBILITY + " " + declaration + ";\n";
+        return "    @DocsGraph.Check(id = " + id + ")\n    " + FacadeTexts.ELIGIBILITY + " " + declaration + ";\n";
     }
 
     /** Compiles the machine of {@code header}, its operation {@code submit} and {@code members}. */
     private static void assertErrors(String header, String members, String error) {
         Map<TypeName, String> sources = TypedFixtures.graph(header,
-                "    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n    " + FacadeTexts.OUTCOME
+                "    " + FacadeTexts.SUBMIT_EDGE + "\n    " + FacadeTexts.OUTCOME
                         + " submit(Doc doc);\n" + members);
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK }\n");

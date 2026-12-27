@@ -28,8 +28,6 @@ import org.junit.jupiter.api.Test;
  */
 class MachineHeaderErrorsTest {
 
-    private static final TypeName HOLDER = new TypeName("fx.Holder");
-
     /** A text of the facade and the same text with a name mistyped. */
     private record Typo(String written, String mistyped) {
 
@@ -119,7 +117,7 @@ class MachineHeaderErrorsTest {
                     recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = RETURN),
                     onFailure = RETURN,""";
         Map<TypeName, String> valid = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
-                Fixtures.DOCS_BODY.replace("onFailure = RETURN,", publish), Fixtures.LIBRARY);
+                Fixtures.DOCS_BODY.replace(FacadeTexts.RETURN_ROUTE, publish), Fixtures.LIBRARY);
         valid.put(FxTypes.UNAVAILABLE, Fixtures.UNAVAILABLE);
         valid.put(FxTypes.BROKEN, Fixtures.BROKEN);
         Compilation.Result accepted = Compilation.compileTyped(valid);
@@ -156,10 +154,10 @@ class MachineHeaderErrorsTest {
     @Test
     void sg502NestedInterfaceIsRejectedAndGeneratesNothing() throws IOException {
         Map<TypeName, String> nested = Fixtures.domain();
-        nested.put(HOLDER, Fixtures.DOCS_IMPORTS.replace(FacadeTexts.GENERATED_MACHINE, "")
+        nested.put(FxTypes.HOLDER, Fixtures.DOCS_IMPORTS.replace(FacadeTexts.GENERATED_MACHINE, "")
                 + "public final class Holder {\n@GenerateGraphApi\n"
                 + Fixtures.DOCS_HEADER.replace("@DocsGraph.", "@HolderDocsGraph.")
-                + "public interface Docs extends Machine<Doc, DocStatus, DocTransition> {\n"
+                + FacadeTexts.OPENING
                 + Fixtures.DOCS_BODY.replace("@DocsGraph.", "@HolderDocsGraph.") + "}\n}\n");
         Compilation.Result result = Compilation.compileTyped(nested);
         assertEquals(List.of("[" + DiagnosticCode.SG502
@@ -180,7 +178,7 @@ class MachineHeaderErrorsTest {
                 + " state = DocRefs.Status.class, id = DocRefs.Id.class)\n";
         for (String header : List.of("", definition)) {
             Map<TypeName, String> sources = Fixtures.domain();
-            sources.put(HOLDER, """
+            sources.put(FxTypes.HOLDER, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;

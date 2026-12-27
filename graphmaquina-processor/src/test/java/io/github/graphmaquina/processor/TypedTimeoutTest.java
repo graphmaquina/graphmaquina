@@ -18,16 +18,9 @@ import org.junit.jupiter.api.Test;
  */
 class TypedTimeoutTest {
 
-    private static final String HEADER = """
-            @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
-                state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
-            """;
-
     @Test
     void keepsANanosecondOfTimeout() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
                 TypedFixtures.archive(", timeout = @Timeout(nanos = 1)")));
 
         assertTrue(result.success(), result.describe());
@@ -37,7 +30,7 @@ class TypedTimeoutTest {
 
     @Test
     void keepsTheLongestTimeoutTheDurationHolds() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
                 TypedFixtures.archive(", timeout = @Timeout(seconds = Long.MAX_VALUE, nanos = 999999999)")));
 
         assertTrue(result.success(), result.describe());
@@ -48,7 +41,7 @@ class TypedTimeoutTest {
 
     @Test
     void refusesATimeoutOfZero() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
                 TypedFixtures.archive(", timeout = @Timeout")));
 
         assertFalse(result.success(), result.describe());
@@ -57,7 +50,7 @@ class TypedTimeoutTest {
 
     @Test
     void refusesANegativeTimeout() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
                 TypedFixtures.archive(", timeout = @Timeout(seconds = -1)")));
 
         assertFalse(result.success(), result.describe());
@@ -66,13 +59,13 @@ class TypedTimeoutTest {
 
     @Test
     void refusesANanosecondAdjustmentOutOfRange() {
-        Compilation.Result above = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+        Compilation.Result above = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
                 TypedFixtures.archive(", timeout = @Timeout(seconds = 1, nanos = 1000000000)")));
 
         assertFalse(above.success(), above.describe());
         assertTrue(above.hasError(DiagnosticCode.SG511), above.describe());
 
-        Compilation.Result below = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+        Compilation.Result below = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
                 TypedFixtures.archive(", timeout = @Timeout(seconds = 1, nanos = -1)")));
 
         assertFalse(below.success(), below.describe());
@@ -88,7 +81,7 @@ class TypedTimeoutTest {
     void refusesAPairTheDurationWouldOverflowOn() {
         assertThrows(ArithmeticException.class, () -> Duration.ofSeconds(Long.MAX_VALUE, 1_000_000_000));
 
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER,
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER,
                 TypedFixtures.archive(", timeout = @Timeout(seconds = Long.MAX_VALUE, nanos = 1000000000)")));
 
         assertFalse(result.success(), result.describe());
@@ -100,7 +93,7 @@ class TypedTimeoutTest {
 
     @Test
     void refusesATimeoutOnASynchronousAction() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(TypedFixtures.REVIEW_HEADER, """
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, \

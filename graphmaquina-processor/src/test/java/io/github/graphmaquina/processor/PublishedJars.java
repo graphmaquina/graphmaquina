@@ -32,6 +32,9 @@ final class PublishedJars {
     /** Where a published jar, and a directory of classes, carries its export index. */
     static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
 
+    /** The jar of the producer of a test that packs one alone. */
+    static final Path PRODUCER = Path.of("producer.jar");
+
     /** Where the processor leaves that index until the completion step publishes it. */
     static final String PENDING = "META-INF/graphmaquina/pending-exports.json";
 

@@ -195,8 +195,8 @@ class StaleClaimsTest {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
         ManifestEdits.original(prepared, FxTypes.DOC_ACTIONS, (String source) -> source
                 .replace("context) {", "context, String note) {")
-                .replace("public final class DocActions {",
-                        "public final class DocActions {\n    public ActionOutcome publish;"));
+                .replace(Fixtures.HOST_DECLARATION,
+                        Fixtures.HOST_DECLARATION + "\n    public ActionOutcome publish;"));
 
         assertRefused(prepared, "describes " + PUBLISH + " over fx.DocActions.publish["
                 + "io.github.graphmaquina.api.TransitionContext<fx.Doc, fx.DocStatus, fx.DocTransition>] returning"
@@ -247,7 +247,7 @@ class StaleClaimsTest {
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("Machine<Doc, DocStatus, DocTransition>",
                 "Machine<Doc, fx.@Mark DocStatus, DocTransition>"));
         Compilation.Prepared prepared = Compilation.prepare(sources);
-        ManifestEdits.original(prepared, FxTypes.DOC_STATUS, (String source) -> "package fx;\n");
+        ManifestEdits.original(prepared, FxTypes.DOC_STATUS, (String source) -> Fixtures.PACKAGE);
 
         assertRefused(prepared, "describes the machine fx.Docs over the state enum fx.DocStatus, which that machine"
                 + " passes to Machine but this compilation's classpath does not declare: add the dependency that"

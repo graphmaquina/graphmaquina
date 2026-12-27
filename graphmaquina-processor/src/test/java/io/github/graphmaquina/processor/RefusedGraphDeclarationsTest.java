@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class RefusedGraphDeclarationsTest {
 
     /** What {@link Fixtures#DOCS_BODY} opens with, the operation that takes a draft to review. */
-    private static final String SUBMIT = "    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n";
+    private static final String SUBMIT = "    " + FacadeTexts.SUBMIT_EDGE + "\n";
 
     @Test
     void sg502AFacadeWithoutItsDefinition() {

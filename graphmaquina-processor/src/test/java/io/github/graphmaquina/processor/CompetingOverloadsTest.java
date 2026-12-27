@@ -62,7 +62,7 @@ class CompetingOverloadsTest {
                 public @interface Tag { }
                 """);
         sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS)
-                .replace("package fx;\n", "package fx;\nimport external.Tag;\n")
+                .replace(Fixtures.PACKAGE, Fixtures.PACKAGE + "import external.Tag;\n")
                 .replace("Iterable<? extends Page> pages", "@Tag Iterable<? extends Page> pages")
                 .replace(OTHER, other));
         return sources;

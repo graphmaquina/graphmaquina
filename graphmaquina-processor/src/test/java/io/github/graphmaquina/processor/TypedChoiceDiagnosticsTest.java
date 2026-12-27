@@ -27,9 +27,6 @@ import org.junit.jupiter.params.provider.EnumSource;
  */
 class TypedChoiceDiagnosticsTest {
 
-    /** The operation of {@link TypedFixtures#minimal()}, as its facade spells it. */
-    private static final String PUBLISH = "    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);\n";
-
     /** What {@code SG516} says of an input a candidate's operation does not take. */
     private static final String SAME_INPUT =
             ": a Choice takes the same input as each operation that executes one of its candidates";
@@ -89,7 +86,7 @@ class TypedChoiceDiagnosticsTest {
     void aChoiceOnAnOperationIsRefused() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace(PUBLISH, "    @DocsGraph.Choice(PUBLISH)\n" + PUBLISH));
+                .replace(FacadeTexts.PUBLISH_LINE, "    @DocsGraph.Choice(PUBLISH)\n" + FacadeTexts.PUBLISH_LINE));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -141,7 +138,7 @@ class TypedChoiceDiagnosticsTest {
     @Test
     void aChoiceOfAnExitIsRefused() {
         Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(PUBLISH, PUBLISH
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE, FacadeTexts.PUBLISH_LINE
                 + choice(PICK, Parameters.ENTITY, TypedFixtures.PUBLISH, new TransitionName("COMPLETE"))));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -240,7 +237,7 @@ class TypedChoiceDiagnosticsTest {
     @Test
     void aChoiceOfAnotherMachineIsMisplacedVocabulary() {
         Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(PUBLISH, PUBLISH
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE, FacadeTexts.PUBLISH_LINE
                 + "    @PagesGraph.Choice(PageTransition.FINISH)\n    " + FacadeTexts.OUTCOME
                 + " finish(Doc doc);\n"));
 
@@ -260,7 +257,7 @@ class TypedChoiceDiagnosticsTest {
     private static Map<TypeName, String> minimal(Parameters parameters, String members) {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH, FAIL, ARCHIVE }\n");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(PUBLISH,
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE,
                 "    Outcome<Doc, DocStatus, DocTransition> publish(" + parameters + ");\n" + members));
         return sources;
     }

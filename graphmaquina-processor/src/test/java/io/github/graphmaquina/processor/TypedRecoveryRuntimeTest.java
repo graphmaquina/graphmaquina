@@ -655,7 +655,7 @@ class TypedRecoveryRuntimeTest {
     void aMachineWithoutRulesGetsTheCompanionItGotBefore() {
         Compilation.Result valid = Compilation.compileTyped(Fixtures.validDocs());
         Compilation.Result twoTypes = Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
-                Fixtures.DOCS_BODY.replace("onFailure = RETURN,", "onFailure = RETURN,"
+                Fixtures.DOCS_BODY.replace(FacadeTexts.RETURN_ROUTE, FacadeTexts.RETURN_ROUTE
                         + " failsOn = {IllegalStateException.class, java.io.UncheckedIOException.class},")));
 
         assertTrue(valid.success(), valid.describe());

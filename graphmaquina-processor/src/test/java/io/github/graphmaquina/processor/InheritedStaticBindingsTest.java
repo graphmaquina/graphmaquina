@@ -78,7 +78,7 @@ class InheritedStaticBindingsTest {
     private enum Edge {
 
         ARCHIVE_OF_HOST("action = HostRefs.Archive.class"),
-        PUBLISH_OF_DOC_ACTIONS("action = DocActionsRefs.Publish.class"),
+        PUBLISH_OF_DOC_ACTIONS(FacadeTexts.PUBLISH_ACTION),
 
         /** The base's action, and the hook the interface declares, named through the host that implements it. */
         HOOK_THROUGH_HOST("action = BaseActionsRefs.Archive.class, afterCommit = HostRefs.Announced.class"),
@@ -198,7 +198,7 @@ class InheritedStaticBindingsTest {
     /** The smallest machine, whose one edge binds what {@code edge} does. */
     private static Map<TypeName, String> machine(Edge edge) {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_ACTION,
                 edge.elements));
         return sources;
     }

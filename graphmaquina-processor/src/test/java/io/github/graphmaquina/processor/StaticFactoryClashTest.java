@@ -168,7 +168,7 @@ class StaticFactoryClashTest {
                         return io.github.graphmaquina.api.ActionOutcome.ok();
                     }"""));
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace("DocActionsRefs.Publish.class", "DocRefs.Publish.class")
+                .replace(FacadeTexts.PUBLISH_MARKER, "DocRefs.Publish.class")
                 .replace(FacadeTexts.PUBLISH_OPERATION, "graph(Doc doc)"));
 
         Compilation.Result result = Compilation.compileTyped(sources);

@@ -23,15 +23,8 @@ class StatePolicyArrayTest {
             @DocsGraph.Transition(id = RETIRE, from = PUBLISHED, to = RETIRED)
             """;
 
-    private static final String MEMBERS = """
-                @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
-                Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-            """;
-
     private static Map<TypeName, String> sources(String policies) {
-        Map<TypeName, String> sources = TypedFixtures.graph(DEFINITION + policies, MEMBERS);
+        Map<TypeName, String> sources = TypedFixtures.graph(DEFINITION + policies, TypedFixtures.REVIEW_OPERATIONS);
         sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATES_WITH_RETIRED);
         sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;

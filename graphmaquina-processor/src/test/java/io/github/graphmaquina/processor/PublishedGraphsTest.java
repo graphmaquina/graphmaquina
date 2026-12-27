@@ -421,7 +421,7 @@ class PublishedGraphsTest {
 
     /** Where a test packs the producer it publishes. */
     private Path producerJar() {
-        return directory.resolve("producer.jar");
+        return directory.resolve(PublishedJars.PRODUCER);
     }
 
     /** A machine, its entity, two exported actions and a set holding the machine, in a package of their own. */

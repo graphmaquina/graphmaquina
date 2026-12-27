@@ -78,10 +78,7 @@ class InheritedMembersTest {
     @Test
     void sg504AnOperationDeclaredOnABaseOfTheFacade() {
         Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER,
-                Fixtures.DOCS_BODY.replace("""
-                            @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                            Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                        """, ""));
+                Fixtures.DOCS_BODY.replace(MachineTransitionErrorsTest.SUBMIT, ""));
         sources.put(DOC_OPERATIONS, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
@@ -108,10 +105,7 @@ class InheritedMembersTest {
     @Test
     void reportsTheVocabularyOnABaseAndTheOperationItLeavesUnimplementedTogether() {
         Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER,
-                Fixtures.DOCS_BODY.replace("""
-                            @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
-                            Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
-                        """, ""));
+                Fixtures.DOCS_BODY.replace(MachineTransitionErrorsTest.SUBMIT, ""));
         sources.put(DOC_OPERATIONS, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;

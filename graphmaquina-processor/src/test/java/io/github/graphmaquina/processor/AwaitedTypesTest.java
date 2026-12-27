@@ -89,7 +89,7 @@ class AwaitedTypesTest {
     void anOperationTakesAGeneratedType(PackageName home, String imported, RenderedType input) {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace(FacadeTexts.PUBLISH_OPERATION, "publish(Doc doc, " + input + " value)")
+                .replace(FacadeTexts.PUBLISH_OPERATION, FacadeTexts.publishTaking(input))
                 .replaceFirst("import static", imported + "\nimport static"));
 
         assertCompiles(compile(sources, Map.of(home.type(FxTypes.NOTICE.simpleName()), "package " + home

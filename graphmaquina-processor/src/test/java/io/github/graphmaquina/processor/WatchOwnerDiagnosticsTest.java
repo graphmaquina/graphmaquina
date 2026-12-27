@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.FixtureSources.replaced;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -19,11 +20,6 @@ import org.junit.jupiter.api.Test;
  * The fixture is the shop under {@code src/test/resources/watch-owner}, whose orders watch their items.
  */
 class WatchOwnerDiagnosticsTest {
-
-    private static final String RESOURCES = "/watch-owner";
-
-    /** The owner line of the fixture's watch, which each test replaces with the one it is about. */
-    private static final String OWNER = "ownerLookup = OrderLookupsRefs.OrderOf.class,";
 
     private static final String NEITHER = "[" + DiagnosticCode.SG405 + "] the watch of PAID declares neither owner"
             + " nor ownerLookup: it declares exactly one of them";
@@ -103,8 +99,8 @@ class WatchOwnerDiagnosticsTest {
 
     /** The fixture, whose watch declares {@code owner} in place of its owner line. */
     private static Map<TypeName, String> sources(String owner) {
-        Map<TypeName, String> sources = FixtureSources.resource(RESOURCES);
-        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS), OWNER, owner));
+        Map<TypeName, String> sources = FixtureSources.watchOwner();
+        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS), FixtureSources.OWNER_LOOKUP, owner));
         return sources;
     }
 
@@ -114,9 +110,4 @@ class WatchOwnerDiagnosticsTest {
         return source.substring(0, source.indexOf(text)).split("\n", -1).length;
     }
 
-    /** {@code text} with {@code target}, which it must contain, replaced by {@code replacement}. */
-    private static String replaced(String text, String target, String replacement) {
-        assertTrue(text.contains(target), () -> "the fixture no longer contains " + target);
-        return text.replace(target, replacement);
-    }
 }

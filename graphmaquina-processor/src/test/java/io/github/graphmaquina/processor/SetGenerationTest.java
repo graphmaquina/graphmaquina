@@ -97,7 +97,7 @@ class SetGenerationTest {
 
         Compilation.Result sync = Compilation.compileTyped(Fixtures.withLibrary(
                 Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
-                Fixtures.DOCS_BODY.replace(Fixtures.ASYNC_ARCHIVE, "action = DocActionsRefs.Publish.class"),
+                Fixtures.DOCS_BODY.replace(Fixtures.ASYNC_ARCHIVE, FacadeTexts.PUBLISH_ACTION),
                 Fixtures.LIBRARY));
         assertTrue(sync.success(), sync.describe());
         assertTrue(sync.generated(FxTypes.LIBRARY_RUNTIME)

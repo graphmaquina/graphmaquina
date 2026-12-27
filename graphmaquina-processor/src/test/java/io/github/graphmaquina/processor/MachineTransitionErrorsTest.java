@@ -43,7 +43,7 @@ class MachineTransitionErrorsTest {
 
     /** The header with {@code elements} appended to its type-level transition. */
     private static String declared(String elements) {
-        return Fixtures.DOCS_HEADER.replace("@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)",
+        return Fixtures.DOCS_HEADER.replace(FacadeTexts.RETURN_EDGE,
                 "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT" + elements + ")");
     }
 

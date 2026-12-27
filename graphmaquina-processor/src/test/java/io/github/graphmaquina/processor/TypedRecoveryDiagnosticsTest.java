@@ -100,7 +100,7 @@ class TypedRecoveryDiagnosticsTest {
     @RequiredArgsConstructor
     private enum ClassLiteral {
         OPEN("Open.class"),
-        RUNTIME_EXCEPTION("RuntimeException.class"),
+        RUNTIME_EXCEPTION(RecoveryFixtures.FORBIDDEN_TYPE),
         SERVICE_UNAVAILABLE("ServiceUnavailableException.class");
 
         private final String text;

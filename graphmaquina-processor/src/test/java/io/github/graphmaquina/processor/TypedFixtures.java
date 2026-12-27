@@ -15,6 +15,22 @@ final class TypedFixtures {
     /** The one transition of {@link #minimal()}. */
     static final TransitionName PUBLISH = new TransitionName("PUBLISH");
 
+    /** The header of a machine that takes a draft to review and publishes it: three states, one of them terminal. */
+    static final String REVIEW_HEADER = """
+            @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
+                state = DocRefs.Status.class, id = DocRefs.Id.class)
+            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
+            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
+            """;
+
+    /** The two operations of that machine, which run nothing. */
+    static final String REVIEW_OPERATIONS = """
+                @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
+                Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
+                @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
+                Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
+            """;
+
     private TypedFixtures() { }
 
     /**
@@ -85,10 +101,7 @@ final class TypedFixtures {
      */
     static Map<TypeName, String> domain() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(FxTypes.DOC_STATUS, """
-                package fx;
-                public enum DocStatus { DRAFT, REVIEW, PUBLISHED }
-                """);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
         sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH, RETURN }
@@ -155,17 +168,14 @@ final class TypedFixtures {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         putWatchingEnums(sources);
         putWatchingEntities(sources);
-        sources.put(FxTypes.DOC_ACTIONS, DOC_ACTIONS.formatted("public final class DocActions {"));
+        sources.put(FxTypes.DOC_ACTIONS, DOC_ACTIONS.formatted(Fixtures.HOST_DECLARATION));
         putWatchingMachines(sources, peers, watch);
         return sources;
     }
 
     /** The states and the changes of the document and of its pages. */
     private static void putWatchingEnums(Map<TypeName, String> sources) {
-        sources.put(FxTypes.DOC_STATUS, """
-                package fx;
-                public enum DocStatus { DRAFT, REVIEW, PUBLISHED }
-                """);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
         sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH }
@@ -339,7 +349,7 @@ final class TypedFixtures {
                 import static fx.DocStatus.*;
                 import static fx.DocTransition.*;
                 @GenerateGraphApi
-                """ + header + "public interface Docs extends Machine<Doc, DocStatus, DocTransition> {\n"
+                """ + header + FacadeTexts.OPENING
                 + members + "}\n";
     }
 

@@ -73,8 +73,8 @@ class TransitionIdentityTest {
     @Test
     void sg301AFailureRouteThatLeavesNoEdgeFromTheOrigin() {
         Compilation.Result result = compile(Fixtures.DOCS_HEADER,
-                BODY.replace("action = DocActionsRefs.Publish.class",
-                        "action = DocActionsRefs.Publish.class, onFailure = ARCHIVE"));
+                BODY.replace(FacadeTexts.PUBLISH_ACTION,
+                        FacadeTexts.PUBLISH_ACTION + ", onFailure = ARCHIVE"));
         assertTrue(result.hasError(DiagnosticCode.SG301), result.describe());
     }
 
@@ -88,10 +88,9 @@ class TransitionIdentityTest {
     @Test
     void sg703OneMethodNamingTwoIdentifiers() {
         Compilation.Result result = compile(Fixtures.DOCS_HEADER.replace(
-                "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)\n", ""),
-                BODY.replace("    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n",
-                        "    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n"
-                                + "    @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)\n"));
+                FacadeTexts.RETURN_EDGE + "\n", ""),
+                BODY.replace(FacadeTexts.SUBMIT_EDGE,
+                        FacadeTexts.SUBMIT_EDGE + "\n    " + FacadeTexts.RETURN_EDGE));
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG703), result.describe());
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG703 + "]")
@@ -126,7 +125,7 @@ class TransitionIdentityTest {
     @Test
     void anExplicitSelfLoopIsAcceptedWhereItsStateAuthorisesTheCycle() {
         Compilation.Result result = compile(Fixtures.DOCS_HEADER.replace(
-                "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)",
+                FacadeTexts.RETURN_EDGE,
                 "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)"), BODY);
         assertTrue(result.success(), result.describe());
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME)
@@ -149,8 +148,8 @@ class TransitionIdentityTest {
     @Test
     void aFailureRouteReachingTheSameDestinationUnderAnotherIdentifierIsAccepted() {
         Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, BODY
-                .replace("action = DocActionsRefs.Publish.class",
-                        "action = DocActionsRefs.Publish.class, onFailure = AUTO_PUBLISH")
+                .replace(FacadeTexts.PUBLISH_ACTION,
+                        FacadeTexts.PUBLISH_ACTION + ", onFailure = AUTO_PUBLISH")
                 + "    @DocsGraph.Transition(id = AUTO_PUBLISH, from = REVIEW, to = PUBLISHED,"
                 + " action = DocActionsRefs.AutoPublish.class)\n"
                 + "    Outcome<Doc, DocStatus, DocTransition> autoPublish(Doc doc);\n");

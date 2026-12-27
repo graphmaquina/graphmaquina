@@ -1,5 +1,9 @@
 package io.github.graphmaquina.processor;
 
+import static io.github.graphmaquina.processor.SmallMachine.BOUND;
+import static io.github.graphmaquina.processor.SmallMachine.DONE;
+import static io.github.graphmaquina.processor.SmallMachine.FINISH;
+import static io.github.graphmaquina.processor.SmallMachine.OPEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -23,12 +27,8 @@ import org.junit.jupiter.params.provider.EnumSource;
  */
 class ImplicitTimeoutTest {
 
-    private static final StateName OPEN = new StateName("OPEN");
-    private static final StateName BOUND = new StateName("BOUND");
     private static final StateName HELD = new StateName("HELD");
-    private static final StateName DONE = new StateName("DONE");
     private static final StateName FAILED = new StateName("FAILED");
-    private static final TransitionName FINISH = new TransitionName("FINISH");
     private static final TransitionName EXIT = new TransitionName("EXIT");
     private static final TransitionName LATER = new TransitionName("LATER");
 
