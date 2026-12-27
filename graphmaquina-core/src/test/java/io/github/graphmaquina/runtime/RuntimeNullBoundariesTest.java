@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.FlowSamples.NULL_KEY;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_INPUT;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
@@ -56,7 +57,7 @@ class RuntimeNullBoundariesTest {
                         machine.execute(new Doc(1, DocStatus.DRAFT), DocTransition.SUBMIT, null)),
                 Arguments.of("state is marked non-null but is null", (Executable) () -> machine.transitionsFrom(null)),
                 Arguments.of("builder", (Executable) () -> MachineRegistry.builder().add(null)),
-                Arguments.of("key is marked non-null but is null", (Executable) () ->
+                Arguments.of(NULL_KEY, (Executable) () ->
                         MachineRegistry.builder().build().of(null)),
                 Arguments.of("observer", (Executable) () -> MachineRegistry.builder().observer(null)),
                 Arguments.of("facade", (Executable) () -> StateMachines.from(GRAPH).as(null)),

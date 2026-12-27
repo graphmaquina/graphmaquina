@@ -3,6 +3,7 @@ package io.github.graphmaquina.diagnostic;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.fixtures.Repository;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -62,7 +63,7 @@ class DiagnosticCodeTest {
 
     @Test
     void theDiagnosticsTableDocumentsExactlyTheRegisteredCodes() throws IOException {
-        Matcher rows = ROW.matcher(Files.readString(repository().resolve("docs/diagnostics.md"), UTF_8));
+        Matcher rows = ROW.matcher(Files.readString(Repository.root().resolve("docs/diagnostics.md"), UTF_8));
         Set<String> documented = new TreeSet<>();
         while (rows.find()) {
             documented.add(rows.group(1));
@@ -82,7 +83,7 @@ class DiagnosticCodeTest {
     void everyJavaSourceNamesCodesOnlyThroughTheEnumAndMentionsOnlyRegisteredOnes() throws IOException {
         List<String> offences = new ArrayList<>();
         for (Path source : javaSources()) {
-            offences.addAll(offences(new Place(repository().relativize(source).toString()),
+            offences.addAll(offences(new Place(Repository.root().relativize(source).toString()),
                     Files.readAllLines(source, UTF_8)));
         }
         assertEquals(List.of(), offences);
@@ -201,8 +202,8 @@ class DiagnosticCodeTest {
      */
     private static List<Path> javaSources() throws IOException {
         List<Path> sources = new ArrayList<>();
-        Path declaration = repository().resolve(ENUM_SOURCE);
-        try (Stream<Path> modules = Files.list(repository())) {
+        Path declaration = Repository.root().resolve(ENUM_SOURCE);
+        try (Stream<Path> modules = Files.list(Repository.root())) {
             for (Path tree : modules.flatMap((Path module) -> SOURCE_TREES.stream().map(module::resolve))
                     .filter(Files::isDirectory).sorted().toList()) {
                 try (Stream<Path> files = Files.walk(tree)) {
@@ -212,10 +213,6 @@ class DiagnosticCodeTest {
             }
         }
         return sources;
-    }
-
-    private static Path repository() {
-        return Path.of(System.getProperty("graphmaquina.repository"));
     }
 
     /** Where a line is: a source, or a source and the number of one of its lines. It prints as its text alone. */

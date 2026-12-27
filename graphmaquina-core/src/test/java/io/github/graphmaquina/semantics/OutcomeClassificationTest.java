@@ -1,5 +1,6 @@
 package io.github.graphmaquina.semantics;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_AUTOMATIC;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.FAIL;
@@ -46,9 +47,6 @@ import org.junit.jupiter.api.Test;
  * cascade's provisional outcome, and an observer that classifies what it receives without a cast.
  */
 class OutcomeClassificationTest {
-
-    /** The reason of the guard that refuses AUTO_APPROVE. */
-    private static final String NOT_AUTOMATIC = "not automatic";
 
     /** The peer the watches read; no test changes its state. */
     final Ticket peer = new Ticket(9, OPEN);

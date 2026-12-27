@@ -12,6 +12,7 @@ import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
 import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.AskedCall.SUBMIT_OF_A_DOC;
+import static io.github.graphmaquina.runtime.GivenReasons.ACTION_FAILED;
 import static io.github.graphmaquina.runtime.GivenReasons.CLOCK_STOPPED;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
@@ -257,7 +258,7 @@ class CheckedBackendFailureTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new IllegalArgumentException("the action failed");
+                            throw new IllegalArgumentException(ACTION_FAILED);
                         }));
         try (MachineRegistry registry = MachineRegistry.builder().observer(recorder)
                 .add(StateMachines.from(graph).state(Doc::status, Doc::setStatus).identity(Doc::id)

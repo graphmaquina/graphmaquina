@@ -43,7 +43,6 @@ import io.github.graphmaquina.fixtures.Thrown;
 import io.github.graphmaquina.name.HookName;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -532,10 +531,8 @@ class AsyncSubmissionTest {
      * code when that is not 0.
      */
     private static String commonPoolCalls(int parallelism) throws IOException, InterruptedException {
-        Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-Djava.util.concurrent.ForkJoinPool.common.parallelism=" + parallelism,
-                "-cp", System.getProperty("java.class.path"), CommonPoolCalls.class.getName())
-                .redirectErrorStream(true).start();
+        Process process = OtherJvm.start(List.of(
+                "-Djava.util.concurrent.ForkJoinPool.common.parallelism=" + parallelism), CommonPoolCalls.class);
         try {
             String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
             if (!process.waitFor(30, TimeUnit.SECONDS)) {

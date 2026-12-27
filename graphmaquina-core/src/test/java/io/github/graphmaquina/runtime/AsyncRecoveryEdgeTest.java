@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.hops;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.unavailable;
+import static io.github.graphmaquina.runtime.GivenReasons.RETRY_REFUSED;
 import static io.github.graphmaquina.runtime.GivenReasons.SCHEDULER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.CONTENT_REFUSED;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
@@ -454,7 +455,7 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
         failures.put(RetryFault.RETURNED, (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
                 .action(RETRY_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                     ctx.entity().calls.add(RETRY_ACTION.value());
-                    return ActionOutcome.failed(PublicationFailures.Rejected.class, "retry refused");
+                    return ActionOutcome.failed(PublicationFailures.Rejected.class, RETRY_REFUSED);
                 }));
         failures.put(RetryFault.THROWN, (TransitionBuilder<Ticket, TicketState, TicketChange> edge) -> edge
                 .action(RETRY_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {

@@ -95,6 +95,24 @@ public final class SharedTexts {
     /** What the failure of the service that a guard asks says. */
     public static final String KYC_UNAVAILABLE = "kyc unavailable";
 
+    /** The reason of a guard named gate. */
+    public static final String GATE_CLOSED = "gate closed";
+
+    /** Why the library refuses to move a child that no parent holds, when MONDAY is the state that binds it. */
+    public static final String NOT_HELD_IN_MONDAY = "no parent holds it in MONDAY";
+
+    /** The reason of a state policy. */
+    public static final String NOT_FROM_HERE = "not from here";
+
+    /** The reason of the guard that refuses AUTO_APPROVE. */
+    public static final String NOT_AUTOMATIC = "not automatic";
+
+    /** The message of the library that goes on with the class of the transitions and the constant that is not of it. */
+    public static final String FOREIGN_TRANSITION = "transition must belong to ";
+
+    /** What the library says of a guard named Ready whose stage did not complete in time. */
+    public static final String READY_TIMED_OUT = "waiting for the guard Ready timed out";
+
     private SharedTexts() { }
 
     /** What the library prints for a value whose {@code toString()} throws a {@code thrown}. */

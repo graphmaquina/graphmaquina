@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.FOREIGN_TRANSITION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -188,7 +189,7 @@ class RegistryConstantNamesTest {
 
     /** What refuses {@code foreign} as an identifier of a box: it names the constant, whatever that prints. */
     private static String refusalOf(Foreign foreign) {
-        return "transition must belong to " + Move.class.getName() + ": " + foreign.name();
+        return FOREIGN_TRANSITION + Move.class.getName() + ": " + foreign.name();
     }
 
     @Test

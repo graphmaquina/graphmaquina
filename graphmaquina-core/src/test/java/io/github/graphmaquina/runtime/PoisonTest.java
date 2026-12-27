@@ -17,9 +17,11 @@ import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.runtime.GivenReasons.COLLECTION_UNREADABLE;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
+import static io.github.graphmaquina.runtime.GivenReasons.OUT_OF_STOCK;
 import static io.github.graphmaquina.runtime.GivenReasons.SHIP_FAILED;
 import static io.github.graphmaquina.runtime.Role.LATE;
 import static io.github.graphmaquina.runtime.ThrownNames.ABORTED_BY;
+import static io.github.graphmaquina.runtime.ThrownNames.THE_POISON;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -310,7 +312,7 @@ class PoisonTest {
      */
     @Test
     void aFailsOnExceptionAfterACaughtCascadeFailureThrowsThePoisonInsteadOfRecovering() {
-        inStock.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject("out of stock");
+        inStock.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(OUT_OF_STOCK);
         List<String> ends = new ArrayList<>();
         for (boolean discardRuns : List.of(false, true)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = machine(discardRuns);
@@ -343,7 +345,7 @@ class PoisonTest {
     /** {@code the poison}, when {@code error} says which guard rejected the peer, or else its whole message. */
     private static String nameOfThePoison(TransitionAbortedException error) {
         return error.getMessage().contains("rejected inside a cascade by guard InStock: out of stock")
-                ? "the poison" : error.getMessage();
+                ? THE_POISON : error.getMessage();
     }
 
     /** An unknown facade is the same wiring error as an unknown key: inside a cascade, both poison. */

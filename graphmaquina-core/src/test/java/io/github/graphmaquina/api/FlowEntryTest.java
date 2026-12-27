@@ -78,7 +78,8 @@ class FlowEntryTest {
     @Test
     void entriesCompareByTheirComponents() {
         Doc doc = new Doc(1, DRAFT);
-        FlowEntry.Recovery recovery = new FlowEntry.Recovery(SUBMIT, "no reviewer", Optional.empty(), Optional.empty());
+        FlowEntry.Recovery recovery =
+                new FlowEntry.Recovery(SUBMIT, REVIEWER_UNAVAILABLE, Optional.empty(), Optional.empty());
         assertEquals(new FlowEntry.Hop(record(doc), Optional.of(recovery), AT),
                 new FlowEntry.Hop(record(doc), Optional.of(recovery), Instant.ofEpochSecond(1)));
         assertNotEquals(new FlowEntry.Hop(record(doc), Optional.of(recovery), AT),

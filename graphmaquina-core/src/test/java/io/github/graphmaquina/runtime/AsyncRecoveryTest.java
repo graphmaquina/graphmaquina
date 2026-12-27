@@ -42,11 +42,7 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
 import io.github.graphmaquina.fixtures.Sneaky;
 import io.github.graphmaquina.runtime.Publications.Declaration;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -162,31 +158,6 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         assertEquals(logged(PUBLISH_ACTION), ticket.calls);
         assertEquals(TicketState.READY, ticket.state);
         assertEquals(0, ticket.stateWrites);
-    }
-
-    /**
-     * Two CompletionExceptions, each the cause of the other. Their public constructors set the cause once and for
-     * all, so the pair is written with a placeholder for the outer one and read back with the outer one in its place.
-     */
-    private static CompletionException cycle() throws IOException, ClassNotFoundException {
-        RuntimeException placeholder = new RuntimeException("stands for the outer wrapper");
-        CompletionException outer = new CompletionException("outer", new CompletionException("inner", placeholder));
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ObjectOutputStream out = new ObjectOutputStream(bytes) {
-            {
-                enableReplaceObject(true);
-            }
-
-            @Override
-            protected Object replaceObject(Object written) {
-                return written == placeholder ? outer : written;
-            }
-        }) {
-            out.writeObject(outer);
-        }
-        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
-            return (CompletionException) in.readObject();
-        }
     }
 
     /** What a wrapper without a cause says. */
@@ -846,7 +817,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                     Duration.ofSeconds(WAIT_SECONDS), () -> routing.execute(routedTicket, TicketChange.PUBLISH));
             assertEquals("FAILURE_ROUTED SCHEDULE_RETRY to RETRY_PENDING, kind Unavailable, the thrown exception;"
                     + " ticket RETRY_PENDING after 1 write(s)", routed(routedTicket, looped, outcome));
-            CompletionException loop = cycle();
+            CompletionException loop = WrapperCycle.pair();
             assertSame(loop, loop.getCause().getCause(), "the two wrappers must be each other's cause");
             List<String> ends = new ArrayList<>();
             for (Delivery delivery : Delivery.values()) {

@@ -24,6 +24,12 @@ public final class LogLines {
     /** What the first line of a call that submits a doc says, after its level and the id of the call. */
     public static final String START = "start Doc/DocStatus SUBMIT";
 
+    /** What {@link #lines} writes in place of the time that a call or an action took. */
+    public static final String TIME = " elapsed=<us>";
+
+    /** How the library names a doc, but for its identity, which follows. */
+    public static final String DOC = "Doc/DocStatus#";
+
     private LogLines() { }
 
     /**
@@ -47,7 +53,7 @@ public final class LogLines {
                 ids.appendReplacement(line, ids.group(1) + "=" + letters.get(id));
             }
             ids.appendTail(line);
-            String text = ELAPSED.matcher(line).replaceFirst(" elapsed=<us>");
+            String text = ELAPSED.matcher(line).replaceFirst(TIME);
             lines.add(BUDGET.matcher(text).replaceFirst(" budget=<us>"));
         }
         return lines;

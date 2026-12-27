@@ -173,9 +173,8 @@ class EligibilityFailureTest {
 
     static Stream<Arguments> wrappedFailures() {
         IOException down = new IOException(DOWN);
-        return Stream.of(
-                Arguments.of(Named.of("a CompletionException", new CompletionException(down)), down),
-                Arguments.of(Named.of("an ExecutionException", new ExecutionException(down)), down));
+        return Stream.of(new CompletionException(down), new ExecutionException(down)).map((Exception wrapper) ->
+                Arguments.of(Named.of(wrapper.getClass().getSimpleName(), wrapper), down));
     }
 
     /** What the stage completed with is unwrapped from CompletionException and ExecutionException alike. */
@@ -348,13 +347,13 @@ class EligibilityFailureTest {
 
     static Stream<Arguments> failingChecks() {
         return Stream.of(
-                Arguments.of(Named.of("a guard that throws", throwing(new IllegalStateException(BOOM))),
+                Arguments.of(CheckFault.THROWING_GUARD.in(throwing(new IllegalStateException(BOOM))),
                         EligibilityCheckException.class),
                 Arguments.of(Named.of("a stage that fails", asyncFailing(new IOException(DOWN))),
                         EligibilityCheckException.class),
-                Arguments.of(Named.of("a null verdict", nullVerdict()), EligibilityCheckException.class),
+                Arguments.of(CheckFault.NULL_VERDICT.in(nullVerdict()), EligibilityCheckException.class),
                 Arguments.of(Named.of("a wait past the deadline", neverCompletes()), EligibilityCheckException.class),
-                Arguments.of(Named.of("a null state", nullState()), EligibilityCheckException.class),
+                Arguments.of(CheckFault.NULL_STATE.in(nullState()), EligibilityCheckException.class),
                 Arguments.of(Named.of("an identity that throws", unidentifiable(new IllegalStateException(NO_ID))),
                         EligibilityCheckException.class),
                 Arguments.of(Named.of("an identity that answers null", nullIdentity()),

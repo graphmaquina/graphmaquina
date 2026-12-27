@@ -13,6 +13,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.runtime.GivenReasons.ELEMENT_FAILED;
 import static io.github.graphmaquina.runtime.GivenReasons.ROUTE_IT;
 import static io.github.graphmaquina.runtime.Role.ELEMENT;
 import static io.github.graphmaquina.runtime.Role.FIRST;
@@ -257,7 +258,7 @@ class RollbackCascadeTest {
                                 refusals.add(refused.getClass().getSimpleName() + ": " + refused.getMessage());
                             }
                         };
-                        throw new IllegalArgumentException("the element failed");
+                        throw new IllegalArgumentException(ELEMENT_FAILED);
                     })
                     .endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()

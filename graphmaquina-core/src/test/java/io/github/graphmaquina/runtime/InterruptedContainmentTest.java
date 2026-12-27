@@ -23,6 +23,7 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
 import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
+import static io.github.graphmaquina.runtime.GivenReasons.ACTION_FAILED;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
 import static io.github.graphmaquina.runtime.ThrownNames.CAUSED_BY;
 import static io.github.graphmaquina.runtime.ThrownNames.withCause;
@@ -317,7 +318,7 @@ class InterruptedContainmentTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new IllegalArgumentException("the action failed");
+                            throw new IllegalArgumentException(ACTION_FAILED);
                         }));
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(graph)
                 .state(Doc::status, Doc::setStatus).clock(clock).recordTrail().build();

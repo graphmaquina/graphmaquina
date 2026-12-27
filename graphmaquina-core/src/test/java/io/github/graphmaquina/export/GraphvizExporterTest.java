@@ -11,6 +11,7 @@ import static io.github.graphmaquina.export.NamedViews.NEXT;
 import static io.github.graphmaquina.export.NamedViews.R1;
 import static io.github.graphmaquina.export.NamedViews.R2;
 import static io.github.graphmaquina.export.NamedViews.move;
+import static io.github.graphmaquina.fixtures.DocReasons.PUBLISHED_ONLY_ARCHIVES;
 import static io.github.graphmaquina.fixtures.LetterEdges.GO;
 import static io.github.graphmaquina.fixtures.Letters.A;
 import static io.github.graphmaquina.fixtures.Letters.B;
@@ -181,7 +182,7 @@ class GraphvizExporterTest {
                 .initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
                 .statePolicy(DocStatus.DRAFT, "a draft goes forward or is archived")
                 .statePolicy(DocStatus.REVIEW, "review only publishes")
-                .statePolicy(DocStatus.PUBLISHED, "published only archives")
+                .statePolicy(DocStatus.PUBLISHED, PUBLISHED_ONLY_ARCHIVES)
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW)
                     .action(new ActionName("A"),
                             (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> ActionOutcome.ok())
@@ -845,13 +846,7 @@ class GraphvizExporterTest {
      * INTEGRATION_FAILED with none; RECORD_REJECTION also leaves RETRY_PENDING, so that rule has its route.
      */
     private static GraphDefinition<Ticket, TicketState, TicketChange> publishedFromThreeOrigins() {
-        return StateGraph.define(RecoveryFixtures.KEY)
-                .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
-                .allowsCycle(TicketState.READY)
-                .statePolicy(TicketState.READY, "publish the ticket")
-                .statePolicy(TicketState.RETRY_PENDING, "retry the publication explicitly")
-                .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
-                .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review")
+        return RecoveryFixtures.states()
                 .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
                     .action(RecoveryFixtures.PUBLISH_ACTION, PUBLISHES)
                     .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,

@@ -173,12 +173,6 @@ class ObserverTest {
         return records;
     }
 
-    /** The warning the library logs when {@code observer} throws {@code thrown} in {@code heard} of DOCS SUBMIT. */
-    private static String warning(MachineObserver observer, Heard heard, Throwable thrown) {
-        return "WARNING: the observer " + observer.getClass().getName() + " threw in " + heard.callback()
-                + " for Doc/DocStatus SUBMIT | " + thrown;
-    }
-
     @Test
     void everyCallStartsOnceAndEndsOnceOnTheCallingThread() {
         Recorder recorder = new Recorder();
@@ -465,8 +459,8 @@ class ObserverTest {
         try (LibraryLog log = LibraryLog.capture();
              MachineRegistry registry = registry(plain(), Doc::setStatus, failing, after)) {
             assertEquals(OutcomeStatus.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).status());
-            assertEquals(List.of(warning(failing, Heard.STARTED, boom),
-                    warning(failing, Heard.COMPLETED, boom)), logged(log));
+            assertEquals(List.of(Heard.STARTED.warning(failing.getClass(), boom),
+                    Heard.COMPLETED.warning(failing.getClass(), boom)), logged(log));
         }
         assertEquals(REVIEW, doc.status());
         assertEquals(List.of(SUBMIT_OF_A_DOC.started(),
@@ -492,7 +486,7 @@ class ObserverTest {
         try (LibraryLog log = LibraryLog.capture();
              MachineRegistry registry = registry(plain(), Doc::setStatus, observer)) {
             registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT);
-            assertEquals(List.of(warning(observer, Heard.STARTED, notReady)), logged(log));
+            assertEquals(List.of(Heard.STARTED.warning(observer.getClass(), notReady)), logged(log));
         }
         assertEquals(List.of(Heard.STARTED, Heard.COMPLETED), seen);
     }
@@ -537,7 +531,7 @@ class ObserverTest {
             self.set(registry);
             assertEquals(OutcomeStatus.APPLIED, registry.of(DOCS).execute(new Doc(1, DRAFT), SUBMIT).status());
             assertEquals(1, refusals.size());
-            assertEquals(List.of(warning(observer, Heard.COMPLETED, refusals.get(0))), logged(log));
+            assertEquals(List.of(Heard.COMPLETED.warning(observer.getClass(), refusals.get(0))), logged(log));
         }
         assertEquals(DRAFT, other.status());
     }

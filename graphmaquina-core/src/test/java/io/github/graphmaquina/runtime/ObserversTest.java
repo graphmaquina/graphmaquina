@@ -186,11 +186,8 @@ class ObserversTest {
         Observed observed = new Observers(List.of(new Failing(boom), next), logger).started(call, System.nanoTime());
         observed.completed(ignored(entity));
         observed.failed(new CallFailure(CallPhase.ACTION, StatesWritten.NONE, new IllegalArgumentException(BOOM)));
-        String prefix = "WARNING: the observer " + Failing.class.getName() + " threw in ";
-        assertEquals(List.of(
-                prefix + "onStarted for Doc/DocStatus SUBMIT | " + boom,
-                prefix + "onCompleted for Doc/DocStatus SUBMIT | " + boom,
-                prefix + "onFailed for Doc/DocStatus SUBMIT | " + boom), logger.records);
+        assertEquals(List.of(Heard.STARTED.warning(Failing.class, boom), Heard.COMPLETED.warning(Failing.class, boom),
+                Heard.FAILED.warning(Failing.class, boom)), logger.records);
         assertFalse(logger.records.toString().contains(entity.id()));
         assertEquals(List.of(Heard.FAILED), after);
     }

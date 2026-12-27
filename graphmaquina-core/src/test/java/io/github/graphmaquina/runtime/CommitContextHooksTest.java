@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
+import static io.github.graphmaquina.fixtures.OrderReasons.PACKING_FIRST;
 import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static io.github.graphmaquina.runtime.GivenReasons.PERSISTENCE_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -238,7 +239,7 @@ class CommitContextHooksTest {
             BiConsumer<Item, CommitContext<ItemStatus, ItemTransition>> hook) {
         return StateGraph.define(ITEMS)
                 .initial(ItemStatus.PENDING).terminal(ItemStatus.PACKED).terminal(ItemStatus.CANCELLED)
-                .statePolicy(ItemStatus.PENDING, "an item starts packing first")
+                .statePolicy(ItemStatus.PENDING, PACKING_FIRST)
                 .statePolicy(ItemStatus.PACKING, OrderReasons.NOT_BACK_TO_PENDING)
                 .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING)
                     .afterCommitWith(new HookName("packing"), hook).endTransition()

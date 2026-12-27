@@ -18,6 +18,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
+import static io.github.graphmaquina.runtime.GivenReasons.FLUSH_FAILED;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_CONTENT;
 import static io.github.graphmaquina.runtime.Role.PEER;
@@ -411,7 +412,7 @@ class CallFailureTest {
 
     @Test
     void aSetterThatThrowsLeavesTheStatesPartiallyWrittenAndNamesItsEntity() {
-        IllegalStateException boom = new IllegalStateException("flush failed");
+        IllegalStateException boom = new IllegalStateException(FLUSH_FAILED);
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(
                 docs(UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity()),
                 (Doc doc, DocStatus status) -> {

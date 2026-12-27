@@ -70,6 +70,7 @@ import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogLines;
 import io.github.graphmaquina.fixtures.Order;
 import io.github.graphmaquina.fixtures.OrderGraphs;
 import io.github.graphmaquina.fixtures.OrderMachines;
@@ -560,7 +561,7 @@ class RuntimeLogDebugTest {
                 .build();
              LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             assertEquals(OutcomeCode.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).code());
-            String marker = "Doc/DocStatus#" + toStringThrew(IllegalStateException.class);
+            String marker = LogLines.DOC + toStringThrew(IllegalStateException.class);
             assertEquals(List.of(
                     "FINE call=A start Doc/DocStatus SUBMIT",
                     "FINE call=A committed " + marker + " DRAFT -SUBMIT-> REVIEW depth=0",

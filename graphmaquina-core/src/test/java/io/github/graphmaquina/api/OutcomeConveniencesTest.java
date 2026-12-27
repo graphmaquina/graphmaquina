@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.DocReasons.DOC_HELD;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -37,7 +38,7 @@ class OutcomeConveniencesTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = DocGraphs.docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                 .guard(new GuardName("ready"), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
-                        HELD.equals(ctx.entity().id()) ? GuardResult.reject("the doc is held") : GuardResult.pass())
+                        HELD.equals(ctx.entity().id()) ? GuardResult.reject(DOC_HELD) : GuardResult.pass())
                 .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED)
                 .action(new ActionName("fail"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->

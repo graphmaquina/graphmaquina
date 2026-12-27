@@ -2,6 +2,7 @@ package io.github.graphmaquina.api;
 
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.NO;
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_HELD_IN_MONDAY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -39,10 +40,10 @@ class SubmachineRejectionsTest {
     @Test
     void aDetachedRejectionReportsItsCodeAndReason() {
         Outcome.Rejected<String, DayOfWeek, Month> detached =
-                rejected(RejectionKind.DETACHED, "no parent holds it in MONDAY");
+                rejected(RejectionKind.DETACHED, NOT_HELD_IN_MONDAY);
         assertEquals(OutcomeCode.DETACHED, detached.code());
         assertEquals(OutcomeStatus.REJECTED, detached.status());
-        assertEquals(Optional.of("no parent holds it in MONDAY"), detached.explanation());
+        assertEquals(Optional.of(NOT_HELD_IN_MONDAY), detached.explanation());
         assertEquals(Optional.empty(), detached.guard());
     }
 

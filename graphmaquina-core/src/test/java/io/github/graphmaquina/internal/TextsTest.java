@@ -3,6 +3,7 @@ package io.github.graphmaquina.internal;
 import static io.github.graphmaquina.fixtures.SharedTexts.BROKEN_TO_STRING;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
+import static io.github.graphmaquina.fixtures.SharedTexts.VALUE;
 import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -34,7 +35,7 @@ class TextsTest {
 
     @Test
     void aValuePrintsAsItsToString() {
-        assertEquals("disk full", Texts.show(new Printed(() -> "disk full")));
+        assertEquals(VALUE, Texts.show(new Printed(() -> VALUE)));
     }
 
     @Test

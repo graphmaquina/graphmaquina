@@ -26,6 +26,7 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.ServiceUnavailableExcept
 import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
+import io.github.graphmaquina.fixtures.SharedTexts;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.util.ArrayList;
@@ -473,7 +474,7 @@ class RecoveryDslTest {
                 () -> raw.recover(PublicationFailures.Unavailable.class, Foreign.SCHEDULE_RETRY, IOException.class),
                 () -> raw.recover(PublicationFailures.Unavailable.class, Foreign.SCHEDULE_RETRY, List.of()));
         for (Executable call : calls) {
-            assertEquals(RefusalTexts.FOREIGN_TRANSITION + TicketChange.class.getName() + ": SCHEDULE_RETRY",
+            assertEquals(SharedTexts.FOREIGN_TRANSITION + TicketChange.class.getName() + ": SCHEDULE_RETRY",
                     assertThrows(IllegalArgumentException.class, call).getMessage());
         }
     }

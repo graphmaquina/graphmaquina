@@ -332,10 +332,8 @@ class FlowHookTest {
                                 (Doc committed, CommitContext<DocStatus, DocTransition> commit) -> {
                                     FlowContext flow = commit.flow();
                                     refused.add("get: " + describe(thrownBy(() -> flow.get(null))));
-                                    refused.add("put key: " + describe(thrownBy(() -> flow.put(null, BATCH_ID))));
-                                    refused.add("put value: " + describe(thrownBy(() -> flow.put(BATCH, null))));
+                                    refused.addAll(FlowOperation.refusedNulls(flow));
                                     refused.add("put type: " + describe(thrownBy(() -> flow.put(loose, 5))));
-                                    refused.add("remove: " + describe(thrownBy(() -> flow.remove(null))));
                                     refused.add("entity null: " + describe(thrownBy(() -> flow.entity(null))));
                                     refused.add("entity int: " + describe(thrownBy(() -> flow.entity(int.class))));
                                     refused.add("entity Item: " + describe(thrownBy(() -> flow.entity(Item.class))));
@@ -345,9 +343,9 @@ class FlowHookTest {
             assertInstanceOf(Outcome.Applied.class, registry.of(DOCS).execute(doc, SUBMIT));
         }
         assertEquals(List.of("get: NullPointerException: key", "put key: NullPointerException: key",
-                "put value: NullPointerException: value",
+                "put value: NullPointerException: value", "remove: NullPointerException: key",
                 "put type: ClassCastException: Cannot cast java.lang.Integer to java.lang.String",
-                "remove: NullPointerException: key", "entity null: NullPointerException: type",
+                "entity null: NullPointerException: type",
                 "entity int: IllegalArgumentException: entity type must be a reference type; use its wrapper class",
                 "entity Item: ClassCastException: Cannot cast " + Doc.class.getName() + " to " + Item.class.getName(),
                 "keys: []"), refused);

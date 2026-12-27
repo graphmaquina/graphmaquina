@@ -25,6 +25,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.SharedTexts;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,7 @@ import org.junit.jupiter.api.function.Executable;
 class AutomaticDslRefusalTest {
 
     private static final String FOREIGN_IDENTIFIER =
-            RefusalTexts.FOREIGN_TRANSITION + DocTransition.class.getName() + ": ELSEWHERE";
+            SharedTexts.FOREIGN_TRANSITION + DocTransition.class.getName() + ": ELSEWHERE";
 
     private static final TransitionAction<Doc, DocStatus, DocTransition> SUCCEEDS =
             (TransitionContext<Doc, DocStatus, DocTransition> context) -> ActionOutcome.ok();

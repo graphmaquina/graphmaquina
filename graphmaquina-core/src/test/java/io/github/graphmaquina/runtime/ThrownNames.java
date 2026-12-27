@@ -11,6 +11,9 @@ final class ThrownNames {
     /** What stands before the cause of an abort. */
     static final String ABORTED_BY = "aborted by ";
 
+    /** What stands for the exception that poisoned the call, thrown again. */
+    static final String THE_POISON = "the poison";
+
     private ThrownNames() { }
 
     /** {@code returned <code>}, where {@code outcome} is what the call returned. */

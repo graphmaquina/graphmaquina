@@ -10,6 +10,7 @@ import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.SharedTexts.READY_TIMED_OUT;
 import static io.github.graphmaquina.fixtures.SharedTexts.VALUE;
 import static io.github.graphmaquina.runtime.GarbageCollection.assumeCollectingJvm;
 import static io.github.graphmaquina.runtime.GarbageCollection.collected;
@@ -183,7 +184,7 @@ class AwaitRetentionTest {
         StateMachine<Doc, DocStatus, DocTransition> guards = guarded(sharedGuard);
         for (int call = 0; call < CALLS; call++) {
             aborted(actions, "waiting for the action Submit timed out");
-            aborted(guards, "waiting for the guard Ready timed out");
+            aborted(guards, READY_TIMED_OUT);
         }
         assertEquals(List.of(1, 1), List.of(sharedAction.getNumberOfDependents(), sharedGuard.getNumberOfDependents()),
                 "registrations on each stage after " + CALLS + " timed-out calls each");

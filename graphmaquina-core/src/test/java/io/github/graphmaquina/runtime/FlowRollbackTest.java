@@ -21,6 +21,7 @@ import static io.github.graphmaquina.runtime.FlowKeys.PARENT_TEXT;
 import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED;
 import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED_TEXT;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
+import static io.github.graphmaquina.runtime.GivenReasons.OUT_OF_STOCK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -100,7 +101,7 @@ class FlowRollbackTest {
                         .action(new ActionName("Reserve"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(LINES, lines);
                             lines.add(RESERVED);
-                            return ActionOutcome.failed("out of stock");
+                            return ActionOutcome.failed(OUT_OF_STOCK);
                         })
                         .onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,

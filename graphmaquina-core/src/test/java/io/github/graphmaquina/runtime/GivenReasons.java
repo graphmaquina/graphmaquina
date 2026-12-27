@@ -53,6 +53,13 @@ final class GivenReasons {
     static final String CONDITION_BROKEN = "broken condition";
     static final String GUARD_FAILED = "the guard failed";
     static final String CHILD_ONLY_GOES = "a child only goes";
+    static final String PARENT_ONLY_COMPLETES = "a parent only completes";
+    static final String FLUSH_FAILED = "flush failed";
+    static final String OUT_OF_STOCK = "out of stock";
+    static final String RETRY_REFUSED = "retry refused";
+    static final String ACTION_FAILED = "the action failed";
+    static final String ELEMENT_FAILED = "the element failed";
+    static final String VERIFIER_SILENT = "the verifier did not answer";
 
     private GivenReasons() { }
 }

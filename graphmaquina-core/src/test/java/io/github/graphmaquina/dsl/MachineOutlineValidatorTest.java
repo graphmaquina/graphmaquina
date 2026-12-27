@@ -94,17 +94,7 @@ class MachineOutlineValidatorTest {
 
     @Test
     void duplicateKeysAndBlankReasonsAreReportedOnTheOutlineToo() {
-        MachineOutline outline = new MachineOutline(MACHINE, STATES, CATALOG, DRAFT, Set.of(ARCHIVED),
-                Set.of(REVIEW),
-                List.of(move(DRAFT, SUBMIT, REVIEW), move(DRAFT, SUBMIT, PUBLISHED),
-                        action(REVIEW, PUBLISH, PUBLISHED, Optional.empty()), move(REVIEW, SEND_BACK, DRAFT),
-                        move(PUBLISHED, ARCHIVE, ARCHIVED)),
-                List.of(new PolicyOutline(DRAFT, " ", Map.of(PUBLISH, "not from a draft")),
-                        new PolicyOutline(DRAFT, "twice", Map.of()),
-                        new PolicyOutline(REVIEW, "in review", Map.of(PUBLISH, "already declared")),
-                        new PolicyOutline(PUBLISHED, "published", Map.of()),
-                        new PolicyOutline(ARCHIVED, "archived", Map.of())),
-                List.of());
+        MachineOutline outline = DocOutlines.withDuplicatesAndABlankReason();
         assertEquals(List.of(DiagnosticCode.SG102, DiagnosticCode.SG102, DiagnosticCode.SG103,
                 DiagnosticCode.SG702), codes(MachineOutlineValidator.validate(outline)));
     }

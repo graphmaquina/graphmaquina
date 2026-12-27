@@ -12,6 +12,7 @@ import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreeScanner;
+import io.github.graphmaquina.fixtures.Repository;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -39,7 +40,7 @@ import org.junit.jupiter.api.Test;
  * Keeps every text of the production code in one file of its module. A text that two files need is the constant of an
  * enum, or what a method of the type it is about answers, so that no two copies can part. The rule RepeatedString of
  * {@code config/checkstyle/main.xml} refuses the copies inside one file; this test, those between files. In the test
- * code it refuses a constant that two files of a module declare alike, a text of two words or more in a third file, and
+ * code it refuses a constant that two files of a module declare alike, a text of two words or more in a second file, and
  * the third copy of any text in one file, but for the texts of an assertion, which say what is expected and stay
  * written out. Reads the repository that the build names in {@code graphmaquina.repository}, and pins in its own tests
  * what it finds.
@@ -70,11 +71,11 @@ class RepeatedTextTest {
             "String \"a\"", "the identity of the first entity of a batch, and of a peer in MONDAY",
             "String \"c\"", "the identity of the third entity of a batch, and of a peer in FRIDAY"));
 
-    /** The texts of two words or more that three test files of one module write by chance, as in {@link #ADMITTED}. */
+    /** The texts of two words or more that test files of one module write by chance, as in {@link #ADMITTED}. */
     private static final Map<String, String> ADMITTED_PHRASES = new TreeMap<>(Map.of(
             "not ready", "the reason of a guard, and the identity of a doc"));
 
-    /** Two words with anything between them: what three test files seldom write by chance, as they do {@code first}. */
+    /** Two words with anything between them: what two test files seldom write by chance, as they do {@code first}. */
     private static final Pattern PHRASE = Pattern.compile("[A-Za-z]{2,}[^A-Za-z]+[A-Za-z]{2,}");
 
     private static final Path PRODUCTION = Path.of("src", "main", "java");
@@ -84,35 +85,32 @@ class RepeatedTextTest {
     private static final Path ONE_FILE = Path.of("A.java");
     private static final Path OTHER_FILE = Path.of("B.java");
 
-    /** How many test files of a module may write one phrase outside their assertions. */
-    private static final int FILES_OF_A_PHRASE = 2;
-
     /** How often a test file may write one text outside its assertions. */
     private static final int COPIES_IN_A_TEST = 2;
 
     @Test
     void noTextIsInTwoFilesOfAModule() throws IOException {
-        assertOnlyAdmitted(ADMITTED, PRODUCTION, 1, (TextReader texts) -> texts.written);
+        assertOnlyAdmitted(ADMITTED, PRODUCTION, (TextReader texts) -> texts.written);
     }
 
     @Test
     void noConstantIsInTwoTestFilesOfAModule() throws IOException {
-        assertOnlyAdmitted(ADMITTED_CONSTANTS, TESTS, 1, (TextReader texts) -> texts.constants);
+        assertOnlyAdmitted(ADMITTED_CONSTANTS, TESTS, (TextReader texts) -> texts.constants);
     }
 
     @Test
-    void noPhraseIsInThreeTestFilesOfAModule() throws IOException {
-        assertOnlyAdmitted(ADMITTED_PHRASES, TESTS, FILES_OF_A_PHRASE, TextReader::phrases);
+    void noPhraseIsInTwoTestFilesOfAModule() throws IOException {
+        assertOnlyAdmitted(ADMITTED_PHRASES, TESTS, TextReader::phrases);
     }
 
-    /** Asserts that {@code admitted} is all that more than {@code most} files of a module have in {@code texts}. */
-    private static void assertOnlyAdmitted(Map<String, String> admitted, Path folder, int most,
+    /** Asserts that {@code admitted} is all that two files or more of a module have in {@code texts}. */
+    private static void assertOnlyAdmitted(Map<String, String> admitted, Path folder,
             Function<TextReader, Set<String>> texts) throws IOException {
         Set<String> found = new TreeSet<>();
         for (Path sources : modules(folder)) {
             Map<Path, Set<String>> read = new TreeMap<>();
             parse(sources).forEach((Path file, TextReader reader) -> read.put(file, texts.apply(reader)));
-            repeated(read, most).forEach((String text, Set<Path> files) ->
+            repeated(read).forEach((String text, Set<Path> files) ->
                     found.add(admitted.containsKey(text) ? text : "'" + text + "' is in " + files));
         }
         assertEquals(admitted.keySet(), found, "write it once, or, if the files mean different things by it, admit it"
@@ -145,15 +143,15 @@ class RepeatedTextTest {
     @Test
     void aTextInTwoFilesIsFoundAndOneInASingleFileIsNot() {
         assertEquals(Map.of("the machine ", Set.of(ONE_FILE, OTHER_FILE)), repeated(Map.of(
-                ONE_FILE, Set.of("the machine ", "the guard "), OTHER_FILE, Set.of("the machine ", "the action ")), 1));
+                ONE_FILE, Set.of("the machine ", "the guard "), OTHER_FILE, Set.of("the machine ", "the action "))));
     }
 
     @Test
     void whatOnlyJoinsTwoValuesIsNoText() {
         Set<String> glue = Set.of("", ": ", "\n", "->", " in ", " twice", ", and ", "the ", "' is '");
-        assertEquals(Map.of(), repeated(Map.of(ONE_FILE, glue, OTHER_FILE, glue), 1));
+        assertEquals(Map.of(), repeated(Map.of(ONE_FILE, glue, OTHER_FILE, glue)));
         Set<String> texts = Set.of("the machine ", "New", " is not ", "key", "a", "-1");
-        assertEquals(texts, repeated(Map.of(ONE_FILE, texts, OTHER_FILE, texts), 1).keySet());
+        assertEquals(texts, repeated(Map.of(ONE_FILE, texts, OTHER_FILE, texts)).keySet());
     }
 
     @Test
@@ -196,19 +194,19 @@ class RepeatedTextTest {
 
     /** The folder {@code sources} of every module that has one. */
     private static List<Path> modules(Path sources) throws IOException {
-        try (Stream<Path> modules = Files.list(Path.of(System.getProperty("graphmaquina.repository")))) {
+        try (Stream<Path> modules = Files.list(Repository.root())) {
             return modules.map((Path module) -> module.resolve(sources)).filter(Files::isDirectory).sorted().toList();
         }
     }
 
-    /** The texts that more than {@code most} files of {@code textsByFile} hold, each with those files. */
-    private static Map<String, Set<Path>> repeated(Map<Path, Set<String>> textsByFile, int most) {
+    /** The texts that two files or more of {@code textsByFile} hold, each with those files. */
+    private static Map<String, Set<Path>> repeated(Map<Path, Set<String>> textsByFile) {
         Map<String, Set<Path>> filesByText = new TreeMap<>();
         textsByFile.forEach((Path file, Set<String> texts) -> texts.stream()
                 .filter((String text) -> !GLUE.matcher(text).matches())
                 .forEach((String text) -> filesByText.computeIfAbsent(text, (String key) -> new TreeSet<>())
                         .add(file)));
-        filesByText.values().removeIf((Set<Path> files) -> files.size() <= most);
+        filesByText.values().removeIf((Set<Path> files) -> files.size() == 1);
         return filesByText;
     }
 

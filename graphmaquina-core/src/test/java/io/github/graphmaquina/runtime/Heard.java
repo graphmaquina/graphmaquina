@@ -12,4 +12,10 @@ enum Heard {
 
     /** The name of the callback, as the library writes it in a warning. */
     private final String callback;
+
+    /** The warning that the library logs, after its level, when an {@code observer} throws {@code thrown} here. */
+    String warning(Class<?> observer, Throwable thrown) {
+        return "WARNING: the observer " + observer.getName() + " threw in " + callback + " for Doc/DocStatus SUBMIT | "
+                + thrown;
+    }
 }

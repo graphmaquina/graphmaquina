@@ -292,13 +292,7 @@ class RuntimeInitializationTest {
 
     /** The lines that {@code main} prints, run in a JVM of its own with {@code options}, which must exit with 0. */
     private static List<String> runJava(List<String> options, Class<?> main) throws IOException, InterruptedException {
-        List<String> command = new ArrayList<>();
-        command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
-        command.addAll(options);
-        command.add("-cp");
-        command.add(System.getProperty("java.class.path"));
-        command.add(main.getName());
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        Process process = OtherJvm.start(options, main);
         try {
             String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             assertTrue(process.waitFor(60, TimeUnit.SECONDS), "no exit after 60 s: " + output);

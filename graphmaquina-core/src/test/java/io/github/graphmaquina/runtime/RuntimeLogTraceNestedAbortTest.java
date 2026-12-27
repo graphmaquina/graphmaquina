@@ -16,6 +16,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.fixtures.SharedTexts.READY_TIMED_OUT;
 import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -33,6 +34,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GatewayException;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogLines;
 import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -57,7 +59,7 @@ class RuntimeLogTraceNestedAbortTest {
 
     /** How the end line of an action that an abort ended goes on after its name. */
     private static final String ABORTED = " THREW error=" + TransitionAbortedException.class.getName()
-            + " elapsed=<us>";
+            + LogLines.TIME;
 
     /**
      * The engine's own abort of a nested action step, for a null outcome, a null stage, a wait that timed out, a wait
@@ -132,7 +134,7 @@ class RuntimeLogTraceNestedAbortTest {
                 "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=ACTION",
                 "FINER call=A depth=1 action Publish start mode=sync",
                 "FINER call=A depth=1 action Publish THREW error=" + GatewayException.class.getName()
-                        + " elapsed=<us>",
+                        + LogLines.TIME,
                 "FINER call=A depth=1 route PUBLISH -> SEND_BACK rollback-to=1 reason=\"GatewayException: down\"",
                 "FINER call=A depth=1 action SendBack start mode=sync",
                 "FINER call=A depth=1 action SendBack" + ABORTED,
@@ -154,7 +156,7 @@ class RuntimeLogTraceNestedAbortTest {
         List<String> guarded = aroundTheCascade(
                 "FINER call=A depth=1 resolved Doc/DocStatus#3 REVIEW -PUBLISH-> PUBLISHED kind=MOVE",
                 "FINER call=A depth=1 poison error=<the abort: %s>");
-        assertEquals(guarded.stream().map((String line) -> line.formatted("waiting for the guard Ready timed out"))
+        assertEquals(guarded.stream().map((String line) -> line.formatted(READY_TIMED_OUT))
                         .toList(),
                 nestedAbort((TransitionBuilder<Doc, DocStatus, DocTransition> publish) -> publish
                                 .asyncGuard(READY_GUARD,

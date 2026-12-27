@@ -1,6 +1,8 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocReasons.DOC_HELD;
+import static io.github.graphmaquina.fixtures.DocReasons.OTHER_DOC_HELD;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -70,7 +72,7 @@ class GuardMemoTest {
 
     private GuardResult kycRejects(GuardContext<Doc, DocStatus, DocTransition> ctx) {
         ctx.memo(KYC, computed::incrementAndGet);
-        return GuardResult.reject("the doc is held");
+        return GuardResult.reject(DOC_HELD);
     }
 
     /** Passes when what {@link #OWNER} keeps for this guard's doc is that doc's id; each computation is counted. */
@@ -177,7 +179,7 @@ class GuardMemoTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> readsItsOwnValue(ctx) instanceof GuardResult.Pass
                         && self.get().eligibility(other, DISCARD).isEligible()
-                        ? GuardResult.pass() : GuardResult.reject("the other doc is held"),
+                        ? GuardResult.pass() : GuardResult.reject(OTHER_DOC_HELD),
                 this::readsItsOwnValue);
         self.set(machine);
 

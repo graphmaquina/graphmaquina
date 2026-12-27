@@ -12,6 +12,7 @@ import static io.github.graphmaquina.fixtures.FlowSamples.RESERVED;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -52,7 +53,7 @@ class FrozenFlowTest {
     private static final class Odd {
         @Override
         public String toString() {
-            throw new IllegalStateException("no text");
+            throw new IllegalStateException(UNPRINTABLE);
         }
     }
 

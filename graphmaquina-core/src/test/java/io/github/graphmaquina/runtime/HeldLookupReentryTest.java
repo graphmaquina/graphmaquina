@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
+import static io.github.graphmaquina.runtime.GivenReasons.PARENT_ONLY_COMPLETES;
 import static io.github.graphmaquina.runtime.Role.PARENT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -288,7 +289,7 @@ class HeldLookupReentryTest {
             AtomicReference<TransitionContext<Parent, ParentStatus, ParentStep>> kept) {
         GraphDefinition<Parent, ParentStatus, ParentStep> parentGraph = StateGraph.define(PARENTS)
                 .initial(ParentStatus.OPEN).terminal(ParentStatus.DONE)
-                .statePolicy(ParentStatus.OPEN, "a parent only completes")
+                .statePolicy(ParentStatus.OPEN, PARENT_ONLY_COMPLETES)
                 .transition(ParentStep.COMPLETE, ParentStatus.OPEN, ParentStatus.DONE)
                 .action(CASCADES_ACTION, (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
                     kept.set(ctx);

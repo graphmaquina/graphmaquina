@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
+
 import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.fixtures.FlowSamples;
 import java.util.List;
@@ -31,7 +33,7 @@ final class FlowKeys {
     static final class Odd {
         @Override
         public String toString() {
-            throw new IllegalStateException("no text");
+            throw new IllegalStateException(UNPRINTABLE);
         }
     }
 

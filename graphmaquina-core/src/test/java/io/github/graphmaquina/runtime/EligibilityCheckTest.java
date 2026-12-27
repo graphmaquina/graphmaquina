@@ -252,9 +252,9 @@ class EligibilityCheckTest {
         Function<Doc, DocStatus> reads = (Doc doc) -> doc.status();
         Function<Doc, DocStatus> unset = (Doc doc) -> null;
         return Stream.of(
-                Arguments.of(Named.of("a guard that throws", throwing), Named.of("the state", reads)),
-                Arguments.of(Named.of("a null verdict", silent), Named.of("the state", reads)),
-                Arguments.of(Named.of("a passing guard", passing), Named.of("a null state", unset)));
+                Arguments.of(CheckFault.THROWING_GUARD.in(throwing), Named.of("the state", reads)),
+                Arguments.of(CheckFault.NULL_VERDICT.in(silent), Named.of("the state", reads)),
+                Arguments.of(Named.of("a passing guard", passing), CheckFault.NULL_STATE.in(unset)));
     }
 
     /** A check that fails has no effect either: no setter, action, hook, watch or observer runs. */

@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocReasons.OTHER_DOC_HELD;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -138,7 +139,7 @@ class ContextClockTest {
                         .guard(new GuardName("probe"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.now());
                             return self.get().eligibility(other, DISCARD).isEligible()
-                                    ? GuardResult.pass() : GuardResult.reject("the other doc is held");
+                                    ? GuardResult.pass() : GuardResult.reject(OTHER_DOC_HELD);
                         })
                         .endTransition()
                         .transition(DISCARD, DRAFT, ARCHIVED).guard(STAMP_GUARD, this::stamp).endTransition()

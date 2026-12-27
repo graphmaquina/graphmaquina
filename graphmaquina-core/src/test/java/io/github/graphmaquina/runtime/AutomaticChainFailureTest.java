@@ -21,6 +21,7 @@ import static io.github.graphmaquina.fixtures.Keys.ACCOUNTS;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.StepTexts.described;
 import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
+import static io.github.graphmaquina.runtime.GivenReasons.VERIFIER_SILENT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -149,7 +150,7 @@ class AutomaticChainFailureTest {
     /** A failure that no route takes, in a step, ends the chain as Aborted: the call that committed returns. */
     @Test
     void anUnhandledFailureInAStepIsAbortedNotThrown() {
-        verifier.behaviour = (Account target) -> ActionOutcome.failed("the verifier did not answer");
+        verifier.behaviour = (Account target) -> ActionOutcome.failed(VERIFIER_SILENT);
         Account account = complete(NEW);
         Outcome<Account, AccountStatus, AccountTransition> outcome = accounts.execute(account, SET_PASSWORD);
         assertEquals(OutcomeCode.APPLIED, outcome.code());

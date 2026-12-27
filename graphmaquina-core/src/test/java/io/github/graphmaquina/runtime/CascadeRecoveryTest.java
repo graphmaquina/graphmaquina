@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.RecoveryFixtures.PROVIDER_BUSY;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.hops;
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.unavailable;
+import static io.github.graphmaquina.runtime.GivenReasons.RETRY_REFUSED;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
 import static io.github.graphmaquina.runtime.Publications.RETRY_ACTION;
 import static io.github.graphmaquina.runtime.Publications.kindOf;
@@ -15,6 +16,7 @@ import static io.github.graphmaquina.runtime.Role.LAST;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.Role.REFUSED;
 import static io.github.graphmaquina.runtime.Role.ROOT;
+import static io.github.graphmaquina.runtime.ThrownNames.THE_POISON;
 import static io.github.graphmaquina.runtime.ThrownNames.causedBy;
 import static io.github.graphmaquina.runtime.ThrownNames.withCause;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -449,7 +451,7 @@ class CascadeRecoveryTest {
                 TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH));
                 assertInstanceOf(TransitionAbortedException.class, poison.get(), declaration.getKey());
-                ends.add(new End(declaration.getKey() + ": " + (error == poison.get() ? "the poison" : "a new abort")
+                ends.add(new End(declaration.getKey() + ": " + (error == poison.get() ? THE_POISON : "a new abort")
                         + ", cause is the thrown exception " + (error.getCause() == cancelled)
                         + ", message names it " + error.getMessage().contains("cancelled by the adapter")
                         + ", calls " + ticket.calls + "; " + writtenTicket(ticket), written(listing)));
@@ -732,7 +734,7 @@ class CascadeRecoveryTest {
         });
         recoveries.put("catches it and succeeds", (TransitionAbortedException failure) -> ActionOutcome.ok());
         recoveries.put("catches it and fails", (TransitionAbortedException failure) ->
-                ActionOutcome.failed(PublicationFailures.Rejected.class, "retry refused"));
+                ActionOutcome.failed(PublicationFailures.Rejected.class, RETRY_REFUSED));
         List<End> ends = new ArrayList<>();
         List<End> expected = new ArrayList<>();
         for (Map.Entry<String, Function<TransitionAbortedException, ActionOutcome>> recovery

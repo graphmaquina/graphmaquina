@@ -3,6 +3,9 @@ package io.github.graphmaquina.api;
 import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
+import static io.github.graphmaquina.fixtures.SharedTexts.GATE_CLOSED;
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_FROM_HERE;
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_HELD_IN_MONDAY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -32,9 +35,8 @@ import org.junit.jupiter.api.Test;
 class OutcomeAccessorsTest {
 
 
-    /** The guard of a guard rejection, and its reason. */
+    /** The guard of a guard rejection. */
     private static final GuardName GATE = new GuardName("gate");
-    private static final String GATE_CLOSED = "gate closed";
 
     private static final MachineKey<String, DayOfWeek, Month> KEY =
             MachineKey.of(String.class, DayOfWeek.class, Month.class);
@@ -129,7 +131,7 @@ class OutcomeAccessorsTest {
     /** A rejection's reason, and the reason an action returned with its failure, come out as the explanation. */
     @Test
     void theExplanationIsTheReasonOfARejectionOrOfAReturnedFailure() {
-        assertEquals(Optional.of("not from here"), rejected(RejectionKind.NO_TRANSITION).explanation());
+        assertEquals(Optional.of(NOT_FROM_HERE), rejected(RejectionKind.NO_TRANSITION).explanation());
         assertEquals(Optional.of(GATE_CLOSED), rejected(RejectionKind.GUARD).explanation());
         assertEquals(Optional.of(DECLINED), failed(Optional.empty()).explanation());
     }
@@ -301,7 +303,7 @@ class OutcomeAccessorsTest {
     /** A guard rejection names its guard and an absent edge does not, as the record requires. */
     private static Outcome<String, DayOfWeek, Month> rejected(RejectionKind kind) {
         boolean guard = kind == RejectionKind.GUARD;
-        return new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, guard ? GATE_CLOSED : "not from here",
+        return new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, guard ? GATE_CLOSED : NOT_FROM_HERE,
                 kind, guard ? Optional.of(GATE) : Optional.empty());
     }
 
@@ -327,7 +329,7 @@ class OutcomeAccessorsTest {
         return List.of(
                 new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, GATE_CLOSED,
                         RejectionKind.GUARD, Optional.of(GATE)),
-                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.MARCH, "no parent holds it in MONDAY",
+                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.MARCH, NOT_HELD_IN_MONDAY,
                         RejectionKind.DETACHED, Optional.empty()));
     }
 }

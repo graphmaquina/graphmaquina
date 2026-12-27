@@ -205,9 +205,7 @@ class FlowBagTest {
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             FlowContext flow = ctx.flow();
                             refused.add("get: " + describe(thrownBy(() -> flow.get(null))));
-                            refused.add("put key: " + describe(thrownBy(() -> flow.put(null, BATCH_ID))));
-                            refused.add("put value: " + describe(thrownBy(() -> flow.put(BATCH, null))));
-                            refused.add("remove: " + describe(thrownBy(() -> flow.remove(null))));
+                            refused.addAll(FlowOperation.refusedNulls(flow));
                             refused.add("keys: " + flow.keys());
                             return ActionOutcome.ok();
                         }));

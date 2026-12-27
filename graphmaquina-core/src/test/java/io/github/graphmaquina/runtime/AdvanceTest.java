@@ -16,6 +16,7 @@ import static io.github.graphmaquina.fixtures.AccountTransition.COMPLETE_INFO;
 import static io.github.graphmaquina.fixtures.AccountTransition.FLAG;
 import static io.github.graphmaquina.fixtures.SharedTexts.NOT_HELD_IN_HOLDING;
 import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
+import static io.github.graphmaquina.runtime.GivenReasons.VERIFIER_SILENT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -416,7 +417,7 @@ class AdvanceTest {
      */
     @Test
     void anUnhandledFailureThrowsLikeExecute() {
-        verifier.behaviour = (Account target) -> ActionOutcome.failed("the verifier did not answer");
+        verifier.behaviour = (Account target) -> ActionOutcome.failed(VERIFIER_SILENT);
         UnhandledFailureException unhandled = assertThrows(UnhandledFailureException.class,
                 () -> accounts.advance(complete(account(INFO_SET))));
         assertSameFailure(assertThrows(UnhandledFailureException.class,

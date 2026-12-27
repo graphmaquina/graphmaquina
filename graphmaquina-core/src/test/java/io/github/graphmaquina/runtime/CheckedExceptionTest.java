@@ -19,6 +19,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.runtime.GivenReasons.ENTRY_REFUSED;
+import static io.github.graphmaquina.runtime.GivenReasons.FLUSH_FAILED;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
@@ -59,16 +60,12 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.Sneaky;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -151,33 +148,6 @@ class CheckedExceptionTest {
             wrapped = new CompletionException("level " + level, wrapped);
         }
         return wrapped;
-    }
-
-    /**
-     * Two CompletionExceptions, each the cause of the other. No public constructor leaves the cause unset for
-     * initCause to close the loop later, and a subclass is not the exact class the engine unwraps, so the pair is
-     * written with the inner one's cause replaced by the outer one and read back: the stream refers to the outer one
-     * again, which closes the loop.
-     */
-    private static CompletionException cycle() throws IOException, ClassNotFoundException {
-        RuntimeException placeholder = new RuntimeException("stands for the outer wrapper");
-        CompletionException outer = new CompletionException("outer", new CompletionException("inner", placeholder));
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ObjectOutputStream out = new ObjectOutputStream(bytes) {
-            {
-                enableReplaceObject(true);
-            }
-
-            @Override
-            protected Object replaceObject(Object written) {
-                return written == placeholder ? outer : written;
-            }
-        }) {
-            out.writeObject(outer);
-        }
-        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
-            return (CompletionException) in.readObject();
-        }
     }
 
     @Test
@@ -295,7 +265,7 @@ class CheckedExceptionTest {
 
     @Test
     void aSetterThatThrowsACheckedExceptionIsACommitFailure() {
-        IOException flush = new IOException("flush failed");
+        IOException flush = new IOException(FLUSH_FAILED);
         StateMachine<Doc, DocStatus, DocTransition> machine = StateMachines.from(
                         docs(UnaryOperator.<TransitionBuilder<Doc, DocStatus, DocTransition>>identity()))
                 .state(Doc::status, (Doc doc, DocStatus status) -> {
@@ -475,6 +445,16 @@ class CheckedExceptionTest {
         }
     }
 
+    /** How a callback hands over an engine exception: which callback, where, and in what the exception comes. */
+    private enum CallbackPath {
+        RECOVERY_ACTION_IN_COMPLETION_EXCEPTION, SYNC_ACTION_BARE, SYNC_ACTION_IN_COMPLETION_EXCEPTION,
+        SYNC_ACTION_IN_EXECUTION_EXCEPTION, ASYNC_ACTION_BEFORE_ITS_STAGE_IN_COMPLETION_EXCEPTION,
+        ASYNC_ACTION_COMPLETING_ITS_STAGE, ASYNC_ACTION_COMPLETING_ITS_STAGE_IN_COMPLETION_EXCEPTION, SYNC_GUARD_BARE,
+        SYNC_GUARD_IN_COMPLETION_EXCEPTION, ASYNC_GUARD_BEFORE_ITS_STAGE_IN_COMPLETION_EXCEPTION,
+        ASYNC_GUARD_COMPLETING_ITS_STAGE, RECOVERY_ACTION, SYNC_ACTION, ASYNC_ACTION_BEFORE_ITS_STAGE, SYNC_GUARD,
+        ASYNC_GUARD_BEFORE_ITS_STAGE
+    }
+
     /**
      * An engine exception that is not a failure of the call is a cause like any other, on every path that brings it
      * back from an action or a guard: thrown bare or in a CompletionException or an ExecutionException, by a
@@ -483,64 +463,65 @@ class CheckedExceptionTest {
     @Test
     void anEngineExceptionFromACallbackAbortsTheCallOnEveryPath() {
         StateMachineException engine = new StateMachineException(ENTRY_REFUSED);
-        Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths = new LinkedHashMap<>();
+        Map<CallbackPath, GraphDefinition<Doc, DocStatus, DocTransition>> paths =
+                new EnumMap<>(CallbackPath.class);
         addActionPaths(paths, engine);
         addGuardPaths(paths, engine);
-        paths.put("recovery action, in CompletionException",
+        paths.put(CallbackPath.RECOVERY_ACTION_IN_COMPLETION_EXCEPTION,
                 graphWhoseRecoveryActionThrows(() -> new CompletionException(engine)));
         assertEveryPathAbortsCausedByTheEngineException(paths, engine);
     }
 
-    private static void addActionPaths(Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
+    private static void addActionPaths(Map<CallbackPath, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
             StateMachineException engine) {
-        paths.put("sync action, bare", docs(
+        paths.put(CallbackPath.SYNC_ACTION_BARE, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw engine;
                         })));
-        paths.put("sync action, in CompletionException", docs(
+        paths.put(CallbackPath.SYNC_ACTION_IN_COMPLETION_EXCEPTION, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new CompletionException(engine);
                         })));
-        paths.put("sync action, in ExecutionException", docs(
+        paths.put(CallbackPath.SYNC_ACTION_IN_EXECUTION_EXCEPTION, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw Sneaky.raise(new ExecutionException(engine));
                         })));
-        paths.put("async action before its stage, in CompletionException", docs(
+        paths.put(CallbackPath.ASYNC_ACTION_BEFORE_ITS_STAGE_IN_COMPLETION_EXCEPTION, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new CompletionException(engine);
                         })));
-        paths.put("async action, completing its stage", docs(
+        paths.put(CallbackPath.ASYNC_ACTION_COMPLETING_ITS_STAGE, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(engine))));
-        paths.put("async action, completing its stage in CompletionException", docs(
+        paths.put(CallbackPath.ASYNC_ACTION_COMPLETING_ITS_STAGE_IN_COMPLETION_EXCEPTION, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(new CompletionException(engine)))));
     }
 
-    private static void addGuardPaths(Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
+    private static void addGuardPaths(Map<CallbackPath, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
             StateMachineException engine) {
-        paths.put("sync guard, bare", docs(
+        paths.put(CallbackPath.SYNC_GUARD_BARE, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw engine;
                         })));
-        paths.put("sync guard, in CompletionException", docs(
+        paths.put(CallbackPath.SYNC_GUARD_IN_COMPLETION_EXCEPTION, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new CompletionException(engine);
                         })));
-        paths.put("async guard before its stage, in CompletionException", docs(
+        paths.put(CallbackPath.ASYNC_GUARD_BEFORE_ITS_STAGE_IN_COMPLETION_EXCEPTION, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw new CompletionException(engine);
                         })));
-        paths.put("async guard, completing its stage", docs(
+        paths.put(CallbackPath.ASYNC_GUARD_COMPLETING_ITS_STAGE, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(engine))));
@@ -567,14 +548,14 @@ class CheckedExceptionTest {
      * How a path ended: the class of what it threw, or the status of an outcome, the cause of what it threw, and the
      * state its doc is left in.
      */
-    private record PathEnd(String pathLabel, Object end, Optional<Throwable> cause, DocStatus left) { }
+    private record PathEnd(CallbackPath pathLabel, Object end, Optional<Throwable> cause, DocStatus left) { }
 
     /** Every path ends in the abort of its call, whose cause is the engine exception, and leaves the doc in DRAFT. */
     private static void assertEveryPathAbortsCausedByTheEngineException(
-            Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths, StateMachineException engine) {
+            Map<CallbackPath, GraphDefinition<Doc, DocStatus, DocTransition>> paths, StateMachineException engine) {
         List<PathEnd> ends = new ArrayList<>();
         List<PathEnd> expected = new ArrayList<>();
-        for (Map.Entry<String, GraphDefinition<Doc, DocStatus, DocTransition>> path : paths.entrySet()) {
+        for (Map.Entry<CallbackPath, GraphDefinition<Doc, DocStatus, DocTransition>> path : paths.entrySet()) {
             Doc doc = new Doc(1, DRAFT);
             Object end;
             Optional<Throwable> cause = Optional.empty();
@@ -629,44 +610,45 @@ class CheckedExceptionTest {
     void anEngineExceptionIsTheCauseHoweverDeeplyItIsWrapped() {
         StateMachineException engine = new StateMachineException(ENTRY_REFUSED);
         CompletionException deep = nested(10_000, engine);
-        Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths = new LinkedHashMap<>();
+        Map<CallbackPath, GraphDefinition<Doc, DocStatus, DocTransition>> paths =
+                new EnumMap<>(CallbackPath.class);
         addDeepActionPaths(paths, deep);
         addDeepGuardPaths(paths, deep);
-        paths.put("recovery action", graphWhoseRecoveryActionThrows(() -> deep));
+        paths.put(CallbackPath.RECOVERY_ACTION, graphWhoseRecoveryActionThrows(() -> deep));
         assertEveryPathAbortsCausedByTheEngineException(paths, engine);
     }
 
-    private static void addDeepActionPaths(Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
+    private static void addDeepActionPaths(Map<CallbackPath, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
             CompletionException deep) {
-        paths.put("sync action", docs(
+        paths.put(CallbackPath.SYNC_ACTION, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw deep;
                         })));
-        paths.put("async action before its stage", docs(
+        paths.put(CallbackPath.ASYNC_ACTION_BEFORE_ITS_STAGE, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw deep;
                         })));
-        paths.put("async action, completing its stage", docs(
+        paths.put(CallbackPath.ASYNC_ACTION_COMPLETING_ITS_STAGE, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncAction(SUBMIT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(deep))));
     }
 
-    private static void addDeepGuardPaths(Map<String, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
+    private static void addDeepGuardPaths(Map<CallbackPath, GraphDefinition<Doc, DocStatus, DocTransition>> paths,
             CompletionException deep) {
-        paths.put("sync guard", docs(
+        paths.put(CallbackPath.SYNC_GUARD, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw deep;
                         })));
-        paths.put("async guard before its stage", docs(
+        paths.put(CallbackPath.ASYNC_GUARD_BEFORE_ITS_STAGE, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             throw deep;
                         })));
-        paths.put("async guard, completing its stage", docs(
+        paths.put(CallbackPath.ASYNC_GUARD_COMPLETING_ITS_STAGE, docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.asyncGuard(CAN_SUBMIT_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                                 CompletableFuture.failedFuture(deep))));
@@ -679,7 +661,7 @@ class CheckedExceptionTest {
      */
     @Test
     void aCycleOfWrappersStillEndsAsATechnicalAbort() throws Exception {
-        CompletionException cycle = cycle();
+        CompletionException cycle = WrapperCycle.pair();
         assertSame(cycle, cycle.getCause().getCause(), "the two wrappers must be each other's cause");
         StateMachine<Doc, DocStatus, DocTransition> machine = standalone(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(SUBMIT_ACTION,

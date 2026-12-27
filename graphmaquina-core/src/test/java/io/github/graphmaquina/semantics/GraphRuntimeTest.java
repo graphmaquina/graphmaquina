@@ -1,6 +1,7 @@
 package io.github.graphmaquina.semantics;
 
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
+import static io.github.graphmaquina.fixtures.SharedTexts.NOT_AUTOMATIC;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.FAIL;
@@ -153,7 +154,7 @@ class GraphRuntimeTest {
     @Test void aGuardRejectionNamesTheGuardAndSkipsTheAction() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
             .transition(AUTO_APPROVE, REVIEW, DONE)
-                .guard(Names.NEVER_ADMITS, ctx -> GuardResult.reject("not automatic"))
+                .guard(Names.NEVER_ADMITS, ctx -> GuardResult.reject(NOT_AUTOMATIC))
                 .action(Names.AUTO, TicketMachineFixture.logging(Names.AUTO))
                 .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
@@ -163,7 +164,7 @@ class GraphRuntimeTest {
             Outcome.Rejected<Ticket,State,Id> rejected = (Outcome.Rejected<Ticket,State,Id>) result;
             assertEquals(RejectionKind.GUARD, rejected.kind());
             assertEquals(Optional.of(Names.NEVER_ADMITS), rejected.guard());
-            assertEquals("not automatic", rejected.reason());
+            assertEquals(NOT_AUTOMATIC, rejected.reason());
             assertTrue(ticket.calls.isEmpty());
             assertEquals(REVIEW, ticket.state);
         }
