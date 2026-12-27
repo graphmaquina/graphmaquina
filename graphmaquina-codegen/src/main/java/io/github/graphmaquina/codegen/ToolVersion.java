@@ -8,6 +8,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Properties;
 import lombok.NonNull;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The version of a generator. {@link #current()} is the one of this generator, as the build stamped it into
@@ -35,8 +36,7 @@ public record ToolVersion(@NonNull String value) {
         Properties properties = new Properties();
         try (InputStream resource = ToolVersion.class.getResourceAsStream(RESOURCE.fileName().value())) {
             if (resource == null) {
-                throw new IllegalStateException("the StateGraph generator resource " + RESOURCE
-                    + " is missing; this tool jar is incomplete");
+                throw incomplete(Flaw.MISSING);
             }
             properties.load(resource);
         } catch (IOException failure) {
@@ -44,15 +44,36 @@ public record ToolVersion(@NonNull String value) {
         }
         String version = properties.getProperty("version");
         if (version == null || version.isBlank()) {
-            throw new IllegalStateException("the StateGraph generator resource " + RESOURCE
-                + " declares no version; this tool jar is incomplete");
+            throw incomplete(Flaw.UNVERSIONED);
         }
         if (version.contains("${")) {
-            throw new IllegalStateException("the StateGraph generator resource " + RESOURCE
+            throw new IllegalStateException(describeResource()
                 + " declares " + version + ", a placeholder its build never replaced, instead of a"
                 + " version; this tool runs from resources that carry no build stamp");
         }
         return new ToolVersion(version);
+    }
+
+    /** What is wrong with the build stamp of an incomplete tool jar, printed as the refusal of that jar words it. */
+    @RequiredArgsConstructor
+    private enum Flaw {
+        MISSING("is missing"),
+        UNVERSIONED("declares no version");
+
+        private final String description;
+
+        @Override
+        public String toString() {
+            return description;
+        }
+    }
+
+    private static IllegalStateException incomplete(Flaw flaw) {
+        return new IllegalStateException(describeResource() + " " + flaw + "; this tool jar is incomplete");
+    }
+
+    private static String describeResource() {
+        return "the StateGraph generator resource " + RESOURCE;
     }
 
     /** What a refusal says of a document that this version wrote and {@code reader}, another version, reads. */

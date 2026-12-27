@@ -2,6 +2,8 @@ package io.github.graphmaquina.codegen.source;
 
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.internal.Origins;
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.name.ModuleName;
 import io.github.graphmaquina.codegen.name.PackageName;
@@ -466,7 +468,7 @@ public final class DeclarationIndex implements AutoCloseable {
         }
         Optional<TypeHeader> resolved = lookup(context, marker.name(), header, new HashSet<>());
         if (resolved.isEmpty() && find(annotationType).isEmpty()) {
-            String message = "the marker @" + marker.name() + " in " + context.canonicalName()
+            String message = marker.describe() + " in " + context.canonicalName()
                     + " cannot be recognized: " + annotationType + " is not on the generator classpath";
             throw marker.origin().or(context::origin)
                     .map((SourceLocation origin) -> new CodegenException(DiagnosticCode.SG601, message, origin))
@@ -644,8 +646,8 @@ public final class DeclarationIndex implements AutoCloseable {
                             .filter((TypeHeader type) -> importable(type, packageName)));
             if (obscurer.isPresent()) {
                 throw new CodegenException(DiagnosticCode.SG603, unitDescription + " cannot name " + name
-                        + ": the type "
-                        + obscurer.get().canonicalName() + " obscures the package " + segment + " there", origin);
+                        + ": " + Subject.Type.TYPE.describe(obscurer.get().canonicalName())
+                        + " obscures the package " + segment + " there", origin);
             }
         }
     }
@@ -667,7 +669,7 @@ public final class DeclarationIndex implements AutoCloseable {
      */
     String describe(TypeHeader type) {
         return type.canonicalName() + " of " + packageOf(type).describe()
-                + type.origin().map((SourceLocation origin) -> " at " + origin.path() + ':' + origin.line())
+                + type.origin().map((SourceLocation origin) -> " at " + Origins.describe(origin))
                         .orElse(" on the classpath");
     }
 
@@ -703,7 +705,7 @@ public final class DeclarationIndex implements AutoCloseable {
             }
         }
         if (found.size() > 1) {
-            String message = "the type " + name + " is ambiguous between "
+            String message = Subject.Type.TYPE.describe(name) + " is ambiguous between "
                     + found.stream().map(TypeName::value).collect(Collectors.joining(" and "));
             throw context.origin()
                     .map(origin -> new CodegenException(DiagnosticCode.SG601, message, origin))

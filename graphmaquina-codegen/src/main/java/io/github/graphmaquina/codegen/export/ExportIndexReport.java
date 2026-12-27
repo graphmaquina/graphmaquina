@@ -2,6 +2,7 @@ package io.github.graphmaquina.codegen.export;
 
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.ToolVersion;
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.manifest.DependencyExports;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.PublishedIndex;
@@ -30,10 +31,6 @@ import lombok.NonNull;
  */
 public final class ExportIndexReport {
 
-    private static final String HEADER_PREFIX = "graphmaquina export index: ";
-    private static final String REFUSAL_PREFIX = "  refused by " + DiagnosticCode.SG602 + ": ";
-    private static final String NONE_LINE = "graphmaquina: no classpath entry carries a StateGraph export index";
-
     private ExportIndexReport() {
     }
 
@@ -59,8 +56,8 @@ public final class ExportIndexReport {
             try {
                 index = DependencyExports.published(entry);
             } catch (CodegenException unreadable) {
-                lines.add(HEADER_PREFIX + entry);
-                lines.add(REFUSAL_PREFIX + unreadable.getMessage());
+                lines.add(headerLine(entry));
+                lines.add(refusalLine(unreadable.getMessage()));
                 continue;
             }
             if (index.isPresent()) {
@@ -68,7 +65,7 @@ public final class ExportIndexReport {
             }
         }
         if (lines.isEmpty()) {
-            lines.add(NONE_LINE);
+            lines.add("graphmaquina: no classpath entry carries a StateGraph export index");
         }
         return List.copyOf(lines);
     }
@@ -85,20 +82,30 @@ public final class ExportIndexReport {
         for (SymbolDescriptor symbol : index.model().symbols()) {
             symbols.add(symbol.qualifiedName());
         }
-        lines.add(HEADER_PREFIX + entry);
+        lines.add(headerLine(entry));
         lines.add("  tool version: " + index.toolVersion());
         lines.add("  machines: " + listed(machines));
         lines.add("  symbols: " + listed(symbols));
         if (!index.toolVersion().equals(toolVersion)) {
-            lines.add(REFUSAL_PREFIX + index.toolVersion().describeAsWriterFor(toolVersion));
+            lines.add(refusalLine(index.toolVersion().describeAsWriterFor(toolVersion)));
         }
         for (TypeName machine : machines) {
             Path first = describedBy.computeIfAbsent(machine, (TypeName facade) -> entry);
             if (!first.equals(entry)) {
-                lines.add(REFUSAL_PREFIX + "the machine " + machine + " is" + PublishedIndex.ALSO_DESCRIBED_TEXT
-                        + first);
+                lines.add(refusalLine(Subject.Type.MACHINE.describe(machine) + " is "
+                        + PublishedIndex.describeSecondOrigin(first)));
             }
         }
+    }
+
+    /** The line that opens what the report says of the index {@code entry} publishes. */
+    private static String headerLine(Path entry) {
+        return "graphmaquina export index: " + entry;
+    }
+
+    /** The line for one {@code reason} a compilation would refuse the index the lines above it describe. */
+    private static String refusalLine(String reason) {
+        return "  refused by " + DiagnosticCode.SG602 + ": " + reason;
     }
 
     /** {@code names} joined by commas, or {@code none}. */

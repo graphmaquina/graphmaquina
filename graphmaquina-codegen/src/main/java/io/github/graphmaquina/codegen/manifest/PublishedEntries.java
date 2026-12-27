@@ -137,7 +137,7 @@ public final class PublishedEntries {
      */
     private static Optional<String> unlistedReason(Path entry, Path index, TypeName name) {
         if (!Files.isRegularFile(index)) {
-            return Optional.of(" comes from " + entry + ", which carries no export index "
+            return Optional.of(describeEntry(entry) + "which carries no export index "
                     + GenerationFiles.PUBLISHED_INDEX + ", so no index this compilation reads lists it" + REMEDY);
         }
         ExportIndex published;
@@ -164,8 +164,26 @@ public final class PublishedEntries {
      * @return the rest of the diagnostic
      */
     public static String staleIndexReason(@NonNull Path entry, @NonNull String stalenessDescription) {
-        return " comes from " + entry + ", whose export index " + GenerationFiles.PUBLISHED_INDEX + " "
+        return describeEntry(entry) + "whose export index " + GenerationFiles.PUBLISHED_INDEX + " "
                 + stalenessDescription + REMEDY;
+    }
+
+    /**
+     * What a diagnostic says after naming a machine that {@code entry} carries, when this compilation's classpath does
+     * not declare a type that the class file of the machine names: that entry, {@code missingDescription} and
+     * {@link #MISSING_TYPE_REMEDY}.
+     *
+     * @param entry the jar or directory of classes that carries the machine
+     * @param missingDescription what names the type and says that the classpath lacks it
+     * @return the rest of the diagnostic
+     */
+    public static String missingTypeReason(@NonNull Path entry, @NonNull String missingDescription) {
+        return describeEntry(entry) + "but " + missingDescription + MISSING_TYPE_REMEDY;
+    }
+
+    /** Says after a name that {@code entry} carries what it names; what is wrong with that entry follows. */
+    private static String describeEntry(Path entry) {
+        return " comes from " + entry + ", ";
     }
 
     /**

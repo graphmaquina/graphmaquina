@@ -3,6 +3,7 @@ package io.github.graphmaquina.codegen.manifest;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.ToolVersion;
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -110,13 +111,18 @@ public final class DependencyExports {
             return ManifestCodec.readExports(published);
         } catch (CodegenException failure) {
             throw new CodegenException(DiagnosticCode.SG602,
-                "the StateGraph export index published by " + entry + " cannot be read: " + failure.getMessage());
+                describeIndex(entry) + " cannot be read: " + failure.getMessage());
         }
+    }
+
+    /** The index {@code entry} publishes, as a refusal of it names it. */
+    private static String describeIndex(Path entry) {
+        return "the StateGraph export index published by " + entry;
     }
 
     private static ExportIndex compatible(ExportIndex index, Path entry, ToolVersion toolVersion) {
         if (!index.toolVersion().equals(toolVersion)) {
-            throw new CodegenException(DiagnosticCode.SG602, "the StateGraph export index published by " + entry
+            throw new CodegenException(DiagnosticCode.SG602, describeIndex(entry)
                 + " was " + index.toolVersion().describeAsWriterFor(toolVersion));
         }
         return index;
@@ -127,7 +133,7 @@ public final class DependencyExports {
         for (GraphDescriptor graph : index.model().graphs()) {
             Path first = describedBy.computeIfAbsent(graph.facade(), (TypeName facade) -> entry);
             if (!first.equals(entry)) {
-                throw new CodegenException(DiagnosticCode.SG602, "the machine " + graph.facade()
+                throw new CodegenException(DiagnosticCode.SG602, Subject.Type.MACHINE.describe(graph.facade())
                     + " is described by the export indexes of " + first + " and " + entry
                     + ": keep one artifact of its producer on the classpath");
             }

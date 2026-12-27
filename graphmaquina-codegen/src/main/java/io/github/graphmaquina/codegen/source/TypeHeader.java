@@ -1,5 +1,6 @@
 package io.github.graphmaquina.codegen.source;
 
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.model.SourceLocation;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.ModuleName;
@@ -47,9 +48,6 @@ public record TypeHeader(@NonNull TypeName canonicalName, @NonNull ElementKind k
         List<Marker> markers, List<LocalMarker> localMarkers, List<MemberName> constants, @NonNull Scope scope,
         @NonNull Optional<SourceLocation> origin) {
 
-    /** What a refusal says, after its subject, of a declaration that has no position in an original source. */
-    static final String NOT_ORIGINAL_SUFFIX = " is not an original source declaration";
-
     public TypeHeader {
         modifiers = Set.copyOf(modifiers);
         typeParameters = List.copyOf(typeParameters);
@@ -63,6 +61,11 @@ public record TypeHeader(@NonNull TypeName canonicalName, @NonNull ElementKind k
     /** The identity of the type parameter this declaration declares at {@code position}. */
     public TypeParameterKey parameterKey(int position) {
         return new TypeParameterKey(new TypeParameterKey.OfType(canonicalName), position);
+    }
+
+    /** Says of this declaration, named as {@code role}, that it has no position in an original source. */
+    String describeNotOriginal(Subject.Type role) {
+        return role.describe(canonicalName) + " is not an original source declaration";
     }
 
     /** The last segment of the canonical name. */
@@ -108,6 +111,11 @@ public record TypeHeader(@NonNull TypeName canonicalName, @NonNull ElementKind k
 
         public Marker {
             classLiterals = List.copyOf(classLiterals);
+        }
+
+        /** This annotation as a refusal names it, by the name it is spelled with. */
+        String describe() {
+            return "the marker @" + name;
         }
     }
 

@@ -11,29 +11,30 @@ import lombok.NonNull;
 
 /**
  * An annotation of the generated vocabulary: the kind its metadata declares, which the processor recognizes it by, the
- * name it has in every vocabulary, where it may be written and the container that holds it when it is repeated.
+ * name it has in every vocabulary, which is the constant's in Pascal case, where it may be written and the container
+ * that holds it when it is repeated.
  */
 @Getter
 public enum VocabularyAnnotation {
 
-    DEFINITION(VocabularyKind.DEFINITION, "Definition", ElementType.TYPE),
-    STATE_POLICIES(VocabularyKind.STATE_POLICIES, "StatePolicies", ElementType.TYPE),
-    STATE_POLICY(VocabularyKind.STATE_POLICY, "StatePolicy", STATE_POLICIES),
-    TRANSITIONS(VocabularyKind.TRANSITIONS, "Transitions", ElementType.TYPE, ElementType.METHOD),
-    TRANSITION(VocabularyKind.TRANSITION, "Transition", TRANSITIONS),
-    RECOVERY(VocabularyKind.RECOVERY, "Recovery"),
-    REJECTS(VocabularyKind.REJECTS, "Rejects", ElementType.TYPE),
-    REJECT(VocabularyKind.REJECT, "Reject", REJECTS),
-    CHECK(VocabularyKind.CHECK, "Check", ElementType.METHOD),
-    CHOICE(VocabularyKind.CHOICE, "Choice", ElementType.METHOD),
-    AUTOMATIC_ORDERS(VocabularyKind.AUTOMATIC_ORDERS, "AutomaticOrders", ElementType.TYPE),
-    AUTOMATIC_ORDER(VocabularyKind.AUTOMATIC_ORDER, "AutomaticOrder", AUTOMATIC_ORDERS),
-    WATCHES(VocabularyKind.WATCHES, "Watches", ElementType.TYPE),
-    WATCH(VocabularyKind.WATCH, "Watch", WATCHES),
-    WHEN(VocabularyKind.WHEN, "When"),
-    SUBMACHINES(VocabularyKind.SUBMACHINES, "Submachines", ElementType.TYPE),
-    SUBMACHINE(VocabularyKind.SUBMACHINE, "Submachine", SUBMACHINES),
-    EXIT(VocabularyKind.EXIT, "Exit");
+    DEFINITION(VocabularyKind.DEFINITION, ElementType.TYPE),
+    STATE_POLICIES(VocabularyKind.STATE_POLICIES, ElementType.TYPE),
+    STATE_POLICY(VocabularyKind.STATE_POLICY, STATE_POLICIES),
+    TRANSITIONS(VocabularyKind.TRANSITIONS, ElementType.TYPE, ElementType.METHOD),
+    TRANSITION(VocabularyKind.TRANSITION, TRANSITIONS),
+    RECOVERY(VocabularyKind.RECOVERY),
+    REJECTS(VocabularyKind.REJECTS, ElementType.TYPE),
+    REJECT(VocabularyKind.REJECT, REJECTS),
+    CHECK(VocabularyKind.CHECK, ElementType.METHOD),
+    CHOICE(VocabularyKind.CHOICE, ElementType.METHOD),
+    AUTOMATIC_ORDERS(VocabularyKind.AUTOMATIC_ORDERS, ElementType.TYPE),
+    AUTOMATIC_ORDER(VocabularyKind.AUTOMATIC_ORDER, AUTOMATIC_ORDERS),
+    WATCHES(VocabularyKind.WATCHES, ElementType.TYPE),
+    WATCH(VocabularyKind.WATCH, WATCHES),
+    WHEN(VocabularyKind.WHEN),
+    SUBMACHINES(VocabularyKind.SUBMACHINES, ElementType.TYPE),
+    SUBMACHINE(VocabularyKind.SUBMACHINE, SUBMACHINES),
+    EXIT(VocabularyKind.EXIT);
 
     private final VocabularyKind kind;
     private final SimpleName simpleName;
@@ -42,17 +43,17 @@ public enum VocabularyAnnotation {
     /** The annotation that holds this one when it is repeated; empty for one that is not repeatable. */
     private final Optional<VocabularyAnnotation> container;
 
-    VocabularyAnnotation(VocabularyKind kind, String spelling, ElementType... targets) {
+    VocabularyAnnotation(VocabularyKind kind, ElementType... targets) {
         this.kind = kind;
-        this.simpleName = new SimpleName(spelling);
+        this.simpleName = SimpleName.of(this);
         this.targets = List.of(targets);
         this.container = Optional.empty();
     }
 
     /** One held by {@code container} when it is repeated, which is written where its container is. */
-    VocabularyAnnotation(VocabularyKind kind, String spelling, VocabularyAnnotation container) {
+    VocabularyAnnotation(VocabularyKind kind, VocabularyAnnotation container) {
         this.kind = kind;
-        this.simpleName = new SimpleName(spelling);
+        this.simpleName = SimpleName.of(this);
         this.targets = container.targets;
         this.container = Optional.of(container);
     }
