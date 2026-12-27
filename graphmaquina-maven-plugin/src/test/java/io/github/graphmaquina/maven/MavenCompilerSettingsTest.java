@@ -49,6 +49,10 @@ class MavenCompilerSettingsTest {
     /** The directory of the project whose POM configures the compiler, beside one that sets it another way. */
     private static final String CONFIGURED = "configured";
 
+    /** The property of a project whose sources are kept in ISO-8859-1. */
+    private static final String LATIN_1_SOURCES =
+            "<project.build.sourceEncoding>ISO-8859-1</project.build.sourceEncoding>";
+
     /** The symbol generated for the action of {@link #accentedDomain}, its accents intact. */
     private static final ClassName APPROVE_RESUME = new ClassName("fx.ActionsRefs.ApproveRésumé");
 
@@ -125,7 +129,7 @@ class MavenCompilerSettingsTest {
      */
     @Test
     void propertyConfiguredCompilerSettingsAreCheckedToo() throws IOException {
-        MavenFixture fixture = fixtureWithReleaseProperty(17);
+        MavenFixture fixture = fixtureWithReleaseProperty();
 
         MavenResult property = fixture.run(MavenPhase.GENERATE_SOURCES);
 
@@ -157,7 +161,7 @@ class MavenCompilerSettingsTest {
      */
     @Test
     void aJvmSystemPropertyWinsOverTheProjectProperty() throws IOException {
-        MavenFixture fixture = fixtureWithReleaseProperty(17);
+        MavenFixture fixture = fixtureWithReleaseProperty();
         // A project sets a system property of the JVM running its build here, as MAVEN_OPTS does.
         Path options = Files.createDirectories(fixture.projectDirectory().resolve(".mvn")).resolve("jvm.config");
         Files.writeString(options, "-Dmaven.compiler.release=21\n", StandardCharsets.UTF_8);
@@ -729,7 +733,7 @@ class MavenCompilerSettingsTest {
     @Test
     void passesTheSourceEncodingAndTheReleaseOfTheProjectToTheGenerator() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
-        fixture.editPom(PomPlace.SOURCE_ENCODING, sourceEncoding(LATIN_1));
+        fixture.editPom(PomPlace.SOURCE_ENCODING, LATIN_1_SOURCES);
         fixture.writeSources(accentedDomain(), StandardCharsets.ISO_8859_1);
 
         MavenResult result = fixture.run(MavenPhase.PACKAGE);
@@ -783,7 +787,7 @@ class MavenCompilerSettingsTest {
         argument.editPom(PomPlace.SOURCE_ENCODING, "");
         argument.addToPom(MAIN_MANIFEST, encodingArgument(LATIN_1));
         MavenFixture configured = fixtureIn(CONFIGURED);
-        configured.editPom(PomPlace.SOURCE_ENCODING, sourceEncoding(LATIN_1));
+        configured.editPom(PomPlace.SOURCE_ENCODING, LATIN_1_SOURCES);
         configured.addToPom(MAIN_MANIFEST, encodingArgument(new EncodingName("latin1")));
 
         for (MavenFixture fixture : List.of(argument, configured)) {
@@ -1051,11 +1055,6 @@ class MavenCompilerSettingsTest {
         return "<release>" + version + "</release>";
     }
 
-    /** The property that names {@code encoding} as that of the sources of a project. */
-    private static String sourceEncoding(EncodingName encoding) {
-        return "<project.build.sourceEncoding>" + encoding + "</project.build.sourceEncoding>";
-    }
-
     /** The {@code -encoding} argument that names {@code encoding}, as {@code <arg>} elements on one line. */
     private static String encodingArgument(EncodingName encoding) {
         return "<arg>-encoding</arg><arg>" + encoding + "</arg>";
@@ -1066,12 +1065,11 @@ class MavenCompilerSettingsTest {
         return MavenFixture.basic(Files.createDirectories(tempDirectory.resolve(name)), fixtureRepository);
     }
 
-    /** A project that gives its release, {@code release}, in the property {@code maven.compiler.release} alone. */
-    private MavenFixture fixtureWithReleaseProperty(int release) throws IOException {
+    /** A project that gives its release, 17, in the property {@code maven.compiler.release} alone. */
+    private MavenFixture fixtureWithReleaseProperty() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         fixture.editPom(PomPlace.RELEASE, "");
-        fixture.addToPom(PomPlace.LOMBOK_VERSION,
-                "\n    <maven.compiler.release>" + release + "</maven.compiler.release>");
+        fixture.addToPom(PomPlace.LOMBOK_VERSION, "\n    <maven.compiler.release>17</maven.compiler.release>");
         return fixture;
     }
 
