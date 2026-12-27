@@ -44,11 +44,9 @@ public abstract class ListStateGraphExports extends DefaultTask {
      * @param generate the generation task of the source set
      */
     static void register(Project project, SourceSet sourceSet, TaskProvider<GenerateGraphApi> generate) {
-        project.getTasks().register(sourceSet.getTaskName("list", "StateGraphExports"), ListStateGraphExports.class,
+        project.getTasks().register(SourceSetTask.LIST.in(sourceSet).toString(), ListStateGraphExports.class,
                 task -> {
-            task.setGroup(StateGraphPlugin.TASK_GROUP_LABEL);
-            task.setDescription("Prints the StateGraph export index of every compile classpath entry of the '"
-                    + sourceSet.getName() + "' source set that publishes one.");
+            SourceSetTask.LIST.describe(task, sourceSet);
             // Plain providers: one derived from the generation task would carry that task as its producer, and the
             // listing, which reports what the generation would refuse, would run the generation first.
             task.getParticipates().convention(project.provider(() -> generate.get().getParticipates().get()));
