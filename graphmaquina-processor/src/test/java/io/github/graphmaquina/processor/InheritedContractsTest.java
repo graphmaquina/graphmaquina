@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.util.LinkedHashMap;
@@ -75,12 +76,12 @@ class InheritedContractsTest {
 
     @Test
     void bindsTheRolesAHostInheritsThroughItsSuperclassesAndItsInterfaces() throws IOException {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.RootActions", ROOT_ACTIONS);
-        sources.put("fx.Guarding", GUARDING);
-        sources.put("fx.MiddleActions", MIDDLE_ACTIONS);
-        sources.put("fx.DocActions", DOC_ACTIONS);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("action = DocActionsRefs.Publish.class)",
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(new TypeName("fx.RootActions"), ROOT_ACTIONS);
+        sources.put(new TypeName("fx.Guarding"), GUARDING);
+        sources.put(new TypeName("fx.MiddleActions"), MIDDLE_ACTIONS);
+        sources.put(FxTypes.DOC_ACTIONS, DOC_ACTIONS);
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
                 "action = DocActionsRefs.Publish.class,\n        guards = DocActionsRefs.Approved.class,"
                 + " afterCommit = DocActionsRefs.Notified.class)"));
 
@@ -126,41 +127,41 @@ class InheritedContractsTest {
     }
 
     /** The hosts of {@link #reportsTheContractsAnOverrideContradictsNearestSupertypeFirst}, and their domain. */
-    private static Map<String, String> contradictingHooks() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
-        sources.put("fx.DocTransition", "package fx;\npublic enum DocTransition { PUBLISH }\n");
-        sources.put("fx.Doc", "package fx;\npublic final class Doc { }\n");
-        sources.put("fx.RootHooks", """
+    private static Map<TypeName, String> contradictingHooks() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
+        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH }\n");
+        sources.put(FxTypes.DOC, "package fx;\npublic final class Doc { }\n");
+        sources.put(new TypeName("fx.RootHooks"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 public class RootHooks {
                     @GraphAction public void notified(Doc doc) { }
                 }
                 """);
-        sources.put("fx.Right", """
+        sources.put(new TypeName("fx.Right"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public interface Right {
                     @GraphHook default void notified(Doc doc) { }
                 }
                 """);
-        sources.put("fx.BaseHooks", "package fx;\npublic class BaseHooks extends RootHooks implements Right { }\n");
-        sources.put("fx.Notifying", """
+        sources.put(FxTypes.BASE_HOOKS, "package fx;\npublic class BaseHooks extends RootHooks implements Right { }\n");
+        sources.put(new TypeName("fx.Notifying"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 public interface Notifying {
                     @GraphCondition default void notified(Doc doc) { }
                 }
                 """);
-        sources.put("fx.Left", """
+        sources.put(new TypeName("fx.Left"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphLookup;
                 public interface Left extends Notifying {
                     @Override @GraphLookup default void notified(Doc doc) { }
                 }
                 """);
-        sources.put("fx.SubHooks", """
+        sources.put(new TypeName("fx.SubHooks"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphGuard;
                 public final class SubHooks extends BaseHooks implements Left {

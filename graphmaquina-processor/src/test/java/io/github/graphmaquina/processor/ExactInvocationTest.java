@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.Machines;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -24,6 +25,8 @@ import org.junit.jupiter.api.Test;
  */
 class ExactInvocationTest {
 
+    private static final TypeName DOC_WATCHES = new TypeName("fx.DocWatches");
+
     @Test
     void runsTheMarkedOverloadOfAWatchCondition() throws Exception {
         assertEquals("marked", publishThroughTheWatch(TypedFixtures.watching()));
@@ -31,16 +34,16 @@ class ExactInvocationTest {
 
     @Test
     void runsTheMarkedOverloadInsteadOfAPackagePrivateOverload() throws Exception {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.DocActions", sources.get("fx.DocActions").replace(
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace(
                 "public boolean ready(Doc doc, Collection", "boolean ready(Doc doc, Collection"));
         assertEquals("marked", publishThroughTheWatch(sources));
     }
 
     @Test
     void runsTheMarkedOverloadInsteadOfAProtectedOverload() throws Exception {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.DocActions", sources.get("fx.DocActions").replace(
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace(
                 "public boolean ready(Doc doc, Collection", "protected boolean ready(Doc doc, Collection"));
         assertEquals("marked", publishThroughTheWatch(sources));
     }
@@ -51,8 +54,8 @@ class ExactInvocationTest {
      */
     @Test
     void pinsTheMarkedOverloadWithATypeWhoseAnnotationsNameEnumConstants() throws Exception {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.Tag", """
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(new TypeName("fx.Tag"), """
                 package fx;
                 import java.lang.annotation.ElementType;
                 import java.lang.annotation.Retention;
@@ -65,7 +68,7 @@ class ExactInvocationTest {
                     java.util.concurrent.TimeUnit unit() default java.util.concurrent.TimeUnit.SECONDS;
                 }
                 """);
-        sources.put("fx.DocActions", sources.get("fx.DocActions").replace("Iterable<? extends Page> pages",
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace("Iterable<? extends Page> pages",
                 "@Tag(value = \"packed\", unit = java.util.concurrent.TimeUnit.DAYS) "
                         + "Iterable<? extends @Tag(\"page\") Page> pages"));
 
@@ -80,19 +83,19 @@ class ExactInvocationTest {
     /** The host marks the only overload it declares, and inherits the one javac would pick for the pages. */
     @Test
     void runsTheMarkedOverloadInsteadOfAnInheritedOne() throws Exception {
-        Map<String, String> sources = TypedFixtures.watching();
-        String host = sources.get("fx.DocActions");
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        String host = sources.get(FxTypes.DOC_ACTIONS);
         String unmarked = host.substring(host.indexOf("    public boolean ready(Doc doc, Collection"),
                 host.lastIndexOf('}'));
         String selected = "    public String selected = \"none\";\n";
-        sources.put("fx.DocWatches", """
+        sources.put(DOC_WATCHES, """
                 package fx;
                 import io.github.graphmaquina.api.PeerView;
                 import java.util.Collection;
                 public class DocWatches {
                 %s%s}
                 """.formatted(selected, unmarked));
-        sources.put("fx.DocActions", host.replace(unmarked, "").replace(selected, "")
+        sources.put(FxTypes.DOC_ACTIONS, host.replace(unmarked, "").replace(selected, "")
                 .replace("import java.util.Collection;\n", "")
                 .replace("class DocActions", "class DocActions extends DocWatches"));
 
@@ -107,9 +110,9 @@ class ExactInvocationTest {
      */
     @Test
     void runsTheMarkedOverloadBesideOneThatTakesAGeneratedType() throws Exception {
-        Map<String, String> sources = TypedFixtures.watching();
-        String host = sources.get("fx.DocActions");
-        sources.put("fx.DocActions", host.substring(0, host.lastIndexOf('}')) + """
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        String host = sources.get(FxTypes.DOC_ACTIONS);
+        sources.put(FxTypes.DOC_ACTIONS, host.substring(0, host.lastIndexOf('}')) + """
                     public boolean ready(Doc doc, Notice notice, PeerView<Page, PageStatus, PageTransition> view) {
                         return false;
                     }
@@ -119,12 +122,12 @@ class ExactInvocationTest {
                     }
                 }
                 """);
-        sources.put("fx.Pages", sources.get("fx.Pages").replace("from = OPEN, to = DONE)",
+        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace("from = OPEN, to = DONE)",
                 "from = OPEN, to = DONE, action = DocActionsRefs.Finish.class)"));
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("action = DocActionsRefs.Publish.class)",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
                 "action = DocActionsRefs.Publish.class, failsOn = Broken.class)"));
-        AnotherProcessor.generates(Map.of("fx.Notice", "package fx;\npublic final class Notice { }\n",
-                "fx.Broken", """
+        AnotherProcessor.generates(Map.of(FxTypes.NOTICE, "package fx;\npublic final class Notice { }\n",
+                FxTypes.BROKEN, """
                         package fx;
                         public final class Broken extends RuntimeException {
                             private static final long serialVersionUID = 1L;
@@ -141,16 +144,16 @@ class ExactInvocationTest {
      * watch of its review decide. The one page of the document stays open, so only the condition can hold; the
      * document reaching {@code PUBLISHED} means the rule ran, and the host says which method it ran.
      */
-    private static String publishThroughTheWatch(Map<String, String> sources) throws Exception {
+    private static String publishThroughTheWatch(Map<TypeName, String> sources) throws Exception {
         return publishThroughTheWatch(Compilation.compileTyped(sources));
     }
 
     /** The same for sources that are compiled already. */
     private static String publishThroughTheWatch(Compilation.Result result) throws Exception {
         assertTrue(result.success(), result.describe());
-        Class<?> hostClass = result.load("fx.DocActions");
+        Class<?> hostClass = result.load(FxTypes.DOC_ACTIONS);
         Object host = hostClass.getConstructor().newInstance();
-        Class<?> companion = result.load("fx.LibraryRuntime");
+        Class<?> companion = result.load(FxTypes.LIBRARY_RUNTIME);
         List<Method> builders = builders(companion);
         assertEquals(1, builders.size(), () -> builders.toString());
         assertEquals(List.of(hostClass), Arrays.asList(builders.get(0).getParameterTypes()));
@@ -159,8 +162,8 @@ class ExactInvocationTest {
         Object library = builder.getClass().getMethod("build").invoke(builder);
         try {
             Object docs = companion.getMethod("docs").invoke(library);
-            Class<?> docClass = result.load("fx.Doc");
-            Class<?> pageClass = result.load("fx.Page");
+            Class<?> docClass = result.load(FxTypes.DOC);
+            Class<?> pageClass = result.load(FxTypes.PAGE);
             Object doc = docClass.getConstructor(String.class).newInstance("d1");
             pageClass.getConstructor(String.class, docClass).newInstance("p1", doc);
             assertInstanceOf(Outcome.Applied.class,
@@ -177,10 +180,10 @@ class ExactInvocationTest {
     }
 
     /** The same fixture with the marked condition inherited: the concrete host adds nothing of its own. */
-    private static Map<String, String> inheritedHost() {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.DocWatches", TypedFixtures.DOC_ACTIONS.formatted("public class DocWatches {"));
-        sources.put("fx.DocActions", """
+    private static Map<TypeName, String> inheritedHost() {
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(DOC_WATCHES, TypedFixtures.DOC_ACTIONS.formatted("public class DocWatches {"));
+        sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings

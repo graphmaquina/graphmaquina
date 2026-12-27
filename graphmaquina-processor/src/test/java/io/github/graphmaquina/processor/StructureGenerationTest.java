@@ -8,6 +8,7 @@ import io.github.graphmaquina.api.ActionRef;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
 import java.lang.reflect.Constructor;
@@ -23,17 +24,21 @@ import org.junit.jupiter.api.Test;
  */
 class StructureGenerationTest {
 
+    private static final TypeName LEDGER = new TypeName("fx.Ledger");
+    private static final TypeName PAYMENTS_RUNTIME = new TypeName("fx.PaymentsRuntime");
+    private static final TypeName BOOKING_TRANSITION = new TypeName("fx.BookingTransition");
+
     @Test
     void structureDrawsTheGraphTheCollaboratorsDraw() throws Exception {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal());
 
         assertTrue(result.success(), result.describe());
-        Class<?> host = result.load("fx.DocActions");
+        Class<?> host = result.load(FxTypes.DOC_ACTIONS);
         Constructor<?> constructor = host.getDeclaredConstructor();
-        GraphDefinition<?, ?, ?> bound = (GraphDefinition<?, ?, ?>) result.load("fx.DocsRuntime")
+        GraphDefinition<?, ?, ?> bound = (GraphDefinition<?, ?, ?>) result.load(FxTypes.DOCS_RUNTIME)
                 .getMethod("graph", host).invoke(null, constructor.newInstance());
         assertEquals(GraphvizExporter.render(GraphView.of(bound)),
-                GraphvizExporter.render(GraphView.of(structure(result, "fx.DocsRuntime"))));
+                GraphvizExporter.render(GraphView.of(structure(result, FxTypes.DOCS_RUNTIME))));
     }
 
     @Test
@@ -41,9 +46,9 @@ class StructureGenerationTest {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal());
 
         assertTrue(result.success(), result.describe());
-        int modifiers = result.load("fx.DocsRuntime").getMethod("structure").getModifiers();
+        int modifiers = result.load(FxTypes.DOCS_RUNTIME).getMethod("structure").getModifiers();
         assertTrue(Modifier.isPublic(modifiers) && Modifier.isStatic(modifiers));
-        String companion = result.generated("fx.DocsRuntime");
+        String companion = result.generated(FxTypes.DOCS_RUNTIME);
         String comment = "\n" + " ".repeat(5) + "* ";
         assertTrue(companion.contains("/**" + comment + "The definition as the annotations of {@link Docs} declare it,"
                 + " with no collaborator bound, for" + comment + "inspection, structural tests and diagrams."),
@@ -58,7 +63,7 @@ class StructureGenerationTest {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal());
 
         assertTrue(result.success(), result.describe());
-        TransitionSpec<?, ?, ?> publish = structure(result, "fx.DocsRuntime").transitions().get(0);
+        TransitionSpec<?, ?, ?> publish = structure(result, FxTypes.DOCS_RUNTIME).transitions().get(0);
         ActionRef.Sync<?, ?, ?> action = (ActionRef.Sync<?, ?, ?>) publish.action().orElseThrow();
         IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> action.action().process(null));
         assertEquals("fx.DocsRuntime.structure() binds no fx.DocActions: build a machine from"
@@ -74,7 +79,7 @@ class StructureGenerationTest {
         Compilation.Result result = Compilation.compileTyped(SubmachineGenerationTest.billing());
 
         assertTrue(result.success(), result.describe());
-        String bookings = result.generated("fx.BookingsRuntime");
+        String bookings = result.generated(FxTypes.BOOKINGS_RUNTIME);
         String structure = bookings.substring(bookings.indexOf(" structure() {"));
         assertTrue(structure.contains("{\n" + " ".repeat(8) + "GraphDefinition<Payment, PaymentStatus,"
                 + " PaymentTransition> paymentsGraph = PaymentsRuntime.structure();\n"), structure);
@@ -83,14 +88,14 @@ class StructureGenerationTest {
         assertTrue(structure.contains(".submachine(BookingStatus.BALANCE, paymentsGraph, (Booking booking) ->"
                 + " booking.balance(), (Payment payment) -> UnboundCollaborator.<Ledger>of(\"fx.Ledger\","
                 + " \"fx.BookingsRuntime\").balanceOf(payment))"), structure);
-        Class<?> ledger = result.load("fx.Ledger");
+        Class<?> ledger = result.load(LEDGER);
         GraphDefinition<?, ?, ?> payments =
-                (GraphDefinition<?, ?, ?>) result.load("fx.PaymentsRuntime").getMethod("graph").invoke(null);
-        GraphDefinition<?, ?, ?> bound = (GraphDefinition<?, ?, ?>) result.load("fx.BookingsRuntime")
+                (GraphDefinition<?, ?, ?>) result.load(PAYMENTS_RUNTIME).getMethod("graph").invoke(null);
+        GraphDefinition<?, ?, ?> bound = (GraphDefinition<?, ?, ?>) result.load(FxTypes.BOOKINGS_RUNTIME)
                 .getMethod("graph", GraphDefinition.class, ledger)
                 .invoke(null, payments, ledger.getDeclaredConstructor().newInstance());
         assertEquals(GraphvizExporter.render(GraphView.of(bound)),
-                GraphvizExporter.render(GraphView.of(structure(result, "fx.BookingsRuntime"))));
+                GraphvizExporter.render(GraphView.of(structure(result, FxTypes.BOOKINGS_RUNTIME))));
     }
 
     /**
@@ -99,16 +104,16 @@ class StructureGenerationTest {
      */
     @Test
     void aParentOfMoreThanAHundredDeclarationsHandsItsChildToEachPartOfItsStructure() throws Exception {
-        Map<String, String> sources = SubmachineGenerationTest.billing();
+        Map<TypeName, String> sources = SubmachineGenerationTest.billing();
         StringBuilder ids = new StringBuilder();
         StringBuilder edges = new StringBuilder();
         for (int t = 0; t < 100; t++) {
             ids.append(", T").append(t);
             edges.append("@BookingsGraph.Transition(id = T").append(t).append(", from = REQUESTED, to = CANCELLED)\n");
         }
-        sources.put("fx.BookingTransition",
-                sources.get("fx.BookingTransition").replace("CANCEL }", "CANCEL" + ids + " }"));
-        sources.put("fx.Bookings", sources.get("fx.Bookings")
+        sources.put(BOOKING_TRANSITION,
+                sources.get(BOOKING_TRANSITION).replace("CANCEL }", "CANCEL" + ids + " }"));
+        sources.put(FxTypes.BOOKINGS, sources.get(FxTypes.BOOKINGS)
                 .replace("public interface Bookings", edges + "public interface Bookings")
                 .replace("book(Booking booking);\n", "book(Booking booking);\n"
                         + "    default String structurePart1() { return \"bookings\"; }\n"));
@@ -116,21 +121,21 @@ class StructureGenerationTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        String bookings = result.generated("fx.BookingsRuntime");
+        String bookings = result.generated(FxTypes.BOOKINGS_RUNTIME);
         String eight = " ".repeat(8);
         assertTrue(bookings.contains(eight + "graph = structurePart_1(graph, paymentsGraph);\n" + eight
                 + "graph = structurePart_2(graph, paymentsGraph);\n" + eight + "return graph.build();\n"), bookings);
         assertTrue(bookings.contains("private static GraphBuilder<Booking, BookingStatus, BookingTransition>"
                 + " structurePart_2(GraphBuilder<Booking, BookingStatus, BookingTransition> graph,"
                 + " GraphDefinition<Payment, PaymentStatus, PaymentTransition> paymentsGraph)"), bookings);
-        Class<?> ledger = result.load("fx.Ledger");
+        Class<?> ledger = result.load(LEDGER);
         GraphDefinition<?, ?, ?> payments =
-                (GraphDefinition<?, ?, ?>) result.load("fx.PaymentsRuntime").getMethod("graph").invoke(null);
-        GraphDefinition<?, ?, ?> bound = (GraphDefinition<?, ?, ?>) result.load("fx.BookingsRuntime")
+                (GraphDefinition<?, ?, ?>) result.load(PAYMENTS_RUNTIME).getMethod("graph").invoke(null);
+        GraphDefinition<?, ?, ?> bound = (GraphDefinition<?, ?, ?>) result.load(FxTypes.BOOKINGS_RUNTIME)
                 .getMethod("graph", GraphDefinition.class, ledger)
                 .invoke(null, payments, ledger.getDeclaredConstructor().newInstance());
         assertEquals(GraphvizExporter.render(GraphView.of(bound)),
-                GraphvizExporter.render(GraphView.of(structure(result, "fx.BookingsRuntime"))));
+                GraphvizExporter.render(GraphView.of(structure(result, FxTypes.BOOKINGS_RUNTIME))));
     }
 
     /** The lookup of an instance host throws when it runs; the one of a static host runs as in {@code graph(...)}. */
@@ -140,9 +145,9 @@ class StructureGenerationTest {
         Compilation.Result result = Compilation.compileTyped(SubmachineGenerationTest.billing());
 
         assertTrue(result.success(), result.describe());
-        GraphDefinition definition = structure(result, "fx.BookingsRuntime");
-        Class<? extends Enum> states = (Class<? extends Enum>) result.load("fx.BookingStatus");
-        Object payment = result.load("fx.Payment").getConstructor(String.class).newInstance("payment");
+        GraphDefinition definition = structure(result, FxTypes.BOOKINGS_RUNTIME);
+        Class<? extends Enum> states = (Class<? extends Enum>) result.load(new TypeName("fx.BookingStatus"));
+        Object payment = result.load(FxTypes.PAYMENT).getConstructor(String.class).newInstance("payment");
         SubmachineSpec deposit = (SubmachineSpec) definition.submachine(Enum.valueOf(states, "DEPOSIT")).orElseThrow();
         SubmachineSpec balance = (SubmachineSpec) definition.submachine(Enum.valueOf(states, "BALANCE")).orElseThrow();
         assertEquals(Optional.empty(), deposit.parentOf().apply(payment));
@@ -153,7 +158,7 @@ class StructureGenerationTest {
     }
 
     /** The definition {@code companion}'s {@code structure()} returns. */
-    static GraphDefinition<?, ?, ?> structure(Compilation.Result result, String companion) throws Exception {
+    static GraphDefinition<?, ?, ?> structure(Compilation.Result result, TypeName companion) throws Exception {
         return (GraphDefinition<?, ?, ?>) result.load(companion).getMethod("structure").invoke(null);
     }
 }

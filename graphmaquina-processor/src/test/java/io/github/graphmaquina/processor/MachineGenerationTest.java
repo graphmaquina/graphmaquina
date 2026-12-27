@@ -12,6 +12,7 @@ import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
@@ -39,8 +40,8 @@ class MachineGenerationTest {
     void generatesTheCompanionWithGraphFacadeAndKey() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.validDocs());
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated("fx.DocsRuntime"), result.describe());
-        String source = result.generated("fx.DocsRuntime");
+        assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
+        String source = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(source.contains("public final class DocsRuntime implements Docs"), source);
         assertTrue(source.contains("MachineKey<Doc, DocStatus, DocTransition> KEY = MachineKey.of(Doc.class,"
                 + " DocStatus.class, DocTransition.class)"), source);
@@ -68,27 +69,27 @@ class MachineGenerationTest {
      */
     @Test
     void deprecatedMembersTheCompanionsCallKeepAStrictBuildGreen() {
-        Map<String, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY, Fixtures.LIBRARY);
-        sources.put("fx.DocActions", sources.get("fx.DocActions")
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS)
                 .replace("@GraphAction public ActionOutcome publish(",
                         "@Deprecated(since = \"2\", forRemoval = true) @GraphAction public ActionOutcome publish(")
                 .replace("@GraphGuard public GuardResult approved(",
                         "@Deprecated @GraphGuard public GuardResult approved("));
-        sources.put("fx.Doc", sources.get("fx.Doc")
+        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC)
                 .replace("public void setStatus(", "@Deprecated public void setStatus("));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated("fx.DocsRuntime")
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME)
                 .contains("@SuppressWarnings({\"deprecation\", \"removal\", \"rawtypes\"})\n"
                         + "public final class DocsRuntime"),
-                result.generated("fx.DocsRuntime"));
-        assertTrue(result.generated("fx.LibraryRuntime")
+                result.generated(FxTypes.DOCS_RUNTIME));
+        assertTrue(result.generated(FxTypes.LIBRARY_RUNTIME)
                 .contains("@SuppressWarnings({\"deprecation\", \"removal\", \"rawtypes\"})\n"
                         + "public final class LibraryRuntime"),
-                result.generated("fx.LibraryRuntime"));
+                result.generated(FxTypes.LIBRARY_RUNTIME));
     }
 
     /**
@@ -100,19 +101,19 @@ class MachineGenerationTest {
     @Test
     void rawTypesTheAuthorSuppressesKeepAStrictBuildGreen() {
         for (String input : List.of("java.util.List", "Class", "java.util.List<Comparable>")) {
-            Map<String, String> sources = TypedFixtures.minimal();
+            Map<TypeName, String> sources = TypedFixtures.minimal();
             String declared = "Outcome<Doc, DocStatus, DocTransition> publish(Doc doc";
-            sources.put("fx.Docs", sources.get("fx.Docs").replace(declared + ");",
+            sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(declared + ");",
                     "@SuppressWarnings(\"rawtypes\")\n    " + declared + ", " + input + " input);"));
 
             Compilation.Result result = Compilation.compileTyped(sources);
 
             assertTrue(result.success(), input + "\n" + result.describe());
         }
-        Map<String, String> inner = new LinkedHashMap<>();
-        inner.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED }\n");
-        inner.put("fx.DocTransition", "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH }\n");
-        inner.put("fx.Store", """
+        Map<TypeName, String> inner = new LinkedHashMap<>();
+        inner.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED }\n");
+        inner.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH }\n");
+        inner.put(new TypeName("fx.Store"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Store<T> {
@@ -124,7 +125,7 @@ class MachineGenerationTest {
                     }
                 }
                 """);
-        inner.put("fx.Docs", """
+        inner.put(FxTypes.DOCS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -144,7 +145,7 @@ class MachineGenerationTest {
                     Outcome<Store.Doc, DocStatus, DocTransition> publish(Store.Doc doc);
                 }
                 """);
-        inner.put("fx.Library", Fixtures.LIBRARY.replace("    Pages pages();\n", ""));
+        inner.put(FxTypes.LIBRARY, Fixtures.LIBRARY.replace("    Pages pages();\n", ""));
 
         Compilation.Result result = Compilation.compileTyped(inner);
 
@@ -167,14 +168,14 @@ class MachineGenerationTest {
         "fx.Pages | fx.Docs fx.Library"})
     void deprecatedTypesTheGeneratedFilesNameKeepAStrictBuildGreen(String deprecated, String users) {
         for (String deprecation : List.of("@Deprecated", "@Deprecated(since = \"2\", forRemoval = true)")) {
-            Map<String, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+            Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                     Fixtures.DOCS_BODY, Fixtures.LIBRARY);
-            sources.put("fx.Docs", sources.get("fx.Docs").replace("import static fx.DocStatus.*;\n", "")
+            sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("import static fx.DocStatus.*;\n", "")
                     .replaceAll("\\b(DRAFT|REVIEW|PUBLISHED|ARCHIVED)\\b", "DocStatus.$1"));
-            annotate(sources, deprecated, deprecation);
+            annotate(sources, new TypeName(deprecated), deprecation);
             for (String user : users.split(" ")) {
                 if (!user.isEmpty()) {
-                    annotate(sources, user, "@SuppressWarnings({\"deprecation\", \"removal\"})");
+                    annotate(sources, new TypeName(user), "@SuppressWarnings({\"deprecation\", \"removal\"})");
                 }
             }
 
@@ -184,11 +185,11 @@ class MachineGenerationTest {
         }
     }
 
-    /** Writes {@code annotation} on the top-level type the source of {@code name} declares, before its modifiers. */
-    private static void annotate(Map<String, String> sources, String name, String annotation) {
-        String source = sources.get(name);
+    /** Writes {@code annotation} on the top-level type the source of {@code type} declares, before its modifiers. */
+    private static void annotate(Map<TypeName, String> sources, TypeName type, String annotation) {
+        String source = sources.get(type);
         int declaration = source.indexOf("\npublic ") + 1;
-        sources.put(name, source.substring(0, declaration) + annotation + "\n" + source.substring(declaration));
+        sources.put(type, source.substring(0, declaration) + annotation + "\n" + source.substring(declaration));
     }
 
     /**
@@ -200,7 +201,7 @@ class MachineGenerationTest {
         Compilation.Result result = Compilation.compileTyped(
                 Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY + Fixtures.AUTO_PUBLISH));
         assertTrue(result.success(), result.describe());
-        String source = result.generated("fx.DocsRuntime");
+        String source = result.generated(FxTypes.DOCS_RUNTIME);
 
         assertTrue(source.contains("stateMachine.execute(doc, DocTransition.PUBLISH)"));
         assertTrue(source.contains("stateMachine.execute(doc, DocTransition.AUTO_PUBLISH)"));
@@ -217,18 +218,18 @@ class MachineGenerationTest {
     void theGeneratedFacadeDelegatesAdvance() throws Exception {
         Compilation.Result result = Compilation.compileTyped(Fixtures.validDocs());
         assertTrue(result.success(), result.describe());
-        String source = result.generated("fx.DocsRuntime");
+        String source = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(source.contains("@Override\n    public Outcome<Doc, DocStatus, DocTransition> advance(Doc doc) {"
                 + " return stateMachine.advance(doc); }"), source);
-        Class<?> docActions = result.load("fx.DocActions");
-        Class<?> companion = result.load("fx.DocsRuntime");
+        Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
+        Class<?> companion = result.load(FxTypes.DOCS_RUNTIME);
         @SuppressWarnings("unchecked")
         GraphDefinition<Object, ?, ?> definition = (GraphDefinition<Object, ?, ?>) companion
                 .getMethod("graph", docActions).invoke(null, docActions.getConstructor().newInstance());
-        Class<?> docClass = result.load("fx.Doc");
+        Class<?> docClass = result.load(FxTypes.DOC);
         Object doc = docClass.getConstructor(String.class).newInstance("d1");
         Object facade = companion.getConstructor(StateMachine.class).newInstance(machine(definition,
-                docClass.getMethod("getStatus"), docClass.getMethod("setStatus", result.load("fx.DocStatus"))));
+                docClass.getMethod("getStatus"), docClass.getMethod("setStatus", result.load(FxTypes.DOC_STATUS))));
         Outcome<?, ?, ?> outcome = (Outcome<?, ?, ?>) companion.getMethod("advance", docClass).invoke(facade, doc);
         assertEquals(OutcomeCode.NO_AUTOMATIC_TRANSITION, outcome.code());
         assertEquals("DRAFT", outcome.recordedState().toString());
@@ -244,17 +245,17 @@ class MachineGenerationTest {
         Compilation.Result result = Compilation.compileTyped(
                 Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY + Fixtures.AUTO_PUBLISH));
         assertTrue(result.success(), result.describe());
-        Class<?> docActions = result.load("fx.DocActions");
+        Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
         Object actions = docActions.getConstructor().newInstance();
-        Class<?> companion = result.load("fx.DocsRuntime");
+        Class<?> companion = result.load(FxTypes.DOCS_RUNTIME);
         Method graph = companion.getMethod("graph", docActions);
         @SuppressWarnings("unchecked")
         GraphDefinition<Object, ?, ?> definition = (GraphDefinition<Object, ?, ?>) graph.invoke(null, actions);
 
-        Class<?> docClass = result.load("fx.Doc");
+        Class<?> docClass = result.load(FxTypes.DOC);
         Object doc = docClass.getConstructor(String.class).newInstance("d1");
         Method getStatus = docClass.getMethod("getStatus");
-        Method setStatus = docClass.getMethod("setStatus", result.load("fx.DocStatus"));
+        Method setStatus = docClass.getMethod("setStatus", result.load(FxTypes.DOC_STATUS));
         Object facade = companion.getConstructor(StateMachine.class)
                 .newInstance(machine(definition, getStatus, setStatus));
         assertInstanceOf(Outcome.Applied.class, companion.getMethod("submit", docClass).invoke(facade, doc));
@@ -274,7 +275,7 @@ class MachineGenerationTest {
                 Fixtures.DOCS_BODY.replace("guards = DocActionsRefs.Approved.class",
                         "guards = DocActionsRefs.Ready.class")));
         assertTrue(result.success(), result.describe());
-        String source = result.generated("fx.DocsRuntime");
+        String source = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(source.contains(".guard(\"ready\", (context) -> DocActions.ready(context))"), source);
         assertTrue(source.contains(".reject(DocStatus.DRAFT, DocTransition.ARCHIVE, \"never\")"), source);
         assertTrue(source.contains(".watch(DocStatus.REVIEW, MachineKey.of(Page.class, PageStatus.class,"
@@ -282,7 +283,7 @@ class MachineGenerationTest {
         assertTrue(source.contains(".when(WatchCondition.allIn(PageStatus.DONE)).execute(DocTransition.PUBLISH)"),
                 source);
         assertTrue(source.contains(".endWatch()"), source);
-        assertTrue(result.hasGenerated("fx.PagesRuntime"), result.describe());
+        assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
     }
 
     /**
@@ -292,14 +293,14 @@ class MachineGenerationTest {
      */
     @Test
     void anOperationTakesItsParametersUnderTheNamesTheFacadeDeclares() throws Exception {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.DocTransition", "package fx; public enum DocTransition { PUBLISH, AUTO_PUBLISH }");
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("publish(Doc doc);", """
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOC_TRANSITION, "package fx; public enum DocTransition { PUBLISH, AUTO_PUBLISH }");
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("publish(Doc doc);", """
                 publish(Doc theDocument, String theReason);
                     @DocsGraph.Transition(id = AUTO_PUBLISH, from = DRAFT, to = PUBLISHED)
                     Outcome<Doc, DocStatus, DocTransition> autoPublish(Doc stateMachine);
                 """));
-        sources.put("fx.Consumer", """
+        sources.put(FxTypes.CONSUMER, """
                 package fx;
                 import io.github.graphmaquina.runtime.StateMachines;
                 import java.util.ArrayList;
@@ -326,7 +327,7 @@ class MachineGenerationTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        String source = result.generated("fx.DocsRuntime");
+        String source = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(source.contains("publish(Doc theDocument, java.lang.String theReason) {"), source);
         assertTrue(source.contains("Objects.requireNonNull(theDocument, \"theDocument\");"), source);
         assertTrue(source.contains("Objects.requireNonNull(theReason, \"theReason\");"), source);
@@ -337,7 +338,7 @@ class MachineGenerationTest {
         assertTrue(source.contains("return stateMachine.execute(stateMachine2, DocTransition.AUTO_PUBLISH);"),
                 source);
         assertEquals(List.of("theDocument", "theReason", "stateMachine"),
-                result.load("fx.Consumer").getMethod("refusals").invoke(null));
+                result.load(FxTypes.CONSUMER).getMethod("refusals").invoke(null));
     }
 
     @Test
@@ -346,7 +347,7 @@ class MachineGenerationTest {
             Compilation.Result result = Compilation.compileTyped(watched(entity));
 
             assertTrue(result.success(), result.describe());
-            String source = result.generated("fx.MainsRuntime");
+            String source = result.generated(new TypeName("fx.MainsRuntime"));
             assertTrue(source.contains(".when(\"ready\", (" + parameters(entity) + ") -> rules.ready("
                     + parameters(entity) + ")).execute(MainTransition.CLOSE)"), source);
         }
@@ -365,11 +366,11 @@ class MachineGenerationTest {
      * A watching machine whose entity type is named {@code entity}, so the entity's own lambda parameter takes
      * the name one of the other two parameters of a condition would otherwise claim.
      */
-    private static Map<String, String> watched(String entity) {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> watched(String entity) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putWatchedStates(sources);
         putWatchedEntities(sources, entity);
-        sources.put("fx.Parts", """
+        sources.put(new TypeName("fx.Parts"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -386,7 +387,7 @@ class MachineGenerationTest {
                     Outcome<Part, PartStatus, PartTransition> finish(Part part);
                 }
                 """);
-        sources.put("fx.Mains", """
+        sources.put(new TypeName("fx.Mains"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.annotation.GraphPeers;
@@ -411,28 +412,28 @@ class MachineGenerationTest {
     }
 
     /** The states and the transitions of the watching machine and of its peer. */
-    private static void putWatchedStates(Map<String, String> sources) {
-        sources.put("fx.MainStatus", """
+    private static void putWatchedStates(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fx.MainStatus"), """
                 package fx;
                 public enum MainStatus { OPEN, CLOSED }
                 """);
-        sources.put("fx.MainTransition", """
+        sources.put(new TypeName("fx.MainTransition"), """
                 package fx;
                 public enum MainTransition { CLOSE }
                 """);
-        sources.put("fx.PartStatus", """
+        sources.put(new TypeName("fx.PartStatus"), """
                 package fx;
                 public enum PartStatus { OPEN, DONE }
                 """);
-        sources.put("fx.PartTransition", """
+        sources.put(new TypeName("fx.PartTransition"), """
                 package fx;
                 public enum PartTransition { FINISH }
                 """);
     }
 
     /** The entity named {@code entity}, its peer and the host of the condition that reads them both. */
-    private static void putWatchedEntities(Map<String, String> sources, String entity) {
-        sources.put("fx." + entity, """
+    private static void putWatchedEntities(Map<TypeName, String> sources, String entity) {
+        sources.put(new TypeName("fx." + entity), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.ArrayList;
@@ -446,7 +447,7 @@ class MachineGenerationTest {
                     @GraphProperty public List<Part> parts() { return parts; }
                 }
                 """.formatted(entity));
-        sources.put("fx.Part", """
+        sources.put(new TypeName("fx.Part"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;
@@ -458,7 +459,7 @@ class MachineGenerationTest {
                     @GraphProperty public Optional<%s> owner() { return Optional.empty(); }
                 }
                 """.formatted(entity));
-        sources.put("fx.Rules", """
+        sources.put(new TypeName("fx.Rules"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 import io.github.graphmaquina.api.PeerView;
@@ -477,18 +478,18 @@ class MachineGenerationTest {
     void generatedGraphBuildsAndTheFacadeRuns() throws Exception {
         Compilation.Result result = Compilation.compileTyped(Fixtures.validDocs());
         assertTrue(result.success(), result.describe());
-        Class<?> docActions = result.load("fx.DocActions");
+        Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
         Object actions = docActions.getConstructor().newInstance();
-        Class<?> companion = result.load("fx.DocsRuntime");
+        Class<?> companion = result.load(FxTypes.DOCS_RUNTIME);
         Method graph = companion.getMethod("graph", docActions);
         @SuppressWarnings("unchecked")
         GraphDefinition<Object, ?, ?> definition = (GraphDefinition<Object, ?, ?>) graph.invoke(null, actions);
         assertGeneratedTransitions(definition);
 
-        Class<?> docClass = result.load("fx.Doc");
+        Class<?> docClass = result.load(FxTypes.DOC);
         Object doc = docClass.getConstructor(String.class).newInstance("d1");
         Method getStatus = docClass.getMethod("getStatus");
-        Method setStatus = docClass.getMethod("setStatus", result.load("fx.DocStatus"));
+        Method setStatus = docClass.getMethod("setStatus", result.load(FxTypes.DOC_STATUS));
         StateMachine<Object, ?, ?> machine = machine(definition, getStatus, setStatus);
         Object facade = companion.getConstructor(StateMachine.class).newInstance(machine);
         assertInstanceOf(Machine.class, facade);

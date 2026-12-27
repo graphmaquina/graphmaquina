@@ -10,7 +10,6 @@ import io.github.graphmaquina.codegen.manifest.ExportIndex;
 import io.github.graphmaquina.codegen.manifest.ManifestCodec;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -31,6 +30,11 @@ import org.junit.jupiter.api.Test;
  * alone and one SG602.
  */
 class ManifestDiscoveryTest {
+
+    private static final TypeName MAPPER_IMPL = new TypeName("thirdparty.MapperImpl");
+    private static final TypeName DOCS_GRAPH_NOPE = new TypeName("fx.DocsGraph.Nope");
+    private static final TypeName OUTER = new TypeName("fx.Outer");
+    private static final TypeName SUB = new TypeName("fx.Sub");
 
     /** Every annotation the processor claims whatever the compilation generates. */
     private static final Set<String> FIXED = Set.of(
@@ -59,7 +63,7 @@ class ManifestDiscoveryTest {
             """;
 
     /** A machine marked for generation whose vocabulary no generation emitted, so nothing can read it. */
-    private static final Map<String, String> UNGENERATED = Map.of("fx.Docs", """
+    private static final Map<TypeName, String> UNGENERATED = Map.of(FxTypes.DOCS, """
             package fx;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             @GenerateGraphApi
@@ -93,25 +97,25 @@ class ManifestDiscoveryTest {
      */
     @Test
     void ignoresACompilationWhoseOnlyAnnotationIsAForeignGenerated() {
-        Compilation.Result result = Compilation.compileRaw(Map.of("thirdparty.MapperImpl", FOREIGN_GENERATED),
+        Compilation.Result result = Compilation.compileRaw(Map.of(MAPPER_IMPL, FOREIGN_GENERATED),
                 List.of("-Xlint:-processing"));
 
-        assertEquals(0, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(0, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.success(), result.describe());
     }
 
     /** The processors ordered after this one still receive the {@code @Generated} of other tools. */
     @Test
     void leavesAForeignGeneratedToTheProcessorsAfterIt() {
-        Map<String, String> sources = new LinkedHashMap<>(TypedFixtures.minimal());
-        sources.put("thirdparty.MapperImpl", FOREIGN_GENERATED);
+        Map<TypeName, String> sources = new LinkedHashMap<>(TypedFixtures.minimal());
+        sources.put(MAPPER_IMPL, FOREIGN_GENERATED);
         ManifestProcessors.GeneratedProbe.reset();
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources), processors(
                 StateGraphProcessor.class, ManifestProcessors.GeneratedProbe.class));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         assertEquals(Set.of(ManifestProcessors.GeneratedProbe.GENERATED), ManifestProcessors.GeneratedProbe.seen());
     }
 
@@ -126,12 +130,12 @@ class ManifestDiscoveryTest {
 
     @Test
     void leavesTheAnnotationOfAnotherProcessorToThatProcessor() {
-        Map<String, String> sources = new LinkedHashMap<>(TypedFixtures.minimal());
-        sources.put("fx.OtherMarker", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(TypedFixtures.minimal());
+        sources.put(FxTypes.OTHER_MARKER, """
                 package fx;
                 public @interface OtherMarker { }
                 """);
-        sources.put("fx.Other", """
+        sources.put(new TypeName("fx.Other"), """
                 package fx;
                 @OtherMarker
                 public final class Other { }
@@ -149,7 +153,7 @@ class ManifestDiscoveryTest {
     @Test
     void keepsOnlyTheFixedSetWhenTheManifestIsNotUsable() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        rewrite(prepared, manifest -> annotationTypes(manifest, added(manifest, "fx.DocsGraph.Nope")));
+        rewrite(prepared, manifest -> annotationTypes(manifest, added(manifest, DOCS_GRAPH_NOPE)));
 
         ManifestProcessors.Recording.reset();
         ManifestProcessors.Other.reset();
@@ -168,10 +172,10 @@ class ManifestDiscoveryTest {
         Compilation.Result result = Compilation.compileRaw(UNGENERATED, List.of());
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
                 && error.contains(ProcessorOption.ANNOTATION_MANIFEST.toString())), result::describe);
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
 
         ManifestProcessors.Recording.reset();
         ManifestProcessors.Other.reset();
@@ -186,7 +190,7 @@ class ManifestDiscoveryTest {
                 List.of("-A" + ProcessorOption.ANNOTATION_MANIFEST + '=' + absentManifest()));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
                 && error.contains("annotation-manifest.json") && error.contains("does not exist")),
                 result::describe);
@@ -199,7 +203,7 @@ class ManifestDiscoveryTest {
                 List.of("-A" + ProcessorOption.ANNOTATION_MANIFEST + "=work/\0/annotation-manifest.json"));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.startsWith("[" + DiagnosticCode.SG602
                 + "] the annotation manifest work/\0/annotation-manifest.json is not a usable path: ")),
                 result::describe);
@@ -234,7 +238,7 @@ class ManifestDiscoveryTest {
     @Test
     void reportsAnAnnotationTypeTheCompilationDoesNotDeclare() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        rewrite(prepared, manifest -> annotationTypes(manifest, added(manifest, "fx.DocsGraph.Nope")));
+        rewrite(prepared, manifest -> annotationTypes(manifest, added(manifest, DOCS_GRAPH_NOPE)));
 
         assertSingleManifestError(Compilation.compileWithoutLifecycle(prepared, List.of()),
                 "fx.DocsGraph.Nope");
@@ -243,7 +247,8 @@ class ManifestDiscoveryTest {
     @Test
     void reportsADuplicatedAnnotationType() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        rewrite(prepared, manifest -> annotationTypes(manifest, added(manifest, "fx.DocsGraph.Transition")));
+        rewrite(prepared, manifest -> annotationTypes(manifest,
+                added(manifest, new TypeName("fx.DocsGraph.Transition"))));
 
         assertSingleManifestError(Compilation.compileWithoutLifecycle(prepared, List.of()),
                 "fx.DocsGraph.Transition twice");
@@ -252,7 +257,7 @@ class ManifestDiscoveryTest {
     @Test
     void reportsAMemberWhoseSignatureChangedAfterGeneration() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        rewriteOriginal(prepared, "fx.DocActions", """
+        rewriteOriginal(prepared, FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -277,8 +282,8 @@ class ManifestDiscoveryTest {
                     public void notify(java.lang.Object value) {}
                 }
                 """;
-        Compilation.Prepared prepared = Compilation.prepare(Map.of("fx.Hooks", original));
-        rewriteOriginal(prepared, "fx.Hooks", original.replace("java.lang.Object", "java.lang.String"));
+        Compilation.Prepared prepared = Compilation.prepare(Map.of(FxTypes.HOOKS, original));
+        rewriteOriginal(prepared, FxTypes.HOOKS, original.replace("java.lang.Object", "java.lang.String"));
         assertSingleManifestError(Compilation.compilePrepared(prepared), "fx.Hooks.notify");
         assertFalse(Files.exists(prepared.request().classesOutput().resolve("META-INF/graphmaquina/exports.json")));
     }
@@ -292,16 +297,16 @@ class ManifestDiscoveryTest {
                     public void notify(java.lang.Object value) {}
                 }
                 """;
-        Compilation.Prepared prepared = Compilation.prepare(Map.of("fx.Hooks", original));
-        rewriteOriginal(prepared, "fx.Hooks", original.replace("public void", "public static void"));
+        Compilation.Prepared prepared = Compilation.prepare(Map.of(FxTypes.HOOKS, original));
+        rewriteOriginal(prepared, FxTypes.HOOKS, original.replace("public void", "public static void"));
         assertSingleManifestError(Compilation.compilePrepared(prepared), "fx.Hooks.notify");
     }
 
     @Test
     void acceptsUnchangedSignaturesWithAParameterizedEnclosingType() {
         Compilation.Result result = Compilation.compileTyped(Map.of(
-                "fx.Outer", "package fx; public class Outer<T> { public class Inner {} }",
-                "fx.Hooks", """
+                OUTER, "package fx; public class Outer<T> { public class Inner {} }",
+                FxTypes.HOOKS, """
                     package fx;
                     public final class Hooks {
                         @io.github.graphmaquina.annotation.GraphHook
@@ -313,7 +318,7 @@ class ManifestDiscoveryTest {
 
     @Test
     void acceptsUnchangedSignaturesWithAnImplicitEnclosingType() {
-        Compilation.Result result = Compilation.compileTyped(Map.of("fx.Outer", """
+        Compilation.Result result = Compilation.compileTyped(Map.of(OUTER, """
                 package fx;
                 public class Outer<T> {
                     public class Inner {}
@@ -327,9 +332,9 @@ class ManifestDiscoveryTest {
     @Test
     void acceptsUnchangedSignaturesWithAnInheritedEnclosingType() {
         Compilation.Result result = Compilation.compileTyped(Map.of(
-                "fx.Base", "package fx; public class Base<T> { public class Inner {} }",
-                "fx.Sub", "package fx; public class Sub<A, B> extends Base<B> {}",
-                "fx.Hooks", """
+                FxTypes.BASE, "package fx; public class Base<T> { public class Inner {} }",
+                SUB, "package fx; public class Sub<A, B> extends Base<B> {}",
+                FxTypes.HOOKS, """
                     package fx;
                     public final class Hooks {
                         @io.github.graphmaquina.annotation.GraphHook
@@ -342,8 +347,8 @@ class ManifestDiscoveryTest {
     @Test
     void acceptsUnchangedSignaturesWithAnImplicitInheritedEnclosingType() {
         Compilation.Result result = Compilation.compileTyped(Map.of(
-                "fx.Base", "package fx; public class Base<T> { public class Inner {} }",
-                "fx.Sub", """
+                FxTypes.BASE, "package fx; public class Base<T> { public class Inner {} }",
+                SUB, """
                     package fx;
                     public class Sub<A, B> extends Base<B> {
                         @io.github.graphmaquina.annotation.GraphHook
@@ -356,7 +361,7 @@ class ManifestDiscoveryTest {
     @Test
     void reportsAnEnumWhoseConstantsChangedAfterGeneration() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        rewriteOriginal(prepared, "fx.DocStatus", """
+        rewriteOriginal(prepared, FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, PUBLISHED, ARCHIVED }
                 """);
@@ -367,7 +372,7 @@ class ManifestDiscoveryTest {
     @Test
     void reportsATransitionEnumWhoseConstantsChangedAfterGeneration() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        rewriteOriginal(prepared, "fx.DocTransition", """
+        rewriteOriginal(prepared, FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { PUBLISH, ARCHIVE }
                 """);
@@ -378,13 +383,13 @@ class ManifestDiscoveryTest {
     /** Exactly one SG602, naming the manifest and the claim that no longer holds. */
     private static void assertSingleManifestError(Compilation.Result result, String cause) {
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
                 && error.contains("annotation-manifest.json") && error.contains(cause)), result::describe);
     }
 
     /** Prepares {@code sources} and compiles them with the given test processors instead of the real one. */
-    private static Compilation.Result record(Map<String, String> sources, Class<?>... processors) {
+    private static Compilation.Result record(Map<TypeName, String> sources, Class<?>... processors) {
         ManifestProcessors.Recording.reset();
         ManifestProcessors.Other.reset();
         return Compilation.compileWithoutLifecycle(Compilation.prepare(sources), processors(processors));
@@ -405,9 +410,9 @@ class ManifestDiscoveryTest {
     }
 
     /** The annotation types of the local index with {@code type} appended, duplicates kept. */
-    private static List<TypeName> added(CompileManifest manifest, String type) {
+    private static List<TypeName> added(CompileManifest manifest, TypeName type) {
         List<TypeName> types = new ArrayList<>(manifest.local().annotationTypes());
-        types.add(new TypeName(type));
+        types.add(type);
         return types;
     }
 
@@ -434,9 +439,8 @@ class ManifestDiscoveryTest {
     }
 
     /** Replaces one original after the generator has already read it, as an edit between the two stages does. */
-    private static void rewriteOriginal(Compilation.Prepared prepared, String qualifiedName, String source) {
-        Path file = prepared.request().sources().get(0)
-                .resolve(qualifiedName.replace('.', File.separatorChar) + ".java");
+    private static void rewriteOriginal(Compilation.Prepared prepared, TypeName type, String source) {
+        Path file = Compilation.sourceFile(prepared.request().sources().get(0), type);
         try {
             Files.writeString(file, source, StandardCharsets.UTF_8);
         } catch (IOException failure) {

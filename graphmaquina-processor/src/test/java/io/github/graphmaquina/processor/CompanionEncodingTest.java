@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -31,7 +32,7 @@ class CompanionEncodingTest {
                 withOtherwise("\"price in \\u20ac\""), LATIN_1));
 
         assertTrue(result.success(), result.describe());
-        assertEquals("price in \u20ac", otherwise(result), result.generated("fx.DocsRuntime"));
+        assertEquals("price in \u20ac", otherwise(result), result.generated(FxTypes.DOCS_RUNTIME));
     }
 
     /**
@@ -40,9 +41,10 @@ class CompanionEncodingTest {
      */
     @Test
     void keepsAnIdentifierTheSourceEncodingCannotRepresent() throws Exception {
-        Map<String, String> sources = new LinkedHashMap<>();
-        for (Map.Entry<String, String> source : TypedFixtures.minimal().entrySet()) {
-            sources.put(source.getKey(), source.getValue().replace("PUBLISH", "PUBLISH_\\u03a9"));
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        for (Map.Entry<TypeName, String> source : TypedFixtures.minimal().entrySet()) {
+            sources.put(source.getKey(),
+                    source.getValue().replace(TypedFixtures.PUBLISH.value(), "PUBLISH_\\u03a9"));
         }
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources, LATIN_1));
@@ -62,7 +64,7 @@ class CompanionEncodingTest {
                 withOtherwise("\"half \\uD800 pair\""), StandardCharsets.UTF_8));
 
         assertTrue(result.success(), result.describe());
-        assertEquals("half \uD800 pair", otherwise(result), result.generated("fx.DocsRuntime"));
+        assertEquals("half \uD800 pair", otherwise(result), result.generated(FxTypes.DOCS_RUNTIME));
     }
 
     /**
@@ -78,13 +80,13 @@ class CompanionEncodingTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals("\\" + "\u20ac" + " and " + "\\" + "u0041", otherwise(result),
-                result.generated("fx.DocsRuntime"));
+                result.generated(FxTypes.DOCS_RUNTIME));
     }
 
     /** The smallest machine, its draft's {@code otherwise} replaced by {@code literal}, written verbatim. */
-    private static Map<String, String> withOtherwise(String literal) {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Docs", sources.get("fx.Docs")
+    private static Map<TypeName, String> withOtherwise(String literal) {
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("otherwise = \"publish before finishing\"", "otherwise = " + literal));
         return sources;
     }
@@ -92,15 +94,15 @@ class CompanionEncodingTest {
     /** The {@code otherwise} of the draft's policy in the graph the companion builds. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static String otherwise(Compilation.Result result) throws Exception {
-        Enum draft = (Enum) result.load("fx.DocStatus").getEnumConstants()[0];
+        Enum draft = (Enum) result.load(FxTypes.DOC_STATUS).getEnumConstants()[0];
         return ((GraphDefinition) graph(result)).policy(draft).otherwise();
     }
 
     /** The graph the companion builds, over a fresh instance of the action host. */
     @SuppressWarnings("unchecked")
     private static GraphDefinition<Object, ?, ?> graph(Compilation.Result result) throws Exception {
-        Class<?> actions = result.load("fx.DocActions");
-        return (GraphDefinition<Object, ?, ?>) result.load("fx.DocsRuntime").getMethod("graph", actions)
+        Class<?> actions = result.load(FxTypes.DOC_ACTIONS);
+        return (GraphDefinition<Object, ?, ?>) result.load(FxTypes.DOCS_RUNTIME).getMethod("graph", actions)
                 .invoke(null, actions.getConstructor().newInstance());
     }
 }

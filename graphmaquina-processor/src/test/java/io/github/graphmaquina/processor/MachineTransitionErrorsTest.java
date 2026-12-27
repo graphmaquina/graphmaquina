@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import org.junit.jupiter.api.Test;
 
@@ -44,16 +45,16 @@ class MachineTransitionErrorsTest {
     @Test
     void sg504OperationSignatureAndMissingAnnotation() {
         assertTrue(body(SUBMIT + "    Outcome<Doc, DocStatus, DocTransition> orphan(Doc doc);\n"
-                + publish("") + ARCHIVE).hasError(DiagnosticCode.SG504.name()));
+                + publish("") + ARCHIVE).hasError(DiagnosticCode.SG504));
         assertTrue(body(SUBMIT
                 + "    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,"
                 + " action = DocActionsRefs.Publish.class)\n"
                 + "    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc, String reason, String extra);\n"
-                + ARCHIVE).hasError(DiagnosticCode.SG504.name()));
+                + ARCHIVE).hasError(DiagnosticCode.SG504));
         assertTrue(body(SUBMIT
                 + "    @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED,"
                 + " action = DocActionsRefs.Publish.class)\n"
-                + "    void publish(Doc doc);\n" + ARCHIVE).hasError(DiagnosticCode.SG504.name()));
+                + "    void publish(Doc doc);\n" + ARCHIVE).hasError(DiagnosticCode.SG504));
         Compilation.Result defaults = body(SUBMIT + publish("") + ARCHIVE
                 + "    default Outcome<Doc, DocStatus, DocTransition> publishTwice(Doc doc) {"
                 + " publish(doc); return publish(doc); }\n");
@@ -76,10 +77,10 @@ class MachineTransitionErrorsTest {
 
         Compilation.Result overriding = body(SUBMIT + publish("")
                 + ARCHIVE.replace("archive(Doc doc)", "reevaluate(Doc doc)"));
-        assertEquals(1, overriding.countError(DiagnosticCode.SG504.name()), overriding.describe());
+        assertEquals(1, overriding.countError(DiagnosticCode.SG504), overriding.describe());
         assertTrue(overriding.errors().get(0).contains("reevaluate") && overriding.errors().get(0).contains("Machine"),
                 overriding.describe());
-        assertFalse(overriding.hasGenerated("fx.DocsRuntime"), overriding.describe());
+        assertFalse(overriding.hasGenerated(FxTypes.DOCS_RUNTIME), overriding.describe());
     }
 
     /**
@@ -90,10 +91,10 @@ class MachineTransitionErrorsTest {
     void anAdvanceOperationIsSg504() {
         Compilation.Result overriding = body(SUBMIT + publish("")
                 + ARCHIVE.replace("archive(Doc doc)", "advance(Doc doc)"));
-        assertEquals(1, overriding.countError(DiagnosticCode.SG504.name()), overriding.describe());
+        assertEquals(1, overriding.countError(DiagnosticCode.SG504), overriding.describe());
         assertTrue(overriding.errors().get(0).contains("advance overrides Machine.advance, which the generated"
                 + " companion implements already"), overriding.describe());
-        assertFalse(overriding.hasGenerated("fx.DocsRuntime"), overriding.describe());
+        assertFalse(overriding.hasGenerated(FxTypes.DOCS_RUNTIME), overriding.describe());
     }
 
     /**
@@ -105,7 +106,7 @@ class MachineTransitionErrorsTest {
         Compilation.Result overload = body(SUBMIT + publish("")
                 + ARCHIVE.replace("archive(Doc doc)", "advance(Doc doc, String value)"));
         assertTrue(overload.success(), overload.describe());
-        String companion = overload.generated("fx.DocsRuntime");
+        String companion = overload.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(companion.contains("return stateMachine.execute(doc, DocTransition.ARCHIVE, value);"), companion);
         assertTrue(companion.contains("advance(Doc doc) { return stateMachine.advance(doc); }"), companion);
     }
@@ -130,17 +131,17 @@ class MachineTransitionErrorsTest {
 
     @Test
     void sg507WhatOnlyAnActionCanUse() {
-        assertTrue(header(declared(", onFailure = PUBLISH")).hasError(DiagnosticCode.SG507.name()));
-        assertTrue(header(declared(", failsOn = java.io.IOException.class")).hasError(DiagnosticCode.SG507.name()));
-        assertTrue(header(declared(", timeout = @Timeout(seconds = 1)")).hasError(DiagnosticCode.SG507.name()));
+        assertTrue(header(declared(", onFailure = PUBLISH")).hasError(DiagnosticCode.SG507));
+        assertTrue(header(declared(", failsOn = java.io.IOException.class")).hasError(DiagnosticCode.SG507));
+        assertTrue(header(declared(", timeout = @Timeout(seconds = 1)")).hasError(DiagnosticCode.SG507));
     }
 
     @Test
     void sg105DuplicateGuardAndSg302ForbiddenFailsOn() {
         assertTrue(body(SUBMIT + publish(", guards = {DocActionsRefs.Approved.class, DocActionsRefs.Approved.class}")
-                + ARCHIVE).hasError(DiagnosticCode.SG105.name()));
+                + ARCHIVE).hasError(DiagnosticCode.SG105));
         assertTrue(body(SUBMIT + publish(", failsOn = RuntimeException.class")
-                + ARCHIVE).hasError(DiagnosticCode.SG302.name()));
+                + ARCHIVE).hasError(DiagnosticCode.SG302));
     }
 
     /**
@@ -150,18 +151,18 @@ class MachineTransitionErrorsTest {
      */
     @Test
     void sg302RefusesWhatTheRuntimeNeverMatchesAsADomainFailure() {
-        java.util.Map<String, String> refused = Fixtures.withDocs(Fixtures.DOCS_HEADER, SUBMIT
+        java.util.Map<TypeName, String> refused = Fixtures.withDocs(Fixtures.DOCS_HEADER, SUBMIT
                 + publish(", failsOn = {java.util.concurrent.CancellationException.class, Halted.class,"
                         + " java.util.concurrent.CompletionException.class,"
                         + " java.util.concurrent.ExecutionException.class}")
                 + ARCHIVE);
-        refused.put("fx.Halted", """
+        refused.put(new TypeName("fx.Halted"), """
                 package fx;
                 public class Halted extends java.util.concurrent.CancellationException { }
                 """);
         Compilation.Result result = Compilation.compileTyped(refused);
 
-        assertEquals(4, result.countError(DiagnosticCode.SG302.name()), result.describe());
+        assertEquals(4, result.countError(DiagnosticCode.SG302), result.describe());
         assertTrue(result.errors().contains("[" + DiagnosticCode.SG302
                 + "] failsOn does not allow java.util.concurrent.CancellationException;"
                 + " only throwable types foreign to the library, and never Throwable, Exception, RuntimeException,"
@@ -175,9 +176,9 @@ class MachineTransitionErrorsTest {
                 "[" + DiagnosticCode.SG302 + "] failsOn does not allow java.util.concurrent.ExecutionException;")),
                 result.describe());
 
-        java.util.Map<String, String> accepted = Fixtures.withDocs(Fixtures.DOCS_HEADER, SUBMIT
+        java.util.Map<TypeName, String> accepted = Fixtures.withDocs(Fixtures.DOCS_HEADER, SUBMIT
                 + publish(", failsOn = {IllegalStateException.class, Wrapped.class}") + ARCHIVE);
-        accepted.put("fx.Wrapped", """
+        accepted.put(new TypeName("fx.Wrapped"), """
                 package fx;
                 public class Wrapped extends java.util.concurrent.CompletionException { }
                 """);
@@ -189,7 +190,7 @@ class MachineTransitionErrorsTest {
     void sg102TheSameKeyClaimedByAnOperationAndByTheInterface() {
         Compilation.Result result = header(Fixtures.DOCS_HEADER
                 + "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n");
-        assertTrue(result.hasError(DiagnosticCode.SG102.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG102), result.describe());
     }
 
     @Test
@@ -214,7 +215,7 @@ class MachineTransitionErrorsTest {
                 + publish(", guards = {DocActionsRefs.Approved.class, DocActionsRefs.Approved.class},"
                         + " failsOn = RuntimeException.class")
                 + ARCHIVE);
-        assertEquals(1, result.countError(DiagnosticCode.SG105.name()), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG302.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG105), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG302), result.describe());
     }
 }

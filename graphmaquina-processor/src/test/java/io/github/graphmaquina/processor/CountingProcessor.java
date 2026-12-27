@@ -1,5 +1,7 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -37,8 +39,8 @@ public final class CountingProcessor extends AbstractProcessor {
      */
     static final List<List<String>> SCANNED_PER_ROUND = new ArrayList<>();
 
-    /** The calls of {@code Elements.getAllMembers}, by the qualified name of the type whose members were listed. */
-    static final Map<String, Integer> MEMBER_LISTINGS = new LinkedHashMap<>();
+    /** The calls of {@code Elements.getAllMembers}, by the type whose members were listed. */
+    static final Map<TypeName, Integer> MEMBER_LISTINGS = new LinkedHashMap<>();
 
     /**
      * The calls of {@code Elements.getElementValuesWithDefaults}, by the annotation whose values were read, as its
@@ -47,7 +49,7 @@ public final class CountingProcessor extends AbstractProcessor {
     static final Map<String, Integer> VALUE_READINGS = new LinkedHashMap<>();
 
     /** The calls of {@code Types.directSupertypes}, by the type whose direct supertypes were asked for. */
-    static final Map<String, Integer> SUPERTYPE_QUERIES = new LinkedHashMap<>();
+    static final Map<RenderedType, Integer> SUPERTYPE_QUERIES = new LinkedHashMap<>();
 
     private final StateGraphProcessor delegate = new StateGraphProcessor();
 
@@ -77,7 +79,7 @@ public final class CountingProcessor extends AbstractProcessor {
     private static Elements counted(Elements elements) {
         return proxy(Elements.class, (Object self, Method method, Object[] arguments) -> {
             if (method.getName().equals("getAllMembers") && arguments[0] instanceof TypeElement type) {
-                MEMBER_LISTINGS.merge(type.getQualifiedName().toString(), 1, Integer::sum);
+                MEMBER_LISTINGS.merge(new TypeName(type.getQualifiedName().toString()), 1, Integer::sum);
             }
             if (method.getName().equals("getElementValuesWithDefaults")) {
                 VALUE_READINGS.merge(arguments[0].toString(), 1, Integer::sum);
@@ -90,7 +92,7 @@ public final class CountingProcessor extends AbstractProcessor {
     private static Types counted(Types types) {
         return proxy(Types.class, (Object self, Method method, Object[] arguments) -> {
             if (method.getName().equals("directSupertypes")) {
-                SUPERTYPE_QUERIES.merge(arguments[0].toString(), 1, Integer::sum);
+                SUPERTYPE_QUERIES.merge(new RenderedType(arguments[0].toString()), 1, Integer::sum);
             }
             return forward(types, method, arguments);
         });

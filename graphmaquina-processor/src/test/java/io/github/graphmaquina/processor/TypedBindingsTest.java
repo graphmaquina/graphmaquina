@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,40 +18,48 @@ import org.junit.jupiter.api.Test;
  */
 class TypedBindingsTest {
 
+    private static final TypeName CONCRETE_PUBLISH = new TypeName("fx.ConcreteActionsRefs.Publish");
+    private static final TypeName CONDITIONS_READY = new TypeName("fx.ConditionsRefs.Ready");
+    private static final TypeName OVERLOADS_RUN = new TypeName("fx.OverloadsRefs.Run");
+    private static final TypeName OVERLOADS_READY = new TypeName("fx.OverloadsRefs.Ready");
+    private static final TypeName FAKE = new TypeName("fx.Fake");
+    private static final TypeName NOTE = new TypeName("fx.Note");
+    private static final TypeName NOTE_STATUS = new TypeName("fx.NoteStatus");
+    private static final TypeName NOTE_TRANSITION = new TypeName("fx.NoteTransition");
+
     @Test
     void resolvesTheEffectiveOverrideOfAnInheritedConcreteHost() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.method("fx.ConcreteActionsRefs.Publish", Bindings.Role.ACTION,
-                "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.method(CONCRETE_PUBLISH, Bindings.Role.ACTION, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(hosts());
 
         assertTrue(result.success(), result.describe());
         assertEquals("fx.ConcreteActions#fx.ConcreteActions.publish"
                         + "(io.github.graphmaquina.api.TransitionContext<fx.Doc,fx.DocStatus,fx.DocTransition>)",
-                TypedProcessors.Resolving.resolved("fx.ConcreteActionsRefs.Publish", Bindings.Role.ACTION)
+                TypedProcessors.Resolving.resolved(CONCRETE_PUBLISH, Bindings.Role.ACTION)
                         .orElseThrow(() -> new AssertionError(result.describe())));
         assertEquals("host.publish(context)",
-                TypedProcessors.Resolving.emitted("fx.ConcreteActionsRefs.Publish", Bindings.Role.ACTION)
+                TypedProcessors.Resolving.emitted(CONCRETE_PUBLISH, Bindings.Role.ACTION)
                         .orElseThrow(() -> new AssertionError(result.describe())));
     }
 
     @Test
     void writesTheParameterTypeThatKeepsTheSelectedOverloadAndNothingMore() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.method("fx.ConditionsRefs.Ready", Bindings.Role.CONDITION,
-                "fx.Doc/fx.DocStatus/fx.DocTransition", "fx.Page/fx.PageStatus/fx.PageTransition");
-        Map<String, String> sources = competing();
+        TypedProcessors.Resolving.method(CONDITIONS_READY, Bindings.Role.CONDITION, TypedProcessors.DOCS,
+                TypedProcessors.PAGES);
+        Map<TypeName, String> sources = competing();
 
         Compilation.Result result = resolve(sources);
 
         assertTrue(result.success(), result.describe());
-        String call = TypedProcessors.Resolving.emitted("fx.ConditionsRefs.Ready", Bindings.Role.CONDITION)
+        String call = TypedProcessors.Resolving.emitted(CONDITIONS_READY, Bindings.Role.CONDITION)
                 .orElseThrow(() -> new AssertionError(result.describe()));
         assertEquals("host.ready(entity, (java.lang.Iterable<? extends fx.Page>) peers, view)", call);
 
-        Map<String, String> bound = new LinkedHashMap<>(sources);
-        bound.put("fx.Bound", """
+        Map<TypeName, String> bound = new LinkedHashMap<>(sources);
+        bound.put(new TypeName("fx.Bound"), """
                 package fx;
                 import io.github.graphmaquina.api.WatchCondition;
                 public final class Bound {
@@ -67,34 +76,31 @@ class TypedBindingsTest {
     @Test
     void picksTheOverloadOfTheRequestedRoleAndKeepsAStaticOneOffTheBuilder() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.method("fx.OverloadsRefs.Run", Bindings.Role.ACTION,
-                "fx.Doc/fx.DocStatus/fx.DocTransition");
-        TypedProcessors.Resolving.method("fx.OverloadsRefs.Run", Bindings.Role.GUARD,
-                "fx.Doc/fx.DocStatus/fx.DocTransition");
-        TypedProcessors.Resolving.method("fx.OverloadsRefs.Ready", Bindings.Role.GUARD,
-                "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.method(OVERLOADS_RUN, Bindings.Role.ACTION, TypedProcessors.DOCS);
+        TypedProcessors.Resolving.method(OVERLOADS_RUN, Bindings.Role.GUARD, TypedProcessors.DOCS);
+        TypedProcessors.Resolving.method(OVERLOADS_READY, Bindings.Role.GUARD, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(hosts());
 
         assertTrue(result.success(), result.describe());
         assertEquals("fx.Overloads#fx.Overloads.run"
                         + "(io.github.graphmaquina.api.TransitionContext<fx.Doc,fx.DocStatus,fx.DocTransition>)",
-                TypedProcessors.Resolving.resolved("fx.OverloadsRefs.Run", Bindings.Role.ACTION)
+                TypedProcessors.Resolving.resolved(OVERLOADS_RUN, Bindings.Role.ACTION)
                         .orElseThrow(() -> new AssertionError(result.describe())));
         assertEquals("fx.Overloads#fx.Overloads.run"
                         + "(io.github.graphmaquina.api.GuardContext<fx.Doc,fx.DocStatus,fx.DocTransition>)",
-                TypedProcessors.Resolving.resolved("fx.OverloadsRefs.Run", Bindings.Role.GUARD)
+                TypedProcessors.Resolving.resolved(OVERLOADS_RUN, Bindings.Role.GUARD)
                         .orElseThrow(() -> new AssertionError(result.describe())));
         assertEquals("fx.Overloads#fx.Overloads.ready"
                         + "(io.github.graphmaquina.api.GuardContext<fx.Doc,fx.DocStatus,fx.DocTransition>) static",
-                TypedProcessors.Resolving.resolved("fx.OverloadsRefs.Ready", Bindings.Role.GUARD)
+                TypedProcessors.Resolving.resolved(OVERLOADS_READY, Bindings.Role.GUARD)
                         .orElseThrow(() -> new AssertionError(result.describe())));
     }
 
     @Test
     void refusesASymbolThisCompilationDoesNotExport() {
-        Map<String, String> sources = hosts();
-        sources.put("fx.Fake", """
+        Map<TypeName, String> sources = hosts();
+        sources.put(FAKE, """
                 package fx;
                 import io.github.graphmaquina.annotation.internal.GeneratedSymbol;
                 import io.github.graphmaquina.annotation.internal.SymbolKind;
@@ -103,12 +109,12 @@ class TypedBindingsTest {
                 public final class Fake implements ActionSymbol { }
                 """);
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.method("fx.Fake", Bindings.Role.ACTION, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.method(FAKE, Bindings.Role.ACTION, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(sources);
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG605.name()), result::describe);
+        assertEquals(1, result.countError(DiagnosticCode.SG605), result::describe);
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG605 + "]")
                 && error.contains("fx.Fake")), result::describe);
     }
@@ -131,13 +137,13 @@ class TypedBindingsTest {
     @Test
     void refusesACandidateThatDoesNotFitTheEntityOfTheMachineUsingIt() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.method("fx.OverloadsRefs.Run", Bindings.Role.ACTION,
-                "fx.Note/fx.NoteStatus/fx.NoteTransition");
+        TypedProcessors.Resolving.method(OVERLOADS_RUN, Bindings.Role.ACTION,
+                new TypedProcessors.MachineNames(NOTE, NOTE_STATUS, NOTE_TRANSITION));
 
         Compilation.Result result = resolve(hosts());
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG505.name()), result::describe);
+        assertEquals(1, result.countError(DiagnosticCode.SG505), result::describe);
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG505 + "]")
                 && error.contains("TransitionContext<Note, NoteStatus, NoteTransition>")), result::describe);
     }
@@ -149,8 +155,8 @@ class TypedBindingsTest {
      */
     @Test
     void refusesARawCompletionStageAsTheResultOfAnActionOrAGuard() {
-        Map<String, String> sources = hosts();
-        sources.put("fx.Stages", """
+        Map<TypeName, String> sources = hosts();
+        sources.put(new TypeName("fx.Stages"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphGuard;
@@ -169,9 +175,10 @@ class TypedBindingsTest {
                 }
                 """);
         TypedProcessors.Resolving.reset();
-        String machine = "fx.Doc/fx.DocStatus/fx.DocTransition";
-        TypedProcessors.Resolving.method("fx.StagesRefs.Publish", Bindings.Role.ACTION, machine);
-        TypedProcessors.Resolving.method("fx.StagesRefs.Approved", Bindings.Role.GUARD, machine);
+        TypedProcessors.Resolving.method(new TypeName("fx.StagesRefs.Publish"), Bindings.Role.ACTION,
+                TypedProcessors.DOCS);
+        TypedProcessors.Resolving.method(new TypeName("fx.StagesRefs.Approved"), Bindings.Role.GUARD,
+                TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(sources);
 
@@ -187,33 +194,33 @@ class TypedBindingsTest {
     }
 
     /** An entity, a peer, and a marked condition an unmarked overload of the same arity competes with. */
-    private static Map<String, String> competing() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
+    private static Map<TypeName, String> competing() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, PUBLISHED }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { PUBLISH }
                 """);
-        sources.put("fx.Doc", """
+        sources.put(FxTypes.DOC, """
                 package fx;
                 public final class Doc { }
                 """);
-        sources.put("fx.PageStatus", """
+        sources.put(FxTypes.PAGE_STATUS, """
                 package fx;
                 public enum PageStatus { OPEN, DONE }
                 """);
-        sources.put("fx.PageTransition", """
+        sources.put(FxTypes.PAGE_TRANSITION, """
                 package fx;
                 public enum PageTransition { FINISH }
                 """);
-        sources.put("fx.Page", """
+        sources.put(FxTypes.PAGE, """
                 package fx;
                 public final class Page { }
                 """);
-        sources.put("fx.Conditions", """
+        sources.put(new TypeName("fx.Conditions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 import io.github.graphmaquina.api.PeerView;
@@ -238,11 +245,11 @@ class TypedBindingsTest {
      * no {@code @GraphBindings}, marks a hook {@code notified(Other)} and inherits the marked hook
      * {@code notified(Doc)} of {@code fx.BaseHooks}.
      */
-    private static Map<String, String> inheritedOverload() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
-        sources.put("fx.DocTransition", "package fx;\npublic enum DocTransition { PUBLISH }\n");
-        sources.put("fx.Doc", """
+    private static Map<TypeName, String> inheritedOverload() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
+        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH }\n");
+        sources.put(FxTypes.DOC, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Doc {
@@ -252,22 +259,22 @@ class TypedBindingsTest {
                     public void status(DocStatus value) { status = value; }
                 }
                 """);
-        sources.put("fx.Other", "package fx;\npublic final class Other { }\n");
-        sources.put("fx.BaseHooks", """
+        sources.put(new TypeName("fx.Other"), "package fx;\npublic final class Other { }\n");
+        sources.put(FxTypes.BASE_HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public class BaseHooks {
                     @GraphHook public void notified(Doc doc) { }
                 }
                 """);
-        sources.put("fx.Payments", """
+        sources.put(new TypeName("fx.Payments"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public class Payments extends BaseHooks {
                     @GraphHook public void notified(Other other) { }
                 }
                 """);
-        sources.put("fx.Docs", """
+        sources.put(FxTypes.DOCS, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -288,44 +295,44 @@ class TypedBindingsTest {
     }
 
     /** Prepares the fixture and compiles it with the resolving processor instead of the real one. */
-    private static Compilation.Result resolve(Map<String, String> sources) {
+    private static Compilation.Result resolve(Map<TypeName, String> sources) {
         return Compilation.compileWithoutLifecycle(Compilation.prepare(sources),
                 List.of("-processor", TypedProcessors.Resolving.class.getName()));
     }
 
     /** The two entities of {@link #hosts()}, each with its states and its transitions. */
-    private static void putEntities(Map<String, String> sources) {
-        sources.put("fx.DocStatus", """
+    private static void putEntities(Map<TypeName, String> sources) {
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, PUBLISHED }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { PUBLISH }
                 """);
-        sources.put("fx.Doc", """
+        sources.put(FxTypes.DOC, """
                 package fx;
                 public final class Doc { }
                 """);
-        sources.put("fx.NoteStatus", """
+        sources.put(NOTE_STATUS, """
                 package fx;
                 public enum NoteStatus { OPEN, CLOSED }
                 """);
-        sources.put("fx.NoteTransition", """
+        sources.put(NOTE_TRANSITION, """
                 package fx;
                 public enum NoteTransition { FILE }
                 """);
-        sources.put("fx.Note", """
+        sources.put(NOTE, """
                 package fx;
                 public final class Note { }
                 """);
     }
 
     /** Two entities with their states, a marked generic base with a concrete host, and an overload family. */
-    private static Map<String, String> hosts() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> hosts() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putEntities(sources);
-        sources.put("fx.BaseActions", """
+        sources.put(FxTypes.BASE_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -336,7 +343,7 @@ class TypedBindingsTest {
                     }
                 }
                 """);
-        sources.put("fx.ConcreteActions", """
+        sources.put(new TypeName("fx.ConcreteActions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -348,7 +355,7 @@ class TypedBindingsTest {
                     }
                 }
                 """);
-        sources.put("fx.Overloads", """
+        sources.put(new TypeName("fx.Overloads"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphGuard;

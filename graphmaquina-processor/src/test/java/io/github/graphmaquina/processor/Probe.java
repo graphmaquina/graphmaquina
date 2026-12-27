@@ -1,6 +1,6 @@
 package io.github.graphmaquina.processor;
 
-import java.io.File;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -36,10 +36,10 @@ final class Probe extends AbstractProcessor {
     private final Deque<Consumer<ProcessingEnvironment>> steps;
 
     /**
-     * Processes {@code sources}, by qualified name, without compiling them, and takes one of {@code steps} per round:
-     * a step that generates a source is what makes javac run another round. A step no round took is a failure.
+     * Processes {@code sources}, by the type each declares, without compiling them, and takes one of {@code steps} per
+     * round: a step that generates a source is what makes javac run another round. A step no round took is a failure.
      */
-    static Compilation.Result process(Map<String, String> sources, List<Consumer<ProcessingEnvironment>> steps) {
+    static Compilation.Result process(Map<TypeName, String> sources, List<Consumer<ProcessingEnvironment>> steps) {
         Probe probe = new Probe(new ArrayDeque<>(steps));
         Path project = Compilation.temporaryDirectory();
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
@@ -62,10 +62,10 @@ final class Probe extends AbstractProcessor {
         }
     }
 
-    private static List<Path> write(Path project, Map<String, String> sources) throws IOException {
+    private static List<Path> write(Path project, Map<TypeName, String> sources) throws IOException {
         List<Path> written = new ArrayList<>();
-        for (Map.Entry<String, String> source : sources.entrySet()) {
-            Path file = project.resolve("src").resolve(source.getKey().replace('.', File.separatorChar) + ".java");
+        for (Map.Entry<TypeName, String> source : sources.entrySet()) {
+            Path file = Compilation.sourceFile(project.resolve("src"), source.getKey());
             Files.createDirectories(file.getParent());
             written.add(Files.writeString(file, source.getValue(), StandardCharsets.UTF_8));
         }

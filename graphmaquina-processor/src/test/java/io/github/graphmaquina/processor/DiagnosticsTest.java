@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Container;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
@@ -16,7 +17,9 @@ import org.junit.jupiter.api.Test;
 /** What the processor learns from its diagnostics: how many errors it reported, and where a value is written. */
 class DiagnosticsTest {
 
-    private static final Map<String, String> MARKED = Map.of("fx.Marked",
+    private static final TypeName MARKED_NAME = new TypeName("fx.Marked");
+
+    private static final Map<TypeName, String> MARKED = Map.of(MARKED_NAME,
             "package fx;\n@SuppressWarnings(\"unused\")\npublic final class Marked { }\n");
 
     /** What a check reads to know whether anything was reported counts every error, anchored or not. */
@@ -55,10 +58,10 @@ class DiagnosticsTest {
         }));
 
         assertEquals(List.of(OptionalLong.empty(), OptionalLong.empty(),
-                OptionalLong.of(MARKED.get("fx.Marked").indexOf("\"unused\""))), starts, result.describe());
+                OptionalLong.of(MARKED.get(MARKED_NAME).indexOf("\"unused\""))), starts, result.describe());
     }
 
     private static TypeElement marked(ProcessingEnvironment environment) {
-        return environment.getElementUtils().getTypeElement("fx.Marked");
+        return environment.getElementUtils().getTypeElement(MARKED_NAME.value());
     }
 }

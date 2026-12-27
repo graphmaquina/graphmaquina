@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -22,9 +22,11 @@ import org.junit.jupiter.api.Test;
  */
 class ExportValidationTest {
 
+    private static final TypeName SUB_HOOKS = new TypeName("fx.SubHooks");
+
     @Test
     void refusesAMarkedMethodTheGeneratedCodeCouldNotCall() {
-        Compilation.Result result = Compilation.compileTyped(exports("fx.Hidden", """
+        Compilation.Result result = Compilation.compileTyped(exports(new TypeName("fx.Hidden"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -44,7 +46,7 @@ class ExportValidationTest {
 
     @Test
     void refusesAnActionThatDoesNotReturnAnOutcome() {
-        Compilation.Result result = Compilation.compileTyped(exports("fx.Wrong", """
+        Compilation.Result result = Compilation.compileTyped(exports(new TypeName("fx.Wrong"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.TransitionContext;
@@ -62,7 +64,7 @@ class ExportValidationTest {
 
     @Test
     void refusesAGuardThatDecidesNothing() {
-        Compilation.Result result = Compilation.compileTyped(exports("fx.Voids", """
+        Compilation.Result result = Compilation.compileTyped(exports(new TypeName("fx.Voids"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphGuard;
                 import io.github.graphmaquina.api.GuardContext;
@@ -83,7 +85,7 @@ class ExportValidationTest {
      */
     @Test
     void refusesAnActionAndAGuardThatReturnARawCompletionStage() {
-        Compilation.Result result = Compilation.compileTyped(exports("fx.Raw", """
+        Compilation.Result result = Compilation.compileTyped(exports(new TypeName("fx.Raw"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphGuard;
@@ -113,7 +115,7 @@ class ExportValidationTest {
 
     @Test
     void refusesAHookThatDoesNotTakeTheEntityAlone() {
-        Compilation.Result result = Compilation.compileTyped(exports("fx.Hooks", """
+        Compilation.Result result = Compilation.compileTyped(exports(FxTypes.HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public final class Hooks {
@@ -128,13 +130,13 @@ class ExportValidationTest {
 
     @Test
     void refusesAnOverrideThatContradictsTheRoleOfItsContract() {
-        Compilation.Result result = Compilation.compileTyped(exports("fx.BaseHooks", """
+        Compilation.Result result = Compilation.compileTyped(exports(FxTypes.BASE_HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public class BaseHooks {
                     @GraphHook public void notified(Doc doc) { }
                 }
-                """, "fx.SubHooks", """
+                """, SUB_HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphGuard;
                 public final class SubHooks extends BaseHooks {
@@ -153,22 +155,22 @@ class ExportValidationTest {
      */
     @Test
     void reportsAContractReachedAlongSeveralPathsOnce() {
-        Map<String, String> sources = exports("fx.Notifying", """
+        Map<TypeName, String> sources = exports(new TypeName("fx.Notifying"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public interface Notifying {
                     @GraphHook default void notified(Doc doc) { }
                 }
-                """, "fx.SubHooks", """
+                """, SUB_HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphGuard;
                 public final class SubHooks extends BaseHooks implements Left, Right {
                     @Override @GraphGuard public void notified(Doc doc) { }
                 }
                 """);
-        sources.put("fx.BaseHooks", "package fx;\npublic class BaseHooks implements Notifying { }\n");
-        sources.put("fx.Left", "package fx;\npublic interface Left extends Notifying { }\n");
-        sources.put("fx.Right", "package fx;\npublic interface Right extends Notifying { }\n");
+        sources.put(FxTypes.BASE_HOOKS, "package fx;\npublic class BaseHooks implements Notifying { }\n");
+        sources.put(new TypeName("fx.Left"), "package fx;\npublic interface Left extends Notifying { }\n");
+        sources.put(new TypeName("fx.Right"), "package fx;\npublic interface Right extends Notifying { }\n");
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -180,7 +182,7 @@ class ExportValidationTest {
 
     @Test
     void acceptsAWellFormedGenericBaseWithoutAConcreteEntity() {
-        Compilation.Result result = Compilation.compileTyped(exports("fx.BaseActions", """
+        Compilation.Result result = Compilation.compileTyped(exports(FxTypes.BASE_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphGuard;
@@ -201,12 +203,12 @@ class ExportValidationTest {
                 """));
 
         assertTrue(result.success(), result.describe());
-        assertEquals(0, result.countError(DiagnosticCode.SG604.name()), result::describe);
+        assertEquals(0, result.countError(DiagnosticCode.SG604), result::describe);
     }
 
     @Test
     void refusesAMarkedGetterTheGeneratedCodeCouldNotCall() {
-        Compilation.Result result = Compilation.compileTyped(exports("fx.Shut", """
+        Compilation.Result result = Compilation.compileTyped(exports(new TypeName("fx.Shut"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Shut {
@@ -221,7 +223,7 @@ class ExportValidationTest {
 
     @Test
     void refusesAMarkedGetterThatIsNotReadFromAnEntityAtAll() {
-        Compilation.Result result = Compilation.compileTyped(exports("fx.Shared", """
+        Compilation.Result result = Compilation.compileTyped(exports(new TypeName("fx.Shared"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Shared {
@@ -236,8 +238,8 @@ class ExportValidationTest {
 
     @Test
     void refusesAnExportWhoseMarkerDisappearedAfterItWasGenerated() {
-        Compilation.Prepared prepared = Compilation.prepare(exports("fx.Host", ACTION_HOST));
-        rewriteOriginal(prepared, "fx.Host", ACTION_HOST.replace("@GraphAction ", ""));
+        Compilation.Prepared prepared = Compilation.prepare(exports(FxTypes.HOST, ACTION_HOST));
+        rewriteOriginal(prepared, FxTypes.HOST, ACTION_HOST.replace("@GraphAction ", ""));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
@@ -248,8 +250,8 @@ class ExportValidationTest {
 
     @Test
     void refusesAnExportWhoseRoleChangedAfterItWasGenerated() {
-        Compilation.Prepared prepared = Compilation.prepare(exports("fx.Host", ACTION_HOST));
-        rewriteOriginal(prepared, "fx.Host", ACTION_HOST.replace("@GraphAction", "@GraphGuard")
+        Compilation.Prepared prepared = Compilation.prepare(exports(FxTypes.HOST, ACTION_HOST));
+        rewriteOriginal(prepared, FxTypes.HOST, ACTION_HOST.replace("@GraphAction", "@GraphGuard")
                 .replace("import io.github.graphmaquina.annotation.GraphAction;",
                         "import io.github.graphmaquina.annotation.GraphGuard;"));
 
@@ -268,9 +270,9 @@ class ExportValidationTest {
      */
     @Test
     void reportsTheOtherProblemsOfTheCompilationBesideAnExportThatDoesNotHold() {
-        Map<String, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER
                 .replace("otherwise = \"a draft is sent to review\"", "otherwise = \" \""), Fixtures.DOCS_BODY);
-        sources.put("fx.Audit", """
+        sources.put(new TypeName("fx.Audit"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.TransitionContext;
@@ -280,7 +282,7 @@ class ExportValidationTest {
                     }
                 }
                 """);
-        sources.put("fx.Shelf", """
+        sources.put(FxTypes.SHELF, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -292,12 +294,12 @@ class ExportValidationTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG604.name()), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG103.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG604), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG103), result.describe());
         assertEquals(2, result.errors().size(), result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
-        assertFalse(result.hasGenerated("fx.PagesRuntime"), result.describe());
-        assertFalse(result.hasGenerated("fx.ShelfRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(new TypeName("fx.ShelfRuntime")), result.describe());
     }
 
     /**
@@ -306,21 +308,21 @@ class ExportValidationTest {
      */
     @Test
     void doesNotRepeatAnExportThatDoesNotHoldAtItsUseButValidatesTheOtherMachines() {
-        Map<String, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put("fx.DocActions", sources.get("fx.DocActions").replace(
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace(
                 "@GraphAction public ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> ctx) "
                         + "{ calls.add(\"publish\"); return ActionOutcome.ok(); }",
                 "@GraphAction public String publish(TransitionContext<Doc, DocStatus, DocTransition> ctx) "
                         + "{ return \"publish\"; }"));
-        sources.put("fx.Pages", Fixtures.PAGES.replace("otherwise = \"a page is finished\"", "otherwise = \" \""));
+        sources.put(FxTypes.PAGES, Fixtures.PAGES.replace("otherwise = \"a page is finished\"", "otherwise = \" \""));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG604.name()), result.describe());
-        assertEquals(0, result.countError(DiagnosticCode.SG505.name()), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG103.name()), result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
-        assertFalse(result.hasGenerated("fx.PagesRuntime"), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG604), result.describe());
+        assertEquals(0, result.countError(DiagnosticCode.SG505), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG103), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
     }
 
     /** A well-formed action host, so that only what a test changes about it can make its export invalid. */
@@ -337,37 +339,38 @@ class ExportValidationTest {
             """;
 
     /** Replaces one original after the generator has read it, as an edit between the two stages does. */
-    private static void rewriteOriginal(Compilation.Prepared prepared, String qualifiedName, String source) {
+    private static void rewriteOriginal(Compilation.Prepared prepared, TypeName type, String source) {
         try {
-            Files.writeString(prepared.request().sources().get(0)
-                    .resolve(qualifiedName.replace('.', File.separatorChar) + ".java"), source, StandardCharsets.UTF_8);
+            Files.writeString(Compilation.sourceFile(prepared.request().sources().get(0), type), source,
+                    StandardCharsets.UTF_8);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
     }
 
     /** The entity and its state and transition enums, which every fixture needs, plus the host under test. */
-    private static Map<String, String> exports(String name, String source) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
+    private static Map<TypeName, String> exports(TypeName type, String source) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, PUBLISHED }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { PUBLISH }
                 """);
-        sources.put("fx.Doc", """
+        sources.put(FxTypes.DOC, """
                 package fx;
                 public final class Doc { }
                 """);
-        sources.put(name, source);
+        sources.put(type, source);
         return sources;
     }
 
     /** The same, for a contract and the subtype that overrides it. */
-    private static Map<String, String> exports(String name, String source, String other, String otherSource) {
-        Map<String, String> sources = exports(name, source);
+    private static Map<TypeName, String> exports(TypeName type, String source, TypeName other,
+            String otherSource) {
+        Map<TypeName, String> sources = exports(type, source);
         sources.put(other, otherSource);
         return sources;
     }

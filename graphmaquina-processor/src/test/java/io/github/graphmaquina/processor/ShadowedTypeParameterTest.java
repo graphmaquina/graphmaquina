@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,9 +31,10 @@ class ShadowedTypeParameterTest {
         "public class Box<Any> { public class Kept extends Items {"
                 + " @GraphHook public void clear(Item item) { } } }"})
     void buildsAHostWhoseMemberTypeShadowsATypeParameter(String host) {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.Items", "package fx;\npublic class Items { public static class Item { } }\n");
-        sources.put("fx.Box", "package fx;\nimport io.github.graphmaquina.annotation.GraphHook;\n" + host + "\n");
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(new TypeName("fx.Items"), "package fx;\npublic class Items { public static class Item { } }\n");
+        sources.put(new TypeName("fx.Box"),
+                "package fx;\nimport io.github.graphmaquina.annotation.GraphHook;\n" + host + "\n");
 
         Compilation.Result result = Compilation.compileTyped(sources, List.of());
 
@@ -43,11 +45,11 @@ class ShadowedTypeParameterTest {
     @ParameterizedTest
     @ValueSource(strings = {"Any", "Change"})
     void buildsAMachineWhoseBaseNamesAMemberTypeThatShadowsATypeParameter(String parameter) {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.replaceAll((String type, String source) -> source
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.replaceAll((TypeName type, String source) -> source
                 .replace("extends Machine<Doc, DocStatus, DocTransition>", "extends Bases.Base")
                 .replace("fx.DocTransition.*", "fx.Bases.Change.*").replace("DocTransition>", "Bases.Change>"));
-        sources.put("fx.Bases", """
+        sources.put(new TypeName("fx.Bases"), """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
                 public class Bases<%s> {

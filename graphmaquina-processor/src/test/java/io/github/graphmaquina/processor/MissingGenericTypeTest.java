@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,12 +42,12 @@ class MissingGenericTypeTest {
     @ValueSource(strings = {"gone.Plain", "gone.Box<String>", "gone.Pair<String, Integer>", "gone.Box<String>[]",
         "java.util.List<gone.Box<String>>", "gone.Box<String>.Item", "gone.Box.Nested", "gone.Box.Nested[]"})
     void buildsAHostThatInheritsAMethodOverAMissingType(String type) throws IOException {
-        Map<String, String> library = new LinkedHashMap<>();
-        library.put("gone.Plain", "package gone;\npublic class Plain { }\n");
-        library.put("gone.Box",
+        Map<TypeName, String> library = new LinkedHashMap<>();
+        library.put(new TypeName("gone.Plain"), "package gone;\npublic class Plain { }\n");
+        library.put(new TypeName("gone.Box"),
                 "package gone;\npublic class Box<T> { public class Item { }\n public static class Nested { } }\n");
-        library.put("gone.Pair", "package gone;\npublic class Pair<A, B> { }\n");
-        library.put("lib.Reports", """
+        library.put(new TypeName("gone.Pair"), "package gone;\npublic class Pair<A, B> { }\n");
+        library.put(new TypeName("lib.Reports"), """
                 package lib;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public class Reports {
@@ -58,8 +59,8 @@ class MissingGenericTypeTest {
         for (String missing : List.of("Plain", "Box", "Pair", "Box$Item", "Box$Nested")) {
             Files.delete(classes.resolve("gone/" + missing + ".class"));
         }
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.DocActions", HOST);
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(FxTypes.DOC_ACTIONS, HOST);
 
         Compilation.Result result = Compilation.compileTyped(sources, List.of(classes));
 

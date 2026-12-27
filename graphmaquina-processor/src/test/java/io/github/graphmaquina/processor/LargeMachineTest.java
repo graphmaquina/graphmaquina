@@ -9,6 +9,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionGuard;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
@@ -32,13 +33,18 @@ import org.junit.jupiter.api.Test;
  */
 class LargeMachineTest {
 
+    private static final TypeName ITEMS_RUNTIME = new TypeName("big.ItemsRuntime");
+    private static final TypeName ITEM_ACTIONS = new TypeName("big.ItemActions");
+    private static final TypeName ITEM_STATUS = new TypeName("big.ItemStatus");
+    private static final TypeName ITEM_TRANSITION = new TypeName("big.ItemTransition");
+
     private static final int EDGES = 3000;
     private static final int STATES = 10;
     private static final long ONE_MEGABYTE = 1024L * 1024L;
 
     @Test
     void theCompanionOfThousandsOfEdgesCompilesOnAOneMegabyteStackAndBuildsTheDefinitionOfTheDsl() throws Exception {
-        Map<String, String> sources = machine(EDGES, "static ");
+        Map<TypeName, String> sources = machine(EDGES, "static ");
         AtomicReference<Compilation.Result> compiled = new AtomicReference<>();
         AtomicReference<Throwable> thrown = new AtomicReference<>();
         Thread compiler = new Thread(null, () -> {
@@ -54,11 +60,11 @@ class LargeMachineTest {
         assertEquals(null, thrown.get(), "the compilation threw");
         Compilation.Result result = compiled.get();
         assertTrue(result.success(), result.describe());
-        String companion = result.generated("big.ItemsRuntime");
+        String companion = result.generated(ITEMS_RUNTIME);
         assertTrue(companion.contains("private static GraphBuilder<Item, ItemStatus, ItemTransition> graphPart31("),
                 companion.substring(0, 4000));
         GraphDefinition<?, ?, ?> generated =
-                (GraphDefinition<?, ?, ?>) result.load("big.ItemsRuntime").getMethod("graph").invoke(null);
+                (GraphDefinition<?, ?, ?>) result.load(ITEMS_RUNTIME).getMethod("graph").invoke(null);
         GraphDefinition<?, ?, ?> dsl = twin(result, EDGES);
         assertEquals(EDGES, generated.transitions().size());
         assertEquals(GraphView.of(dsl), GraphView.of(generated));
@@ -67,7 +73,7 @@ class LargeMachineTest {
                 "private static GraphBuilder<Item, ItemStatus, ItemTransition> structurePart31("),
                 companion.substring(0, 4000));
         GraphDefinition<?, ?, ?> structure =
-                (GraphDefinition<?, ?, ?>) result.load("big.ItemsRuntime").getMethod("structure").invoke(null);
+                (GraphDefinition<?, ?, ?>) result.load(ITEMS_RUNTIME).getMethod("structure").invoke(null);
         assertEquals(GraphView.of(dsl), GraphView.of(structure));
     }
 
@@ -81,15 +87,15 @@ class LargeMachineTest {
         Compilation.Result result = Compilation.compileTyped(machine(edges, ""));
 
         assertTrue(result.success(), result.describe());
-        String companion = result.generated("big.ItemsRuntime");
+        String companion = result.generated(ITEMS_RUNTIME);
         assertTrue(companion.contains("        graph = graphPart1(graph, itemActions);\n"
                 + "        graph = graphPart2(graph, itemActions);\n        return graph.build();\n"), companion);
         assertTrue(companion.contains("private static GraphBuilder<Item, ItemStatus, ItemTransition> graphPart2("
                 + "GraphBuilder<Item, ItemStatus, ItemTransition> graph, ItemActions itemActions)"), companion);
-        Class<?> host = result.load("big.ItemActions");
+        Class<?> host = result.load(ITEM_ACTIONS);
         Constructor<?> constructor = host.getDeclaredConstructor();
         constructor.setAccessible(true);
-        GraphDefinition<?, ?, ?> generated = (GraphDefinition<?, ?, ?>) result.load("big.ItemsRuntime")
+        GraphDefinition<?, ?, ?> generated = (GraphDefinition<?, ?, ?>) result.load(ITEMS_RUNTIME)
                 .getMethod("graph", host).invoke(null, constructor.newInstance());
         assertEquals(GraphView.of(twin(result, edges)), GraphView.of(generated));
     }
@@ -104,13 +110,13 @@ class LargeMachineTest {
         Compilation.Result result = Compilation.compileTyped(machine(edges, ""));
 
         assertTrue(result.success(), result.describe());
-        String companion = result.generated("big.ItemsRuntime");
+        String companion = result.generated(ITEMS_RUNTIME);
         assertTrue(companion.contains("        graph = structurePart1(graph);\n"
                 + "        graph = structurePart2(graph);\n        return graph.build();\n"), companion);
         assertTrue(companion.contains("private static GraphBuilder<Item, ItemStatus, ItemTransition> structurePart2("
                 + "GraphBuilder<Item, ItemStatus, ItemTransition> graph)"), companion);
         GraphDefinition<?, ?, ?> structure =
-                (GraphDefinition<?, ?, ?>) result.load("big.ItemsRuntime").getMethod("structure").invoke(null);
+                (GraphDefinition<?, ?, ?>) result.load(ITEMS_RUNTIME).getMethod("structure").invoke(null);
         assertEquals(GraphvizExporter.render(GraphView.of(twin(result, edges))),
                 GraphvizExporter.render(GraphView.of(structure)));
     }
@@ -121,11 +127,11 @@ class LargeMachineTest {
      * {@code Tt}, each running the action {@code advance} and every tenth asking the guard {@code allowed} first,
      * both {@code modifier} members of {@code big.ItemActions}.
      */
-    private static Map<String, String> machine(int edges, String modifier) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("big.ItemStatus", EnumSources.numbered("big", "ItemStatus", 'S', STATES));
-        sources.put("big.ItemTransition", EnumSources.numbered("big", "ItemTransition", 'T', edges));
-        sources.put("big.Item", """
+    private static Map<TypeName, String> machine(int edges, String modifier) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(ITEM_STATUS, EnumSources.numbered(ITEM_STATUS, 'S', STATES));
+        sources.put(ITEM_TRANSITION, EnumSources.numbered(ITEM_TRANSITION, 'T', edges));
+        sources.put(new TypeName("big.Item"), """
                 package big;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Item {
@@ -135,7 +141,7 @@ class LargeMachineTest {
                     public void status(ItemStatus value) { status = value; }
                 }
                 """);
-        sources.put("big.ItemActions", """
+        sources.put(ITEM_ACTIONS, """
                 package big;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphGuard;
@@ -155,7 +161,7 @@ class LargeMachineTest {
                     }
                 }
                 """.formatted(modifier));
-        sources.put("big.Items", facade(edges));
+        sources.put(new TypeName("big.Items"), facade(edges));
         return sources;
     }
 
@@ -193,9 +199,9 @@ class LargeMachineTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static GraphDefinition<?, ?, ?> twin(Compilation.Result result, int edges)
             throws ReflectiveOperationException {
-        Class states = result.load("big.ItemStatus");
-        Class transitions = result.load("big.ItemTransition");
-        MachineKey key = (MachineKey) result.load("big.ItemsRuntime").getField("KEY").get(null);
+        Class states = result.load(ITEM_STATUS);
+        Class transitions = result.load(ITEM_TRANSITION);
+        MachineKey key = (MachineKey) result.load(ITEMS_RUNTIME).getField("KEY").get(null);
         GraphBuilder graph = StateGraph.define(key);
         graph = graph.initial(Enum.valueOf(states, "S0"));
         graph = graph.terminal(Enum.valueOf(states, "S9"));

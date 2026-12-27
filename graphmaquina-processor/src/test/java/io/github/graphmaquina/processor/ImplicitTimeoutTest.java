@@ -3,6 +3,8 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -86,12 +88,12 @@ class ImplicitTimeoutTest {
         Compilation.Result result = Compilation.compileTyped(sources(follows));
 
         assertTrue(result.success(), result.describe());
-        assertEquals(follows.left, result.load("fx.Scenario").getMethod("run").invoke(null));
+        assertEquals(follows.left, result.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
     }
 
-    private static Map<String, String> sources(Follows follows) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        putMachine(sources, "Child", "OPEN, DONE", "FINISH", """
+    private static Map<TypeName, String> sources(Follows follows) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        putMachine(sources, new SimpleName("Child"), "OPEN, DONE", "FINISH", """
                 @ChildGraph.Definition(initial = OPEN, terminals = DONE, state = FlowRefs.Child.class,
                     id = FlowRefs.Id.class)
                 @ChildGraph.StatePolicy(state = OPEN, otherwise = "finish")
@@ -99,20 +101,20 @@ class ImplicitTimeoutTest {
                     @ChildGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                     Outcome<Flow, ChildState, ChildId> finish(Flow flow);
                 """);
-        putMachine(sources, "Parent", follows.parentStates, follows.parentIds, """
+        putMachine(sources, new SimpleName("Parent"), follows.parentStates, follows.parentIds, """
                 @ParentGraph.StatePolicy(state = BOUND, otherwise = "the child decides")
                 @ParentChild.Submachine(state = BOUND,
                     exits = @ParentChild.Exit(on = ChildState.DONE, transition = EXIT))
                 """ + follows.parent, "");
         if (!follows.other.isEmpty()) {
-            putMachine(sources, "Other", "OPEN, DONE", "FINISH", """
+            putMachine(sources, new SimpleName("Other"), "OPEN, DONE", "FINISH", """
                     @OtherGraph.Definition(initial = OPEN, terminals = DONE, state = FlowRefs.Other.class,
                         id = FlowRefs.Id.class)
                     @OtherGraph.StatePolicy(state = OPEN, otherwise = "it is finished")
                     """ + follows.other, "");
         } else {
-            sources.put("fx.OtherState", "package fx;\npublic enum OtherState { OPEN, DONE }\n");
-            sources.put("fx.OtherId", "package fx;\npublic enum OtherId { FINISH }\n");
+            sources.put(new TypeName("fx.OtherState"), "package fx;\npublic enum OtherState { OPEN, DONE }\n");
+            sources.put(new TypeName("fx.OtherId"), "package fx;\npublic enum OtherId { FINISH }\n");
         }
         putDomain(sources);
         putScenario(sources, follows.other.isEmpty() ? "" : "Other other();");
@@ -120,11 +122,12 @@ class ImplicitTimeoutTest {
     }
 
     /** The machine {@code name} over the shared entity, with its enums, its {@code graph} and its operations. */
-    private static void putMachine(Map<String, String> sources, String name, String states, String ids, String graph,
-            String operations) {
-        sources.put("fx." + name + "State", "package fx;\npublic enum " + name + "State { " + states + " }\n");
-        sources.put("fx." + name + "Id", "package fx;\npublic enum " + name + "Id { " + ids + " }\n");
-        sources.put("fx." + name, """
+    private static void putMachine(Map<TypeName, String> sources, SimpleName name, String states, String ids,
+            String graph, String operations) {
+        sources.put(new TypeName("fx." + name + "State"),
+                "package fx;\npublic enum " + name + "State { " + states + " }\n");
+        sources.put(new TypeName("fx." + name + "Id"), "package fx;\npublic enum " + name + "Id { " + ids + " }\n");
+        sources.put(new TypeName("fx." + name), """
                 package fx;
                 import io.github.graphmaquina.annotation.*;
                 import io.github.graphmaquina.api.*;
@@ -137,8 +140,8 @@ class ImplicitTimeoutTest {
     }
 
     /** The entity the machines share, and the actions of the edges that have one. */
-    private static void putDomain(Map<String, String> sources) {
-        sources.put("fx.Flow", """
+    private static void putDomain(Map<TypeName, String> sources) {
+        sources.put(FxTypes.FLOW, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Flow {
@@ -154,7 +157,7 @@ class ImplicitTimeoutTest {
                     public void other(OtherState state) { other = state; }
                 }
                 """);
-        sources.put("fx.Actions", """
+        sources.put(new TypeName("fx.Actions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.*;
@@ -178,8 +181,8 @@ class ImplicitTimeoutTest {
     }
 
     /** The set, with the accessor {@code other} beside the two it always has, and the call that runs it. */
-    private static void putScenario(Map<String, String> sources, String other) {
-        sources.put("fx.Flows", """
+    private static void putScenario(Map<TypeName, String> sources, String other) {
+        sources.put(new TypeName("fx.Flows"), """
                 package fx;
                 @io.github.graphmaquina.annotation.StateGraphs
                 public interface Flows extends io.github.graphmaquina.api.Machines {
@@ -188,7 +191,7 @@ class ImplicitTimeoutTest {
                     %s
                 }
                 """.formatted(other));
-        sources.put("fx.Scenario", """
+        sources.put(FxTypes.SCENARIO, """
                 package fx;
                 import java.time.Duration;
                 import java.util.concurrent.TimeUnit;

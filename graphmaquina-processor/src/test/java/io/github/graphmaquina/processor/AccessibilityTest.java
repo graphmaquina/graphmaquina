@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,11 +18,13 @@ import org.junit.jupiter.api.Test;
  */
 class AccessibilityTest {
 
+    private static final TypeName CHARGES = new TypeName("billing.Charges");
+
     /** A package-private host in another package: its member is public, the class is not. */
     @Test
     void sg505AHostTheCompanionsPackageCannotAccess() {
-        Map<String, String> sources = shop("billing.ChargesRefs.Charge.class");
-        sources.put("billing.Charges", """
+        Map<TypeName, String> sources = shop("billing.ChargesRefs.Charge.class");
+        sources.put(CHARGES, """
                 package billing;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -39,17 +42,17 @@ class AccessibilityTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG505.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG505), result.describe());
         assertTrue(result.errors().get(0).contains("billing.Charges") && result.errors().get(0).contains("shop"),
                 result.describe());
-        assertFalse(result.hasGenerated("shop.OrdersRuntime"), result.describe());
+        assertFalse(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
     }
 
     /** A public host nested in a package-private class of another package is just as unreachable. */
     @Test
     void sg505AHostWhoseEnclosingClassTheCompanionsPackageCannotAccess() {
-        Map<String, String> sources = shop("billing.OuterInnerRefs.Charge.class");
-        sources.put("billing.Outer", """
+        Map<TypeName, String> sources = shop("billing.OuterInnerRefs.Charge.class");
+        sources.put(new TypeName("billing.Outer"), """
                 package billing;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -69,9 +72,9 @@ class AccessibilityTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG505.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG505), result.describe());
         assertTrue(result.errors().get(0).contains("billing.Outer"), result.describe());
-        assertFalse(result.hasGenerated("shop.OrdersRuntime"), result.describe());
+        assertFalse(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
     }
 
     /**
@@ -80,11 +83,12 @@ class AccessibilityTest {
      */
     @Test
     void sg510ASetWhosePackageCannotAccessWhatItsMachinesAreBuiltWith() {
-        Map<String, String> sources = shop("PaymentsRefs.Charge.class");
-        sources.put("shop.Order", sources.get("shop.Order").replace("public final class Order", "final class Order"));
-        sources.put("shop.Payments",
-                sources.get("shop.Payments").replace("public final class Payments", "final class Payments"));
-        sources.put("app.Shop", """
+        Map<TypeName, String> sources = shop("PaymentsRefs.Charge.class");
+        sources.put(ShopTypes.ORDER, sources.get(ShopTypes.ORDER)
+                .replace("public final class Order", "final class Order"));
+        sources.put(ShopTypes.PAYMENTS,
+                sources.get(ShopTypes.PAYMENTS).replace("public final class Payments", "final class Payments"));
+        sources.put(new TypeName("app.Shop"), """
                 package app;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -97,11 +101,11 @@ class AccessibilityTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG510.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG510), result.describe());
         assertTrue(result.errors().get(0).contains("shop.Order") && result.errors().get(0).contains("shop.Payments"),
                 result.describe());
-        assertFalse(result.hasGenerated("app.ShopRuntime"), result.describe());
-        assertTrue(result.hasGenerated("shop.OrdersRuntime"), result.describe());
+        assertFalse(result.hasGenerated(new TypeName("app.ShopRuntime")), result.describe());
+        assertTrue(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
     }
 
     /**
@@ -110,9 +114,9 @@ class AccessibilityTest {
      */
     @Test
     void sg509AWatchedPeerWhoseEntityTheWatchersPackageCannotAccess() {
-        Map<String, String> sources = new LinkedHashMap<>();
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putPagesPackage(sources);
-        sources.put("docs.Docs", """
+        sources.put(new TypeName("docs.Docs"), """
                 package docs;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.annotation.GraphPeers;
@@ -142,9 +146,9 @@ class AccessibilityTest {
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
-        assertEquals(1, result.countError(DiagnosticCode.SG509.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG509), result.describe());
         assertTrue(result.errors().get(0).contains("pages.Page"), result.describe());
-        assertFalse(result.hasGenerated("docs.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(new TypeName("docs.DocsRuntime")), result.describe());
     }
 
     /**
@@ -153,10 +157,10 @@ class AccessibilityTest {
      */
     @Test
     void sg510AMachineTheSetCannotBuildIsNotAskedForItsPeers() {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.DocActions", sources.get("fx.DocActions")
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS)
                 .replace("public final class DocActions", "final class DocActions"));
-        sources.put("app.Shelf", """
+        sources.put(new TypeName("app.Shelf"), """
                 package app;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -166,7 +170,7 @@ class AccessibilityTest {
                     Docs docs();
                 }
                 """);
-        sources.remove("fx.Library");
+        sources.remove(FxTypes.LIBRARY);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -181,9 +185,9 @@ class AccessibilityTest {
      */
     @Test
     void sg505AnInaccessibleHostIsTheOnlyProblemOfAnEdgeWithATimeout() {
-        Map<String, String> sources = shop("billing.ChargesRefs.Charge.class,\n"
+        Map<TypeName, String> sources = shop("billing.ChargesRefs.Charge.class,\n"
                 + "        timeout = @io.github.graphmaquina.annotation.Timeout(seconds = 5)");
-        sources.put("billing.Charges", """
+        sources.put(CHARGES, """
                 package billing;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -207,12 +211,14 @@ class AccessibilityTest {
     }
 
     /** The package {@code pages}: a document with its states, and a package-private page with its machine. */
-    private static void putPagesPackage(Map<String, String> sources) {
-        sources.put("pages.DocStatus", "package pages;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED }\n");
-        sources.put("pages.DocTransition", "package pages;\npublic enum DocTransition { SUBMIT, PUBLISH }\n");
-        sources.put("pages.PageStatus", "package pages;\npublic enum PageStatus { OPEN, DONE }\n");
-        sources.put("pages.PageTransition", "package pages;\npublic enum PageTransition { FINISH }\n");
-        sources.put("pages.Doc", """
+    private static void putPagesPackage(Map<TypeName, String> sources) {
+        sources.put(new TypeName("pages.DocStatus"),
+                "package pages;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED }\n");
+        sources.put(new TypeName("pages.DocTransition"),
+                "package pages;\npublic enum DocTransition { SUBMIT, PUBLISH }\n");
+        sources.put(new TypeName("pages.PageStatus"), "package pages;\npublic enum PageStatus { OPEN, DONE }\n");
+        sources.put(new TypeName("pages.PageTransition"), "package pages;\npublic enum PageTransition { FINISH }\n");
+        sources.put(new TypeName("pages.Doc"), """
                 package pages;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.ArrayList;
@@ -227,7 +233,7 @@ class AccessibilityTest {
                     @GraphProperty public Collection<Page> pages() { return pages; }
                 }
                 """);
-        sources.put("pages.Page", """
+        sources.put(new TypeName("pages.Page"), """
                 package pages;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;
@@ -239,7 +245,7 @@ class AccessibilityTest {
                     @GraphProperty public Optional<Doc> doc() { return Optional.empty(); }
                 }
                 """);
-        sources.put("pages.Pages", """
+        sources.put(new TypeName("pages.Pages"), """
                 package pages;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -256,11 +262,11 @@ class AccessibilityTest {
     }
 
     /** The shop domain, every type public, with the facade's payment bound to {@code action}. */
-    private static Map<String, String> shop(String action) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.OrderStatus", "package shop;\npublic enum OrderStatus { NEW, PAID, CANCELLED }\n");
-        sources.put("shop.OrderTransition", "package shop;\npublic enum OrderTransition { PAY, CANCEL }\n");
-        sources.put("shop.Order", """
+    private static Map<TypeName, String> shop(String action) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(ShopTypes.ORDER_STATUS, "package shop;\npublic enum OrderStatus { NEW, PAID, CANCELLED }\n");
+        sources.put(ShopTypes.ORDER_TRANSITION, "package shop;\npublic enum OrderTransition { PAY, CANCEL }\n");
+        sources.put(ShopTypes.ORDER, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Order {
@@ -270,7 +276,7 @@ class AccessibilityTest {
                     public void status(OrderStatus value) { status = value; }
                 }
                 """);
-        sources.put("shop.Payments", """
+        sources.put(ShopTypes.PAYMENTS, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -282,7 +288,7 @@ class AccessibilityTest {
                     }
                 }
                 """);
-        sources.put("shop.Orders", """
+        sources.put(ShopTypes.ORDERS, """
                 package shop;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;

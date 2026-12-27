@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -26,15 +27,15 @@ final class FixtureSources {
     private static final String EXTENSION = ".java";
 
     /**
-     * Every {@code .java} file under {@code root}, keyed by its qualified name, which is its path relative to
+     * Every {@code .java} file under {@code root}, keyed by the type it declares, whose name is its path relative to
      * {@code root} without the extension and with {@code /} read as {@code .}, in a stable sorted order.
      */
-    static Map<String, String> read(Path root) {
-        Map<String, String> sources = new LinkedHashMap<>();
+    static Map<TypeName, String> read(Path root) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         try (Stream<Path> walk = Files.walk(root)) {
             for (Path file : walk.filter((Path entry) -> entry.toString().endsWith(EXTENSION)).sorted().toList()) {
                 String relative = root.relativize(file).toString().replace(File.separatorChar, '.');
-                sources.put(relative.substring(0, relative.length() - EXTENSION.length()),
+                sources.put(new TypeName(relative.substring(0, relative.length() - EXTENSION.length())),
                         Files.readString(file, StandardCharsets.UTF_8));
             }
         } catch (IOException failure) {
@@ -47,7 +48,7 @@ final class FixtureSources {
      * The sources of the test resource directory {@code path}, such as {@code /watch-owner}, read as {@link #read}
      * reads a tree.
      */
-    static Map<String, String> resource(String path) {
+    static Map<TypeName, String> resource(String path) {
         URL root = Objects.requireNonNull(FixtureSources.class.getResource(path),
                 path + " is not on the test classpath");
         try {

@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.processor.model.Binding;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -27,7 +28,7 @@ class EffectiveMethodsTest {
         List<Map<String, String>> listed = new ArrayList<>();
         EffectiveMethods[] kept = new EffectiveMethods[1];
 
-        Compilation.Result result = Probe.process(Map.of("fx.Host", """
+        Compilation.Result result = Probe.process(Map.of(FxTypes.HOST, """
                 package fx;
                 public final class Host extends Contract {
                     @Override public void archived(String entity) { }
@@ -36,7 +37,7 @@ class EffectiveMethodsTest {
                     kept[0] = new EffectiveMethods(new Signatures(environment.getElementUtils(),
                             environment.getTypeUtils()));
                     listed.add(roles(kept[0], environment));
-                    generate(environment, "fx.Contract", """
+                    generate(environment, new TypeName("fx.Contract"), """
                             package fx;
                             import io.github.graphmaquina.annotation.GraphHook;
                             public class Contract {
@@ -57,7 +58,7 @@ class EffectiveMethodsTest {
     void onlyAnActionOrAGuardThatReturnsAStageIsAsynchronous() {
         Map<String, Boolean> async = new TreeMap<>();
 
-        Compilation.Result result = Probe.process(Map.of("fx.Host", """
+        Compilation.Result result = Probe.process(Map.of(FxTypes.HOST, """
                 package fx;
                 import io.github.graphmaquina.annotation.*;
                 import java.util.concurrent.CompletableFuture;
@@ -93,11 +94,11 @@ class EffectiveMethodsTest {
     }
 
     private static DeclaredType host(ProcessingEnvironment environment) {
-        return (DeclaredType) environment.getElementUtils().getTypeElement("fx.Host").asType();
+        return (DeclaredType) environment.getElementUtils().getTypeElement(FxTypes.HOST.value()).asType();
     }
 
-    private static void generate(ProcessingEnvironment environment, String name, String source) {
-        try (Writer writer = environment.getFiler().createSourceFile(name).openWriter()) {
+    private static void generate(ProcessingEnvironment environment, TypeName type, String source) {
+        try (Writer writer = environment.getFiler().createSourceFile(type.value()).openWriter()) {
             writer.write(source);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);

@@ -102,7 +102,7 @@ public final class ManifestProcessors {
 
         /** Records the policies and the actions of {@code root} when it is {@code fx.Docs}, and nothing otherwise. */
         private static void recordDocs(Annotations values, VocabularyRegistry vocabulary, Element root) {
-            if (!(root instanceof TypeElement type) || !type.getQualifiedName().contentEquals("fx.Docs")) {
+            if (!(root instanceof TypeElement type) || !type.getQualifiedName().contentEquals(FxTypes.DOCS.value())) {
                 return;
             }
             for (AnnotationMirror policy : vocabulary.findAll(type, VocabularyKind.STATE_POLICY)) {
@@ -176,7 +176,7 @@ public final class ManifestProcessors {
     /** Claims an annotation StateGraph does not own, so the test can tell the two claims apart. */
     public static final class Other extends AbstractProcessor {
 
-        static final String MARKER = "fx.OtherMarker";
+        static final String MARKER = FxTypes.OTHER_MARKER.value();
 
         private static final Set<String> SEEN = new LinkedHashSet<>();
 

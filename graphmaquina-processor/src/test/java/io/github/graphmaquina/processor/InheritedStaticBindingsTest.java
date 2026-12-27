@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -73,22 +74,22 @@ class InheritedStaticBindingsTest {
 
     @Test
     void callsTheMarkedStaticMethodThatHidesAnother() throws Exception {
-        Map<String, String> sources = machine("action = HostRefs.Archive.class", "");
-        sources.put("fx.BaseActions", BASE);
-        sources.put("fx.Host", HOST.formatted("@GraphAction"));
-        sources.put("fx.Scenario", SCENARIO);
+        Map<TypeName, String> sources = machine("action = HostRefs.Archive.class", "");
+        sources.put(FxTypes.BASE_ACTIONS, BASE);
+        sources.put(FxTypes.HOST, HOST.formatted("@GraphAction"));
+        sources.put(FxTypes.SCENARIO, SCENARIO);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        assertEquals("Host.archive", result.load("fx.Scenario").getMethod("run").invoke(null));
+        assertEquals("Host.archive", result.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
     }
 
     @Test
     void doesNotExportAStaticMethodTheHostHidesWithAnUnmarkedOne() {
-        Map<String, String> sources = machine("action = HostRefs.Archive.class", "");
-        sources.put("fx.BaseActions", BASE);
-        sources.put("fx.Host", HOST.formatted(""));
+        Map<TypeName, String> sources = machine("action = HostRefs.Archive.class", "");
+        sources.put(FxTypes.BASE_ACTIONS, BASE);
+        sources.put(FxTypes.HOST, HOST.formatted(""));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -100,7 +101,7 @@ class InheritedStaticBindingsTest {
 
     @Test
     void exportsAStaticMethodOfAnInterfaceOnlyThroughTheInterface() throws Exception {
-        Map<String, String> hooks = Map.of("fx.Hooks", """
+        Map<TypeName, String> hooks = Map.of(FxTypes.HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public interface Hooks {
@@ -114,17 +115,17 @@ class InheritedStaticBindingsTest {
                 import io.github.graphmaquina.annotation.GraphBindings;
                 @GraphBindings public final class Host extends BaseActions implements Hooks { }
                 """;
-        Map<String, String> throughHost = machine("action = BaseActionsRefs.Archive.class",
+        Map<TypeName, String> throughHost = machine("action = BaseActionsRefs.Archive.class",
                 ", afterCommit = HostRefs.Announced.class");
         throughHost.putAll(hooks);
-        throughHost.put("fx.BaseActions", BASE);
-        throughHost.put("fx.Host", host);
-        Map<String, String> throughInterface = machine("action = BaseActionsRefs.Archive.class",
+        throughHost.put(FxTypes.BASE_ACTIONS, BASE);
+        throughHost.put(FxTypes.HOST, host);
+        Map<TypeName, String> throughInterface = machine("action = BaseActionsRefs.Archive.class",
                 ", afterCommit = HooksRefs.Announced.class");
         throughInterface.putAll(hooks);
-        throughInterface.put("fx.BaseActions", BASE);
-        throughInterface.put("fx.Host", host);
-        throughInterface.put("fx.Scenario", SCENARIO);
+        throughInterface.put(FxTypes.BASE_ACTIONS, BASE);
+        throughInterface.put(FxTypes.HOST, host);
+        throughInterface.put(FxTypes.SCENARIO, SCENARIO);
 
         Compilation.Result refused = Compilation.compileTyped(throughHost);
         Compilation.Result accepted = Compilation.compileTyped(throughInterface);
@@ -134,13 +135,13 @@ class InheritedStaticBindingsTest {
         assertTrue(refused.errors().stream().anyMatch((String error) -> error.contains("cannot find symbol")
                 && error.contains("class Announced")), refused.describe());
         assertTrue(accepted.success(), accepted.describe());
-        assertEquals("Hooks.announced", accepted.load("fx.Scenario").getMethod("run").invoke(null));
+        assertEquals("Hooks.announced", accepted.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
     }
 
     @Test
     void refusesAHiddenStaticMethodWhoseParameterIsATypeVariable() {
-        Map<String, String> sources = machine("action = DocActionsRefs.Publish.class", "");
-        sources.put("fx.BaseActions", """
+        Map<TypeName, String> sources = machine("action = DocActionsRefs.Publish.class", "");
+        sources.put(FxTypes.BASE_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -153,7 +154,7 @@ class InheritedStaticBindingsTest {
                     }
                 }
                 """);
-        sources.put("fx.Host", """
+        sources.put(FxTypes.HOST, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphBindings;
@@ -183,9 +184,9 @@ class InheritedStaticBindingsTest {
      * The smallest machine, whose one edge runs the action {@code action} names, with {@code extras} appended to
      * its declaration.
      */
-    private static Map<String, String> machine(String action, String extras) {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("action = DocActionsRefs.Publish.class",
+    private static Map<TypeName, String> machine(String action, String extras) {
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class",
                 action + extras));
         return sources;
     }

@@ -39,6 +39,15 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class PublishedGraphsTest {
 
+    private static final TypeName CLIENT = new TypeName("fx.Client");
+    private static final TypeName ARCHIVES_RUNTIME = new TypeName("cons.ArchivesRuntime");
+    private static final TypeName SHELF_RUNTIME = new TypeName("cons.ShelfRuntime");
+    private static final TypeName BILLS = new TypeName("prod.Bills");
+    private static final TypeName LEDGER = new TypeName("prod.Ledger");
+    private static final TypeName SHOP = new TypeName("cons.Shop");
+    private static final TypeName SHOP_RUNTIME = new TypeName("cons.ShopRuntime");
+    private static final TypeName BILL_ACTIONS = new TypeName("prod.BillActions");
+
     private static final String PENDING = "META-INF/graphmaquina/pending-exports.json";
     private static final String PUBLISHED = PublishedJars.PUBLISHED;
 
@@ -52,8 +61,8 @@ class PublishedGraphsTest {
      */
     @Test
     void reportsAMachineTheIndexNamesButThisCompilationNeverProcessed() {
-        Map<String, String> sources = new LinkedHashMap<>(TypedFixtures.minimal());
-        sources.put("fx.Client", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(TypedFixtures.minimal());
+        sources.put(CLIENT, """
                 package fx;
                 public final class Client {
                     public static String describe(Docs docs) { return String.valueOf(docs); }
@@ -61,9 +70,9 @@ class PublishedGraphsTest {
                 """);
         Compilation.Prepared prepared = Compilation.prepare(sources);
 
-        Compilation.Result result = Compilation.compileWithImplicitSources(prepared, List.of("fx.Client"));
+        Compilation.Result result = Compilation.compileWithImplicitSources(prepared, List.of(CLIENT));
 
-        assertEquals(1, result.countError(DiagnosticCode.SG602.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().get(0).contains("fx.Docs") && result.errors().get(0).contains("implicitly"),
                 result.describe());
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PENDING)), result.describe());
@@ -76,8 +85,8 @@ class PublishedGraphsTest {
      */
     @Test
     void reportsASetHoldingAMachineThisCompilationNeverProcessed() {
-        Map<String, String> sources = new LinkedHashMap<>(TypedFixtures.minimal());
-        sources.put("fx.Library", """
+        Map<TypeName, String> sources = new LinkedHashMap<>(TypedFixtures.minimal());
+        sources.put(FxTypes.LIBRARY, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -88,15 +97,15 @@ class PublishedGraphsTest {
                 """);
         Compilation.Prepared prepared = Compilation.prepare(sources);
 
-        Compilation.Result result = Compilation.compileWithImplicitSources(prepared, List.of("fx.Library"));
+        Compilation.Result result = Compilation.compileWithImplicitSources(prepared, List.of(FxTypes.LIBRARY));
 
         assertEquals(List.of("[" + DiagnosticCode.SG602
                 + "] fx.Library holds fx.Docs, which this compilation never processed, so neither"
                 + " gets a companion: javac does not process a source it compiles implicitly, from the source path,"
                 + " so pass every source of the compilation to javac"), result.errors(), result.describe());
-        assertEquals(5, result.lineOf(DiagnosticCode.SG602.name()), result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
-        assertFalse(result.hasGenerated("fx.LibraryRuntime"), result.describe());
+        assertEquals(5, result.lineOf(DiagnosticCode.SG602), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PENDING)), result.describe());
     }
 
@@ -139,7 +148,7 @@ class PublishedGraphsTest {
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG404.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG404), result.describe());
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PENDING)), result::describe);
         assertFalse(Files.exists(prepared.request().classesOutput().resolve(PUBLISHED)), result::describe);
         assertFalse(Files.exists(ManifestCodec.readCompile(prepared.generation().annotationManifest())
@@ -156,8 +165,8 @@ class PublishedGraphsTest {
                 StateGraphProcessor.class.getName() + ',' + ManifestProcessors.Recording.class.getName()));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated("cons.ArchivesRuntime"), result::describe);
-        assertTrue(result.hasGenerated("cons.ShelfRuntime"), result::describe);
+        assertTrue(result.hasGenerated(ARCHIVES_RUNTIME), result::describe);
+        assertTrue(result.hasGenerated(SHELF_RUNTIME), result::describe);
         assertTrue(ManifestProcessors.Recording.claimed().containsAll(
                 List.of("prod.BillsGraph.Definition", "prod.BillsGraph.Transition", "cons.ArchivesGraph.Definition")),
                 () -> ManifestProcessors.Recording.claimed().toString());
@@ -176,15 +185,15 @@ class PublishedGraphsTest {
      */
     @Test
     void aConsumerSetHoldsAPublishedMachineWhoseBasesRedeclareWhatItsCompanionImplements() throws IOException {
-        Map<String, String> producer = producer();
-        producer.put("prod.Reevaluable", """
+        Map<TypeName, String> producer = producer();
+        producer.put(new TypeName("prod.Reevaluable"), """
                 package prod;
                 import io.github.graphmaquina.api.Outcome;
                 public interface Reevaluable<E> {
                     Outcome<E, ?, ?> reevaluate(E entity);
                 }
                 """);
-        producer.put("prod.AsyncCapable", """
+        producer.put(new TypeName("prod.AsyncCapable"), """
                 package prod;
                 import java.util.concurrent.CompletableFuture;
                 import java.util.function.Supplier;
@@ -192,24 +201,24 @@ class PublishedGraphsTest {
                     <R> CompletableFuture<R> async(Supplier<R> call);
                 }
                 """);
-        producer.put("prod.Lifecycle", """
+        producer.put(new TypeName("prod.Lifecycle"), """
                 package prod;
                 public interface Lifecycle {
                     void close();
                 }
                 """);
-        producer.put("prod.Bills", producer.get("prod.Bills").replace(
+        producer.put(BILLS, producer.get(BILLS).replace(
                 "public interface Bills extends Machine<Bill, BillStatus, BillTransition> {",
                 "public interface Bills extends Machine<Bill, BillStatus, BillTransition>, Reevaluable<Bill>, "
                         + "AsyncCapable {"));
-        producer.put("prod.Ledger", producer.get("prod.Ledger").replace(
+        producer.put(LEDGER, producer.get(LEDGER).replace(
                 "public interface Ledger extends Machines {", "public interface Ledger extends Machines, Lifecycle {"));
         Path jar = PublishedJars.publish(producer, directory.resolve("redeclaring.jar"), UnaryOperator.identity());
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(consumer(), List.of(jar)));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated("cons.ShelfRuntime"), result::describe);
+        assertTrue(result.hasGenerated(SHELF_RUNTIME), result::describe);
     }
 
     /**
@@ -221,8 +230,8 @@ class PublishedGraphsTest {
     void aConsumerSetBindsTheSubmachinesOfAPublishedParent() throws Exception {
         Path jar = PublishedJars.publish(SubmachineGenerationTest.billing(), directory.resolve("billing.jar"),
                 UnaryOperator.identity());
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("cons.Shop", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(SHOP, """
                 package cons;
                 import fx.Bookings;
                 import fx.Payments;
@@ -235,7 +244,7 @@ class PublishedGraphsTest {
                     Payments payments();
                 }
                 """);
-        sources.put("cons.Scenario", """
+        sources.put(new TypeName("cons.Scenario"), """
                 package cons;
                 import fx.Booking;
                 import fx.BookingLookups;
@@ -262,9 +271,9 @@ class PublishedGraphsTest {
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated("cons.ShopRuntime").contains(
+        assertTrue(result.generated(SHOP_RUNTIME).contains(
                 "this.bookingsBuilder = StateMachines.from(BookingsRuntime.graph(paymentsGraph, ledger))"),
-                () -> result.generated("cons.ShopRuntime"));
+                () -> result.generated(SHOP_RUNTIME));
         URL[] classes = {prepared.request().classesOutput().toUri().toURL(), jar.toUri().toURL()};
         try (URLClassLoader loader = new URLClassLoader(classes, PublishedGraphsTest.class.getClassLoader())) {
             assertEquals("BALANCE CAPTURED", loader.loadClass("cons.Scenario").getMethod("run").invoke(null));
@@ -276,8 +285,8 @@ class PublishedGraphsTest {
     void aConsumerSetWithoutTheChildOfAPublishedParentIsRefused() throws IOException {
         Path jar = PublishedJars.publish(SubmachineGenerationTest.billing(), directory.resolve("parent.jar"),
                 UnaryOperator.identity());
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("cons.Shop", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(SHOP, """
                 package cons;
                 import fx.Bookings;
                 import io.github.graphmaquina.annotation.StateGraphs;
@@ -295,7 +304,7 @@ class PublishedGraphsTest {
                 + "] the sub-machine of Bookings.%s is Payments, which is not in Shop";
         assertEquals(List.of(missing.formatted("DEPOSIT"), missing.formatted("BALANCE")), result.errors(),
                 result.describe());
-        assertFalse(result.hasGenerated("cons.ShopRuntime"), result.describe());
+        assertFalse(result.hasGenerated(SHOP_RUNTIME), result.describe());
     }
 
     /**
@@ -318,9 +327,9 @@ class PublishedGraphsTest {
                 "[" + DiagnosticCode.SG602 + "] cons.Shelf holds prod.Bills, but prod.Bills" + unlisted(jar)),
                 result.errors(),
                 result.describe());
-        assertTrue(result.lineOf(DiagnosticCode.SG602.name()) > 0, result.describe());
-        assertFalse(result.hasGenerated("cons.ArchivesRuntime"), result.describe());
-        assertFalse(result.hasGenerated("cons.ShelfRuntime"), result.describe());
+        assertTrue(result.lineOf(DiagnosticCode.SG602) > 0, result.describe());
+        assertFalse(result.hasGenerated(ARCHIVES_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(SHELF_RUNTIME), result.describe());
     }
 
     /** The same producer compiled into a directory of classes, whose export index was deleted afterwards. */
@@ -368,8 +377,8 @@ class PublishedGraphsTest {
                 "[" + DiagnosticCode.SG602 + "] cons.Shelf holds prod.Bills, but prod.Bills" + stale(jar)),
                 result.errors(),
                 result.describe());
-        assertFalse(result.hasGenerated("cons.ArchivesRuntime"), result.describe());
-        assertFalse(result.hasGenerated("cons.ShelfRuntime"), result.describe());
+        assertFalse(result.hasGenerated(ARCHIVES_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(SHELF_RUNTIME), result.describe());
     }
 
     /** The same producer compiled into a directory of classes, whose export index an older build's replaced. */
@@ -411,10 +420,10 @@ class PublishedGraphsTest {
     }
 
     /** A machine, its entity, two exported actions and a set holding the machine, in a package of their own. */
-    private static Map<String, String> producer() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> producer() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putBillDomain(sources);
-        sources.put("prod.Bills", """
+        sources.put(BILLS, """
                 package prod;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -430,7 +439,7 @@ class PublishedGraphsTest {
                     Outcome<Bill, BillStatus, BillTransition> settle(Bill bill);
                 }
                 """);
-        sources.put("prod.Ledger", """
+        sources.put(LEDGER, """
                 package prod;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -443,16 +452,16 @@ class PublishedGraphsTest {
     }
 
     /** The entity of {@link #producer()}, its states and its transitions, and the host of its two actions. */
-    private static void putBillDomain(Map<String, String> sources) {
-        sources.put("prod.BillStatus", """
+    private static void putBillDomain(Map<TypeName, String> sources) {
+        sources.put(new TypeName("prod.BillStatus"), """
                 package prod;
                 public enum BillStatus { OPEN, PAID }
                 """);
-        sources.put("prod.BillTransition", """
+        sources.put(new TypeName("prod.BillTransition"), """
                 package prod;
                 public enum BillTransition { SETTLE, CANCEL }
                 """);
-        sources.put("prod.Bill", """
+        sources.put(new TypeName("prod.Bill"), """
                 package prod;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Bill {
@@ -464,7 +473,7 @@ class PublishedGraphsTest {
                     public void status(BillStatus value) { status = value; }
                 }
                 """);
-        sources.put("prod.BillActions", """
+        sources.put(BILL_ACTIONS, """
                 package prod;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -486,19 +495,19 @@ class PublishedGraphsTest {
      * {@link #producer()} as an older build declared it: the same entity, whose properties it exports, and an action
      * host that exports settle alone, without the machine and the set.
      */
-    private static Map<String, String> olderProducer() {
-        Map<String, String> sources = producer();
-        sources.remove("prod.Bills");
-        sources.remove("prod.Ledger");
-        sources.put("prod.BillActions", sources.get("prod.BillActions")
+    private static Map<TypeName, String> olderProducer() {
+        Map<TypeName, String> sources = producer();
+        sources.remove(BILLS);
+        sources.remove(LEDGER);
+        sources.put(BILL_ACTIONS, sources.get(BILL_ACTIONS)
                 .replace("@GraphAction public ActionOutcome cancel", "public ActionOutcome cancel"));
         return sources;
     }
 
     /** A machine bound to a producer's action and a set holding a producer's machine, with no source of it. */
-    private static Map<String, String> consumer() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("cons.Archives", """
+    private static Map<TypeName, String> consumer() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(new TypeName("cons.Archives"), """
                 package cons;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -520,7 +529,7 @@ class PublishedGraphsTest {
                     Outcome<Bill, BillStatus, BillTransition> cancel(Bill bill);
                 }
                 """);
-        sources.put("cons.Shelf", """
+        sources.put(new TypeName("cons.Shelf"), """
                 package cons;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;

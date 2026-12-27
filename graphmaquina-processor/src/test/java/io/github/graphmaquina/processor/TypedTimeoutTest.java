@@ -31,8 +31,8 @@ class TypedTimeoutTest {
                 TypedFixtures.archive(", timeout = @Timeout(nanos = 1)")));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated("fx.DocsRuntime").contains(".timeout(Duration.parse(\"PT0.000000001S\"))"),
-                result.generated("fx.DocsRuntime"));
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(".timeout(Duration.parse(\"PT0.000000001S\"))"),
+                result.generated(FxTypes.DOCS_RUNTIME));
     }
 
     @Test
@@ -41,9 +41,9 @@ class TypedTimeoutTest {
                 TypedFixtures.archive(", timeout = @Timeout(seconds = Long.MAX_VALUE, nanos = 999999999)")));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated("fx.DocsRuntime")
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME)
                 .contains(".timeout(Duration.parse(\"PT2562047788015215H30M7.999999999S\"))"),
-                result.generated("fx.DocsRuntime"));
+                result.generated(FxTypes.DOCS_RUNTIME));
     }
 
     @Test
@@ -52,7 +52,7 @@ class TypedTimeoutTest {
                 TypedFixtures.archive(", timeout = @Timeout")));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG511.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG511), result.describe());
     }
 
     @Test
@@ -61,7 +61,7 @@ class TypedTimeoutTest {
                 TypedFixtures.archive(", timeout = @Timeout(seconds = -1)")));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG511.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG511), result.describe());
     }
 
     @Test
@@ -70,13 +70,13 @@ class TypedTimeoutTest {
                 TypedFixtures.archive(", timeout = @Timeout(seconds = 1, nanos = 1000000000)")));
 
         assertFalse(above.success(), above.describe());
-        assertTrue(above.hasError(DiagnosticCode.SG511.name()), above.describe());
+        assertTrue(above.hasError(DiagnosticCode.SG511), above.describe());
 
         Compilation.Result below = Compilation.compileTyped(TypedFixtures.graph(HEADER,
                 TypedFixtures.archive(", timeout = @Timeout(seconds = 1, nanos = -1)")));
 
         assertFalse(below.success(), below.describe());
-        assertTrue(below.hasError(DiagnosticCode.SG511.name()), below.describe());
+        assertTrue(below.hasError(DiagnosticCode.SG511), below.describe());
     }
 
     /**
@@ -110,6 +110,6 @@ class TypedTimeoutTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG507.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG507), result.describe());
     }
 }

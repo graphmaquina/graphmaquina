@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.lang.reflect.AnnotatedArrayType;
 import java.lang.reflect.AnnotatedType;
@@ -21,6 +22,9 @@ import org.junit.jupiter.api.Test;
  * to the invocation: the identifier an operation executes is the same whether it takes one or not.</p>
  */
 class OperationInputProcessorTest {
+
+    private static final TypeName MARK = new TypeName("external.Mark");
+    private static final TypeName NESTED = new TypeName("external.Nested");
 
     /** The host of {@code twoOperations}: its guard and its action record the payload they are handed. */
     private static final String PAYLOAD_HOST = """
@@ -114,12 +118,13 @@ class OperationInputProcessorTest {
      * The minimal fixture, with two payload types to draw from, a second transition identifier and
      * {@code declaration} as its operation.
      */
-    private Map<String, String> source(String declaration) {
-        Map<String, String> src = TypedFixtures.minimal();
-        src.put("fx.DocTransition", "package fx; public enum DocTransition { PUBLISH, AUTO_PUBLISH }");
-        src.put("external.Verdict", "package external; public record Verdict(boolean accepted) {} ");
-        src.put("external.Types", "package external; public final class Types { public record Nested(int n) {} }");
-        src.put("fx.Docs", src.get("fx.Docs").replace("publish(Doc doc)", declaration));
+    private Map<TypeName, String> source(String declaration) {
+        Map<TypeName, String> src = TypedFixtures.minimal();
+        src.put(FxTypes.DOC_TRANSITION, "package fx; public enum DocTransition { PUBLISH, AUTO_PUBLISH }");
+        src.put(FxTypes.VERDICT, "package external; public record Verdict(boolean accepted) {} ");
+        src.put(new TypeName("external.Types"),
+                "package external; public final class Types { public record Nested(int n) {} }");
+        src.put(FxTypes.DOCS, src.get(FxTypes.DOCS).replace("publish(Doc doc)", declaration));
         return src;
     }
 
@@ -134,7 +139,7 @@ class OperationInputProcessorTest {
                 "external.Verdict[]", "int[]", "int", "boolean")) {
             Compilation.Result result = Compilation.compileTyped(source("publish(Doc doc, " + type + " value)"));
             assertTrue(result.success(), type + "\n" + result.describe());
-            String generated = result.generated("fx.DocsRuntime");
+            String generated = result.generated(FxTypes.DOCS_RUNTIME);
             assertTrue(generated.contains(
                     "return stateMachine.execute(doc, DocTransition.PUBLISH, value);"), generated);
             boolean primitive = type.equals("int") || type.equals("boolean");
@@ -151,7 +156,7 @@ class OperationInputProcessorTest {
     void twoOperationsOverOnePairDifferOnlyByTheirIdentifierAndTheirPayload() {
         Compilation.Result result = Compilation.compileTyped(twoOperations(false));
         assertTrue(result.success(), result.describe());
-        String generated = result.generated("fx.DocsRuntime");
+        String generated = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(generated.contains("return stateMachine.execute(doc, DocTransition.PUBLISH, value);"), generated);
         assertTrue(generated.contains("return stateMachine.execute(doc, DocTransition.AUTO_PUBLISH);"), generated);
         assertTrue(generated.contains("public Outcome<Doc, DocStatus, DocTransition> announce(Doc doc)"), generated);
@@ -172,9 +177,9 @@ class OperationInputProcessorTest {
             Compilation.Result result = Compilation.compileTyped(twoOperations(move));
             assertTrue(result.success(), move + "\n" + result.describe());
             // The move variant really is one: no edge of it runs an action at all.
-            assertEquals(!move, result.generated("fx.DocsRuntime").contains(".action(\"publish\""),
-                    () -> result.generated("fx.DocsRuntime"));
-            assertEquals(true, result.load("fx.Consumer").getMethod("check", boolean.class).invoke(null, move));
+            assertEquals(!move, result.generated(FxTypes.DOCS_RUNTIME).contains(".action(\"publish\""),
+                    () -> result.generated(FxTypes.DOCS_RUNTIME));
+            assertEquals(true, result.load(FxTypes.CONSUMER).getMethod("check", boolean.class).invoke(null, move));
         }
     }
 
@@ -182,34 +187,34 @@ class OperationInputProcessorTest {
      * The minimal fixture with {@code publish(Doc, Verdict)} and {@code announce(Doc)} over the same pair of
      * states. {@code move} strips the action of both edges, so the same operations run as plain moves.
      */
-    private Map<String, String> twoOperations(boolean move) {
-        Map<String, String> src = source("publish(Doc doc, external.Verdict value)");
+    private Map<TypeName, String> twoOperations(boolean move) {
+        Map<TypeName, String> src = source("publish(Doc doc, external.Verdict value)");
         String announce = "    @DocsGraph.Transition(id = AUTO_PUBLISH, from = DRAFT, to = PUBLISHED,"
                 + " action = DocActionsRefs.Publish.class, guards = DocActionsRefs.Eligible.class)\n"
                 + "    Outcome<Doc, DocStatus, DocTransition> announce(Doc doc);\n";
-        String docs = src.get("fx.Docs")
+        String docs = src.get(FxTypes.DOCS)
                 .replace("action = DocActionsRefs.Publish.class)",
                         "action = DocActionsRefs.Publish.class, guards = DocActionsRefs.Eligible.class)")
                 .replace("    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc, external.Verdict value);\n",
                         "    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc, external.Verdict value);\n"
                                 + announce);
-        src.put("fx.Docs", move
+        src.put(FxTypes.DOCS, move
                 ? docs.replace("action = DocActionsRefs.Publish.class, guards = ", "guards = ")
                 : docs);
-        src.put("fx.DocActions", PAYLOAD_HOST);
-        src.put("fx.Consumer", PAYLOAD_CONSUMER);
+        src.put(FxTypes.DOC_ACTIONS, PAYLOAD_HOST);
+        src.put(FxTypes.CONSUMER, PAYLOAD_CONSUMER);
         return src;
     }
 
     @Test
     void preservesEnumValuesInInputTypeAnnotations() throws Exception {
-        Map<String, String> src = annotatedSource("@external.Mark(mode = external.Mode.YES) String");
+        Map<TypeName, String> src = annotatedSource("@external.Mark(mode = external.Mode.YES) String");
         Compilation.Result result = Compilation.compileTyped(src);
         assertTrue(result.success(), result.describe());
-        AnnotatedType parameter = result.load("fx.DocsRuntime")
-                .getMethod("publish", result.load("fx.Doc"), String.class).getAnnotatedParameterTypes()[1];
+        AnnotatedType parameter = result.load(FxTypes.DOCS_RUNTIME)
+                .getMethod("publish", result.load(FxTypes.DOC), String.class).getAnnotatedParameterTypes()[1];
         Object annotation = parameter.getAnnotations()[0];
-        assertEquals("YES", result.load("external.Mark").getMethod("mode").invoke(annotation).toString());
+        assertEquals("YES", result.load(MARK).getMethod("mode").invoke(annotation).toString());
     }
 
     @Test
@@ -228,14 +233,14 @@ class OperationInputProcessorTest {
 
     @Test
     void preservesArrayAnnotationOrderAndNestedAnnotationValues() throws Exception {
-        Map<String, String> src = annotatedSource("String @external.Mark(mode=external.Mode.YES,"
+        Map<TypeName, String> src = annotatedSource("String @external.Mark(mode=external.Mode.YES,"
                 + " modes={external.Mode.NO, external.Mode.YES}, nested=@external.Nested(external.Mode.NO),"
                 + " type=int[].class, text=\"mode=YES\") [] @external.Mark(mode=external.Mode.NO) []");
         Compilation.Result result = Compilation.compileTyped(src);
         assertTrue(result.success(), result.describe());
-        AnnotatedArrayType array = (AnnotatedArrayType) result.load("fx.DocsRuntime")
-                .getMethod("publish", result.load("fx.Doc"), String[][].class).getAnnotatedParameterTypes()[1];
-        Class<?> mark = result.load("external.Mark");
+        AnnotatedArrayType array = (AnnotatedArrayType) result.load(FxTypes.DOCS_RUNTIME)
+                .getMethod("publish", result.load(FxTypes.DOC), String[][].class).getAnnotatedParameterTypes()[1];
+        Class<?> mark = result.load(MARK);
         Object outer = array.getAnnotations()[0];
         Object inner = array.getAnnotatedGenericComponentType().getAnnotations()[0];
         assertEquals("YES", mark.getMethod("mode").invoke(outer).toString());
@@ -243,20 +248,20 @@ class OperationInputProcessorTest {
         Object[] modes = (Object[]) mark.getMethod("modes").invoke(outer);
         assertEquals(List.of("NO", "YES"), List.of(modes[0].toString(), modes[1].toString()));
         Object nested = mark.getMethod("nested").invoke(outer);
-        assertEquals("NO", result.load("external.Nested").getMethod("value").invoke(nested).toString());
+        assertEquals("NO", result.load(NESTED).getMethod("value").invoke(nested).toString());
         assertEquals(int[].class, mark.getMethod("type").invoke(outer));
         assertEquals("mode=YES", mark.getMethod("text").invoke(outer));
     }
 
-    private Map<String, String> annotatedSource(String type) {
-        Map<String, String> src = source("publish(Doc doc, " + type + " value)");
-        src.put("external.Mode", "package external; public enum Mode { YES, NO }");
-        src.put("external.Nested", """
+    private Map<TypeName, String> annotatedSource(String type) {
+        Map<TypeName, String> src = source("publish(Doc doc, " + type + " value)");
+        src.put(new TypeName("external.Mode"), "package external; public enum Mode { YES, NO }");
+        src.put(NESTED, """
                 package external;
                 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
                 public @interface Nested { Mode value(); }
                 """);
-        src.put("external.Mark", """
+        src.put(MARK, """
                 package external;
                 @java.lang.annotation.Target(java.lang.annotation.ElementType.TYPE_USE)
                 @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
@@ -268,7 +273,7 @@ class OperationInputProcessorTest {
                     String text() default "";
                 }
                 """);
-        src.put("external.Box", "package external; public class Box<T> { public class Inner<U> {} }");
+        src.put(new TypeName("external.Box"), "package external; public class Box<T> { public class Inner<U> {} }");
         return src;
     }
 
@@ -278,26 +283,27 @@ class OperationInputProcessorTest {
                 "publish(Doc doc, String a, String b)", "publish(Doc doc, String... values)")) {
             Compilation.Result result = Compilation.compileTyped(source(declaration));
             assertFalse(result.success());
-            assertTrue(result.hasError(DiagnosticCode.SG504.name()), result.describe());
-            assertFalse(result.hasGenerated("fx.DocsRuntime"));
+            assertTrue(result.hasError(DiagnosticCode.SG504), result.describe());
+            assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME));
         }
-        Map<String, String> generic = source("publish(Doc doc, I input)");
-        generic.put("fx.Docs", generic.get("fx.Docs")
+        Map<TypeName, String> generic = source("publish(Doc doc, I input)");
+        generic.put(FxTypes.DOCS, generic.get(FxTypes.DOCS)
                 .replace("Outcome<Doc, DocStatus, DocTransition> publish",
                         "<I> Outcome<Doc, DocStatus, DocTransition> publish"));
         Compilation.Result result = Compilation.compileTyped(generic);
-        assertTrue(result.hasError(DiagnosticCode.SG504.name()), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG504), result.describe());
     }
 
     @Test
     void inputNamedEntityCannotCollideWithPayloadParameter() {
-        Map<String, String> original = source("publish(Doc doc, external.Verdict value)");
-        Map<String, String> renamed = new LinkedHashMap<>();
-        original.forEach((String name, String text) -> renamed.put(name.equals("fx.Doc") ? "fx.Input" : name,
+        Map<TypeName, String> original = source("publish(Doc doc, external.Verdict value)");
+        Map<TypeName, String> renamed = new LinkedHashMap<>();
+        original.forEach((TypeName name, String text) -> renamed.put(
+                name.equals(FxTypes.DOC) ? new TypeName("fx.Input") : name,
                 text.replaceAll("\\bDoc\\b", "Input").replace("DocRefs", "InputRefs")));
         Compilation.Result result = Compilation.compileTyped(renamed);
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated("fx.DocsRuntime").contains("publish(Input doc, external.Verdict value)"),
-                result.generated("fx.DocsRuntime"));
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains("publish(Input doc, external.Verdict value)"),
+                result.generated(FxTypes.DOCS_RUNTIME));
     }
 }

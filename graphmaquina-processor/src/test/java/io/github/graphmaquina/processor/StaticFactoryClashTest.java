@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -26,10 +27,12 @@ import org.junit.jupiter.api.Test;
  */
 class StaticFactoryClashTest {
 
+    private static final TypeName GRAPHED = new TypeName("fx.Graphed");
+
     /** {@code Pages}, which binds nothing, with {@code members} added to its body. */
-    private static Map<String, String> pages(String members) {
-        Map<String, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put("fx.Pages", Fixtures.PAGES.replace(
+    private static Map<TypeName, String> pages(String members) {
+        Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        sources.put(FxTypes.PAGES, Fixtures.PAGES.replace(
                 "    Outcome<Page, PageStatus, PageTransition> finish(Page page);\n",
                 "    Outcome<Page, PageStatus, PageTransition> finish(Page page);\n" + members));
         return sources;
@@ -39,9 +42,9 @@ class StaticFactoryClashTest {
      * A set holding Pages alone, which is synchronous and binds nothing, so its companion's {@code builder()} takes
      * nothing: {@code header} follows {@code Machines} among its supertypes, and {@code members} its accessor.
      */
-    private static Map<String, String> pagesLibrary(String header, String members) {
-        Map<String, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put("fx.Library", """
+    private static Map<TypeName, String> pagesLibrary(String header, String members) {
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        sources.put(FxTypes.LIBRARY, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -54,7 +57,7 @@ class StaticFactoryClashTest {
     }
 
     /** {@code file:line} of the first error of {@code code}, the simple name of its source file. */
-    private static String at(Compilation.Result result, String code) {
+    private static String at(Compilation.Result result, DiagnosticCode code) {
         for (Diagnostic<? extends JavaFileObject> diagnostic : result.diagnostics()) {
             if (diagnostic.getKind() == Diagnostic.Kind.ERROR
                     && diagnostic.getMessage(null).contains("[" + code + "]")) {
@@ -65,15 +68,15 @@ class StaticFactoryClashTest {
         return "none";
     }
 
-    /** {@code file:line} of the first line that contains {@code text} in the source of the type {@code name}. */
-    private static String line(Map<String, String> sources, String name, String text) {
-        List<String> lines = sources.get(name).lines().toList();
+    /** {@code file:line} of the first line that contains {@code text} in the source of {@code type}. */
+    private static String line(Map<TypeName, String> sources, TypeName type, String text) {
+        List<String> lines = sources.get(type).lines().toList();
         for (int at = 0; at < lines.size(); at++) {
             if (lines.get(at).contains(text)) {
-                return name.substring(name.lastIndexOf('.') + 1) + ".java:" + (at + 1);
+                return type.value().substring(type.value().lastIndexOf('.') + 1) + ".java:" + (at + 1);
             }
         }
-        throw new IllegalArgumentException(text + " is not in " + name);
+        throw new IllegalArgumentException(text + " is not in " + type);
     }
 
     /**
@@ -82,7 +85,7 @@ class StaticFactoryClashTest {
      */
     @Test
     void sg504AGraphMethodTheFacadeDeclares() {
-        Map<String, String> sources = pages("    default String graph() { return \"pages\"; }\n");
+        Map<TypeName, String> sources = pages("    default String graph() { return \"pages\"; }\n");
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -91,11 +94,11 @@ class StaticFactoryClashTest {
                 + " parameter for a machine without sub-machines and without instance dependencies: give the method"
                 + " another name"),
                 result.errors(), result.describe());
-        assertEquals(line(sources, "fx.Pages", "default String graph()"), at(result, DiagnosticCode.SG504.name()),
+        assertEquals(line(sources, FxTypes.PAGES, "default String graph()"), at(result, DiagnosticCode.SG504),
                 result.describe());
-        assertFalse(result.hasGenerated("fx.PagesRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
 
-        Map<String, String> generic = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY
+        Map<TypeName, String> generic = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY
                 + "    default <T extends DocActions> String graph(T actions) { return \"docs\"; }\n");
         Compilation.Result erased = Compilation.compileTyped(generic);
         assertEquals(List.of("[" + DiagnosticCode.SG504
@@ -103,14 +106,14 @@ class StaticFactoryClashTest {
                 + " declares, which takes every class with instance members the machine binds: give the method"
                 + " another name"),
                 erased.errors(), erased.describe());
-        assertEquals(line(generic, "fx.Docs", "String graph(T actions)"), at(erased, DiagnosticCode.SG504.name()),
+        assertEquals(line(generic, FxTypes.DOCS, "String graph(T actions)"), at(erased, DiagnosticCode.SG504),
                 erased.describe());
     }
 
     /** A default {@code structure()} of Pages takes what the companion's static {@code structure()} takes: nothing. */
     @Test
     void sg504AStructureMethodTheFacadeDeclares() {
-        Map<String, String> sources = pages("    default String structure() { return \"pages\"; }\n");
+        Map<TypeName, String> sources = pages("    default String structure() { return \"pages\"; }\n");
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -118,18 +121,18 @@ class StaticFactoryClashTest {
                 + "] structure() is the static structure() the generated PagesRuntime declares, which takes no"
                 + " parameter: give the method another name"),
                 result.errors(), result.describe());
-        assertEquals(line(sources, "fx.Pages", "default String structure()"), at(result, DiagnosticCode.SG504.name()),
+        assertEquals(line(sources, FxTypes.PAGES, "default String structure()"), at(result, DiagnosticCode.SG504),
                 result.describe());
-        assertFalse(result.hasGenerated("fx.PagesRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
     }
 
     /** A {@code structure()} Pages inherits is reported at Pages, naming the interface that declares it. */
     @Test
     void sg504AStructureMethodTheFacadeInherits() {
-        Map<String, String> named = pages("");
-        named.put("fx.Named",
+        Map<TypeName, String> named = pages("");
+        named.put(FxTypes.NAMED,
                 "package fx;\npublic interface Named {\n    default String structure() { return \"named\"; }\n}\n");
-        named.put("fx.Pages", named.get("fx.Pages").replace("extends Machine<Page, PageStatus, PageTransition>",
+        named.put(FxTypes.PAGES, named.get(FxTypes.PAGES).replace("extends Machine<Page, PageStatus, PageTransition>",
                 "extends Machine<Page, PageStatus, PageTransition>, Named"));
 
         Compilation.Result inherited = Compilation.compileTyped(named);
@@ -138,7 +141,7 @@ class StaticFactoryClashTest {
                 + "] Pages inherits structure() from fx.Named, but the generated PagesRuntime declares a static"
                 + " structure(), which takes no parameter: give that method another name"),
                 inherited.errors(), inherited.describe());
-        assertEquals(line(named, "fx.Pages", "public interface Pages"), at(inherited, DiagnosticCode.SG504.name()),
+        assertEquals(line(named, FxTypes.PAGES, "public interface Pages"), at(inherited, DiagnosticCode.SG504),
                 inherited.describe());
     }
 
@@ -149,22 +152,23 @@ class StaticFactoryClashTest {
                 pages("    default String structure(Page page) { return \"pages\"; }\n"));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated("fx.PagesRuntime"), result.describe());
+        assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
     }
 
     /** The entity hosts the instance action of Docs, so {@code graph(Doc)} is what the companion declares. */
     @Test
     void sg504AnOperationNamedGraphThatTakesWhatTheCompanionsGraphTakes() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.remove("fx.DocActions");
-        sources.put("fx.Doc", sources.get("fx.Doc").replace("public final class Doc {", """
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.remove(FxTypes.DOC_ACTIONS);
+        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("public final class Doc {", """
                 public final class Doc {
                     @io.github.graphmaquina.annotation.GraphAction
                     public io.github.graphmaquina.api.ActionOutcome publish(
                             io.github.graphmaquina.api.TransitionContext<Doc, DocStatus, DocTransition> context) {
                         return io.github.graphmaquina.api.ActionOutcome.ok();
                     }"""));
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("DocActionsRefs.Publish.class", "DocRefs.Publish.class")
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
+                .replace("DocActionsRefs.Publish.class", "DocRefs.Publish.class")
                 .replace("publish(Doc doc);", "graph(Doc doc);"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -173,9 +177,9 @@ class StaticFactoryClashTest {
                 + "] graph(Doc) is the static graph(Doc) the generated DocsRuntime declares, which"
                 + " takes every class with instance members the machine binds: give the method another name"),
                 result.errors(), result.describe());
-        assertEquals(line(sources, "fx.Docs", "graph(Doc doc);"), at(result, DiagnosticCode.SG504.name()),
+        assertEquals(line(sources, FxTypes.DOCS, "graph(Doc doc);"), at(result, DiagnosticCode.SG504),
                 result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
     /**
@@ -184,31 +188,31 @@ class StaticFactoryClashTest {
      */
     @Test
     void sg504AGraphMethodTheFacadeInherits() {
-        Map<String, String> named = pages("");
-        named.put("fx.Named",
+        Map<TypeName, String> named = pages("");
+        named.put(FxTypes.NAMED,
                 "package fx;\npublic interface Named {\n    default String graph() { return \"named\"; }\n}\n");
-        named.put("fx.Pages", named.get("fx.Pages").replace("extends Machine<Page, PageStatus, PageTransition>",
+        named.put(FxTypes.PAGES, named.get(FxTypes.PAGES).replace("extends Machine<Page, PageStatus, PageTransition>",
                 "extends Machine<Page, PageStatus, PageTransition>, Named"));
         Compilation.Result inherited = Compilation.compileTyped(named);
         assertEquals(List.of("[" + DiagnosticCode.SG504
                 + "] Pages inherits graph() from fx.Named, but the generated PagesRuntime declares a"
                 + " static graph(), which takes no parameter for a machine without sub-machines and without instance"
                 + " dependencies: give that method another name"), inherited.errors(), inherited.describe());
-        assertEquals(line(named, "fx.Pages", "public interface Pages"), at(inherited, DiagnosticCode.SG504.name()),
+        assertEquals(line(named, FxTypes.PAGES, "public interface Pages"), at(inherited, DiagnosticCode.SG504),
                 inherited.describe());
-        assertFalse(inherited.hasGenerated("fx.PagesRuntime"), inherited.describe());
+        assertFalse(inherited.hasGenerated(FxTypes.PAGES_RUNTIME), inherited.describe());
 
-        Map<String, String> generic = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        generic.put("fx.Graphed", "package fx;\npublic interface Graphed<T> {\n"
+        Map<TypeName, String> generic = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        generic.put(GRAPHED, "package fx;\npublic interface Graphed<T> {\n"
                 + "    default String graph(T host) { return \"graphed\"; }\n}\n");
-        generic.put("fx.Docs", generic.get("fx.Docs").replace("extends Machine<Doc, DocStatus, DocTransition>",
+        generic.put(FxTypes.DOCS, generic.get(FxTypes.DOCS).replace("extends Machine<Doc, DocStatus, DocTransition>",
                 "extends Machine<Doc, DocStatus, DocTransition>, Graphed<DocActions>"));
         Compilation.Result erased = Compilation.compileTyped(generic);
-        assertEquals(1, erased.countError(DiagnosticCode.SG504.name()), erased.describe());
+        assertEquals(1, erased.countError(DiagnosticCode.SG504), erased.describe());
         assertTrue(erased.errors().get(0).contains("Docs inherits graph(DocActions) from fx.Graphed, but the generated"
                 + " DocsRuntime declares a static graph(DocActions), which takes every class with instance members the"
                 + " machine binds"), erased.describe());
-        assertFalse(erased.hasGenerated("fx.DocsRuntime"), erased.describe());
+        assertFalse(erased.hasGenerated(FxTypes.DOCS_RUNTIME), erased.describe());
     }
 
     /**
@@ -219,13 +223,13 @@ class StaticFactoryClashTest {
      */
     @Test
     void aGraphMethodThatOnlyOverloadsTheCompanionsIsAccepted() {
-        Map<String, String> sources = pages("""
+        Map<TypeName, String> sources = pages("""
                     default String graph(String name) { return name + graph(); }
                     private String graph() { return "private"; }
                 """);
-        sources.put("fx.Graphed", "package fx;\npublic interface Graphed<T> {\n"
+        sources.put(GRAPHED, "package fx;\npublic interface Graphed<T> {\n"
                 + "    default String graph(T host) { return \"graphed\"; }\n}\n");
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("extends Machine<Doc, DocStatus, DocTransition>",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("extends Machine<Doc, DocStatus, DocTransition>",
                 "extends Machine<Doc, DocStatus, DocTransition>, Graphed<String>")
                 .replace("Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);",
                         "Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n"
@@ -238,7 +242,7 @@ class StaticFactoryClashTest {
 
     @Test
     void sg510ABuilderMethodTheSetDeclares() {
-        Map<String, String> sources = pagesLibrary("", "    default String builder() { return \"library\"; }\n");
+        Map<TypeName, String> sources = pagesLibrary("", "    default String builder() { return \"library\"; }\n");
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -246,9 +250,9 @@ class StaticFactoryClashTest {
                 + "] builder() is the static builder() the generated LibraryRuntime declares, which"
                 + " takes no parameter for a set without asynchronous machines and without instance dependencies: give"
                 + " the method another name"), result.errors(), result.describe());
-        assertEquals(line(sources, "fx.Library", "default String builder()"), at(result, DiagnosticCode.SG510.name()),
+        assertEquals(line(sources, FxTypes.LIBRARY, "default String builder()"), at(result, DiagnosticCode.SG510),
                 result.describe());
-        assertFalse(result.hasGenerated("fx.LibraryRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
     }
 
     /**
@@ -257,7 +261,7 @@ class StaticFactoryClashTest {
      */
     @Test
     void sg510ABuilderMethodWithTheParametersOfTheCompanions() {
-        Map<String, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY,
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY.replace("Pages pages();",
                         "Pages pages();\n    default String builder(java.time.Duration timeout, DocActions actions) {"
                         + " return \"library\"; }"));
@@ -269,9 +273,9 @@ class StaticFactoryClashTest {
                 + " generated LibraryRuntime declares, which takes the timeout shared by the set's asynchronous"
                 + " machines, then every class with instance members its machines use: give the method another name"),
                 result.errors(), result.describe());
-        assertEquals(line(sources, "fx.Library", "default String builder("), at(result, DiagnosticCode.SG510.name()),
+        assertEquals(line(sources, FxTypes.LIBRARY, "default String builder("), at(result, DiagnosticCode.SG510),
                 result.describe());
-        assertFalse(result.hasGenerated("fx.LibraryRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
     }
 
     /**
@@ -281,8 +285,8 @@ class StaticFactoryClashTest {
      */
     @Test
     void sg510ABuilderMethodTheSetInherits() {
-        Map<String, String> sources = pagesLibrary(", Named", "");
-        sources.put("fx.Named",
+        Map<TypeName, String> sources = pagesLibrary(", Named", "");
+        sources.put(FxTypes.NAMED,
                 "package fx;\npublic interface Named {\n    default String builder() { return \"named\"; }\n}\n");
         Compilation.Result inherited = Compilation.compileTyped(sources);
         assertEquals(List.of("[" + DiagnosticCode.SG510
@@ -290,12 +294,12 @@ class StaticFactoryClashTest {
                 + " declares a static builder(), which takes no parameter for a set without asynchronous machines and"
                 + " without instance dependencies: give that method another name"), inherited.errors(),
                 inherited.describe());
-        assertEquals(line(sources, "fx.Library", "@StateGraphs"), at(inherited, DiagnosticCode.SG510.name()),
+        assertEquals(line(sources, FxTypes.LIBRARY, "@StateGraphs"), at(inherited, DiagnosticCode.SG510),
                 inherited.describe());
-        assertFalse(inherited.hasGenerated("fx.LibraryRuntime"), inherited.describe());
+        assertFalse(inherited.hasGenerated(FxTypes.LIBRARY_RUNTIME), inherited.describe());
 
-        sources.put("fx.Named", "package fx;\npublic interface Named {\n    Pages builder();\n}\n");
-        sources.put("fx.Library", sources.get("fx.Library").replace("    Pages pages();\n", ""));
+        sources.put(FxTypes.NAMED, "package fx;\npublic interface Named {\n    Pages builder();\n}\n");
+        sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY).replace("    Pages pages();\n", ""));
         Compilation.Result abstractOne = Compilation.compileTyped(sources);
         assertEquals(1, abstractOne.errors().size(), abstractOne.describe());
         assertTrue(abstractOne.errors().get(0).contains(

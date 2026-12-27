@@ -1,0 +1,61 @@
+package io.github.graphmaquina.processor;
+
+import io.github.graphmaquina.codegen.name.TypeName;
+
+/**
+ * The names of the types the fixtures of the package {@code fx} declare, or have generated, that several test files
+ * use, and of the one type outside it that they take as an input. Each name is written out, a generated one too: the
+ * tests pin what the generator and the processor call their types.
+ */
+final class FxTypes {
+
+    static final TypeName DOC = new TypeName("fx.Doc");
+    static final TypeName DOC_STATUS = new TypeName("fx.DocStatus");
+    static final TypeName DOC_TRANSITION = new TypeName("fx.DocTransition");
+    static final TypeName DOC_ACTIONS = new TypeName("fx.DocActions");
+    static final TypeName DOCS = new TypeName("fx.Docs");
+    static final TypeName DOCS_RUNTIME = new TypeName("fx.DocsRuntime");
+
+    static final TypeName PAGE = new TypeName("fx.Page");
+    static final TypeName PAGE_STATUS = new TypeName("fx.PageStatus");
+    static final TypeName PAGE_TRANSITION = new TypeName("fx.PageTransition");
+    static final TypeName PAGES = new TypeName("fx.Pages");
+    static final TypeName PAGES_RUNTIME = new TypeName("fx.PagesRuntime");
+
+    static final TypeName LIBRARY = new TypeName("fx.Library");
+    static final TypeName LIBRARY_RUNTIME = new TypeName("fx.LibraryRuntime");
+    static final TypeName SHELF = new TypeName("fx.Shelf");
+    static final TypeName DESK = new TypeName("fx.Desk");
+    static final TypeName BOTH = new TypeName("fx.Both");
+    static final TypeName BOTH_RUNTIME = new TypeName("fx.BothRuntime");
+
+    static final TypeName TICKETS = new TypeName("fx.Tickets");
+    static final TypeName TICKETS_RUNTIME = new TypeName("fx.TicketsRuntime");
+    static final TypeName REVIEWS = new TypeName("fx.Reviews");
+    static final TypeName REVIEW_TRANSITION = new TypeName("fx.ReviewTransition");
+    static final TypeName FLOW = new TypeName("fx.Flow");
+
+    static final TypeName PAYMENT = new TypeName("fx.Payment");
+    static final TypeName BOOKINGS = new TypeName("fx.Bookings");
+    static final TypeName BOOKINGS_RUNTIME = new TypeName("fx.BookingsRuntime");
+    static final TypeName ORDER = new TypeName("fx.Order");
+
+    static final TypeName BASE = new TypeName("fx.Base");
+    static final TypeName BASE_ACTIONS = new TypeName("fx.BaseActions");
+    static final TypeName BASE_HOOKS = new TypeName("fx.BaseHooks");
+    static final TypeName HOOKS = new TypeName("fx.Hooks");
+    static final TypeName HOST = new TypeName("fx.Host");
+    static final TypeName NAMED = new TypeName("fx.Named");
+    static final TypeName RECORDER = new TypeName("fx.Recorder");
+    static final TypeName NOTICE = new TypeName("fx.Notice");
+
+    static final TypeName OTHER_MARKER = new TypeName("fx.OtherMarker");
+    static final TypeName BROKEN = new TypeName("fx.Broken");
+    static final TypeName UNAVAILABLE = new TypeName("fx.Unavailable");
+    static final TypeName CONSUMER = new TypeName("fx.Consumer");
+    static final TypeName SCENARIO = new TypeName("fx.Scenario");
+
+    static final TypeName VERDICT = new TypeName("external.Verdict");
+
+    private FxTypes() { }
+}

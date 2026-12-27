@@ -3,8 +3,11 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.GenerationResult;
 import io.github.graphmaquina.codegen.StateGraphCodegen;
+import io.github.graphmaquina.codegen.name.BinaryName;
 import io.github.graphmaquina.codegen.name.CompilationId;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
+import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -68,11 +71,11 @@ final class Compilation {
             return errors;
         }
 
-        boolean hasError(String code) {
+        boolean hasError(DiagnosticCode code) {
             return countError(code) > 0;
         }
 
-        long countError(String code) {
+        long countError(DiagnosticCode code) {
             long count = 0;
             for (String error : errors()) {
                 if (error.contains("[" + code + "]")) {
@@ -83,7 +86,7 @@ final class Compilation {
         }
 
         /** Line of the first error carrying the code, or -1. */
-        long lineOf(String code) {
+        long lineOf(DiagnosticCode code) {
             for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics) {
                 if (diagnostic.getKind() == Diagnostic.Kind.ERROR
                         && diagnostic.getMessage(null).contains("[" + code + "]")) {
@@ -117,36 +120,41 @@ final class Compilation {
             return text.toString();
         }
 
-        boolean hasGenerated(String qualifiedName) {
-            return Files.exists(output.resolve(qualifiedName.replace('.', '/') + ".java"));
+        boolean hasGenerated(TypeName type) {
+            return Files.exists(sourceFile(output, type));
         }
 
-        String generated(String qualifiedName) {
+        String generated(TypeName type) {
             try {
-                return Files.readString(output.resolve(qualifiedName.replace('.', '/') + ".java"),
-                        StandardCharsets.UTF_8);
+                return Files.readString(sourceFile(output, type), StandardCharsets.UTF_8);
             } catch (IOException e) {
-                throw new IllegalStateException("no generated source for " + qualifiedName
+                throw new IllegalStateException("no generated source for " + type
                         + "; diagnostics:\n" + describe(), e);
             }
         }
 
         /**
-         * The source of the companion {@code qualifiedName} before its {@code structure()}, which repeats the
+         * The source of the companion {@code companion} before its {@code structure()}, which repeats the
          * declarations {@code graph(...)} makes: what a count of the declarations of the graph reads.
          */
-        String beforeStructure(String qualifiedName) {
-            String source = generated(qualifiedName);
+        String beforeStructure(TypeName companion) {
+            String source = generated(companion);
             int structure = source.indexOf(" structure() {");
             return structure < 0 ? source : source.substring(0, source.lastIndexOf("/**", structure));
         }
 
         /**
-         * Every class comes from the same loader, so reflection over two generated types sees one identity per type.
+         * The class of {@code type}, a top-level type. Every class comes from the same loader, so reflection over two
+         * generated types sees one identity per type.
          */
-        Class<?> load(String qualifiedName) {
+        Class<?> load(TypeName type) {
+            return load(new BinaryName(type.value()));
+        }
+
+        /** The class named {@code name}, which a nested type needs, from the same loader. */
+        Class<?> load(BinaryName name) {
             try {
-                return classes.loadClass(qualifiedName);
+                return classes.loadClass(name.value());
             } catch (ClassNotFoundException e) {
                 throw new IllegalStateException(e);
             }
@@ -157,9 +165,9 @@ final class Compilation {
 
     /**
      * Materializes {@code sources} under a fresh temporary project and runs the generator over them.
-     * {@code sources} maps qualified names to source text, one top-level type each.
+     * {@code sources} maps the name of each top-level type to its source text.
      */
-    static Prepared prepare(Map<String, String> sources) {
+    static Prepared prepare(Map<TypeName, String> sources) {
         return prepare(sources, List.of());
     }
 
@@ -168,7 +176,7 @@ final class Compilation {
      * generator, which reads the indexes their producers published, and javac, which compiles against their
      * classes: a dependency a build puts on one of the two only is a dependency of neither stage.
      */
-    static Prepared prepare(Map<String, String> sources, List<Path> extraClasspath) {
+    static Prepared prepare(Map<TypeName, String> sources, List<Path> extraClasspath) {
         return prepare(temporaryDirectory(), sources, extraClasspath);
     }
 
@@ -177,7 +185,7 @@ final class Compilation {
      * very same outputs a developer's build reuses. The originals are replaced wholesale, which is what editing
      * a source tree does; everything the two stages produced before is left for the lifecycle to retire.
      */
-    static Prepared prepare(Path project, Map<String, String> sources) {
+    static Prepared prepare(Path project, Map<TypeName, String> sources) {
         return prepare(project, sources, List.of());
     }
 
@@ -186,11 +194,11 @@ final class Compilation {
      * the generator reads and writes the sources in it, and javac is given it as {@code -encoding}, so it reads them
      * and its {@code Filer} writes what the processor generates in it too.
      */
-    static Prepared prepare(Map<String, String> sources, Charset encoding) {
+    static Prepared prepare(Map<TypeName, String> sources, Charset encoding) {
         return prepare(temporaryDirectory(), sources, List.of(), encoding);
     }
 
-    private static Prepared prepare(Path project, Map<String, String> sources, List<Path> extraClasspath) {
+    private static Prepared prepare(Path project, Map<TypeName, String> sources, List<Path> extraClasspath) {
         return prepare(project, sources, extraClasspath, GenerationRequest.DEFAULT_ENCODING);
     }
 
@@ -198,7 +206,7 @@ final class Compilation {
      * The same, for a compilation at {@code release}: the generator parses the sources at that release, so a fixture
      * may use its syntax. javac takes the release from the options a test compiles with.
      */
-    static Prepared prepare(Map<String, String> sources, int release) {
+    static Prepared prepare(Map<TypeName, String> sources, int release) {
         GenerationRequest request = materialize(temporaryDirectory(), sources, List.of(), release,
                 GenerationRequest.DEFAULT_ENCODING);
         try {
@@ -208,7 +216,7 @@ final class Compilation {
         }
     }
 
-    private static Prepared prepare(Path project, Map<String, String> sources, List<Path> extraClasspath,
+    private static Prepared prepare(Path project, Map<TypeName, String> sources, List<Path> extraClasspath,
             Charset encoding) {
         GenerationRequest request = materialize(project, sources, extraClasspath, GenerationRequest.DEFAULT_RELEASE,
                 encoding);
@@ -254,7 +262,7 @@ final class Compilation {
         List<Path> files = new ArrayList<>(javaFiles(request.sources().get(0)));
         files.addAll(javaFiles(request.sourcesOutput()));
         List<String> options = new ArrayList<>(standardOptions(request));
-        options.add("-Agraphmaquina.annotationManifest=" + prepared.generation().annotationManifest());
+        options.add(manifestOption(prepared));
         options.addAll(extra);
         return run(files, options, request);
     }
@@ -266,7 +274,7 @@ final class Compilation {
      * ones the compilation needs, without processing them. Completion does not run: the test observes what javac
      * and the processor did.
      */
-    static Result compileWithImplicitSources(Prepared prepared, List<String> explicit) {
+    static Result compileWithImplicitSources(Prepared prepared, List<TypeName> explicit) {
         return compileWithSourcePath(prepared, explicit, List.of("-implicit:class"));
     }
 
@@ -278,7 +286,7 @@ final class Compilation {
      * else warns that it compiled a file no processor saw, which {@code -Werror} turns into a failure. Completion
      * does not run.
      */
-    static Result compileWithSourcePath(Prepared prepared, List<String> listed) {
+    static Result compileWithSourcePath(Prepared prepared, List<TypeName> listed) {
         return compileWithSourcePath(prepared, listed, List.of());
     }
 
@@ -286,7 +294,7 @@ final class Compilation {
      * Prepares the outputs of {@code prepared}, then runs javac over {@code explicit} and the bootstrap, with the
      * source path and then {@code extra}.
      */
-    private static Result compileWithSourcePath(Prepared prepared, List<String> explicit, List<String> extra) {
+    private static Result compileWithSourcePath(Prepared prepared, List<TypeName> explicit, List<String> extra) {
         GenerationRequest request = prepared.request();
         try {
             CompilationOutputs.prepare(request);
@@ -295,24 +303,24 @@ final class Compilation {
         }
         Path originals = request.sources().get(0);
         List<Path> files = new ArrayList<>();
-        for (String name : explicit) {
-            files.add(originals.resolve(name.replace('.', File.separatorChar) + ".java"));
+        for (TypeName type : explicit) {
+            files.add(sourceFile(originals, type));
         }
         files.addAll(javaFiles(request.sourcesOutput()));
         List<String> options = new ArrayList<>(standardOptions(request));
-        options.add("-Agraphmaquina.annotationManifest=" + prepared.generation().annotationManifest());
+        options.add(manifestOption(prepared));
         options.addAll(List.of("-sourcepath", originals + File.pathSeparator + request.sourcesOutput()));
         options.addAll(extra);
         return run(files, options, request);
     }
 
     /** Prepares {@code sources} and compiles them, which is what a consumer build does. */
-    static Result compileTyped(Map<String, String> sources) {
+    static Result compileTyped(Map<TypeName, String> sources) {
         return compilePrepared(prepare(sources));
     }
 
     /** The same, over a classpath that also carries {@code extraClasspath}. */
-    static Result compileTyped(Map<String, String> sources, List<Path> extraClasspath) {
+    static Result compileTyped(Map<TypeName, String> sources, List<Path> extraClasspath) {
         return compilePrepared(prepare(sources, extraClasspath));
     }
 
@@ -320,7 +328,7 @@ final class Compilation {
      * Compiles {@code sources} with the processor but without any generated bootstrap and without a manifest
      * option, so a test can observe what the processor reports when it has no manifest at all.
      */
-    static Result compileRaw(Map<String, String> sources, List<String> extra) {
+    static Result compileRaw(Map<TypeName, String> sources, List<String> extra) {
         GenerationRequest request = materialize(temporaryDirectory(), sources, List.of(),
                 GenerationRequest.DEFAULT_RELEASE, GenerationRequest.DEFAULT_ENCODING);
         List<String> options = new ArrayList<>(standardOptions(request));
@@ -332,7 +340,7 @@ final class Compilation {
      * Writes {@code sources} under {@code project} in {@code encoding} and describes the compilation they belong
      * to, which reads them in that encoding at {@code release}.
      */
-    private static GenerationRequest materialize(Path project, Map<String, String> sources,
+    private static GenerationRequest materialize(Path project, Map<TypeName, String> sources,
             List<Path> extraClasspath, int release, Charset encoding) {
         try {
             Path originals = write(project.resolve("originals"), sources, encoding);
@@ -344,6 +352,14 @@ final class Compilation {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /**
+     * Where the source of {@code type}, a top-level type, stands below {@code root}. The path is written here and not
+     * asked of the library, whose own files the tests look for.
+     */
+    static Path sourceFile(Path root, TypeName type) {
+        return root.resolve(type.value().replace('.', File.separatorChar) + ".java");
     }
 
     /**
@@ -388,8 +404,13 @@ final class Compilation {
         List<Path> files = new ArrayList<>(javaFiles(request.sources().get(0)));
         files.addAll(javaFiles(request.sourcesOutput()));
         List<String> options = new ArrayList<>(standardOptions(request, List.of(request.classesOutput())));
-        options.add("-Agraphmaquina.annotationManifest=" + prepared.generation().annotationManifest());
+        options.add(manifestOption(prepared));
         return run(files, options, request);
+    }
+
+    /** The option that names the manifest the generator wrote for {@code prepared}. */
+    private static String manifestOption(Prepared prepared) {
+        return "-Agraphmaquina.annotationManifest=" + prepared.generation().annotationManifest();
     }
 
     /** javac compiles against the very classpath the request names, so both stages see one set of dependencies. */
@@ -440,11 +461,11 @@ final class Compilation {
      * Writes each source at the package path its qualified name implies, in {@code encoding}, and returns
      * {@code root}, which is emptied first: a source a test no longer declares must be gone, as it is after an edit.
      */
-    private static Path write(Path root, Map<String, String> sources, Charset encoding) throws IOException {
+    private static Path write(Path root, Map<TypeName, String> sources, Charset encoding) throws IOException {
         deleteRecursively(root);
         Files.createDirectories(root);
-        for (Map.Entry<String, String> source : sources.entrySet()) {
-            Path file = root.resolve(source.getKey().replace('.', File.separatorChar) + ".java");
+        for (Map.Entry<TypeName, String> source : sources.entrySet()) {
+            Path file = sourceFile(root, source.getKey());
             Files.createDirectories(file.getParent());
             Files.writeString(file, source.getValue(), encoding);
         }

@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Definition;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,7 +20,7 @@ class AnnotationsTest {
     void anElementTheAnnotationDoesNotHaveIsRefusedByName() {
         List<String> refusals = new ArrayList<>();
 
-        Compilation.Result result = Probe.process(Map.of("fx.Marked",
+        Compilation.Result result = Probe.process(Map.of(new TypeName("fx.Marked"),
                 "package fx;\n@SuppressWarnings(\"unused\")\npublic final class Marked { }\n"),
                 List.of((ProcessingEnvironment environment) -> {
                     AnnotationMirror annotation = environment.getElementUtils().getTypeElement("fx.Marked")

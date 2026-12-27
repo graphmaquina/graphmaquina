@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.output.CompilationOutputs;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
@@ -94,12 +95,12 @@ class NoJdkCompilerFallbackTest {
     @Test
     void theProcessorWorksWhenComSunSourceCannotBeLoaded() throws Exception {
         try (RefusingLoader loader = loader()) {
-            Map<String, String> forbidden = RecoveryFixtures.sources(FORBIDDEN_RULE);
+            Map<TypeName, String> forbidden = RecoveryFixtures.sources(FORBIDDEN_RULE);
             Compilation.Prepared prepared = Compilation.prepare(forbidden);
             DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
             assertFalse(run(prepared, loader, diagnostics), diagnostics.getDiagnostics().toString());
             String literal = "RuntimeException.class";
-            long start = forbidden.get("fx.Tickets").indexOf(literal);
+            long start = forbidden.get(FxTypes.TICKETS).indexOf(literal);
             List<Diagnostic<? extends JavaFileObject>> sg302 = diagnostics.getDiagnostics().stream()
                     .filter((Diagnostic<? extends JavaFileObject> candidate) ->
                             candidate.getKind() == Diagnostic.Kind.ERROR

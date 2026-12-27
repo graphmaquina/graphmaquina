@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -29,23 +30,23 @@ class StatePolicyArrayTest {
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
             """;
 
-    private static Map<String, String> sources(String policies) {
-        Map<String, String> sources = TypedFixtures.graph(DEFINITION + policies, MEMBERS);
-        sources.put("fx.DocStatus", """
+    private static Map<TypeName, String> sources(String policies) {
+        Map<TypeName, String> sources = TypedFixtures.graph(DEFINITION + policies, MEMBERS);
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, REVIEW, PUBLISHED, RETIRED }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH, RETIRE }
                 """);
-        sources.put("fx.Library", """
+        sources.put(FxTypes.LIBRARY, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
                 @StateGraphs public interface Library extends Machines { Docs docs(); }
                 """);
-        sources.put("fx.Consumer", """
+        sources.put(FxTypes.CONSUMER, """
                 package fx;
                 import java.util.List;
                 public final class Consumer {
@@ -70,7 +71,7 @@ class StatePolicyArrayTest {
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of("a doc in work moves forward", "a doc in work moves forward", "a publication is retired"),
-                result.load("fx.Consumer").getMethod("run").invoke(null));
+                result.load(FxTypes.CONSUMER).getMethod("run").invoke(null));
     }
 
     @Test
@@ -92,7 +93,7 @@ class StatePolicyArrayTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG102.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertTrue(result.errors().stream().anyMatch(
                 (String error) -> error.contains("the state DRAFT declares two policies")), result.describe());
     }
@@ -105,7 +106,7 @@ class StatePolicyArrayTest {
                 """));
 
         assertFalse(result.success(), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG102.name()), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertTrue(result.errors().stream().anyMatch(
                 (String error) -> error.contains("the state REVIEW declares two policies")), result.describe());
     }

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.File;
 import java.io.IOException;
 import java.io.StringWriter;
@@ -34,7 +35,7 @@ class GeneratedJavadocTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "-Xdoclint:all"})
     void aMachineItsPairAndItsSetDocumentEveryMemberTheyDeclare(String doclint) {
-        Map<String, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY, Fixtures.LIBRARY);
 
         assertEquals("", javadoc(sources, doclint));
@@ -49,7 +50,7 @@ class GeneratedJavadocTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "-Xdoclint:all"})
     void aMachineWithChecksDocumentsTheMethodsThatImplementThem(String doclint) {
-        Map<String, String> sources = TypedCheckGenerationTest.withCheck("publish(Doc doc, external.Verdict value)",
+        Map<TypeName, String> sources = TypedCheckGenerationTest.withCheck("publish(Doc doc, external.Verdict value)",
                 "canPublish(Doc doc, external.Verdict value)");
 
         assertEquals("", javadoc(sources, doclint));
@@ -58,7 +59,7 @@ class GeneratedJavadocTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "-Xdoclint:all"})
     void aMachineWithChoicesDocumentsTheMethodsThatImplementThem(String doclint) {
-        Map<String, String> sources = TypedChoiceGenerationTest.choosing(
+        Map<TypeName, String> sources = TypedChoiceGenerationTest.choosing(
                 TypedChoiceGenerationTest.choice("{REJECT, APPROVE}", "Outcome<Doc, DocStatus, DocTransition>",
                         "review(Doc doc, external.Verdict verdict)")
                 + TypedChoiceGenerationTest.choice("{REJECT, APPROVE}",
@@ -71,7 +72,7 @@ class GeneratedJavadocTest {
      * Compiles {@code sources} as a consumer build does, then runs {@code javadoc} over the generated sources alone
      * with {@code doclint}, when not empty, and answers every warning and error it reports, one per line.
      */
-    private static String javadoc(Map<String, String> sources, String doclint) {
+    private static String javadoc(Map<TypeName, String> sources, String doclint) {
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Compilation.Result compiled = Compilation.compilePrepared(prepared);
         assertTrue(compiled.success(), compiled.describe());

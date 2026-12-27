@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,9 @@ import org.junit.jupiter.api.Test;
  * refused as {@code SG603} at the facade.
  */
 class CompanionNamesTest {
+
+    private static final TypeName HOST_NAMED_DOC = new TypeName("hooks.Doc");
+    private static final TypeName HOST_NAMED_DOCS_RUNTIME = new TypeName("other.DocsRuntime");
 
     /** Publishes one document and answers what its host saw. */
     private static final String CONSUMER = """
@@ -37,7 +41,7 @@ class CompanionNamesTest {
 
     @Test
     void sg603AnInputOnlyTheCheckOfAGateTakes() {
-        Map<String, String> sources = TypedFixtures.graph("""
+        Map<TypeName, String> sources = TypedFixtures.graph("""
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
                 @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
@@ -63,8 +67,8 @@ class CompanionNamesTest {
     /** The parameter of {@code graph(...)} that takes the host is named {@code doc}, so its lambdas name another. */
     @Test
     void aHostNamedLikeTheEntityRuns() throws ReflectiveOperationException {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("hooks.Doc", """
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(HOST_NAMED_DOC, """
                 package hooks;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public final class Doc {
@@ -73,17 +77,18 @@ class CompanionNamesTest {
                     public String seen() { return seen; }
                 }
                 """);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("action = DocActionsRefs.Publish.class)",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
                 "action = DocActionsRefs.Publish.class, afterCommit = hooks.DocRefs.Notified.class)"));
-        sources.put("fx.Consumer", CONSUMER.formatted("hooks.Doc", "hooks.Doc", "new DocActions(), host"));
+        sources.put(FxTypes.CONSUMER, CONSUMER.formatted(HOST_NAMED_DOC, HOST_NAMED_DOC,
+                "new DocActions(), host"));
 
         assertEquals("doc PUBLISHED", run(sources));
     }
 
     @Test
     void aStaticHostNamedLikeTheCompanionRuns() throws ReflectiveOperationException {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("other.DocsRuntime", """
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(HOST_NAMED_DOCS_RUNTIME, """
                 package other;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -98,9 +103,10 @@ class CompanionNamesTest {
                     public String seen() { return seen; }
                 }
                 """);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("DocActionsRefs.Publish.class",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("DocActionsRefs.Publish.class",
                 "other.DocsRuntimeRefs.Publish.class"));
-        sources.put("fx.Consumer", CONSUMER.formatted("other.DocsRuntime", "other.DocsRuntime", ""));
+        sources.put(FxTypes.CONSUMER, CONSUMER.formatted(HOST_NAMED_DOCS_RUNTIME,
+                HOST_NAMED_DOCS_RUNTIME, ""));
 
         assertEquals("doc", run(sources));
     }
@@ -108,13 +114,14 @@ class CompanionNamesTest {
     /** The simple name is ambiguous in the companion, which inherits both types, so it never writes it. */
     @Test
     void anEnumWhoseNameTheFacadeInheritsTwiceIsWrittenQualified() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.remove("fx.DocStatus");
-        sources.put("fx.Stages", "package fx;\npublic interface Stages { enum DocStatus { DRAFT, PUBLISHED } }\n");
-        sources.put("fx.Legacy", "package fx;\npublic interface Legacy { enum DocStatus { OLD } }\n");
-        sources.put("fx.Doc", sources.get("fx.Doc").replace("DocStatus", "Stages.DocStatus"));
-        sources.put("fx.DocActions", sources.get("fx.DocActions").replace("DocStatus", "Stages.DocStatus"));
-        sources.put("fx.Docs", sources.get("fx.Docs")
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.remove(FxTypes.DOC_STATUS);
+        sources.put(new TypeName("fx.Stages"),
+                "package fx;\npublic interface Stages { enum DocStatus { DRAFT, PUBLISHED } }\n");
+        sources.put(new TypeName("fx.Legacy"), "package fx;\npublic interface Legacy { enum DocStatus { OLD } }\n");
+        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("DocStatus", "Stages.DocStatus"));
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace("DocStatus", "Stages.DocStatus"));
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("import static fx.DocStatus.*;", "import static fx.Stages.DocStatus.*;")
                 .replace("Doc, DocStatus, DocTransition>", "Doc, Stages.DocStatus, DocTransition>")
                 .replace("DocTransition> {", "DocTransition>, Stages, Legacy {"));
@@ -125,10 +132,10 @@ class CompanionNamesTest {
     }
 
     /** Refuses {@code sources}, whose facade takes an {@code external.Verdict} beside a type {@code fx.external}. */
-    private static void assertHidden(Map<String, String> sources) {
-        sources.put("external.Verdict", "package external;\npublic record Verdict(boolean accepted) { }\n");
-        sources.put("fx.external", "package fx;\npublic final class external { }\n");
-        sources.put("fx.Docs", sources.get("fx.Docs").replaceFirst("import static",
+    private static void assertHidden(Map<TypeName, String> sources) {
+        sources.put(FxTypes.VERDICT, "package external;\npublic record Verdict(boolean accepted) { }\n");
+        sources.put(new TypeName("fx.external"), "package fx;\npublic final class external { }\n");
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replaceFirst("import static",
                 "import external.Verdict;\nimport static"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -136,9 +143,9 @@ class CompanionNamesTest {
         assertEquals(List.of(HIDDEN.formatted("Verdict")), result.errors(), result.describe());
     }
 
-    private static Object run(Map<String, String> sources) throws ReflectiveOperationException {
+    private static Object run(Map<TypeName, String> sources) throws ReflectiveOperationException {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        return result.load("fx.Consumer").getMethod("run").invoke(null);
+        return result.load(FxTypes.CONSUMER).getMethod("run").invoke(null);
     }
 }

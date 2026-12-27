@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -75,9 +76,9 @@ class WatchOwnerLookupTest {
     /** The scenario passes one host, which compiles only when the builder takes exactly that one. */
     @Test
     void oneInstanceHostServesTheLookupAndACondition() throws Exception {
-        Map<String, String> sources = sources("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,",
+        Map<TypeName, String> sources = sources("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,",
                 "new OrderLookups()");
-        sources.put("shop.Orders", replaced(sources.get("shop.Orders"), "allIn = ItemStatus.PACKED",
+        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS), "allIn = ItemStatus.PACKED",
                 "condition = OrderLookupsRefs.Packed.class"));
         Compilation.Result result = compile(sources);
 
@@ -92,11 +93,11 @@ class WatchOwnerLookupTest {
      */
     @Test
     void theLookupHostComesWithItsWatchBeforeTheHostsOfOperations() throws Exception {
-        Map<String, String> sources = sources("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,",
+        Map<TypeName, String> sources = sources("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,",
                 "new OrderConditions(), new OrderLookups(), new OrderActions()");
-        String orders = replaced(sources.get("shop.Orders"), "allIn = ItemStatus.PACKED",
+        String orders = replaced(sources.get(ShopTypes.ORDERS), "allIn = ItemStatus.PACKED",
                 "condition = OrderConditionsRefs.Ready.class");
-        sources.put("shop.Orders", replaced(orders, "@OrdersGraph.Transition(id = PAY, from = NEW, to = PAID)",
+        sources.put(ShopTypes.ORDERS, replaced(orders, "@OrdersGraph.Transition(id = PAY, from = NEW, to = PAID)",
                 "@OrdersGraph.Transition(id = PAY, from = NEW, to = PAID, action = OrderActionsRefs.Charge.class)"));
         Compilation.Result result = compile(sources);
 
@@ -112,11 +113,11 @@ class WatchOwnerLookupTest {
      */
     @Test
     void theHostsOfTwoWatchesComeWatchByWatch() throws Exception {
-        Map<String, String> sources = sources("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,",
+        Map<TypeName, String> sources = sources("ownerLookup = OrderLookupsRefs.HeldOrderOf.class,",
                 "new OrderConditions(), new OrderLookups(), new UnpaidOrderConditions(), new UnpaidOrderLookups()");
-        String orders = replaced(sources.get("shop.Orders"), "allIn = ItemStatus.PACKED",
+        String orders = replaced(sources.get(ShopTypes.ORDERS), "allIn = ItemStatus.PACKED",
                 "condition = OrderConditionsRefs.Ready.class");
-        sources.put("shop.Orders", replaced(orders, "public interface Orders", """
+        sources.put(ShopTypes.ORDERS, replaced(orders, "public interface Orders", """
                 @OrdersItems.Watch(state = NEW, peers = OrderRefs.Items.class,
                     ownerLookup = UnpaidOrderLookupsRefs.UnpaidOrderOf.class,
                     rules = @OrdersItems.When(condition = UnpaidOrderConditionsRefs.Packed.class, transition = PAY))
@@ -142,17 +143,17 @@ class WatchOwnerLookupTest {
     }
 
     private static void assertCompanion(Compilation.Result result, String expected) {
-        String companion = result.generated("shop.OrdersRuntime");
+        String companion = result.generated(ShopTypes.ORDERS_RUNTIME);
         assertTrue(companion.contains(expected), companion);
     }
 
     /** What the scenario of {@code result} reports. */
     private static Object run(Compilation.Result result) throws Exception {
-        return result.load("shop.Scenario").getMethod("run").invoke(null);
+        return result.load(ShopTypes.SCENARIO).getMethod("run").invoke(null);
     }
 
     /** Compiles {@code sources}, which must succeed. */
-    private static Compilation.Result compile(Map<String, String> sources) {
+    private static Compilation.Result compile(Map<TypeName, String> sources) {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
         return result;
@@ -162,10 +163,10 @@ class WatchOwnerLookupTest {
      * The fixture, whose watch declares {@code owner} in place of its owner line and whose scenario hands the builder
      * {@code hosts}.
      */
-    private static Map<String, String> sources(String owner, String hosts) {
-        Map<String, String> sources = FixtureSources.resource(RESOURCES);
-        sources.put("shop.Orders", replaced(sources.get("shop.Orders"), OWNER, owner));
-        sources.put("shop.Scenario", replaced(sources.get("shop.Scenario"), HOSTS, hosts));
+    private static Map<TypeName, String> sources(String owner, String hosts) {
+        Map<TypeName, String> sources = FixtureSources.resource(RESOURCES);
+        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS), OWNER, owner));
+        sources.put(ShopTypes.SCENARIO, replaced(sources.get(ShopTypes.SCENARIO), HOSTS, hosts));
         return sources;
     }
 

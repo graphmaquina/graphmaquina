@@ -57,31 +57,31 @@ final class ManifestEdits {
                 new GenerationModel(graphs, symbols), annotationTypes);
     }
 
-    /** Rewrites what the local index says of the symbol {@code qualifiedName}. */
-    static void symbol(Compilation.Prepared prepared, String qualifiedName, UnaryOperator<SymbolDescriptor> edit) {
+    /** Rewrites what the local index says of the symbol {@code name}. */
+    static void symbol(Compilation.Prepared prepared, TypeName name, UnaryOperator<SymbolDescriptor> edit) {
         local(prepared, (ExportIndex index) -> index(index, index.model().graphs(),
                 index.model().symbols().stream().map((SymbolDescriptor symbol) ->
-                symbol.qualifiedName().equals(new TypeName(qualifiedName)) ? edit.apply(symbol) : symbol).toList(),
+                symbol.qualifiedName().equals(name) ? edit.apply(symbol) : symbol).toList(),
                 index.annotationTypes()));
     }
 
-    /** Rewrites the original source of {@code qualifiedName}, which the generator has already read. */
-    static void original(Compilation.Prepared prepared, String qualifiedName, UnaryOperator<String> edit) {
-        rewrite(prepared.request().sources().get(0), qualifiedName, edit);
+    /** Rewrites the original source of {@code type}, which the generator has already read. */
+    static void original(Compilation.Prepared prepared, TypeName type, UnaryOperator<String> edit) {
+        rewrite(prepared.request().sources().get(0), type, edit);
     }
 
-    /** Rewrites the source of {@code qualifiedName} that the generator wrote. */
-    static void generated(Compilation.Prepared prepared, String qualifiedName, UnaryOperator<String> edit) {
-        rewrite(prepared.request().sourcesOutput(), qualifiedName, edit);
+    /** Rewrites the source of {@code type} that the generator wrote. */
+    static void generated(Compilation.Prepared prepared, TypeName type, UnaryOperator<String> edit) {
+        rewrite(prepared.request().sourcesOutput(), type, edit);
     }
 
-    private static void rewrite(Path root, String qualifiedName, UnaryOperator<String> edit) {
-        Path file = root.resolve(qualifiedName.replace('.', '/') + ".java");
+    private static void rewrite(Path root, TypeName type, UnaryOperator<String> edit) {
+        Path file = Compilation.sourceFile(root, type);
         try {
             String before = Files.readString(file, StandardCharsets.UTF_8);
             String after = edit.apply(before);
             if (after.equals(before)) {
-                throw new IllegalArgumentException("the edit leaves " + qualifiedName + " as it was");
+                throw new IllegalArgumentException("the edit leaves " + type + " as it was");
             }
             Files.writeString(file, after, StandardCharsets.UTF_8);
         } catch (IOException failure) {
