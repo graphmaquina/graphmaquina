@@ -61,6 +61,9 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class CompilationOutputsTest {
 
+    /** What another annotation processor writes for {@link UnitFiles#OTHER}. */
+    private static final String OTHER_TEXT = "package fx;\npublic final class Other_ { }\n";
+
     @TempDir
     Path project;
 
@@ -104,14 +107,14 @@ class CompilationOutputsTest {
     void refusesInventoriesOfAnotherSchemaBeforeChangingAnyOutput(Inventory refused) throws IOException {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         Path inventory = refused.file.in(workDirectory);
-        ManifestCodec.writeOwned(inventory, new OwnedOutputs(99, List.of(new RelativePath("fx/Old.java")),
-                List.of(new RelativePath("fx/Old.class")), List.of(OutputFile.PUBLISHED_INDEX.path()), List.of()));
+        ManifestCodec.writeOwned(inventory, new OwnedOutputs(99, List.of(UnitFiles.OLD_SOURCE),
+                List.of(UnitFiles.OLD_CLASS), List.of(OutputFile.PUBLISHED_INDEX.path()), List.of()));
         Map<Path, byte[]> original = new LinkedHashMap<>();
         original.put(inventory, Files.readAllBytes(inventory));
         original.put(OutputFile.ANNOTATION_MANIFEST.in(workDirectory),
                 Files.readAllBytes(OutputFile.ANNOTATION_MANIFEST.in(workDirectory)));
-        for (Path file : List.of(processorSourcesOutput.resolve("fx/Old.java"),
-                classesOutput.resolve("fx/Old.class"), UnitFiles.MANUAL_CLASS.under(classesOutput),
+        for (Path file : List.of(UnitFiles.OLD_SOURCE.under(processorSourcesOutput),
+                UnitFiles.OLD_CLASS.under(classesOutput), UnitFiles.MANUAL_CLASS.under(classesOutput),
                 OutputFile.PUBLISHED_INDEX.in(classesOutput), OutputFile.PENDING_INDEX.in(classesOutput))) {
             byte[] bytes = ("unchanged " + file.getFileName()).getBytes(StandardCharsets.UTF_8);
             write(file, bytes);
@@ -254,7 +257,7 @@ class CompilationOutputsTest {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
                 new OwnedOutputs(2, List.of(), List.of(new RelativePath("")), List.of(), List.of()));
-        Path kept = write(classesOutput.resolve("fx/Kept.class"), new byte[] {1});
+        Path kept = write(UnitFiles.MANUAL_CLASS.under(classesOutput), new byte[] {1});
 
         CodegenException failure =
                 assertThrows(CodegenException.class, () -> CompilationOutputs.prepare(request()));
@@ -267,7 +270,7 @@ class CompilationOutputsTest {
     @Test
     void refusesInventoryPathsThatNormalizeToTheOutputRoot() throws IOException {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
-        Path kept = write(classesOutput.resolve("fx/Kept.class"), new byte[] {1});
+        Path kept = write(UnitFiles.MANUAL_CLASS.under(classesOutput), new byte[] {1});
         for (String entry : List.of(".", "fx/..")) {
             ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
                     new OwnedOutputs(2, List.of(), List.of(new RelativePath(entry)), List.of(), List.of()));
@@ -301,19 +304,21 @@ class CompilationOutputsTest {
     /** A list of paths, of an inventory or, the last one, of the manifest, by what a refusal calls its files. */
     @RequiredArgsConstructor
     private enum PathList {
-        SOURCES("source file"), BINARIES("class file"), EXCLUDED_BINARIES("class file"), OWNED_SOURCES("Java source");
+        SOURCES("source file"), BINARIES("class file"), EXCLUDED_BINARIES(BINARIES.kindText),
+        OWNED_SOURCES("Java source");
 
         private final String kindText;
     }
 
     /** A file, one of its lists, and an entry there that is not the kind of file the list holds. */
     static Stream<Arguments> misplacedEntries() {
+        String withoutExtension = "x";
         return Stream.of(
                 Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.BINARIES, "fx"),
                 Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.EXCLUDED_BINARIES, "a"),
-                Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.SOURCES, "x"),
+                Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.SOURCES, withoutExtension),
                 Arguments.of(OutputFile.PENDING_OWNED_OUTPUTS, PathList.BINARIES, "fx/.class"),
-                Arguments.of(OutputFile.ANNOTATION_MANIFEST, PathList.OWNED_SOURCES, "x"));
+                Arguments.of(OutputFile.ANNOTATION_MANIFEST, PathList.OWNED_SOURCES, withoutExtension));
     }
 
     /**
@@ -359,8 +364,9 @@ class CompilationOutputsTest {
     void refusesAnInventoryPathThatASymbolicLinkTakesOutOfItsRoot(String entry) throws IOException {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         Path outside = Files.createDirectories(Folder.DEEP_OUTSIDE.in(project));
-        Path throughLink = write(outside.resolve("x.class"), new byte[] {1});
-        Path upFromLink = write(outside.getParent().resolve("x.class"), new byte[] {2});
+        Path classFile = Path.of("x.class");
+        Path throughLink = write(outside.resolve(classFile), new byte[] {1});
+        Path upFromLink = write(outside.getParent().resolve(classFile), new byte[] {2});
         SymbolicLinks.create(classesOutput.resolve(SymbolicLinks.LINK), outside);
         ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
                 new OwnedOutputs(2, List.of(), List.of(new RelativePath(entry)), List.of(), List.of()));
@@ -386,7 +392,7 @@ class CompilationOutputsTest {
         CompilationOutputs.prepare(request());
         Path linkedSources = Files.createDirectories(project.resolve("outside/sources"));
         Path source = write(linkedSources.resolve("Old_.java"), new byte[] {1});
-        SymbolicLinks.create(processorSourcesOutput.resolve("fx"), linkedSources);
+        SymbolicLinks.create(processorSourcesOutput.resolve(Fx.DIRECTORY), linkedSources);
         Path linkedMeta = Files.createDirectories(project.resolve("outside/meta/graphmaquina"));
         Path index = write(linkedMeta.resolve(OutputFile.PUBLISHED_INDEX.in(linkedMeta).getFileName()), new byte[] {2});
         SymbolicLinks.create(Folder.METADATA.in(classesOutput).getParent(), linkedMeta.getParent());
@@ -853,7 +859,7 @@ class CompilationOutputsTest {
         ManifestCodec.writeProcessorInventory(OutputFile.PROCESSOR_INVENTORY.in(workDirectory),
                 List.of(Fx.DOCS_COMPANION, UnitFiles.OTHER));
         Path other = write(UnitFiles.OTHER_SOURCE.under(processorSourcesOutput),
-                "package fx;\npublic final class Other_ { }\n".getBytes(StandardCharsets.UTF_8));
+                OTHER_TEXT.getBytes(StandardCharsets.UTF_8));
 
         CompilationOutputs.prepare(request());
 
@@ -912,10 +918,7 @@ class CompilationOutputsTest {
                             public static final class Builder { }
                         }
                         """,
-                UnitFiles.OTHER, """
-                        package fx;
-                        public final class Other_ { }
-                        """));
+                UnitFiles.OTHER, OTHER_TEXT));
         SourceFiles.Compilation compilation = SourceFiles.compileStrict(files, classesOutput);
         assertTrue(compilation.success(), () -> String.valueOf(compilation.messages()));
     }

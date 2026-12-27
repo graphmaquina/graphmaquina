@@ -14,6 +14,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class UnitFiles {
 
+    /** What the simple name of every {@link #CARRIER} starts with, before the digest of its compilation. */
+    static final String CARRIER_PREFIX = "GraphCompilation";
     /** The unit in which the generator says what compilation its sources belong to. */
     static final TypeName CARRIER =
             new TypeName("io.github.graphmaquina.generated.bootstrap.GraphCompilation0123456789abcdef");
@@ -62,6 +64,8 @@ final class UnitFiles {
     /** The texts of files that the generator did not write. */
     static final String NOT_GENERATED = "// not generated\n";
     static final String BY_HAND = "// written by hand\n";
+    /** What declares {@link #DOCS_GRAPH_IN_ANOTHER_CASE}, in a source of the application. */
+    static final String DOCS_GRAPH_IN_ANOTHER_CASE_TEXT = "package fx;\nfinal class Docsgraph {}\n";
 
     /** A second link to a file that the test reads after the generator replaced the file. */
     static final Path SNAPSHOT = Path.of("snapshot.json");

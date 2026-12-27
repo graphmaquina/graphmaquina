@@ -35,7 +35,6 @@ import io.github.graphmaquina.codegen.source.SourceFiles;
 import io.github.graphmaquina.codegen.source.SymbolicLinks;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -63,6 +62,8 @@ class GenerationOutputTest {
     /** Why a test that looks a file up in another case than its own does not run on every volume. */
     private static final String FINDS_ANOTHER_CASE =
             "only a case-insensitive volume finds a file under another case";
+    /** Why a test that gives two files names that differ only in case does not run on every volume. */
+    private static final String TELLS_CASES_APART = "only a case-sensitive volume tells both names apart";
 
     @TempDir
     Path directory;
@@ -185,8 +186,10 @@ class GenerationOutputTest {
         GenerationResult initial = StateGraphCodegen.generate(request());
         CompileManifest current = ManifestCodec.readCompile(initial.annotationManifest());
         RelativePath carrier = current.ownedSources().stream()
-                .filter((RelativePath path) -> path.value().contains("GraphCompilation")).findFirst().orElseThrow();
-        TypeName oldCarrier = new TypeName(carrier.type().value().replace("GraphCompilation", "GraphCompilation_"));
+                .filter((RelativePath path) -> path.value().contains(UnitFiles.CARRIER_PREFIX))
+                .findFirst().orElseThrow();
+        TypeName oldCarrier = new TypeName(carrier.type().value()
+                .replace(UnitFiles.CARRIER_PREFIX, UnitFiles.CARRIER_PREFIX + "_"));
         for (Path generated : initial.generatedSources()) {
             Files.delete(generated);
         }
@@ -283,7 +286,7 @@ class GenerationOutputTest {
         GenerationResult first = StateGraphCodegen.generate(request());
         byte[] manifest = Files.readAllBytes(first.annotationManifest());
         Path obstacle = Files.createDirectories(
-                first.annotationManifest().resolveSibling("annotation-manifest.pending.json.tmp"));
+                OutputFile.UNFINISHED_ANNOTATION_MANIFEST.in(first.annotationManifest().getParent()));
         Files.delete(original(Fx.DOC_ACTIONS));
 
         IOException failure = assertThrows(IOException.class, () -> StateGraphCodegen.generate(request()));
@@ -339,7 +342,7 @@ class GenerationOutputTest {
     void reportsATemporaryManifestItCannotRemoveWithTheFailureThatLeftIt() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         Path work = Files.createDirectories(request().workDirectory());
-        Path temporary = Files.writeString(work.resolve("annotation-manifest.pending.json.tmp"), "");
+        Path temporary = Files.writeString(OutputFile.UNFINISHED_ANNOTATION_MANIFEST.in(work), "");
         assumeTrue(work.toFile().setWritable(false) && !Files.isWritable(work), "nothing keeps this account out");
         try {
             IOException failure = assertThrows(IOException.class, () -> StateGraphCodegen.generate(request()));
@@ -738,10 +741,8 @@ class GenerationOutputTest {
     void refusesAListedSourceNamedLikeAGeneratedSourceInAnotherCaseOnACaseInsensitiveVolume() throws IOException {
         assumeTrue(caseInsensitive(directory), FINDS_ANOTHER_CASE);
         List<Path> listed = new ArrayList<>(SourceFiles.write(sources(), ORIGINALS));
-        Path original = SourceFiles.write(sources(), Map.of(UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE, """
-            package fx;
-            final class Docsgraph {}
-            """)).get(0);
+        Path original = SourceFiles.write(sources(), Map.of(
+                UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE, UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE_TEXT)).get(0);
         listed.add(original);
 
         CodegenException failure =
@@ -783,12 +784,11 @@ class GenerationOutputTest {
      */
     @Test
     void acceptsNamesThatDifferFromGeneratedOnesOnlyInCaseOnACaseSensitiveVolume() throws IOException {
-        assumeFalse(caseInsensitive(directory), "only a case-sensitive volume tells both names apart");
+        assumeFalse(caseInsensitive(directory), TELLS_CASES_APART);
         List<Path> listed = new ArrayList<>(SourceFiles.write(sources(), ORIGINALS));
-        listed.addAll(SourceFiles.write(sources(), Map.of(UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE, """
-            package fx;
-            final class Docsgraph {}
-            """, Fx.HELPERS, """
+        listed.addAll(SourceFiles.write(sources(), Map.of(
+            UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE, UnitFiles.DOCS_GRAPH_IN_ANOTHER_CASE_TEXT,
+            Fx.HELPERS, """
             package fx;
             public class Helpers {}
             final class Docrefs {}
@@ -853,7 +853,7 @@ class GenerationOutputTest {
      */
     @Test
     void acceptsGeneratedNamesThatDifferOnlyInCaseOnACaseSensitiveVolume() throws IOException {
-        assumeFalse(caseInsensitive(directory), "only a case-sensitive volume tells both names apart");
+        assumeFalse(caseInsensitive(directory), TELLS_CASES_APART);
         SourceFiles.write(sources(), ORIGINALS);
         SourceFiles.write(sources(), CASE_TWINS_OF_TYPES);
         SourceFiles.write(sources(), CASE_TWINS_OF_SYMBOLS);
@@ -934,7 +934,7 @@ class GenerationOutputTest {
         SourceFiles.write(sources(), ORIGINALS);
         GenerationRequest request = withClasspathEntry(request().classesOutput());
         ProducerJars.published(request.classesOutput(), OutputFile.PUBLISHED_INDEX, new ExportIndex(2,
-                writtenByThisVersion ? ToolVersion.current() : new ToolVersion("0.0.1-OTHER"), request.compilationId(),
+                writtenByThisVersion ? ToolVersion.current() : Fx.OTHER_TOOL, request.compilationId(),
                 new GenerationModel(List.of(), List.of()), List.of(Fx.DEFINITION)));
 
         GenerationResult result = StateGraphCodegen.generate(request);
@@ -1088,14 +1088,7 @@ class GenerationOutputTest {
 
     /** Every published file with its text, and the manifest, so two runs can be compared as a whole. */
     private Map<RelativePath, String> contents() throws IOException {
-        Map<RelativePath, String> contents = new TreeMap<>();
-        for (RelativePath name : published()) {
-            try {
-                contents.put(name, Files.readString(name.under(output()), StandardCharsets.UTF_8));
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
-        }
+        Map<RelativePath, String> contents = texts();
         contents.put(OutputFile.ANNOTATION_MANIFEST.path(), Files.readString(manifestFile(), StandardCharsets.UTF_8));
         return contents;
     }
