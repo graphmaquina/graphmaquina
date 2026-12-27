@@ -30,8 +30,8 @@ class LineDiffTest {
         StringBuilder expected = new StringBuilder();
         StringBuilder actual = new StringBuilder();
         for (int line = 1; line <= 50; line++) {
-            expected.append("l").append(line).append('\n');
-            actual.append(line == 25 ? "changed" : "l" + line).append('\n');
+            expected.append(text(line)).append('\n');
+            actual.append(line == 25 ? "changed" : text(line)).append('\n');
         }
         assertEquals("""
                 @@ -22,7 +22,7 @@
@@ -89,8 +89,8 @@ class LineDiffTest {
         StringBuilder expected = new StringBuilder();
         StringBuilder actual = new StringBuilder();
         for (int line = 1; line <= 20; line++) {
-            expected.append("l").append(line).append('\n');
-            actual.append(line == 2 || line == 18 ? "x" + line : "l" + line).append('\n');
+            expected.append(text(line)).append('\n');
+            actual.append(line == 2 || line == 18 ? "x" + line : text(line)).append('\n');
         }
         assertEquals("""
                 @@ -1,5 +1,5 @@
@@ -217,6 +217,11 @@ class LineDiffTest {
         assertFalse(lines.subList(1, 200).stream().anyMatch(line -> line.startsWith(" ")),
                 "the aligned path would have kept the odd lines as context");
         assertTrue(lines.subList(1, 200).stream().allMatch(line -> line.startsWith("-")), diff);
+    }
+
+    /** The line {@code number} of a text, without its end. */
+    private static String text(int number) {
+        return "l" + number;
     }
 
     // --- arguments ----------------------------------------------------------------------------------

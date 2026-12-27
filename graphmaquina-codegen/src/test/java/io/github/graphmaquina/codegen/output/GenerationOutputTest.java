@@ -127,8 +127,8 @@ class GenerationOutputTest {
         assertEquals(manifestFile().toAbsolutePath(),
                 result.annotationManifest());
         assertEquals(List.of("fx/DocActionsRefs.java", "fx/DocRefs.java", "fx/DocsGraph.java"),
-                result.generatedSources().stream().map(file -> output().relativize(file).toString())
-                        .filter(name -> name.startsWith("fx")).sorted().toList());
+                result.generatedSources().stream().map(file -> output().relativize(file))
+                        .filter(file -> file.startsWith(Fx.DIRECTORY)).map(Path::toString).sorted().toList());
 
         CompileManifest manifest = ManifestCodec.readCompile(result.annotationManifest());
         assertEquals(2, manifest.schemaVersion());
@@ -331,7 +331,7 @@ class GenerationOutputTest {
     void emptiesTheStagingDirectoryBeforeItStagesASource() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         Path staging = Files.createDirectories(request().workDirectory().resolve("generated-staging"));
-        Files.writeString(staging.resolve("fx"), "stands where the directory of a package goes\n");
+        Files.writeString(staging.resolve(Fx.DIRECTORY), "stands where the directory of a package goes\n");
 
         StateGraphCodegen.generate(request());
 
@@ -549,8 +549,8 @@ class GenerationOutputTest {
         Path outside = Files.createDirectories(directory.resolve("outside/fx"));
         Path victim = Files.writeString(outside.resolve("DocsGraph.java"), UnitFiles.NOT_GENERATED,
                 StandardCharsets.UTF_8);
-        Files.move(output().resolve("fx"), directory.resolve("moved"));
-        SymbolicLinks.create(output().resolve("fx"), outside);
+        Files.move(output().resolve(Fx.DIRECTORY), directory.resolve("moved"));
+        SymbolicLinks.create(output().resolve(Fx.DIRECTORY), outside);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> StateGraphCodegen.generate(request()));
 
@@ -828,7 +828,7 @@ class GenerationOutputTest {
         assertEquals("the generated types fx.OuterInnerRefs and fx.OuterinnerRefs differ only in case, and the volume"
                 + " of the generated sources " + Folder.GENERATED.in(directory) + " does not tell their files apart",
                 failure.getMessage());
-        assertFalse(Files.exists(output().resolve("fx")));
+        assertFalse(Files.exists(output().resolve(Fx.DIRECTORY)));
         assertFalse(Files.exists(manifestFile()));
     }
 
@@ -853,7 +853,7 @@ class GenerationOutputTest {
                 + " sources/fx/Reviews.java:4, differ only in case, and the volume of the class output "
                 + Folder.CLASSES.in(directory) + " does not tell their class files apart", failure.getMessage());
         assertEquals(4, failure.location().orElseThrow().line(), failure.getMessage());
-        assertFalse(Files.exists(output().resolve("fx")));
+        assertFalse(Files.exists(output().resolve(Fx.DIRECTORY)));
     }
 
     /**
@@ -1048,7 +1048,7 @@ class GenerationOutputTest {
 
     /** The vocabularies in the generated {@code fx} directory, under the names the volume itself reports. */
     private List<String> vocabularies() throws IOException {
-        try (Stream<Path> files = Files.list(output().resolve("fx"))) {
+        try (Stream<Path> files = Files.list(output().resolve(Fx.DIRECTORY))) {
             return files.map((Path file) -> file.getFileName().toString())
                     .filter((String name) -> name.endsWith("Graph.java")).sorted().toList();
         }

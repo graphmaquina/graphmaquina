@@ -227,7 +227,7 @@ class UnnamedPackageClassTest {
     void aTypeOfAPackageOfTheClassPathIsNoMemberTypeOfTheClassNamedLikeThePackage() throws IOException {
         Path classpath = jar("member", Map.of(Shop.X, "package shop;\npublic final class X { }\n"));
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(new TypeName("X"), "public final class X { }\n");
+        sources.put(Unnamed.X, "public final class X { }\n");
         sources.put(Unnamed.SHOP, """
                 import io.github.graphmaquina.annotation.GraphAction;
                 public final class shop {
@@ -244,7 +244,7 @@ class UnnamedPackageClassTest {
 
         Generation generation = generate("member", sources, List.of(classpath));
 
-        assertEquals(List.of(new RenderedType("X")), generation.model().symbols().get(0).candidates().get(0)
+        assertEquals(List.of(RenderedType.of(Unnamed.X)), generation.model().symbols().get(0).candidates().get(0)
                 .parameterTypes());
         assertCompiles(generation, List.of(JavacOption.classpathWith(classpath)));
     }
@@ -877,7 +877,7 @@ class UnnamedPackageClassTest {
         sources.put(Unnamed.BASE, "import shop.X;\npublic class Base extends X { }\n");
         List<Executable> checks = new ArrayList<>();
         for (Layout layout : Layout.values()) {
-            for (SimpleName name : List.of(new SimpleName("X"), new SimpleName("Z"))) {
+            for (SimpleName name : List.of(Shop.X.simpleName(), new SimpleName("Z"))) {
                 checks.add(() -> {
                     String label = "homonym-member-" + name + "-" + layout;
                     Generation generation = generate(label, beside(sources, layout, """
@@ -921,7 +921,7 @@ class UnnamedPackageClassTest {
                 """);
         List<Executable> checks = new ArrayList<>();
         for (Layout layout : Layout.values()) {
-            for (SimpleName name : List.of(new SimpleName("X"), new SimpleName("Y"))) {
+            for (SimpleName name : List.of(Shop.X.simpleName(), new SimpleName("Y"))) {
                 checks.add(() -> assertTheHookOfTheHeaderNameIsExported(sources, layout, name));
             }
         }

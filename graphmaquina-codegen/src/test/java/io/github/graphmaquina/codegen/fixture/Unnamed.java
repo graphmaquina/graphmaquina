@@ -25,4 +25,6 @@ public final class Unnamed {
     public static final TypeName HOST = new TypeName("Host");
     /** A class named like the package {@link Shop#PACKAGE}. */
     public static final TypeName SHOP = new TypeName("shop");
+    /** A class named like {@link Shop#X}. */
+    public static final TypeName X = new TypeName("X");
 }

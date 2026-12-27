@@ -25,7 +25,7 @@ final class GraphCorpus {
     }
 
     /** A fresh string on every call, never the interned literal. */
-    static final Nodes<String> STRINGS = (id, tag, log) -> new String("n" + id);
+    static final Nodes<String> STRINGS = (id, tag, log) -> new String(text(id));
 
     /** Outside the cache of {@code Long.valueOf}, so every call boxes a fresh instance. */
     static final Nodes<Long> LONGS = (id, tag, log) -> Long.valueOf(1_000L + id);
@@ -37,6 +37,11 @@ final class GraphCorpus {
     private static final int[][] ORDERS = {{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
 
     private GraphCorpus() { }
+
+    /** The text of the string node {@code id}. */
+    static String text(int id) {
+        return "n" + id;
+    }
 
     /** Every graph over three string nodes, under each declaration order, with shared and with fresh endpoints. */
     static List<GraphCase<String>> threeNodeStrings() {
@@ -148,16 +153,16 @@ final class GraphCorpus {
     /** Graphs over strings in which some edge endpoints are {@link ImpostorNode}s equal to a string node. */
     static List<GraphCase<Object>> impostors(long seed, int count) {
         Random random = new Random(seed);
-        Nodes<Object> nodes = (id, tag, log) -> random.nextInt(3) == 0 ? new ImpostorNode("n" + id, tag, log)
-                : new String("n" + id);
+        Nodes<Object> nodes = (id, tag, log) -> random.nextInt(3) == 0 ? new ImpostorNode(id, tag, log)
+                : new String(text(id));
         List<GraphCase<Object>> cases = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             int size = 1 + random.nextInt(6);
             Builder<Object> builder = new Builder<>(nodes, size);
             List<Object> declared = new ArrayList<>();
             for (int id = 0; id < size; id++) {
-                declared.add(new String("n" + id));
-                builder.tags.put(declared.get(id), "n" + id + "#d");
+                declared.add(new String(text(id)));
+                builder.tags.put(declared.get(id), text(id) + "#d");
                 builder.canonical.set(id, declared.get(id));
             }
             cases.add(builder.build(declared, randomEdges(random, size, builder)));
@@ -185,7 +190,7 @@ final class GraphCorpus {
         }
 
         private N fresh(int id, String kind) {
-            String tag = "n" + id + "#" + kind + tags.size();
+            String tag = text(id) + "#" + kind + tags.size();
             N node = nodes.make(id, tag, log);
             tags.putIfAbsent(node, tag);
             return node;

@@ -35,8 +35,9 @@ class NumberedGraphTest {
 
     @Test
     void mixedJdkNodesAndAnEmptyGraphAreNumberedAndAnsweredTheSame() {
-        List<Object> nodes = List.of("s", 1, 2L, (short) 3, (byte) 4, 'c', true, GraphCorpus.Colour.RED);
-        List<GraphEdge<Object>> edges = List.of(edge("s", 1), edge(1, 2L), edge(2L, "s"), edge((short) 3, (byte) 4),
+        String text = "s";
+        List<Object> nodes = List.of(text, 1, 2L, (short) 3, (byte) 4, 'c', true, GraphCorpus.Colour.RED);
+        List<GraphEdge<Object>> edges = List.of(edge(text, 1), edge(1, 2L), edge(2L, text), edge((short) 3, (byte) 4),
                 edge((byte) 4, (short) 3), edge('c', 'c'), edge(true, GraphCorpus.Colour.RED));
         assertNumberedTheSame(Graph.of(nodes, edges));
         assertNumberedTheSame(Graph.<Object>of(List.of(), List.of()));

@@ -1,6 +1,7 @@
 package io.github.graphmaquina.example;
 
 import static io.github.graphmaquina.example.ShopData.BATCH;
+import static io.github.graphmaquina.example.ShopData.ORDER_ID;
 import static io.github.graphmaquina.test.GraphAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -44,7 +45,7 @@ class EligibilityTest {
 
     @Test
     void aDeclinedOrderMayRetryWhileItsBudgetLasts() {
-        Order order = new Order(new OrderId("o1"));
+        Order order = new Order(ORDER_ID);
         gateway.decline(DeclineCode.INSUFFICIENT_FUNDS);
         orders.pay(order);
 
@@ -55,7 +56,7 @@ class EligibilityTest {
 
     @Test
     void anExhaustedBudgetExplainsWhy() {
-        Order order = new Order(new OrderId("o1"));
+        Order order = new Order(ORDER_ID);
         gateway.decline(DeclineCode.INSUFFICIENT_FUNDS).decline(DeclineCode.INSUFFICIENT_FUNDS)
                 .decline(DeclineCode.DO_NOT_HONOR);
         orders.pay(order);

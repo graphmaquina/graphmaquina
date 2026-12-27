@@ -10,6 +10,7 @@ import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
+import java.nio.file.Path;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -23,6 +24,8 @@ import lombok.RequiredArgsConstructor;
 public final class Fx {
 
     public static final PackageName PACKAGE = new PackageName("fx");
+    /** The directory of the package below a root of sources. */
+    public static final Path DIRECTORY = Path.of("fx");
     /** The compilation of most fixtures of the package. */
     public static final CompilationId COMPILATION = new CompilationId("fx:test:main");
     /** The compilation of the fixtures that are read and never published. */

@@ -152,12 +152,12 @@ class GraphSnapshotTest {
         expected.put(path("/transitions/NEW/PREPARE/action/name"), PREPARE_ACTION.value());
         expected.put(path("/transitions/NEW/PREPARE/afterCommit"), AUDIT_HOOK.value());
         expected.put(path("/transitions/NEW/PREPARE/failsOn/0"), IOException.class.getName());
-        expected.put(path("/transitions/NEW/PREPARE/failsOn/count"), "1");
+        expected.put(path("/transitions/NEW/PREPARE/failsOn/count"), count(1));
         expected.put(path("/transitions/NEW/PREPARE/guards/0/async"), FALSE);
         expected.put(path("/transitions/NEW/PREPARE/guards/0/name"), FIRST_GUARD.value());
         expected.put(path("/transitions/NEW/PREPARE/guards/1/async"), FALSE);
         expected.put(path("/transitions/NEW/PREPARE/guards/1/name"), SECOND_GUARD.value());
-        expected.put(path("/transitions/NEW/PREPARE/guards/count"), "2");
+        expected.put(path("/transitions/NEW/PREPARE/guards/count"), count(2));
         expected.put(path("/transitions/NEW/PREPARE/kind"), TransitionKind.ACTION.name());
         expected.put(path("/transitions/NEW/PREPARE/onFailure"), TestDomain.Id.RECOVER.name());
         expected.put(path("/transitions/NEW/PREPARE/timeout"), Duration.ofSeconds(1).toString());
@@ -176,8 +176,8 @@ class GraphSnapshotTest {
     void anEdgeWithoutAnActionCarriesNoActionField() {
         GraphSnapshot snapshot = GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(1)));
         Map<SnapshotPath, String> expected = new LinkedHashMap<>();
-        expected.put(path("/transitions/NEW/RECOVER/failsOn/count"), "0");
-        expected.put(path("/transitions/NEW/RECOVER/guards/count"), "0");
+        expected.put(path("/transitions/NEW/RECOVER/failsOn/count"), count(0));
+        expected.put(path("/transitions/NEW/RECOVER/guards/count"), count(0));
         expected.put(path("/transitions/NEW/RECOVER/kind"), TransitionKind.MOVE.name());
         expected.put(path("/transitions/NEW/RECOVER/to"), TestDomain.State.FAILED.name());
         assertEquals(expected, under(snapshot, "/transitions/NEW/RECOVER/"));
@@ -218,7 +218,7 @@ class GraphSnapshotTest {
         expected.put(path("/watches/READY/rules/0/transition"), SnapshotGraphs.Id.FINISH.name());
         expected.put(path("/watches/READY/rules/1/condition"), STALLED_CONDITION.value());
         expected.put(path("/watches/READY/rules/1/transition"), SnapshotGraphs.Id.ABANDON.name());
-        expected.put(path("/watches/READY/rules/count"), "2");
+        expected.put(path("/watches/READY/rules/count"), count(2));
         assertEquals(expected, under(snapshot, "/watches/"));
     }
 
@@ -258,10 +258,10 @@ class GraphSnapshotTest {
         Map<SnapshotPath, String> expected = new LinkedHashMap<>();
         expected.put(path("/transitions/A/ADVANCE/action/async"), FALSE);
         expected.put(path("/transitions/A/ADVANCE/action/name"), ADVANCE_ACTION.value());
-        expected.put(path("/transitions/A/ADVANCE/failsOn/count"), "0");
+        expected.put(path("/transitions/A/ADVANCE/failsOn/count"), count(0));
         expected.put(path("/transitions/A/ADVANCE/guards/0/async"), TRUE);
         expected.put(path("/transitions/A/ADVANCE/guards/0/name"), QUOTA_GUARD.value());
-        expected.put(path("/transitions/A/ADVANCE/guards/count"), "1");
+        expected.put(path("/transitions/A/ADVANCE/guards/count"), count(1));
         expected.put(path("/transitions/A/ADVANCE/kind"), TransitionKind.ACTION.name());
         expected.put(path("/transitions/A/ADVANCE/to"), Step.B.name());
         assertEquals(expected, under(snapshot, "/transitions/A/ADVANCE/"));
@@ -287,7 +287,7 @@ class GraphSnapshotTest {
         expected.put(path("/catalog/0"), Move.ADVANCE.name());
         expected.put(path("/catalog/1"), Move.BACK.name());
         expected.put(path("/catalog/2"), Move.SKIP.name());
-        expected.put(path("/catalog/count"), "3");
+        expected.put(path("/catalog/count"), count(3));
         assertEquals(expected, under(snapshot, "/catalog/"));
     }
 
@@ -317,19 +317,19 @@ class GraphSnapshotTest {
         expected.put(path(PUBLISH + "/action/async"), FALSE);
         expected.put(path(PUBLISH + "/action/name"), PUBLISH_ACTION.value());
         expected.put(path(PUBLISH + "/failsOn/0"), InvalidResponseException.class.getName());
-        expected.put(path(PUBLISH + "/failsOn/count"), "1");
-        expected.put(path(PUBLISH + "/guards/count"), "0");
+        expected.put(path(PUBLISH + "/failsOn/count"), count(1));
+        expected.put(path(PUBLISH + "/guards/count"), count(0));
         expected.put(path(PUBLISH + "/kind"), TransitionKind.ACTION.name());
         expected.put(path(PUBLISH + "/onFailure"), TicketChange.MARK_INTEGRATION_FAILED.name());
         expected.put(path(PUBLISH + "/recoveries/0/failsOn/0"), ServiceUnavailableException.class.getName());
-        expected.put(path(PUBLISH + "/recoveries/0/failsOn/count"), "1");
+        expected.put(path(PUBLISH + "/recoveries/0/failsOn/count"), count(1));
         expected.put(path(PUBLISH + "/recoveries/0/kind"), PublicationFailures.Unavailable.class.getName());
         expected.put(path(PUBLISH + "/recoveries/0/transition"), TicketChange.SCHEDULE_RETRY.name());
         expected.put(path(PUBLISH + "/recoveries/1/failsOn/0"), ProviderRejectedException.class.getName());
-        expected.put(path(PUBLISH + "/recoveries/1/failsOn/count"), "1");
+        expected.put(path(PUBLISH + "/recoveries/1/failsOn/count"), count(1));
         expected.put(path(PUBLISH + "/recoveries/1/kind"), PublicationFailures.Rejected.class.getName());
         expected.put(path(PUBLISH + "/recoveries/1/transition"), TicketChange.RECORD_REJECTION.name());
-        expected.put(path(PUBLISH + "/recoveries/count"), "2");
+        expected.put(path(PUBLISH + "/recoveries/count"), count(2));
         expected.put(path(PUBLISH + "/to"), TicketState.PUBLISHED.name());
         assertEquals(expected, under(snapshot, PUBLISH + "/"));
         assertEquals(List.copyOf(expected.keySet()), List.copyOf(under(snapshot, PUBLISH + "/").keySet()));
@@ -375,13 +375,13 @@ class GraphSnapshotTest {
                         .to(TimeoutException.class.getName())),
                 diff(before, replaced));
         assertEquals(List.of(added(path(PUBLISH + "/recoveries/0/failsOn/1"), TimeoutException.class.getName()),
-                        change(path(PUBLISH + "/recoveries/0/failsOn/count"), "1").to("2")),
+                        change(path(PUBLISH + "/recoveries/0/failsOn/count"), count(1)).to(count(2))),
                 diff(before, firstRule(new RecoveryRule<>(PublicationFailures.Unavailable.class,
                         TicketChange.SCHEDULE_RETRY,
                         List.of(ServiceUnavailableException.class, TimeoutException.class), false))));
         assertEquals(List.of(removed(path(PUBLISH + "/recoveries/0/failsOn/0"),
                                 ServiceUnavailableException.class.getName()),
-                        change(path(PUBLISH + "/recoveries/0/failsOn/count"), "1").to("0")),
+                        change(path(PUBLISH + "/recoveries/0/failsOn/count"), count(1)).to(count(0))),
                 diff(before, firstRule(new RecoveryRule<>(PublicationFailures.Unavailable.class,
                         TicketChange.SCHEDULE_RETRY, List.of(), false))));
     }
@@ -391,8 +391,8 @@ class GraphSnapshotTest {
         Map<SnapshotPath, String> expected = new LinkedHashMap<>();
         expected.put(path(edge + "/action/async"), FALSE);
         expected.put(path(edge + "/action/name"), PUBLISH_ACTION.value());
-        expected.put(path(edge + "/failsOn/count"), "0");
-        expected.put(path(edge + "/guards/count"), "0");
+        expected.put(path(edge + "/failsOn/count"), count(0));
+        expected.put(path(edge + "/guards/count"), count(0));
         expected.put(path(edge + "/kind"), TransitionKind.ACTION.name());
         expected.put(path(edge + "/to"), TicketState.PUBLISHED.name());
         return expected;
@@ -408,10 +408,10 @@ class GraphSnapshotTest {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.publication().republished(true).build());
         String retry = "/transitions/RETRY_PENDING/PUBLISH";
         Map<SnapshotPath, String> expectedRetry = publishingEdge(retry);
-        expectedRetry.put(path(retry + "/recoveries/0/failsOn/count"), "0");
+        expectedRetry.put(path(retry + "/recoveries/0/failsOn/count"), count(0));
         expectedRetry.put(path(retry + "/recoveries/0/kind"), PublicationFailures.Rejected.class.getName());
         expectedRetry.put(path(retry + "/recoveries/0/transition"), TicketChange.RECORD_REJECTION.name());
-        expectedRetry.put(path(retry + "/recoveries/count"), "1");
+        expectedRetry.put(path(retry + "/recoveries/count"), count(1));
         assertEquals(expectedRetry, under(snapshot, retry + "/"));
         String failed = "/transitions/INTEGRATION_FAILED/PUBLISH";
         Map<SnapshotPath, String> expectedFailed = publishingEdge(failed);
@@ -623,6 +623,11 @@ class GraphSnapshotTest {
         IllegalArgumentException error =
                 assertThrows(IllegalArgumentException.class, () -> GraphSnapshot.parse(text));
         assertTrue(error.getMessage().contains(expected), error.getMessage());
+    }
+
+    /** How a snapshot writes how many elements a list has. */
+    private static String count(int elements) {
+        return String.valueOf(elements);
     }
 
     private static Map<SnapshotPath, String> under(GraphSnapshot snapshot, String prefix) {

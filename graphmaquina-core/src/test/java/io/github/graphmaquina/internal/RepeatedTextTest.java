@@ -47,10 +47,10 @@ import org.junit.jupiter.api.Test;
 class RepeatedTextTest {
 
     /**
-     * What joins two values and says nothing alone, as RepeatedString admits it too: punctuation with two letters at
-     * most, one word after a space, or an article.
+     * What joins two values and says nothing alone, as RepeatedString admits it too: punctuation, one word after a
+     * space, or an article.
      */
-    private static final Pattern GLUE = Pattern.compile("[^A-Za-z]*[A-Za-z]{0,2}[^A-Za-z]*"
+    private static final Pattern GLUE = Pattern.compile("[^A-Za-z0-9]*"
             + "|[,;:')>]* [a-z]+( ['(<]?)?|, (and|but|which|or) |(the|an?) ");
 
     /** The texts that files of one module share by chance, each with what it means in them. */
@@ -150,10 +150,9 @@ class RepeatedTextTest {
 
     @Test
     void whatOnlyJoinsTwoValuesIsNoText() {
-        Set<String> glue = Set.of("", ": ", "\n", "->", " in ", " twice", ", and ", "the ",
-                "' is '", "a");
+        Set<String> glue = Set.of("", ": ", "\n", "->", " in ", " twice", ", and ", "the ", "' is '");
         assertEquals(Map.of(), repeated(Map.of(ONE_FILE, glue, OTHER_FILE, glue), 1));
-        Set<String> texts = Set.of("the machine ", "New", " is not ", "key");
+        Set<String> texts = Set.of("the machine ", "New", " is not ", "key", "a", "-1");
         assertEquals(texts, repeated(Map.of(ONE_FILE, texts, OTHER_FILE, texts), 1).keySet());
     }
 

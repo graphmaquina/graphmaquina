@@ -1,6 +1,8 @@
 package io.github.graphmaquina.example;
 
 import static io.github.graphmaquina.example.ShopData.BATCH;
+import static io.github.graphmaquina.example.ShopData.FIRST_ITEM;
+import static io.github.graphmaquina.example.ShopData.ORDER_ID;
 import static io.github.graphmaquina.test.TransitionFailureAssert.captureFailure;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -54,8 +56,8 @@ class IdentifiersTest {
     @Test
     void anEntityPrintsTheTextOfItsIdentifier() {
         Payment payment = new Payment(new PaymentId("p1"));
-        assertEquals("Order#o1", new Order(new OrderId("o1")).toString());
-        assertEquals("Item#i1", new Item(new ItemId("i1"), Optional.empty()).toString());
+        assertEquals("Order#o1", new Order(ORDER_ID).toString());
+        assertEquals("Item#i1", new Item(FIRST_ITEM, Optional.empty()).toString());
         assertEquals("Loan#l1", new Loan(new LoanId("l1"), Instant.EPOCH).toString());
         assertEquals("Profile#f1", new Profile(new ProfileId("f1")).toString());
         assertEquals("Shipment#s1", new Shipment(new ShipmentId("s1")).toString());
@@ -67,8 +69,8 @@ class IdentifiersTest {
 
     @Test
     void aMachinePrintsTheTextOfTheIdentifier() {
-        Order order = new Order(new OrderId("o1"));
-        new Item(new ItemId("i1"), Optional.of(order)).setStatus(ItemStatus.PACKED);
+        Order order = new Order(ORDER_ID);
+        new Item(FIRST_ITEM, Optional.of(order)).setStatus(ItemStatus.PACKED);
         try (ShopMachines shop = ShopMachinesRuntime.builder(Duration.ofSeconds(10),
                 new OrderActions(new FakeGateway(), new FakeCarrier()), new ItemActions()).build()) {
             String message = captureFailure(() -> shop.orders().cancel(order, BATCH)).getMessage();

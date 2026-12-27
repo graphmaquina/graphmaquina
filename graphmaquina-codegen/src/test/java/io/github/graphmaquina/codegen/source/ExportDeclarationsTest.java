@@ -1234,7 +1234,7 @@ class ExportDeclarationsTest {
                 Fx.ORDERS, FxSources.ORDERS,
                 Fx.PAYMENT_ACTIONS, AUTHORIZING));
         Path linkedPackage = Files.createDirectories(Folder.SRC.in(directory));
-        SymbolicLinks.create(linkedPackage.resolve("fx"), shared.resolve("fx"));
+        SymbolicLinks.create(linkedPackage.resolve(Fx.DIRECTORY), shared.resolve(Fx.DIRECTORY));
         Path linkedRoot = SymbolicLinks.create(directory.resolve("root"), shared);
 
         for (Path sources : List.of(linkedPackage, linkedRoot)) {
@@ -1308,13 +1308,14 @@ class ExportDeclarationsTest {
         for (String excluded : List.of("~", "old~", "#old#", ".#old", "%old%", "._old", ".DS_Store", ".cvsignore",
                 "vssver.scc", ".gitattributes", ".gitignore", ".gitmodules", ".hgignore", ".hgsub", ".hgsubstate",
                 ".hgtags", ".bzrignore")) {
-            Path file = sources.resolve("fx").resolve(excluded).resolve("Junk.java");
+            Path file = sources.resolve(Fx.DIRECTORY).resolve(excluded).resolve("Junk.java");
             Files.createDirectories(file.getParent());
             Files.write(file, JUNK);
         }
         for (Map.Entry<String, SimpleName> walked : Map.of("#", new SimpleName("PaymentActions"),
                 "%", new SimpleName("RefundActions")).entrySet()) {
-            Path file = sources.resolve("fx").resolve(walked.getKey()).resolve(walked.getValue() + SourceFiles.SUFFIX);
+            Path file = sources.resolve(Fx.DIRECTORY).resolve(walked.getKey())
+                    .resolve(walked.getValue() + SourceFiles.SUFFIX);
             Files.createDirectories(file.getParent());
             Files.writeString(file, """
                     package fx;

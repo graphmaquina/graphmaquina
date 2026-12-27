@@ -87,12 +87,13 @@ trail entries would need overloads with the same erasure, so each keeps its own 
 `StartsAssert.assertThat`, `JournalAssert.assertThat` and `TrailAssert.assertThat`; inside a chain they are reached as
 `records()`, `reactions()`, `automaticSteps()`, `starts()`, `journal()` and `trail()`. The overload
 is chosen from the subject's static type, and the chain keeps the entity, state and transition types of that
-subject, so the two enums of the machine under test are the only ones the compiler accepts along it:
+subject, so the two enums of the machine under test are the only ones the compiler accepts along it. `ORDER_ID` is the
+`OrderId` that the shop's tests give an order:
 
 ```java
 @Test
 void anIdentifierWithNoEdgeFromTheCurrentStateIsRejectedByTheNodePolicy() {
-    Order order = new Order(new OrderId("o1"));
+    Order order = new Order(ORDER_ID);
 
     assertThat(orders.ship(order)).isRejected()
             .hasReason("cannot ship without payment")

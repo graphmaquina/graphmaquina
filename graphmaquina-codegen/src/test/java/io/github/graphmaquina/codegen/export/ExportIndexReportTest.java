@@ -50,10 +50,10 @@ class ExportIndexReportTest {
     /** The index of the machine {@code facade}, of package {@code fx}, and of the guards {@code symbols}. */
     private static ExportIndex index(ToolVersion toolVersion, TypeName facade, List<TypeName> symbols) {
         SimpleName name = facade.simpleName();
-        TypeName guards = new TypeName("fx." + name + "Guards");
+        TypeName guards = new TypeName(facade + "Guards");
         GraphDescriptor graph = new GraphDescriptor(facade, Fx.PACKAGE,
-                new RenderedType("fx.Document"), new TypeName("fx." + name + "Status"), List.of(Fx.DRAFT),
-                new TypeName("fx." + name + "Event"), List.of(Fx.PUBLISH), List.of(),
+                new RenderedType("fx.Document"), new TypeName(facade + "Status"), List.of(Fx.DRAFT),
+                new TypeName(facade + "Event"), List.of(Fx.PUBLISH), List.of(),
                 new SourceLocation(SourcePath.of(SourceFiles.source(Folder.SRC.in(Path.of("")), facade)), 1, 1));
         List<SymbolDescriptor> described = symbols.stream().map((TypeName symbol) ->
                 new SymbolDescriptor(symbol, guards,
