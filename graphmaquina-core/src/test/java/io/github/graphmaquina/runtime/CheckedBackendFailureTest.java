@@ -8,6 +8,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
 import static io.github.graphmaquina.runtime.FlowKeys.HIDDEN_NOTE;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
@@ -119,17 +120,17 @@ class CheckedBackendFailureTest {
         return new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
-                events.add("started");
+                events.add(Heard.STARTED.toString());
             }
 
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                events.add("completed " + outcome.code());
+                events.add(Heard.COMPLETED.with(outcome.code()));
             }
 
             @Override
             public void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
-                events.add("failed " + failure.phase());
+                events.add(Heard.FAILED.with(failure.phase()));
             }
         };
     }
@@ -200,7 +201,7 @@ class CheckedBackendFailureTest {
             @Override
             public String toString() {
                 throwUndeclared(new IOException(UNPRINTABLE));
-                return "never";
+                return UNREACHED;
             }
         };
         assertEquals("<toString threw java.io.IOException>", CallLog.show(unprintable));

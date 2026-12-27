@@ -20,7 +20,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
-import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static io.github.graphmaquina.runtime.Role.OBSERVER;
@@ -101,19 +101,19 @@ class ObserverTest {
 
         @Override
         public synchronized void onStarted(MachineCall call) {
-            record(call, "started " + call, call);
+            record(call, Heard.STARTED.with(call), call);
         }
 
         @Override
         public synchronized void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
             this.elapsed.add(elapsed);
-            record(call, "completed " + call + " " + outcome.status(), outcome);
+            record(call, Heard.COMPLETED.with(call) + " " + outcome.status(), outcome);
         }
 
         @Override
         public synchronized void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
             this.elapsed.add(elapsed);
-            record(call, "failed " + call + " " + failure.phase() + " " + failure.statesWritten() + " "
+            record(call, Heard.FAILED.with(call) + " " + failure.phase() + " " + failure.statesWritten() + " "
                     + failure.error().getClass().getSimpleName(), failure.error());
         }
 

@@ -18,7 +18,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
-import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.runtime.Role.OTHER;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.Role.SECOND;

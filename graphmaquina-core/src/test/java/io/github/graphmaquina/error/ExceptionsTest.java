@@ -1,5 +1,6 @@
 package io.github.graphmaquina.error;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.NO;
@@ -77,7 +78,7 @@ class ExceptionsTest {
 
     @Test
     void abortedCarriesItsCallItsPhaseDetailsAndCause() {
-        IllegalStateException cause = new IllegalStateException("boom");
+        IllegalStateException cause = new IllegalStateException(BOOM);
         TransitionAbortedException error =
                 new TransitionAbortedException(CALL, CallPhase.ACTION, details(), "the action threw", cause);
         assertSame(CALL, error.call());

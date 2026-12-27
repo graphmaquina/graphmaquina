@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.CallbackNames.KYC_READY;
+import static io.github.graphmaquina.fixtures.CallbackNames.PUBLISH_PEER;
 import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocParts.REMOTE_GUARD;
@@ -143,7 +144,7 @@ class GuardPropagationTest {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = docStates();
         GraphDefinition<Doc, DocStatus, DocTransition> definition = graph
                 .transition(SUBMIT, DRAFT, REVIEW)
-                .action("publishPeer", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(PUBLISH_PEER.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascade(DOCS, peer, PUBLISH);
                     return ActionOutcome.ok();
                 })

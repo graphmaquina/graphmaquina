@@ -7,6 +7,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
+import static io.github.graphmaquina.fixtures.SharedTexts.CLOSED;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -56,7 +57,7 @@ class OutcomeFlowTest {
     }
 
     private static Outcome.Rejected<Doc, DocStatus, DocTransition> rejected(FlowView flow) {
-        return new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, "closed", RejectionKind.GUARD,
+        return new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, CLOSED, RejectionKind.GUARD,
                 Optional.of(new GuardName("Open")), flow);
     }
 
@@ -72,7 +73,7 @@ class OutcomeFlowTest {
                         List.of(), List.of(), Optional.of(Declined.class)),
                 new Outcome.Failed<>(DOC, DRAFT, SUBMIT, REVIEW, DISCARD, ARCHIVED, DECLINED, Optional.empty(),
                         List.of(), List.of(), Optional.of(Declined.class), List.of()),
-                new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, "closed", RejectionKind.GUARD,
+                new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, CLOSED, RejectionKind.GUARD,
                 Optional.of(new GuardName("Open"))),
                 new Outcome.Ignored<>(DOC, DRAFT, IgnoreReason.NO_WATCH));
         for (Outcome<Doc, DocStatus, DocTransition> outcome : outcomes) {

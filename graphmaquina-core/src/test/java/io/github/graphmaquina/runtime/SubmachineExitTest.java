@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.fixtures.SharedTexts.ONLY_ID;
 import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
 import static io.github.graphmaquina.runtime.SubmachineAsyncDescendantTest.WAIT_FOR_THE_CHILD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -718,7 +719,7 @@ class SubmachineExitTest {
 
     /** One entity with three independently governed states. */
     static final class Nested {
-        private final String id = "one";
+        private final String id = ONLY_ID;
         private ParentState parent = ParentState.OPEN;
         private ChildState child = ChildState.WAIT;
         private LeafState leaf = LeafState.DONE;

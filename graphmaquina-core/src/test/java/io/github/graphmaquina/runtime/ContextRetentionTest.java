@@ -32,6 +32,7 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 
@@ -44,7 +45,7 @@ import org.junit.jupiter.api.Test;
 class ContextRetentionTest {
 
     /** What a callback that hands out nothing of its context gives to keep. */
-    private static final String NOTHING = "nothing";
+    private static final Optional<Object> NOTHING = Optional.empty();
 
     /** What a call left the test: what its guard and its action handed out, and a weak reference to its large value. */
     private record Kept(List<Object> kept, WeakReference<Object> large) { }

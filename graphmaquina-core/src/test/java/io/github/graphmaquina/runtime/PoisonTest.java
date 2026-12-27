@@ -48,6 +48,7 @@ import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.fixtures.Probe;
 import io.github.graphmaquina.fixtures.Sneaky;
+import io.github.graphmaquina.fixtures.Thrown;
 import java.io.IOException;
 import java.util.AbstractCollection;
 import java.util.ArrayList;
@@ -660,7 +661,7 @@ class PoisonTest {
             end = error.getClass().getSimpleName();
         }
         return labelOfTheChange(byFacade, policy, grows) + ": root " + end + ", caught "
-                + (caught.get() == null ? "nothing" : caught.get().getClass().getSimpleName())
+                + (caught.get() == null ? Thrown.NOTHING : caught.get().getClass().getSimpleName())
                 + ", outcomes " + outcomes.get() + ", " + doc.status() + ", " + first.status() + ", "
                 + second.status() + ", late " + late.status();
     }

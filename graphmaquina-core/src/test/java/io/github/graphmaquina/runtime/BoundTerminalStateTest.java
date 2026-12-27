@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.ONLY_ID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.ActionOutcome;
@@ -61,7 +62,6 @@ class BoundTerminalStateTest {
     /** Where the outer, middle and inner machines of a nest ended. */
     private record Ends(OuterState outer, MiddleState middle, InnerState inner) { }
 
-    private static final String NEST_ID = "one";
     private static final MachineKey<Nest, OuterState, OuterId> OUTER =
             MachineKey.of(Nest.class, OuterState.class, OuterId.class);
     private static final MachineKey<Nest, MiddleState, MiddleId> MIDDLE =
@@ -141,13 +141,13 @@ class BoundTerminalStateTest {
         Nest nest = new Nest();
         try (MachineRegistry registry = MachineRegistry.builder()
                 .add(StateMachines.from(outer).state((Nest each) -> each.outer,
-                        (Nest each, OuterState state) -> each.outer = state).identity((Nest each) -> NEST_ID))
+                        (Nest each, OuterState state) -> each.outer = state).identity((Nest each) -> ONLY_ID))
                 .add(StateMachines.from(middle).state((Nest each) -> each.middle,
-                        (Nest each, MiddleState state) -> each.middle = state).identity((Nest each) -> NEST_ID))
+                        (Nest each, MiddleState state) -> each.middle = state).identity((Nest each) -> ONLY_ID))
                 .add(StateMachines.from(inner).state((Nest each) -> each.inner,
-                        (Nest each, InnerState state) -> each.inner = state).identity((Nest each) -> NEST_ID))
+                        (Nest each, InnerState state) -> each.inner = state).identity((Nest each) -> ONLY_ID))
                 .add(StateMachines.from(leaf).state((Nest each) -> each.leaf,
-                        (Nest each, LeafState state) -> each.leaf = state).identity((Nest each) -> NEST_ID))
+                        (Nest each, LeafState state) -> each.leaf = state).identity((Nest each) -> ONLY_ID))
                 .build()) {
             registry.of(key).execute(nest, id);
         }

@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.fixtures.SharedTexts.ONLY_ID;
 import static io.github.graphmaquina.runtime.SubmachineAsyncDescendantTest.WAIT_FOR_THE_CHILD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -783,7 +784,7 @@ class SubmachineExitReentryTest {
 
     /** Two states on the same entity, visible to both concurrent root calls. */
     static final class Racing {
-        private final String id = "one";
+        private final String id = ONLY_ID;
         private volatile RacingParentState parent = RacingParentState.BOUND;
         private volatile RacingChildState child = RacingChildState.PENDING;
     }

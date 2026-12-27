@@ -27,6 +27,7 @@ import io.github.graphmaquina.error.CascadeCycleException;
 import io.github.graphmaquina.error.CascadeException;
 import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.fixtures.DisplayTexts;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.Sneaky;
 import java.time.Duration;
@@ -73,7 +74,7 @@ class UnprintableConstantTest {
 
         @Override
         public String toString() {
-            return "move " + name().toLowerCase(Locale.ROOT);
+            return DisplayTexts.move(this);
         }
     }
 
@@ -163,17 +164,17 @@ class UnprintableConstantTest {
         return new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
-                events.add("started");
+                events.add(Heard.STARTED.toString());
             }
 
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                events.add("completed " + outcome.code());
+                events.add(Heard.COMPLETED.with(outcome.code()));
             }
 
             @Override
             public void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
-                events.add("failed " + failure.error().getClass().getSimpleName());
+                events.add(Heard.FAILED.with(failure.error().getClass().getSimpleName()));
             }
         };
     }

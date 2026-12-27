@@ -6,7 +6,6 @@ package io.github.graphmaquina.runtime;
  */
 final class GivenReasons {
 
-    static final String BOOM = "boom";
     static final String DOWN = "down";
     static final String NOT_READY = "not ready";
     static final String ROUTE_IT = "route it";

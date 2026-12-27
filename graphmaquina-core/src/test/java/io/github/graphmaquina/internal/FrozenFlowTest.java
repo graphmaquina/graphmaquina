@@ -8,6 +8,7 @@ import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.FlowSamples.COUNT;
 import static io.github.graphmaquina.fixtures.FlowSamples.NULL_KEY;
+import static io.github.graphmaquina.fixtures.FlowSamples.RESERVED;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -77,7 +78,7 @@ class FrozenFlowTest {
     @Test
     void aFrozenFlowAnswersItsValuesInOrderAndItsEntity() {
         Doc doc = doc(DRAFT);
-        List<String> lines = new ArrayList<>(List.of("reserved"));
+        List<String> lines = new ArrayList<>(List.of(RESERVED));
         FrozenFlow flow = new FrozenFlow(Optional.of(doc), values(COUNT, 2, BATCH, BATCH_ID, LINES, lines));
         assertEquals(Optional.of(2), flow.get(COUNT));
         assertEquals(Optional.of(BATCH_ID), flow.get(BATCH));

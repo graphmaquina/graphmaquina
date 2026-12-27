@@ -6,6 +6,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -41,7 +42,7 @@ class CallFailureFlowsTest {
                 Optional.empty(), List.of(), List.of());
         return new TransitionAbortedException(new MachineCall(DOCS, doc,
                 CallRequest.EXECUTE, Optional.of(SUBMIT), CallOrigin.APPLICATION),
-                CallPhase.ACTION, details, "boom");
+                CallPhase.ACTION, details, BOOM);
     }
 
     @Test

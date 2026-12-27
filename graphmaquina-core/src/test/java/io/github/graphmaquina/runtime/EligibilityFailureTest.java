@@ -16,7 +16,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.runtime.GivenReasons.DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
 import static org.junit.jupiter.api.Assertions.assertEquals;

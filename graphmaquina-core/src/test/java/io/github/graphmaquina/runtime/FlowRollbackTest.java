@@ -11,6 +11,7 @@ import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
+import static io.github.graphmaquina.fixtures.FlowSamples.RESERVED;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.FlowKeys.CHILD;
 import static io.github.graphmaquina.runtime.FlowKeys.LINES;
@@ -94,7 +95,7 @@ class FlowRollbackTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action("Reserve", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(LINES, lines);
-                            lines.add("reserved");
+                            lines.add(RESERVED);
                             return ActionOutcome.failed("out of stock");
                         })
                         .onFailure(DISCARD),

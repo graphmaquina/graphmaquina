@@ -132,17 +132,17 @@ class UnprintableFailureMessageTest {
         return new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
-                events.add("started");
+                events.add(Heard.STARTED.toString());
             }
 
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                events.add("completed");
+                events.add(Heard.COMPLETED.toString());
             }
 
             @Override
             public void onFailed(MachineCall call, CallFailure failure, Duration elapsed) {
-                events.add("failed " + failure.phase() + " " + failure.error().getClass().getSimpleName());
+                events.add(Heard.FAILED.with(failure.phase()) + " " + failure.error().getClass().getSimpleName());
             }
         };
     }

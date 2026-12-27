@@ -138,7 +138,7 @@ class RuntimeLogBackendFailureTest {
         MachineObserver observer = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
-                heard.add("started");
+                heard.add(Heard.STARTED.toString());
             }
 
             @Override
@@ -276,7 +276,7 @@ class RuntimeLogBackendFailureTest {
         MachineObserver observer = new MachineObserver() {
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                heard.add("completed");
+                heard.add(Heard.COMPLETED.toString());
             }
 
             @Override

@@ -15,6 +15,7 @@ import static io.github.graphmaquina.runtime.Role.ROOT;
 import static io.github.graphmaquina.runtime.Role.SECOND;
 import static io.github.graphmaquina.runtime.ThrownNames.ABORTED_BY;
 import static io.github.graphmaquina.runtime.ThrownNames.CAUSED_BY;
+import static io.github.graphmaquina.runtime.ThrownNames.returned;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -139,7 +140,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     private static String aborted(Ticket ticket, Throwable cause, Publication call) {
         String how;
         try {
-            how = "returned " + call.publish(ticket, new Request(ticket.id)).code();
+            how = returned(call.publish(ticket, new Request(ticket.id)));
         } catch (Exception e) {
             Throwable failure = e instanceof ExecutionException && e.getCause() != null ? e.getCause() : e;
             how = failure.getClass().getSimpleName() + CAUSED_BY

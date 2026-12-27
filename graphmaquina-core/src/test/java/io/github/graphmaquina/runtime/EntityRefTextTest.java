@@ -12,6 +12,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.BROKEN_TO_STRING;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
 import static io.github.graphmaquina.runtime.Role.FIRST;
 import static io.github.graphmaquina.runtime.Role.ROOT;
 import static io.github.graphmaquina.runtime.Role.SECOND;
@@ -68,7 +69,7 @@ class EntityRefTextTest {
     void anIdWhoseToStringThrowsACheckedExceptionPrintsAMarkerToo() {
         EntityRef ref = refOf(() -> {
             EntityRefTextTest.<RuntimeException>sneaky(new IOException(UNPRINTABLE));
-            return "never";
+            return UNREACHED;
         });
         assertEquals("Doc/DocStatus#<toString threw java.io.IOException>", ref.toString());
     }

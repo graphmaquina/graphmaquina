@@ -1,11 +1,13 @@
 package io.github.graphmaquina.error;
 
 import static io.github.graphmaquina.dsl.DocSamples.doc;
+import static io.github.graphmaquina.fixtures.CallbackNames.PUBLISH_PEER;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -54,7 +56,7 @@ class UninitializedStateAccessorTest {
         Doc peer = new Doc("2", null);
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                        .action("publishPeer", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                        .action(PUBLISH_PEER.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, peer, PUBLISH);
                             return ActionOutcome.ok();
                         }))).of(DOCS);
@@ -77,7 +79,7 @@ class UninitializedStateAccessorTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .guard("boom", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new IllegalStateException("boom");
+                            throw new IllegalStateException(BOOM);
                         }))).of(DOCS);
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,

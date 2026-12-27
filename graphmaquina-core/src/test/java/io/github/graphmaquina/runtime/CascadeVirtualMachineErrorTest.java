@@ -19,6 +19,7 @@ import static io.github.graphmaquina.runtime.Role.FIRST;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.Role.ROOT;
 import static io.github.graphmaquina.runtime.Role.SECOND;
+import static io.github.graphmaquina.runtime.ThrownNames.returned;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -608,7 +609,7 @@ class CascadeVirtualMachineErrorTest {
             Outcome<Cell, CellStatus, CellTransition> outcome, Throwable thrown, long done) {
         return "padding " + padding + ": " + caughtOnceStarted + " caught the Error of a"
                 + " cascade that read the next cell's identity, yet the root " + (outcome != null
-                ? "returned " + outcome.code() : "threw " + thrown) + " and " + done + " cells are DONE";
+                ? returned(outcome) : "threw " + thrown) + " and " + done + " cells are DONE";
     }
 
     private static List<String> firstThree(List<String> violations) {

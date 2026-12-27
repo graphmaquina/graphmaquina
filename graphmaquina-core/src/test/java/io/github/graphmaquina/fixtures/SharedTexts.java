@@ -18,6 +18,21 @@ public final class SharedTexts {
     /** The reason a test gives for a rejection, where any text is one. */
     public static final String NO = "no";
 
+    /** The reason of what is closed: a guard or a state that admits nothing. */
+    public static final String CLOSED = "closed";
+
+    /** The reason of the policy of a state, where any text is one. */
+    public static final String WHY = "why";
+
+    /** The identity of the only entity of a test. */
+    public static final String ONLY_ID = "one";
+
+    /** What an exception says, where any text is one. */
+    public static final String BOOM = "boom";
+
+    /** What a text or a value would be whose reading throws before it answers. */
+    public static final String UNREACHED = "never";
+
     /** What an exception of a service that has no reviewer says. */
     public static final String REVIEWER_UNAVAILABLE = "reviewer unavailable";
 

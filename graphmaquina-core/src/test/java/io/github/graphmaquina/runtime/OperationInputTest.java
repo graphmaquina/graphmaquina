@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
+import static io.github.graphmaquina.fixtures.SharedTexts.CLOSED;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -72,7 +73,7 @@ class OperationInputTest {
     /** The states of the entity machine, with no edge yet. */
     private static GraphBuilder<Entity, S, T> states() {
         return StateGraph.define(KEY).initial(S.OPEN).terminal(S.DONE).terminal(S.FAILED)
-                .statePolicy(S.OPEN, "closed");
+                .statePolicy(S.OPEN, CLOSED);
     }
 
     private StateMachine<Entity, S, T> machine(TransitionGuard<Entity, S, T> guard,

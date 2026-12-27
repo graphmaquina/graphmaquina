@@ -19,6 +19,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
 import static io.github.graphmaquina.runtime.ThrownNames.CAUSED_BY;
 import static io.github.graphmaquina.runtime.ThrownNames.withCause;
@@ -58,6 +59,7 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.LogLines;
 import io.github.graphmaquina.fixtures.Sneaky;
+import io.github.graphmaquina.fixtures.Thrown;
 import io.github.graphmaquina.internal.Texts;
 import java.lang.reflect.UndeclaredThrowableException;
 import java.time.Duration;
@@ -94,8 +96,6 @@ import org.junit.jupiter.api.function.Executable;
 class InterruptedContainmentTest {
 
     private static final String INTERRUPT_LOST = "the thread lost its interrupt";
-    /** What a text or a value whose reading blocks would be, were the thread not interrupted. */
-    private static final String UNREACHED = "never";
 
     /** What a blocking call does on an interrupted thread: it clears the interrupt and throws, here undeclared. */
     private static void block() {
@@ -555,7 +555,7 @@ class InterruptedContainmentTest {
             return call.get().code().name();
         } catch (CallFailedException failure) {
             return failure.getClass().getSimpleName() + " in " + failure.phase() + CAUSED_BY
-                    + (failure.getCause() == null ? "nothing" : failure.getCause().getClass().getSimpleName());
+                    + (failure.getCause() == null ? Thrown.NOTHING : failure.getCause().getClass().getSimpleName());
         }
     }
 

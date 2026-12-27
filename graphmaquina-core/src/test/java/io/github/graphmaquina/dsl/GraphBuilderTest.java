@@ -12,6 +12,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -321,7 +322,7 @@ class GraphBuilderTest {
                 .getMessage().startsWith("to"));
         assertTrue(assertThrows(NullPointerException.class, () -> base().statePolicy(DRAFT, null))
                 .getMessage().startsWith("otherwise"));
-        assertTrue(assertThrows(NullPointerException.class, () -> base().reject(DRAFT, null, "why"))
+        assertTrue(assertThrows(NullPointerException.class, () -> base().reject(DRAFT, null, WHY))
                 .getMessage().startsWith("transition"));
     }
 

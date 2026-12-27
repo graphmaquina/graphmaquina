@@ -2,6 +2,7 @@ package io.github.graphmaquina.error;
 
 import static io.github.graphmaquina.dsl.DocSamples.doc;
 import static io.github.graphmaquina.fixtures.CallbackNames.KYC_READY;
+import static io.github.graphmaquina.fixtures.CallbackNames.PUBLISH_PEER;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -106,7 +107,7 @@ class GuardFailureAccessorTest {
                 .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED)
                 .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED)
                 .transition(SUBMIT, DRAFT, REVIEW)
-                .action("publishPeer", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .action(PUBLISH_PEER.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascade(DOCS, peer, PUBLISH);
                     return ActionOutcome.ok();
                 })

@@ -7,6 +7,7 @@ import static io.github.graphmaquina.fixtures.LetterEdges.X;
 import static io.github.graphmaquina.fixtures.LetterEdges.Z;
 import static io.github.graphmaquina.fixtures.Letters.A;
 import static io.github.graphmaquina.fixtures.Letters.B;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,7 +36,6 @@ class MachineOutlineConstructionTest {
 
     private static final List<StateName> STATES = List.of(A, B);
     private static final List<TransitionName> CATALOG = List.of(Z, X);
-    private static final String OTHERWISE = "why";
     private static final String REJECTED = "reason";
     private static final String STATES_REFUSED = "M: states must be non-empty and distinct";
 
@@ -168,7 +168,7 @@ class MachineOutlineConstructionTest {
     @Test
     void unknownPolicyStateIsRejected() {
         assertRejected("M: policy.state NOPE is not one of [A, B]", () -> new MachineOutline(MACHINE, STATES, CATALOG,
-                A, Set.of(), Set.of(), List.of(), List.of(new PolicyOutline(NoState.NOPE, OTHERWISE, Map.of())),
+                A, Set.of(), Set.of(), List.of(), List.of(new PolicyOutline(NoState.NOPE, WHY, Map.of())),
                 List.of()));
     }
 
@@ -176,7 +176,7 @@ class MachineOutlineConstructionTest {
     void unknownPolicyRejectionIsRejected() {
         assertRejected("M: policy.reject NOPE is not one of [Z, X]", () -> new MachineOutline(MACHINE, STATES, CATALOG,
                 A, Set.of(), Set.of(), List.of(),
-                List.of(new PolicyOutline(A, OTHERWISE, Map.of(NoTransition.NOPE, REJECTED))), List.of()));
+                List.of(new PolicyOutline(A, WHY, Map.of(NoTransition.NOPE, REJECTED))), List.of()));
     }
 
     @Test
@@ -262,7 +262,7 @@ class MachineOutlineConstructionTest {
     void onFailureWinsOverPolicyState() {
         assertRejected("M: transition.onFailure NOPE_FAIL is not one of [Z, X]", () -> new MachineOutline(MACHINE,
                 STATES, CATALOG, A, Set.of(), Set.of(), List.of(action(A, Z, B, Optional.of(NoTransition.NOPE_FAIL))),
-                List.of(new PolicyOutline(NoState.NOPE_POLICY_STATE, OTHERWISE, Map.of())), List.of()));
+                List.of(new PolicyOutline(NoState.NOPE_POLICY_STATE, WHY, Map.of())), List.of()));
     }
 
     @Test
@@ -278,14 +278,14 @@ class MachineOutlineConstructionTest {
     void recoveryWinsOverPolicyState() {
         assertRejected("M: transition.recovery NOPE_RECOVERY is not one of [Z, X]", () -> new MachineOutline(MACHINE,
                 STATES, CATALOG, A, Set.of(), Set.of(), List.of(edgeWithRecoveries(NoTransition.NOPE_RECOVERY)),
-                List.of(new PolicyOutline(NoState.NOPE_POLICY_STATE, OTHERWISE, Map.of())), List.of()));
+                List.of(new PolicyOutline(NoState.NOPE_POLICY_STATE, WHY, Map.of())), List.of()));
     }
 
     @Test
     void policyStateWinsOverPolicyRejection() {
         assertRejected("M: policy.state NOPE_STATE is not one of [A, B]", () -> new MachineOutline(MACHINE, STATES,
                 CATALOG, A, Set.of(), Set.of(), List.of(),
-                List.of(new PolicyOutline(NoState.NOPE_STATE, OTHERWISE, Map.of(NoTransition.NOPE_REJECT, REJECTED))),
+                List.of(new PolicyOutline(NoState.NOPE_STATE, WHY, Map.of(NoTransition.NOPE_REJECT, REJECTED))),
                 List.of()));
     }
 
@@ -293,7 +293,7 @@ class MachineOutlineConstructionTest {
     void policyRejectionWinsOverWatchState() {
         assertRejected("M: policy.reject NOPE_REJECT is not one of [Z, X]", () -> new MachineOutline(MACHINE, STATES,
                 CATALOG, A, Set.of(), Set.of(), List.of(),
-                List.of(new PolicyOutline(A, OTHERWISE, Map.of(NoTransition.NOPE_REJECT, REJECTED))),
+                List.of(new PolicyOutline(A, WHY, Map.of(NoTransition.NOPE_REJECT, REJECTED))),
                 List.of(new WatchOutline(NoState.NOPE_WATCH_STATE, List.of()))));
     }
 

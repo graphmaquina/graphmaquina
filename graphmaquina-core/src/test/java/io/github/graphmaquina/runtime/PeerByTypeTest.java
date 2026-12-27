@@ -36,6 +36,7 @@ import io.github.graphmaquina.fixtures.Order;
 import io.github.graphmaquina.fixtures.OrderGraphs;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
+import io.github.graphmaquina.fixtures.Thrown;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -273,11 +274,11 @@ class PeerByTypeTest {
         return StateMachines.from(graph).state(Doc::status, Doc::setStatus).build();
     }
 
-    /** The simple name of what {@code call} throws, or "nothing" when it returns. */
+    /** The simple name of what {@code call} throws, or {@link Thrown#NOTHING} when it returns. */
     private static String thrownBy(Runnable call) {
         try {
             call.run();
-            return "nothing";
+            return Thrown.NOTHING;
         } catch (RuntimeException error) {
             return error.getClass().getSimpleName();
         }

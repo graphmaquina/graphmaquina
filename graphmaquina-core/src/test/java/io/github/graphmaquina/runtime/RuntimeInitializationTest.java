@@ -14,6 +14,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.Role.PEER;
+import static io.github.graphmaquina.runtime.ThrownNames.returned;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -483,7 +484,7 @@ class RuntimeInitializationTest {
                     StateMachines.from(guarded).state(Doc::status, Doc::setStatus).build();
             String later;
             try {
-                later = "returned " + other.execute(new Doc("later", DRAFT), SUBMIT).code();
+                later = returned(other.execute(new Doc("later", DRAFT), SUBMIT));
             } catch (Throwable thrown) {
                 later = thrown.getClass().getName();
             }

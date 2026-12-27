@@ -15,6 +15,7 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.fixtures.DisplayTexts;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -54,7 +55,7 @@ class RegistryConstantNamesTest {
 
         @Override
         public String toString() {
-            return "move " + name().toLowerCase(Locale.ROOT);
+            return DisplayTexts.move(this);
         }
     }
 

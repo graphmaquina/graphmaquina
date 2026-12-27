@@ -24,7 +24,9 @@ import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 import static io.github.graphmaquina.fixtures.FlowSamples.COUNT;
+import static io.github.graphmaquina.fixtures.FlowSamples.RESERVED;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.CLOSED;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static io.github.graphmaquina.runtime.FlowKeys.CHILD;
 import static io.github.graphmaquina.runtime.FlowKeys.LINES;
@@ -125,7 +127,7 @@ class FlowDeliveryTest {
     @Test
     void anAppliedOutcomeHandsOutTheFlowAsTheHooksLeftIt() {
         Doc doc = new Doc("1", DRAFT);
-        List<String> lines = new ArrayList<>(List.of("reserved"));
+        List<String> lines = new ArrayList<>(List.of(RESERVED));
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION.value(), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -200,7 +202,7 @@ class FlowDeliveryTest {
                             return GuardResult.reject(NOTHING_TO_REVIEW);
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.guard("Closed",
-                        (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject("closed")));
+                        (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(CLOSED)));
         try (MachineRegistry registry = registry(graph)) {
             StateMachine<Doc, DocStatus, DocTransition> machine = registry.of(DOCS);
             Outcome<Doc, DocStatus, DocTransition> first = machine.execute(doc, SUBMIT);

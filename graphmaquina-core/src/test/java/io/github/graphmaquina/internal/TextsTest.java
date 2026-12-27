@@ -2,6 +2,7 @@ package io.github.graphmaquina.internal;
 
 import static io.github.graphmaquina.fixtures.SharedTexts.BROKEN_TO_STRING;
 import static io.github.graphmaquina.fixtures.SharedTexts.UNPRINTABLE;
+import static io.github.graphmaquina.fixtures.SharedTexts.UNREACHED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -53,7 +54,7 @@ class TextsTest {
         })));
         assertEquals("<toString threw java.io.IOException>", Texts.show(new Printed(() -> {
             TextsTest.<RuntimeException>sneaky(new IOException(UNPRINTABLE));
-            return "never";
+            return UNREACHED;
         })));
     }
 
@@ -88,7 +89,7 @@ class TextsTest {
         })));
         assertEquals("<toString threw java.io.IOException>", Texts.showIdentity(new Printed(() -> {
             TextsTest.<RuntimeException>sneaky(new IOException(UNPRINTABLE));
-            return "never";
+            return UNREACHED;
         })));
     }
 

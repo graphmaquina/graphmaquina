@@ -3,6 +3,7 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.AsyncDeadlines.GENEROUS;
 import static io.github.graphmaquina.fixtures.AsyncDeadlines.HOUR;
 import static io.github.graphmaquina.fixtures.AsyncDeadlines.SHORT;
+import static io.github.graphmaquina.fixtures.SharedTexts.ONLY_ID;
 import static io.github.graphmaquina.runtime.Role.CHILD;
 import static io.github.graphmaquina.runtime.Role.FIRST;
 import static io.github.graphmaquina.runtime.Role.SECOND;
@@ -59,7 +60,7 @@ class SubmachineAsyncDescendantTest {
 
     /** One aggregate with its id, three independent state fields and a count of actual setter calls. */
     static final class Nested {
-        private final String id = "one";
+        private final String id = ONLY_ID;
         private ParentState parent = ParentState.OPEN;
         private ChildState child = ChildState.DONE;
         private LeafState leaf = LeafState.DONE;

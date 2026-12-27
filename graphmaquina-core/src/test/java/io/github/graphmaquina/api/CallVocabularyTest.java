@@ -1,6 +1,7 @@
 package io.github.graphmaquina.api;
 
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -172,7 +173,7 @@ class CallVocabularyTest {
 
     @Test
     void aFailureReportsOnlyTheStatesItsPhaseCanHaveWritten() {
-        IllegalStateException error = new IllegalStateException("boom");
+        IllegalStateException error = new IllegalStateException(BOOM);
         List<String> possible = new ArrayList<>();
         for (CallPhase phase : CallPhase.values()) {
             for (StatesWritten written : StatesWritten.values()) {
@@ -192,7 +193,7 @@ class CallVocabularyTest {
 
     @Test
     void aFailureRefusesNulls() {
-        IllegalStateException error = new IllegalStateException("boom");
+        IllegalStateException error = new IllegalStateException(BOOM);
         assertThrows(NullPointerException.class, () -> new CallFailure(null, StatesWritten.NONE, error));
         assertThrows(NullPointerException.class, () -> new CallFailure(CallPhase.ACTION, null, error));
         assertThrows(NullPointerException.class, () -> new CallFailure(CallPhase.ACTION, StatesWritten.NONE, null));

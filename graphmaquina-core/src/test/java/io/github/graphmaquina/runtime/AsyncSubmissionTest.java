@@ -35,6 +35,7 @@ import io.github.graphmaquina.fixtures.OrderMachines;
 import io.github.graphmaquina.fixtures.OrderStatus;
 import io.github.graphmaquina.fixtures.OrderTransition;
 import io.github.graphmaquina.fixtures.Probe;
+import io.github.graphmaquina.fixtures.Thrown;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -203,7 +204,7 @@ class AsyncSubmissionTest {
             suppressed.add(each.getClass().getName());
         }
         String causedBy = thrown.getCause() == cause ? "that cause"
-                : thrown.getCause() == null ? "nothing" : thrown.getCause().getClass().getName();
+                : thrown.getCause() == null ? Thrown.NOTHING : thrown.getCause().getClass().getName();
         return thrown.getClass().getName() + " [" + thrown.getMessage() + "] caused by " + causedBy + ", suppressing "
                 + suppressed;
     }
