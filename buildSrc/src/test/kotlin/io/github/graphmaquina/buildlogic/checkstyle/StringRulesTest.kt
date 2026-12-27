@@ -14,7 +14,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
-/** What the rules on Strings of `config/checkstyle/main.xml` refuse, and each thing they admit. */
+/** What the rules on Strings of the profiles in `config/checkstyle` refuse, and each thing they admit. */
 class StringRulesTest {
 
     @TempDir
@@ -130,8 +130,51 @@ class StringRulesTest {
         assertEquals(emptyList<String>(), refusals(source), source)
     }
 
-    /** The rules on Strings that refuse `source`, in the order of their violations. */
-    private fun refusals(source: String): List<String> {
+    @ParameterizedTest
+    @ValueSource(strings = [
+        "class A { boolean is(Object kind) { return kind.equals(\"new\"); } }",
+        "class A { boolean is(Object kind) { return \"new\".equals(kind); } }",
+        "class A { boolean is(Object[] kinds) { return kinds[0].equals(\"new\"); } }",
+        "class A { int is(String kind) { switch (kind) { case \"new\": return 1; default: return 0; } } }",
+        "class A { int is(String kind) { return switch (kind) { case \"new\" -> 1; default -> 0; }; } }",
+    ])
+    fun aVariableThatATestComparesWithALiteralIsRefused(source: String) {
+        assertEquals(listOf("StringCompared"), refusals(source, Profile.TEST), source)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = [
+        "class A { Object a = \"NEW\"; }",
+        "class A { void a() { run(\"IN_REVIEW\"); } }",
+        "class A { Object a = new StateName(\"NEW\", 1); }",
+    ])
+    fun theNameOfAConstantInALiteralOfATestIsRefused(source: String) {
+        assertEquals(listOf("ConstantAsText"), refusals(source, Profile.TEST), source)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = [
+        // What an assertion expects stays written out.
+        "class A { void a(Object b) { assertEquals(\"NEW\", b); assertEquals(List.of(\"NEW\", \"PAID\"), b); } }",
+        // What another API answers, and punctuation.
+        "class A { boolean is(Method a) { return a.getName().equals(\"handle\"); } }",
+        "class A { boolean is(Method a) { return switch (a.getName()) { case \"handle\" -> true; default -> false; }; } }",
+        "class A { boolean is(String line) { return line.equals(\"}\"); } }",
+        // No name of a constant, and the one place where a name gets its type.
+        "class A { Object a = \"BB\"; Object b = \"CVS\"; Object c = new StateName(\"NEW\"); }",
+    ])
+    fun whatATestExpectsAndWhatAnotherApiAnswersAreAdmitted(source: String) {
+        assertEquals(emptyList<String>(), refusals(source, Profile.TEST), source)
+    }
+
+    /** The two profiles, each in the file of its name. */
+    private enum class Profile(val file: File) {
+        MAIN(File("../config/checkstyle/main.xml")),
+        TEST(File("../config/checkstyle/test.xml")),
+    }
+
+    /** The rules on Strings of `profile` that refuse `source`, in the order of their violations. */
+    private fun refusals(source: String, profile: Profile = Profile.MAIN): List<String> {
         val file: Path = directory.resolve("A.java")
         file.writeText(source)
         val found = mutableListOf<String>()
@@ -139,7 +182,7 @@ class StringRulesTest {
         try {
             checker.setModuleClassLoader(Checker::class.java.classLoader)
             checker.configure(ConfigurationLoader.loadConfiguration(
-                File("../config/checkstyle/main.xml").path, PropertiesExpander(Properties())))
+                profile.file.path, PropertiesExpander(Properties())))
             checker.addListener(Violations(found))
             checker.process(listOf(file.toFile()))
         } finally {
