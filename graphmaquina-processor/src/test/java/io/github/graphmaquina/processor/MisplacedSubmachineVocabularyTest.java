@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -24,10 +25,10 @@ class MisplacedSubmachineVocabularyTest {
 
     @Test
     void refusesSubmachineVocabularyOnTypesThatAreNoFacade() {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.DocService", "package fx;\n/** A service that is not a machine facade. */\n"
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(new TypeName("fx.DocService"), "package fx;\n/** A service that is not a machine facade. */\n"
                 + SUBMACHINE + "public final class DocService { }\n");
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("    @DocsGraph.Transition(id = SUBMIT",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("    @DocsGraph.Transition(id = SUBMIT",
                 "    /** A nested type that is not a machine facade. */\n"
                         + SUBMACHINE.indent(4) + SUBMACHINE.indent(4) + "    interface Nested { }\n"
                         + "    @DocsGraph.Transition(id = SUBMIT"));
@@ -41,13 +42,13 @@ class MisplacedSubmachineVocabularyTest {
         assertTrue(result.errors().stream().anyMatch(
                 (String error) -> error.contains("fx.DocsPages.Submachines is read")
                         && error.contains("never read on fx.Docs.Nested")), result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
     @Test
     void refusesSubmachineVocabularyOfAnotherMachineOnAFacade() {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.Pages", sources.get("fx.Pages").replace("@GenerateGraphApi\n",
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace("@GenerateGraphApi\n",
                 "@GenerateGraphApi\n" + SUBMACHINE + SUBMACHINE));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -57,7 +58,7 @@ class MisplacedSubmachineVocabularyTest {
                 "[" + DiagnosticCode.SG606
                         + "] fx.DocsPages.Submachine is the vocabulary of a pair of fx.Docs, not of fx.Pages"),
                 result.errors(), result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
-        assertFalse(result.hasGenerated("fx.PagesRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
     }
 }

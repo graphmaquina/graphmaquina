@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,9 @@ import org.junit.jupiter.api.Test;
  * checked only once nothing else is wrong with the set. A machine with errors adds no error to its set.
  */
 class SetErrorsTest {
+
+    private static final TypeName HOLDER = new TypeName("fx.Holder");
+    private static final TypeName DESK_RUNTIME = new TypeName("fx.DeskRuntime");
 
     private static Compilation.Result library(String source) {
         return Compilation.compileTyped(Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
@@ -38,9 +42,9 @@ class SetErrorsTest {
 
     @Test
     void sg502NestedSetIsRejectedAndGeneratesNothing() {
-        Map<String, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY);
-        sources.put("fx.Holder", """
+        sources.put(HOLDER, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -54,7 +58,7 @@ class SetErrorsTest {
                 """);
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.hasError(DiagnosticCode.SG502), result.describe());
-        assertFalse(result.hasGenerated("fx.LibraryRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
     }
 
     /** A set of the wrong shape is refused for its shape alone, not also for holding no machine. */
@@ -62,9 +66,9 @@ class SetErrorsTest {
     void sg502ASetOfTheWrongShapeIsNotAlsoReportedAsEmpty() {
         String set = "@io.github.graphmaquina.annotation.StateGraphs public interface Library";
 
-        Compilation.Result noMachines = Compilation.compileTyped(Map.of("fx.Library",
+        Compilation.Result noMachines = Compilation.compileTyped(Map.of(FxTypes.LIBRARY,
                 "package fx;\n" + set + " { }\n"));
-        Compilation.Result nested = Compilation.compileTyped(Map.of("fx.Holder",
+        Compilation.Result nested = Compilation.compileTyped(Map.of(HOLDER,
                 "package fx;\npublic final class Holder {\n    " + set
                         + " extends io.github.graphmaquina.api.Machines { }\n}\n"));
 
@@ -96,9 +100,10 @@ class SetErrorsTest {
      */
     @Test
     void sg510TwoMachinesWritingTheSameEntityAndStateEnum() {
-        Map<String, String> catalogues = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        catalogues.put("fx.ReviewTransition", "package fx;\npublic enum ReviewTransition { SEND, ACCEPT, SHELVE }\n");
-        catalogues.put("fx.Reviews", """
+        Map<TypeName, String> catalogues = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        catalogues.put(FxTypes.REVIEW_TRANSITION,
+                "package fx;\npublic enum ReviewTransition { SEND, ACCEPT, SHELVE }\n");
+        catalogues.put(FxTypes.REVIEWS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -120,7 +125,7 @@ class SetErrorsTest {
                     Outcome<Doc, DocStatus, ReviewTransition> shelve(Doc doc);
                 }
                 """);
-        catalogues.put("fx.Desk", """
+        catalogues.put(FxTypes.DESK, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -134,15 +139,15 @@ class SetErrorsTest {
         assertEquals(1, different.countError(DiagnosticCode.SG510), different.describe());
         assertTrue(different.errors().get(0).contains("reviews") && different.errors().get(0).contains("docs"),
                 different.describe());
-        assertFalse(different.hasGenerated("fx.DeskRuntime"), different.describe());
+        assertFalse(different.hasGenerated(DESK_RUNTIME), different.describe());
 
-        Map<String, String> same = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        same.put("fx.Copies", Fixtures.docs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY)
+        Map<TypeName, String> same = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        same.put(new TypeName("fx.Copies"), Fixtures.docs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY)
                 .replace("DocsGraph", "CopiesGraph").replace("interface Docs ", "interface Copies "));
-        same.put("fx.Desk", catalogues.get("fx.Desk").replace("Reviews reviews();", "Copies copies();"));
+        same.put(FxTypes.DESK, catalogues.get(FxTypes.DESK).replace("Reviews reviews();", "Copies copies();"));
         Compilation.Result identical = Compilation.compileTyped(same);
         assertEquals(1, identical.countError(DiagnosticCode.SG510), identical.describe());
-        assertFalse(identical.hasGenerated("fx.DeskRuntime"), identical.describe());
+        assertFalse(identical.hasGenerated(DESK_RUNTIME), identical.describe());
     }
 
     /**
@@ -151,8 +156,8 @@ class SetErrorsTest {
      */
     @Test
     void sg510ASecondMachineOverTheSameStateIsNotAskedForItsPeers() {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.Drafts", """
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(new TypeName("fx.Drafts"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -171,7 +176,7 @@ class SetErrorsTest {
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
                 }
                 """);
-        sources.put("fx.Library", Fixtures.LIBRARY.replace("    Docs docs();\n    Pages pages();\n",
+        sources.put(FxTypes.LIBRARY, Fixtures.LIBRARY.replace("    Docs docs();\n    Pages pages();\n",
                 "    Drafts drafts();\n    Docs docs();\n"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -195,7 +200,7 @@ class SetErrorsTest {
         assertTrue(builder.errors().get(0).contains("[" + DiagnosticCode.SG510
                 + "] builder() is the static builder() the generated"
                 + " LibraryRuntime declares"), builder.describe());
-        assertFalse(builder.hasGenerated("fx.LibraryRuntime"), builder.describe());
+        assertFalse(builder.hasGenerated(FxTypes.LIBRARY_RUNTIME), builder.describe());
 
         Compilation.Result registry = synchronousLibrary("Pages machineRegistry();");
         assertTrue(registry.success(), registry.describe());
@@ -206,8 +211,8 @@ class SetErrorsTest {
 
     /** A set holding only Pages, a synchronous machine without dependencies, under {@code accessor}. */
     private static Compilation.Result synchronousLibrary(String accessor) {
-        Map<String, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put("fx.Library",
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        sources.put(FxTypes.LIBRARY,
                 Fixtures.LIBRARY.replace("    Docs docs();\n    Pages pages();\n", "    " + accessor + "\n"));
         return Compilation.compileTyped(sources);
     }

@@ -27,7 +27,7 @@ class EffectiveMethodsTest {
         List<Map<String, String>> listed = new ArrayList<>();
         EffectiveMethods[] kept = new EffectiveMethods[1];
 
-        Compilation.Result result = Probe.process(Map.of("fx.Host", """
+        Compilation.Result result = Probe.process(Map.of(FxTypes.HOST, """
                 package fx;
                 public final class Host extends Contract {
                     @Override public void archived(String entity) { }
@@ -57,7 +57,7 @@ class EffectiveMethodsTest {
     void onlyAnActionOrAGuardThatReturnsAStageIsAsynchronous() {
         Map<String, Boolean> async = new TreeMap<>();
 
-        Compilation.Result result = Probe.process(Map.of("fx.Host", """
+        Compilation.Result result = Probe.process(Map.of(FxTypes.HOST, """
                 package fx;
                 import io.github.graphmaquina.annotation.*;
                 import java.util.concurrent.CompletableFuture;

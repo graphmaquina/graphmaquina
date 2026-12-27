@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +27,8 @@ import org.junit.jupiter.api.Test;
  * a constant of the machine's own enum is javac's to refuse.
  */
 class MachineHeaderErrorsTest {
+
+    private static final TypeName HOLDER = new TypeName("fx.Holder");
 
     @Test
     void validDocsHasNoErrors() {
@@ -50,9 +52,9 @@ class MachineHeaderErrorsTest {
                 new String[] {"@DocsGraph.Transition(id = RETURN", "@DocsGraph.Transition(id = RETURNN", "RETURNN"});
         for (String[] typo : typos) {
             assertTrue(Fixtures.DOCS_HEADER.contains(typo[0]), typo[0]);
-            Map<String, String> sources =
+            Map<TypeName, String> sources =
                     Fixtures.withDocs(Fixtures.DOCS_HEADER.replace(typo[0], typo[1]), Fixtures.DOCS_BODY);
-            long start = sources.get("fx.Docs").indexOf(typo[1]) + typo[1].lastIndexOf(typo[2]);
+            long start = sources.get(FxTypes.DOCS).indexOf(typo[1]) + typo[1].lastIndexOf(typo[2]);
 
             Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -61,7 +63,7 @@ class MachineHeaderErrorsTest {
             assertEquals(1, result.diagnostics().stream().filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
                     diagnostic.getKind() == Diagnostic.Kind.ERROR && diagnostic.getStartPosition() == start
                             && diagnostic.getEndPosition() == start + typo[2].length()).count(), result.describe());
-            assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+            assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         }
     }
 
@@ -89,14 +91,14 @@ class MachineHeaderErrorsTest {
                     failsOn = Broken.class,
                     recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = RETURN),
                     onFailure = RETURN,""";
-        Map<String, String> valid = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> valid = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY.replace("onFailure = RETURN,", publish), Fixtures.LIBRARY);
-        valid.put("fx.Unavailable", """
+        valid.put(FxTypes.UNAVAILABLE, """
                 package fx;
                 import io.github.graphmaquina.api.FailureKind;
                 public record Unavailable() implements FailureKind { }
                 """);
-        valid.put("fx.Broken", """
+        valid.put(FxTypes.BROKEN, """
                 package fx;
                 public final class Broken extends RuntimeException {
                     private static final long serialVersionUID = 1L;
@@ -106,9 +108,9 @@ class MachineHeaderErrorsTest {
         assertTrue(accepted.success(), accepted.describe());
         List<String> offenders = new ArrayList<>();
         for (String[] typo : typos) {
-            Map<String, String> sources = new LinkedHashMap<>(valid);
-            assertTrue(sources.get("fx.Docs").contains(typo[0]), typo[0]);
-            sources.put("fx.Docs", sources.get("fx.Docs").replace(typo[0], typo[1]));
+            Map<TypeName, String> sources = new LinkedHashMap<>(valid);
+            assertTrue(sources.get(FxTypes.DOCS).contains(typo[0]), typo[0]);
+            sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(typo[0], typo[1]));
 
             Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -122,8 +124,8 @@ class MachineHeaderErrorsTest {
 
     @Test
     void sg502NotAnInterface() {
-        Map<String, String> notInterface = Fixtures.domain();
-        notInterface.put("fx.Docs", Fixtures.DOCS_IMPORTS + Fixtures.DOCS_HEADER
+        Map<TypeName, String> notInterface = Fixtures.domain();
+        notInterface.put(FxTypes.DOCS, Fixtures.DOCS_IMPORTS + Fixtures.DOCS_HEADER
                 + "public abstract class Docs implements Machine<Doc, DocStatus, DocTransition> {\n}\n");
         Compilation.Result result = Compilation.compileTyped(notInterface);
         assertTrue(result.hasError(DiagnosticCode.SG502), result.describe());
@@ -135,8 +137,8 @@ class MachineHeaderErrorsTest {
      */
     @Test
     void sg502NestedInterfaceIsRejectedAndGeneratesNothing() throws IOException {
-        Map<String, String> nested = Fixtures.domain();
-        nested.put("fx.Holder", Fixtures.DOCS_IMPORTS.replace("@GenerateGraphApi\n", "")
+        Map<TypeName, String> nested = Fixtures.domain();
+        nested.put(HOLDER, Fixtures.DOCS_IMPORTS.replace("@GenerateGraphApi\n", "")
                 + "public final class Holder {\n@GenerateGraphApi\n"
                 + Fixtures.DOCS_HEADER.replace("@DocsGraph.", "@HolderDocsGraph.")
                 + "public interface Docs extends Machine<Doc, DocStatus, DocTransition> {\n"
@@ -159,8 +161,8 @@ class MachineHeaderErrorsTest {
         String definition = "@HolderInnerGraph.Definition(initial = DRAFT, terminals = ARCHIVED,"
                 + " state = DocRefs.Status.class, id = DocRefs.Id.class)\n";
         for (String header : List.of("", definition)) {
-            Map<String, String> sources = Fixtures.domain();
-            sources.put("fx.Holder", """
+            Map<TypeName, String> sources = Fixtures.domain();
+            sources.put(HOLDER, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
@@ -188,8 +190,8 @@ class MachineHeaderErrorsTest {
     @Test
     void sg502NotAnInterfaceIsToldSoWhetherOrNotItAppliesItsDefinition() {
         for (String header : List.of("", Fixtures.DOCS_HEADER)) {
-            Map<String, String> sources = Fixtures.domain();
-            sources.put("fx.Docs", Fixtures.DOCS_IMPORTS + header
+            Map<TypeName, String> sources = Fixtures.domain();
+            sources.put(FxTypes.DOCS, Fixtures.DOCS_IMPORTS + header
                     + "public abstract class Docs implements Machine<Doc, DocStatus, DocTransition> {\n}\n");
 
             Compilation.Result result = Compilation.compileTyped(sources);
@@ -209,7 +211,7 @@ class MachineHeaderErrorsTest {
     @Test
     void sg601StatesAndTransitionsThatAreNotTwoDistinctEnums() {
         Compilation.Prepared prepared = Compilation.prepare(Fixtures.validDocs());
-        rewriteOriginal(prepared, "fx.Docs", Fixtures.docs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY)
+        rewriteOriginal(prepared, FxTypes.DOCS, Fixtures.docs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY)
                 .replace("Machine<Doc, DocStatus, DocTransition>", "Machine<Doc, DocStatus, DocStatus>"));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
@@ -217,14 +219,14 @@ class MachineHeaderErrorsTest {
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG601), result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG502), result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
     /** Replaces one original after the generator has read it, as an edit between the two stages does. */
-    private static void rewriteOriginal(Compilation.Prepared prepared, String qualifiedName, String source) {
+    private static void rewriteOriginal(Compilation.Prepared prepared, TypeName type, String source) {
         try {
-            Files.writeString(prepared.request().sources().get(0)
-                    .resolve(qualifiedName.replace('.', File.separatorChar) + ".java"), source, StandardCharsets.UTF_8);
+            Files.writeString(Compilation.sourceFile(prepared.request().sources().get(0), type), source,
+                    StandardCharsets.UTF_8);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }

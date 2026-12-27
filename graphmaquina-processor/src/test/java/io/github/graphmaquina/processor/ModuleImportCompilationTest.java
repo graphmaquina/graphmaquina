@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -116,19 +117,19 @@ class ModuleImportCompilationTest {
                 List.of("--release", "25"));
 
         assertTrue(result.success(), result::describe);
-        assertEquals("failed by the IOException, DRAFT", result.load("fx.Scenario").getMethod("run").invoke(null));
+        assertEquals("failed by the IOException, DRAFT", result.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
     }
 
     /** The enums, then the constants above, each under its qualified name. */
-    private static Map<String, String> sources() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED }\n");
-        sources.put("fx.DocTransition", "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN }\n");
-        sources.put("fx.Doc", DOC);
-        sources.put("fx.DocActions", ACTIONS);
-        sources.put("fx.Docs", DOCS);
-        sources.put("fx.Library", LIBRARY);
-        sources.put("fx.Scenario", SCENARIO);
+    private static Map<TypeName, String> sources() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED }\n");
+        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN }\n");
+        sources.put(FxTypes.DOC, DOC);
+        sources.put(FxTypes.DOC_ACTIONS, ACTIONS);
+        sources.put(FxTypes.DOCS, DOCS);
+        sources.put(FxTypes.LIBRARY, LIBRARY);
+        sources.put(FxTypes.SCENARIO, SCENARIO);
         return sources;
     }
 }

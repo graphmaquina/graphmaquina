@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,7 +33,7 @@ class RefusedPairsTest {
     @Test
     void sg509AWatchedPeerWithSeveralTypesTheCompanionCannotAccess() {
         assertErrors(Compilation.compileTyped(fromAnotherPackage(
-                TypedFixtures.watching(TypedFixtures.PEERS, NO_RULES), "fx.Page", "fx.PageTransition")),
+                TypedFixtures.watching(TypedFixtures.PEERS, NO_RULES), FxTypes.PAGE, FxTypes.PAGE_TRANSITION)),
                 "[" + DiagnosticCode.SG509 + "] fx.Pages is watched with fx.Page and fx.PageTransition, which package"
                         + " app, where the companion of Docs is generated, cannot access: make them public");
     }
@@ -40,7 +41,7 @@ class RefusedPairsTest {
     @Test
     void sg509AWatchedPeerWithOneTypeTheCompanionCannotAccess() {
         assertErrors(Compilation.compileTyped(fromAnotherPackage(
-                TypedFixtures.watching(TypedFixtures.PEERS, NO_RULES), "fx.PageTransition")),
+                TypedFixtures.watching(TypedFixtures.PEERS, NO_RULES), FxTypes.PAGE_TRANSITION)),
                 "[" + DiagnosticCode.SG509 + "] fx.Pages is watched with fx.PageTransition, which package app, where"
                         + " the companion of Docs is generated, cannot access: make it public");
     }
@@ -48,7 +49,7 @@ class RefusedPairsTest {
     @Test
     void sg509AChildWithSeveralTypesTheCompanionCannotAccess() {
         assertErrors(Compilation.compileTyped(fromAnotherPackage(
-                TypedSubmachineTest.bound(TWO_CHILDREN), "fx.Page", "fx.PageTransition")),
+                TypedSubmachineTest.bound(TWO_CHILDREN), FxTypes.PAGE, FxTypes.PAGE_TRANSITION)),
                 "[" + DiagnosticCode.SG509 + "] fx.Pages is bound as a sub-machine with fx.Page and fx.PageTransition,"
                         + " which package app, where the companion of Docs is generated, cannot access: make them"
                         + " public");
@@ -111,10 +112,11 @@ class RefusedPairsTest {
      * {@code sources} with the facade {@code Docs} moved to the package {@code app}, without the set that holds it,
      * and with the types {@code hidden} visible in the package {@code fx} only.
      */
-    private static Map<String, String> fromAnotherPackage(Map<String, String> sources, String... hidden) {
-        sources.remove("fx.Library");
-        sources.put("app.Docs", sources.remove("fx.Docs").replace("package fx;", "package app;\nimport fx.*;"));
-        for (String type : hidden) {
+    private static Map<TypeName, String> fromAnotherPackage(Map<TypeName, String> sources, TypeName... hidden) {
+        sources.remove(FxTypes.LIBRARY);
+        sources.put(new TypeName("app.Docs"), sources.remove(FxTypes.DOCS)
+                .replace("package fx;", "package app;\nimport fx.*;"));
+        for (TypeName type : hidden) {
             sources.put(type, sources.get(type).replaceFirst("public (?=final class|enum)", ""));
         }
         return sources;

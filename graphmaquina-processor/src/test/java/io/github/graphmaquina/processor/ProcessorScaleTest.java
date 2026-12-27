@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -22,6 +24,9 @@ import org.junit.jupiter.api.Test;
  * times however many members it exports.
  */
 class ProcessorScaleTest {
+
+    private static final TypeName E0 = new TypeName("scale.E0");
+    private static final TypeName H0 = new TypeName("scale.H0");
 
     private static final int STATES = 10;
 
@@ -89,12 +94,12 @@ class ProcessorScaleTest {
      */
     @Test
     void listsTheMembersOfAnEntityAsManyTimesWhateverTheNamesTheConventionsProbe() {
-        Map<String, String> fluent = project(1, STATES - 1);
-        Map<String, String> setter = project(1, STATES - 1);
-        setter.put("scale.E0", setter.get("scale.E0").replace("public void status(", "public void setStatus("));
+        Map<TypeName, String> fluent = project(1, STATES - 1);
+        Map<TypeName, String> setter = project(1, STATES - 1);
+        setter.put(E0, setter.get(E0).replace("public void status(", "public void setStatus("));
 
-        int probingOneWriterName = listings(setter, "scale.E0");
-        int probingTwoWriterNames = listings(fluent, "scale.E0");
+        int probingOneWriterName = listings(setter, E0);
+        int probingTwoWriterNames = listings(fluent, E0);
 
         assertEquals(probingOneWriterName, probingTwoWriterNames,
                 "listings of the members of scale.E0 written by setStatus(x), then by status(x)");
@@ -112,16 +117,16 @@ class ProcessorScaleTest {
         assertEquals(few, many, "queries of the direct supertypes of scale.H0 with 20 exported actions, then 80");
     }
 
-    private static int supertypeQueries(Map<String, String> sources) {
+    private static int supertypeQueries(Map<TypeName, String> sources) {
         scans(sources);
-        return CountingProcessor.SUPERTYPE_QUERIES.getOrDefault("scale.H0", 0);
+        return CountingProcessor.SUPERTYPE_QUERIES.getOrDefault(new RenderedType("scale.H0"), 0);
     }
 
-    private static int listings(Map<String, String> sources) {
-        return listings(sources, "scale.H0");
+    private static int listings(Map<TypeName, String> sources) {
+        return listings(sources, H0);
     }
 
-    private static int listings(Map<String, String> sources, String type) {
+    private static int listings(Map<TypeName, String> sources, TypeName type) {
         CountingProcessor.reset();
         Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(sources),
                 List.of("-processor", CountingProcessor.class.getName()));
@@ -129,7 +134,7 @@ class ProcessorScaleTest {
         return CountingProcessor.MEMBER_LISTINGS.getOrDefault(type, 0);
     }
 
-    private static List<Integer> scans(Map<String, String> sources) {
+    private static List<Integer> scans(Map<TypeName, String> sources) {
         CountingProcessor.reset();
         Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(sources),
                 List.of("-processor", CountingProcessor.class.getName()));
@@ -142,21 +147,27 @@ class ProcessorScaleTest {
      * the terminal one, and {@code transitions} edges, at least nine, the {@code t}-th leaving state {@code t % 9}
      * for the next one, each running its own action of the machine's own host.
      */
-    static Map<String, String> project(int machines, int transitions) {
-        Map<String, String> sources = new LinkedHashMap<>();
+    static Map<TypeName, String> project(int machines, int transitions) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         for (int machine = 0; machine < machines; machine++) {
             machine(sources, machine, transitions);
         }
         return sources;
     }
 
-    private static void machine(Map<String, String> sources, int i, int transitions) {
-        sources.put("scale.M" + i + "Status", EnumSources.numbered("scale", "M" + i + "Status", 'S', STATES));
-        sources.put("scale.M" + i + "Transition",
+    private static void machine(Map<TypeName, String> sources, int i, int transitions) {
+        sources.put(ofMachine(i, "Status"),
+                EnumSources.numbered("scale", "M" + i + "Status", 'S', STATES));
+        sources.put(ofMachine(i, "Transition"),
                 EnumSources.numbered("scale", "M" + i + "Transition", 'T', transitions));
-        sources.put("scale.E" + i, entity(i));
-        sources.put("scale.H" + i, host(i, transitions));
-        sources.put("scale.M" + i, facade(i, transitions));
+        sources.put(new TypeName("scale.E" + i), entity(i));
+        sources.put(new TypeName("scale.H" + i), host(i, transitions));
+        sources.put(ofMachine(i, ""), facade(i, transitions));
+    }
+
+    /** The type of the {@code i}-th machine whose name ends with {@code suffix}, or its facade for an empty one. */
+    private static TypeName ofMachine(int i, String suffix) {
+        return new TypeName("scale.M" + i + suffix);
     }
 
     private static String entity(int i) {

@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Locale;
@@ -41,7 +42,7 @@ class SubmachineStructureTest {
                 result.errors(),
                 result.describe());
         assertEquals(DEFINITION_LINE, result.lineOf(DiagnosticCode.SG801), result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
     @Test
@@ -97,14 +98,14 @@ class SubmachineStructureTest {
 
     @Test
     void sg804NoFailureRouteNorWatchRuleOfTheBoundStateNamesAnExit() {
-        Map<String, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND + """
+        Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND + """
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = PageStatus.DONE, transition = COMPLETE))
                 """);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("action = DocActionsRefs.Publish.class)",
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
                 "action = DocActionsRefs.Publish.class, onFailure = COMPLETE,\n"
                         + "        recoveries = @DocsGraph.Recovery(kind = Lost.class, transition = COMPLETE))"));
-        sources.put("fx.Lost", """
+        sources.put(new TypeName("fx.Lost"), """
                 package fx;
                 import io.github.graphmaquina.api.FailureKind;
                 /** A failure kind of the document fixture. */
@@ -141,13 +142,13 @@ class SubmachineStructureTest {
 
     @Test
     void sg805AMachineIsNotASubmachineOfItsOwnSubmachines() {
-        Map<String, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
-        sources.put("fx.PageTransition", """
+        Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
+        sources.put(FxTypes.PAGE_TRANSITION, """
                 package fx;
                 /** Identifiers of the page fixture. */
                 public enum PageTransition { FINISH, CLOSE }
                 """);
-        sources.put("fx.Pages", sources.get("fx.Pages")
+        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES)
                 .replace("@GenerateGraphApi",
                         "/** The page machine in the composition cycle fixture. */ @GenerateGraphApi")
                 .replace("import io.github.graphmaquina.annotation.GenerateGraphApi;\n",
@@ -175,8 +176,8 @@ class SubmachineStructureTest {
         assertEquals(10, lineOf(result, "[" + DiagnosticCode.SG805
                 + "] the sub-machines of Pages contain Pages again: Pages.OPEN -> Docs.REVIEW -> Pages"),
                 result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
-        assertFalse(result.hasGenerated("fx.PagesRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
     }
 
     /** The line of the error whose message is exactly {@code message}, or -1. */

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -68,35 +69,35 @@ final class RecoveryFixtures {
     private RecoveryFixtures() { }
 
     /** The example graph: {@link #sources} with {@link #EXAMPLE_PUBLISH}. */
-    static Map<String, String> example() {
+    static Map<TypeName, String> example() {
         return sources(EXAMPLE_PUBLISH);
     }
 
     /** The whole machine, its facade declaring the {@code publish} operation as {@code publish} spells it. */
-    static Map<String, String> sources(String publish) {
-        Map<String, String> sources = new LinkedHashMap<>();
+    static Map<TypeName, String> sources(String publish) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putDomain(sources);
         putFailures(sources);
         putActions(sources);
-        sources.put("fx.Tickets", HEADER + publish + "}\n");
+        sources.put(FxTypes.TICKETS, HEADER + publish + "}\n");
         return sources;
     }
 
     /** The states, the changes and the ticket the machine runs on. */
-    private static void putDomain(Map<String, String> sources) {
-        sources.put("fx.TicketState", """
+    private static void putDomain(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fx.TicketState"), """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ public enum TicketState {
                     READY, PUBLISHED, RETRY_PENDING, REJECTED_BY_PROVIDER, INTEGRATION_FAILED, CLOSED
                 }
                 """);
-        sources.put("fx.TicketChange", """
+        sources.put(new TypeName("fx.TicketChange"), """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ public enum TicketChange {
                     PUBLISH, SCHEDULE_RETRY, RECORD_REJECTION, MARK_INTEGRATION_FAILED, RETRY, CLOSE
                 }
                 """);
-        sources.put("fx.Ticket", """
+        sources.put(new TypeName("fx.Ticket"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 /** Fixture declaration for recovery diagnostics. */ public final class Ticket {
@@ -111,8 +112,8 @@ final class RecoveryFixtures {
     }
 
     /** The failure kinds of the publication and the exceptions it recovers from. */
-    private static void putFailures(Map<String, String> sources) {
-        sources.put("fx.PublicationFailures", """
+    private static void putFailures(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fx.PublicationFailures"), """
                 package fx;
                 import io.github.graphmaquina.api.FailureKind;
                 /** Fixture declaration for recovery diagnostics. */ public final class PublicationFailures {
@@ -123,7 +124,7 @@ final class RecoveryFixtures {
                 public record Rejected() implements FailureKind { }
                 }
                 """);
-        sources.put("fx.ServiceUnavailableException", """
+        sources.put(new TypeName("fx.ServiceUnavailableException"), """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ \
                 public class ServiceUnavailableException extends RuntimeException {
@@ -132,7 +133,7 @@ final class RecoveryFixtures {
                     }
                 }
                 """);
-        sources.put("fx.RateLimitedException", """
+        sources.put(new TypeName("fx.RateLimitedException"), """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ \
                 public final class RateLimitedException extends ServiceUnavailableException {
@@ -141,7 +142,7 @@ final class RecoveryFixtures {
                     }
                 }
                 """);
-        sources.put("fx.ProviderRejectedException", """
+        sources.put(new TypeName("fx.ProviderRejectedException"), """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ \
                 public final class ProviderRejectedException extends RuntimeException {
@@ -150,7 +151,7 @@ final class RecoveryFixtures {
                     }
                 }
                 """);
-        sources.put("fx.InvalidResponseException", """
+        sources.put(new TypeName("fx.InvalidResponseException"), """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ \
                 public final class InvalidResponseException extends RuntimeException {
@@ -162,8 +163,8 @@ final class RecoveryFixtures {
     }
 
     /** The host {@code TicketActions} a test sets to publish, or to fail. */
-    private static void putActions(Map<String, String> sources) {
-        sources.put("fx.TicketActions", """
+    private static void putActions(Map<TypeName, String> sources) {
+        sources.put(new TypeName("fx.TicketActions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphHook;

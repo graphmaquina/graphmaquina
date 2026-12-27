@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -35,13 +36,13 @@ final class PublishedJars {
      * A producer compiled on its own, packaged with the index its completion step published after {@code index}
      * rewrote it.
      */
-    static Path publish(Map<String, String> sources, Path jar, UnaryOperator<String> index)
+    static Path publish(Map<TypeName, String> sources, Path jar, UnaryOperator<String> index)
             throws IOException {
         return publish(sources, List.of(), jar, index);
     }
 
     /** The same, for a producer compiled over {@code classpath}, as a module that depends on another jar is. */
-    static Path publish(Map<String, String> sources, List<Path> classpath, Path jar, UnaryOperator<String> index)
+    static Path publish(Map<TypeName, String> sources, List<Path> classpath, Path jar, UnaryOperator<String> index)
             throws IOException {
         Path classes = classes(sources, classpath);
         String published = Files.readString(classes.resolve(PUBLISHED), StandardCharsets.UTF_8);
@@ -65,7 +66,7 @@ final class PublishedJars {
     }
 
     /** The export index a compilation of {@code sources} publishes. */
-    static String publishedIndex(Map<String, String> sources) throws IOException {
+    static String publishedIndex(Map<TypeName, String> sources) throws IOException {
         return Files.readString(classes(sources, List.of()).resolve(PUBLISHED), StandardCharsets.UTF_8);
     }
 
@@ -74,7 +75,7 @@ final class PublishedJars {
      * carries the export index its completion step published, as a multi-project build hands a project dependency's
      * classes to the projects that depend on it.
      */
-    static Path classes(Map<String, String> sources, List<Path> classpath) {
+    static Path classes(Map<TypeName, String> sources, List<Path> classpath) {
         Compilation.Prepared prepared = Compilation.prepare(sources, classpath);
         Compilation.Result result = Compilation.compilePrepared(prepared);
         assertTrue(result.success(), result.describe());

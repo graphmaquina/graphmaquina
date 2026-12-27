@@ -26,12 +26,12 @@ class TypedCardinalityTest {
     void readsNoneOneAndRefusesTwoFailureTargets() {
         Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER, publish("")));
         assertTrue(none.success(), none.describe());
-        assertFalse(none.generated("fx.DocsRuntime").contains(".onFailure("), none.generated("fx.DocsRuntime"));
+        assertFalse(none.generated(FxTypes.DOCS_RUNTIME).contains(".onFailure("), none.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(HEADER, publish(", onFailure = RETURN")));
         assertTrue(one.success(), one.describe());
-        assertTrue(one.generated("fx.DocsRuntime").contains(".onFailure(DocTransition.RETURN)"),
-                one.generated("fx.DocsRuntime"));
+        assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(".onFailure(DocTransition.RETURN)"),
+                one.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(HEADER,
                 publish(", onFailure = {RETURN, SUBMIT}")));
@@ -43,13 +43,14 @@ class TypedCardinalityTest {
     void readsNoneOneAndRefusesTwoCommitHooks() {
         Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER, publish("")));
         assertTrue(none.success(), none.describe());
-        assertFalse(none.generated("fx.DocsRuntime").contains(".afterCommit("), none.generated("fx.DocsRuntime"));
+        assertFalse(none.generated(FxTypes.DOCS_RUNTIME).contains(".afterCommit("),
+                none.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(HEADER,
                 publish(", afterCommit = DocActionsRefs.Notified.class")));
         assertTrue(one.success(), one.describe());
-        assertTrue(one.generated("fx.DocsRuntime").contains(".afterCommit(\"notified\""),
-                one.generated("fx.DocsRuntime"));
+        assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(".afterCommit(\"notified\""),
+                one.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(HEADER,
                 publish(", afterCommit = {DocActionsRefs.Notified.class, DocActionsRefs.Notified.class}")));
@@ -61,13 +62,13 @@ class TypedCardinalityTest {
     void readsNoneOneAndRefusesTwoTimeouts() {
         Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER, TypedFixtures.archive("")));
         assertTrue(none.success(), none.describe());
-        assertFalse(none.generated("fx.DocsRuntime").contains(".timeout("), none.generated("fx.DocsRuntime"));
+        assertFalse(none.generated(FxTypes.DOCS_RUNTIME).contains(".timeout("), none.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(HEADER,
                 TypedFixtures.archive(", timeout = @Timeout(seconds = 2)")));
         assertTrue(one.success(), one.describe());
-        assertTrue(one.generated("fx.DocsRuntime").contains(".timeout(Duration.parse(\"PT2S\"))"),
-                one.generated("fx.DocsRuntime"));
+        assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(".timeout(Duration.parse(\"PT2S\"))"),
+                one.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(HEADER,
                 TypedFixtures.archive(", timeout = {@Timeout(seconds = 1), @Timeout(seconds = 2)}")));
@@ -79,16 +80,16 @@ class TypedCardinalityTest {
     void readsNoneOneAndRefusesTwoActionsOfATransition() {
         Compilation.Result none = Compilation.compileTyped(TypedFixtures.graph(HEADER, publish("")));
         assertTrue(none.success(), none.describe());
-        assertTrue(none.generated("fx.DocsRuntime").contains(
+        assertTrue(none.generated(FxTypes.DOCS_RUNTIME).contains(
                 ".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition()"),
-                none.generated("fx.DocsRuntime"));
+                none.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result one = Compilation.compileTyped(TypedFixtures.graph(
                 HEADER.replace("to = DRAFT)", "to = DRAFT, action = DocActionsRefs.Publish.class)"), publish("")));
         assertTrue(one.success(), one.describe());
-        assertTrue(one.generated("fx.DocsRuntime").contains(
+        assertTrue(one.generated(FxTypes.DOCS_RUNTIME).contains(
                 ".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).action(\"publish\""),
-                one.generated("fx.DocsRuntime"));
+                one.generated(FxTypes.DOCS_RUNTIME));
 
         Compilation.Result many = Compilation.compileTyped(TypedFixtures.graph(
                 HEADER.replace("to = DRAFT)",

@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.Collection;
@@ -32,8 +33,8 @@ class RenderedInputTypesTest {
      * The method of the companion that implements an operation whose input is a {@code type}, erased to {@code raw}.
      */
     private static Method publish(String type, Class<?> raw) throws ReflectiveOperationException {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Mark", """
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(new TypeName("fx.Mark"), """
                 package fx;
                 import java.lang.annotation.ElementType;
                 import java.lang.annotation.Retention;
@@ -43,12 +44,12 @@ class RenderedInputTypesTest {
                 @Retention(RetentionPolicy.RUNTIME)
                 public @interface Mark { }
                 """);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("publish(Doc doc)", "publish(Doc doc, " + type
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("publish(Doc doc)", "publish(Doc doc, " + type
                 + " value)"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        return result.load("fx.DocsRuntime").getMethod("publish", result.load("fx.Doc"), raw);
+        return result.load(FxTypes.DOCS_RUNTIME).getMethod("publish", result.load(FxTypes.DOC), raw);
     }
 }

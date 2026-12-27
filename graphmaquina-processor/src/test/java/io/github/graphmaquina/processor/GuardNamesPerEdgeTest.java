@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -32,9 +33,9 @@ class GuardNamesPerEdgeTest {
 
     @Test
     void oneEdgeCannotAskForTwoGuardsOfOneMemberName() {
-        Map<String, String> sources = DefaultHookFixtures.sources("",
+        Map<TypeName, String> sources = DefaultHookFixtures.sources("",
                 ", guards = {DocActionsRefs.Approved.class, ReviewsRefs.Approved.class}");
-        sources.put("fx.Reviews", REVIEWS);
+        sources.put(FxTypes.REVIEWS, REVIEWS);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -48,12 +49,12 @@ class GuardNamesPerEdgeTest {
 
     @Test
     void twoEdgesMayEachAskForAGuardOfOneMemberName() {
-        Map<String, String> sources = DefaultHookFixtures.sources("",
+        Map<TypeName, String> sources = DefaultHookFixtures.sources("",
                 ", guards = DocActionsRefs.Approved.class");
-        sources.compute("fx.Docs", (String key, String text) -> text.replace(
+        sources.compute(FxTypes.DOCS, (TypeName type, String text) -> text.replace(
                 "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)",
                 "@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, guards = ReviewsRefs.Approved.class)"));
-        sources.put("fx.Reviews", REVIEWS);
+        sources.put(FxTypes.REVIEWS, REVIEWS);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

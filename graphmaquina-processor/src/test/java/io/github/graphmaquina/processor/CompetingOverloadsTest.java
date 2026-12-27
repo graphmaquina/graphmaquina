@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,8 @@ import org.junit.jupiter.api.Test;
  */
 class CompetingOverloadsTest {
 
+    private static final TypeName EXTERNAL = new TypeName("fx.external");
+
     /** The overload of {@link TypedFixtures#watching()} beside the marked one, up to the type it takes the pages as. */
     private static final String OTHER = "public boolean ready(Doc doc, Collection<? extends Page> pages,";
 
@@ -28,8 +31,8 @@ class CompetingOverloadsTest {
 
     @Test
     void sg603TheTypeThatKeepsTheMarkedOverloadSelected() {
-        Map<String, String> sources = tagged(OTHER);
-        sources.put("fx.external", HIDING);
+        Map<TypeName, String> sources = tagged(OTHER);
+        sources.put(EXTERNAL, HIDING);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -40,8 +43,8 @@ class CompetingOverloadsTest {
 
     @Test
     void anOverloadThatDoesNotTakeThePagesPinsNothing() {
-        Map<String, String> sources = tagged("public boolean ready(Doc doc, String pages,");
-        sources.put("fx.external", HIDING);
+        Map<TypeName, String> sources = tagged("public boolean ready(Doc doc, String pages,");
+        sources.put(EXTERNAL, HIDING);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -49,16 +52,16 @@ class CompetingOverloadsTest {
     }
 
     /** The watching fixture with the marked condition tagged and {@code other} in place of the overload beside it. */
-    private static Map<String, String> tagged(String other) {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("external.Tag", """
+    private static Map<TypeName, String> tagged(String other) {
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(new TypeName("external.Tag"), """
                 package external;
                 import java.lang.annotation.ElementType;
                 import java.lang.annotation.Target;
                 @Target(ElementType.TYPE_USE)
                 public @interface Tag { }
                 """);
-        sources.put("fx.DocActions", sources.get("fx.DocActions")
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS)
                 .replace("package fx;\n", "package fx;\nimport external.Tag;\n")
                 .replace("Iterable<? extends Page> pages", "@Tag Iterable<? extends Page> pages")
                 .replace(OTHER, other));

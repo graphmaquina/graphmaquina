@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -51,17 +52,17 @@ class WatchAndStructureErrorsTest {
      */
     @Test
     void sg503RawPeersAndOwnerReaders() {
-        Map<String, String> rawPeers = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> rawPeers = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY);
-        rawPeers.put("fx.Doc", rawPeers.get("fx.Doc").replace("public List<Page> getPages()",
+        rawPeers.put(FxTypes.DOC, rawPeers.get(FxTypes.DOC).replace("public List<Page> getPages()",
                 "@SuppressWarnings(\"rawtypes\") public List getPages()"));
         Compilation.Result peers = Compilation.compileTyped(rawPeers);
         assertEquals(List.of("[" + DiagnosticCode.SG503 + "] Doc has no public reader for property 'pages' returning"
                 + " Collection<? extends Page>"), sgErrors(peers), peers.describe());
 
-        Map<String, String> rawOwner = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> rawOwner = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY);
-        rawOwner.put("fx.Page", rawOwner.get("fx.Page").replace("@GraphProperty public Optional<Doc> doc()",
+        rawOwner.put(FxTypes.PAGE, rawOwner.get(FxTypes.PAGE).replace("@GraphProperty public Optional<Doc> doc()",
                 "@SuppressWarnings(\"rawtypes\") @GraphProperty public Optional doc()"));
         Compilation.Result owner = Compilation.compileTyped(rawOwner);
         assertEquals(List.of("[" + DiagnosticCode.SG503

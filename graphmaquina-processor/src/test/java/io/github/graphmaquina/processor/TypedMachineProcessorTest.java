@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -41,8 +42,8 @@ class TypedMachineProcessorTest {
     void compilesMachineAndPreservesFacade() {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.minimal());
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated("fx.DocsRuntime"));
-        String companion = result.generated("fx.DocsRuntime");
+        assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME));
+        String companion = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(companion.contains("public Outcome<Doc, DocStatus, DocTransition> publish(Doc doc)"), companion);
         assertTrue(companion.contains(
                 "public Outcome<Doc, DocStatus, DocTransition> execute(Doc entity, DocTransition transition)"),
@@ -67,9 +68,9 @@ class TypedMachineProcessorTest {
 
     @Test
     void leavesAStateOfAnotherMachineToJavac() {
-        Map<String, String> sources = TypedFixtures.graph(
+        Map<TypeName, String> sources = TypedFixtures.graph(
                 HEADER.replace("initial = DRAFT", "initial = PageStatus.OPEN"), OPERATIONS);
-        sources.put("fx.PageStatus", """
+        sources.put(FxTypes.PAGE_STATUS, """
                 package fx;
                 public enum PageStatus { OPEN, DONE }
                 """);
@@ -85,10 +86,10 @@ class TypedMachineProcessorTest {
 
     @Test
     void refusesTheVocabularyOfAnotherMachine() {
-        Map<String, String> sources = TypedFixtures.graph(HEADER
+        Map<TypeName, String> sources = TypedFixtures.graph(HEADER
                 + "@DraftsGraph.StatePolicy(state = PUBLISHED, otherwise = \"borrowed from another machine\")\n",
                 OPERATIONS);
-        sources.put("fx.Drafts", """
+        sources.put(new TypeName("fx.Drafts"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -145,9 +146,9 @@ class TypedMachineProcessorTest {
                 """, OPERATIONS));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated("fx.DocsRuntime")
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME)
                 .contains(".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition()"),
-                result.generated("fx.DocsRuntime"));
+                result.generated(FxTypes.DOCS_RUNTIME));
     }
 
     @Test
@@ -162,7 +163,7 @@ class TypedMachineProcessorTest {
                 """));
 
         assertTrue(result.success(), result.describe());
-        String companion = result.generated("fx.DocsRuntime");
+        String companion = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(companion.contains(".guard(\"approved\", (context) -> docActions.approved(context))"), companion);
         assertTrue(companion.contains(".afterCommit(\"notified\", (doc) -> docActions.notified(doc))"), companion);
     }

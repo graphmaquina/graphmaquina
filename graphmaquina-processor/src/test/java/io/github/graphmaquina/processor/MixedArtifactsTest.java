@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -33,7 +34,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class MixedArtifactsTest {
 
     /** A consumer that uses nothing of the producer, whose index is checked all the same. */
-    private static final Map<String, String> UNRELATED = Map.of("cons.Hooks", """
+    private static final Map<TypeName, String> UNRELATED = Map.of(new TypeName("cons.Hooks"), """
             package cons;
             public final class Hooks {
                 @io.github.graphmaquina.annotation.GraphHook public void notified(String value) { }
@@ -41,7 +42,7 @@ class MixedArtifactsTest {
             """);
 
     /** A consumer whose set holds the producer's machine. */
-    private static final Map<String, String> SHELF = Map.of("cons.Shelf", """
+    private static final Map<TypeName, String> SHELF = Map.of(new TypeName("cons.Shelf"), """
             package cons;
             import fx.Docs;
             import io.github.graphmaquina.annotation.StateGraphs;
@@ -104,7 +105,7 @@ class MixedArtifactsTest {
         Compilation.Result result = Compilation.compileTyped(SHELF, List.of(jar, facade));
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated("cons.ShelfRuntime"), result.describe());
+        assertTrue(result.hasGenerated(new TypeName("cons.ShelfRuntime")), result.describe());
     }
 
     /**
@@ -124,8 +125,8 @@ class MixedArtifactsTest {
     /** Nor is a symbol read that way one of a producer that forgot its export index. */
     @Test
     void sg605ASymbolReadFromAJarOfSources() throws IOException {
-        Map<String, String> consumer = TypedFixtures.minimal();
-        consumer.remove("fx.DocActions");
+        Map<TypeName, String> consumer = TypedFixtures.minimal();
+        consumer.remove(FxTypes.DOC_ACTIONS);
 
         assertEquals(List.of("[" + DiagnosticCode.SG605 + "] fx.DocActionsRefs.Publish is not a symbol this"
                 + " compilation exports or depends on; use one of the generated <Host>Refs types"),
@@ -182,9 +183,9 @@ class MixedArtifactsTest {
      */
     private Path anotherBuild(Map<String, String> library, UnaryOperator<String> facade) throws IOException {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        ManifestEdits.generated(prepared, "fx.DocsGraph", (String source) ->
+        ManifestEdits.generated(prepared, new TypeName("fx.DocsGraph"), (String source) ->
                 source.replaceAll("Class<\\? extends [^>]*>", "Class<?>"));
-        ManifestEdits.original(prepared, "fx.Docs", facade);
+        ManifestEdits.original(prepared, FxTypes.DOCS, facade);
         Map<String, String> sources = new LinkedHashMap<>(library);
         for (Path root : List.of(prepared.request().sources().get(0), prepared.request().sourcesOutput())) {
             for (Path file : files(root)) {
@@ -211,7 +212,7 @@ class MixedArtifactsTest {
     }
 
     /** Compiles {@code consumer} with every source of the producer, generated ones too, in a jar of its source path. */
-    private Compilation.Result overAJarOfSources(Map<String, String> consumer) throws IOException {
+    private Compilation.Result overAJarOfSources(Map<TypeName, String> consumer) throws IOException {
         Path sources = directory.resolve("sources.jar");
         Compilation.Prepared producer = Compilation.prepare(TypedFixtures.minimal());
         try (FileSystem archive = FileSystems.newFileSystem(sources, Map.of("create", "true"))) {

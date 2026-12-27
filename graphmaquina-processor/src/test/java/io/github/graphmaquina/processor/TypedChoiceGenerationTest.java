@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -106,7 +107,7 @@ class TypedChoiceGenerationTest {
                 "review(Doc doc)")));
 
         assertTrue(result.success(), result.describe());
-        String generated = result.generated("fx.DocsRuntime");
+        String generated = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(generated.contains("public Outcome<Doc, DocStatus, DocTransition> review(Doc doc)"), generated);
         assertTrue(generated.contains("Objects.requireNonNull(doc, \"doc\");"), generated);
         assertTrue(generated.contains(
@@ -121,7 +122,7 @@ class TypedChoiceGenerationTest {
                 "review(Doc doc, external.Verdict verdict)")));
 
         assertTrue(result.success(), result.describe());
-        String generated = result.generated("fx.DocsRuntime");
+        String generated = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(generated.contains("review(Doc doc, external.Verdict verdict)"), generated);
         assertTrue(generated.contains("Objects.requireNonNull(verdict, \"verdict\");"), generated);
         assertTrue(generated.contains("return stateMachine.choose(doc, List.of(DocTransition.REJECT,"
@@ -134,7 +135,7 @@ class TypedChoiceGenerationTest {
                 "canReview(Doc doc, external.Verdict verdict)")));
 
         assertTrue(result.success(), result.describe());
-        String generated = result.generated("fx.DocsRuntime");
+        String generated = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(generated.contains("public ChoiceEligibility<Doc, DocStatus, DocTransition> canReview(Doc doc,"
                 + " external.Verdict verdict)"), generated);
         assertTrue(generated.contains("Objects.requireNonNull(verdict, \"verdict\");"), generated);
@@ -153,11 +154,11 @@ class TypedChoiceGenerationTest {
                 "review(Doc doc)")));
 
         assertEquals(List.of(), result.errors(), result.describe());
-        String generated = result.generated("fx.DocsRuntime");
+        String generated = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(generated.contains("return stateMachine.execute(doc, DocTransition.PUBLISH);"), generated);
         assertTrue(generated.contains(
                 "return stateMachine.choose(doc, List.of(DocTransition.PUBLISH, DocTransition.APPROVE));"), generated);
-        assertEquals(1, occurrences(result.beforeStructure("fx.DocsRuntime"), ".action(\"publish\""), generated);
+        assertEquals(1, occurrences(result.beforeStructure(FxTypes.DOCS_RUNTIME), ".action(\"publish\""), generated);
     }
 
     /**
@@ -166,13 +167,14 @@ class TypedChoiceGenerationTest {
      */
     @Test
     void aChoiceWithTheInputOfACandidatesOperationPassesItBoxed() {
-        Map<String, String> sources = choosing(choice("{PUBLISH, APPROVE}", OUTCOME, "review(Doc doc, int verdict)"));
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("publish(Doc doc);", "publish(Doc doc, int verdict);"));
+        Map<TypeName, String> sources = choosing(choice("{PUBLISH, APPROVE}", OUTCOME, "review(Doc doc, int verdict)"));
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
+                .replace("publish(Doc doc);", "publish(Doc doc, int verdict);"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(List.of(), result.errors(), result.describe());
-        String generated = result.generated("fx.DocsRuntime");
+        String generated = result.generated(FxTypes.DOCS_RUNTIME);
         assertFalse(generated.contains("requireNonNull(verdict"), generated);
         assertTrue(generated.contains("return stateMachine.choose(doc, List.of(DocTransition.PUBLISH,"
                 + " DocTransition.APPROVE), verdict);"), generated);
@@ -181,12 +183,13 @@ class TypedChoiceGenerationTest {
     /** A route target can still be requested, so a choice may name an identifier that failure routes use. */
     @Test
     void aCandidateThatFailureRoutesUseMayBeChosen() {
-        Map<String, String> sources = choosing(choice("{REJECT, FAIL}", OUTCOME, "review(Doc doc)"));
-        sources.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, REJECTED, FAILED }\n");
-        sources.put("fx.DocTransition", "package fx;\npublic enum DocTransition { PUBLISH, REJECT, APPROVE, FAIL }\n");
-        sources.put("fx.Unavailable", "package fx;\n"
+        Map<TypeName, String> sources = choosing(choice("{REJECT, FAIL}", OUTCOME, "review(Doc doc)"));
+        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, REJECTED, FAILED }\n");
+        sources.put(FxTypes.DOC_TRANSITION,
+                "package fx;\npublic enum DocTransition { PUBLISH, REJECT, APPROVE, FAIL }\n");
+        sources.put(FxTypes.UNAVAILABLE, "package fx;\n"
                 + "public record Unavailable() implements io.github.graphmaquina.api.FailureKind { }\n");
-        sources.put("fx.Docs", sources.get("fx.Docs")
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("terminals = {PUBLISHED, REJECTED}", "terminals = {PUBLISHED, REJECTED, FAILED}")
                 .replace("public interface Docs",
                         "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\npublic interface Docs")
@@ -196,9 +199,9 @@ class TypedChoiceGenerationTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(List.of(), result.errors(), result.describe());
-        assertTrue(result.generated("fx.DocsRuntime").contains(
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(
                 "return stateMachine.choose(doc, List.of(DocTransition.REJECT, DocTransition.FAIL));"),
-                result.generated("fx.DocsRuntime"));
+                result.generated(FxTypes.DOCS_RUNTIME));
     }
 
     /**
@@ -208,15 +211,15 @@ class TypedChoiceGenerationTest {
      */
     @Test
     void theGeneratedChoiceRunsTheFirstAdmitted() throws Exception {
-        Map<String, String> sources = choosing(choice("{REJECT, APPROVE}", OUTCOME, "review(Doc doc)")
+        Map<TypeName, String> sources = choosing(choice("{REJECT, APPROVE}", OUTCOME, "review(Doc doc)")
                 + choice("{REJECT, APPROVE}", CHOICE_ELIGIBILITY, "canReview(Doc doc)"));
-        sources.put("fx.Consumer", CONSUMER);
+        sources.put(FxTypes.CONSUMER, CONSUMER);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of("chosen APPROVE after REJECT [the review approves] DRAFT", "Applied APPROVE PUBLISHED"),
-                result.load("fx.Consumer").getMethod("run").invoke(null));
+                result.load(FxTypes.CONSUMER).getMethod("run").invoke(null));
     }
 
     /**
@@ -224,13 +227,13 @@ class TypedChoiceGenerationTest {
      * facade of {@link #DOCS} with {@code members} after its operation, the host of {@link #HOST}, and a
      * {@code Verdict} an input may take.
      */
-    static Map<String, String> choosing(String members) {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("external.Verdict", "package external; public record Verdict(boolean accepted) { }");
-        sources.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, REJECTED }\n");
-        sources.put("fx.DocTransition", "package fx;\npublic enum DocTransition { PUBLISH, REJECT, APPROVE }\n");
-        sources.put("fx.DocActions", HOST);
-        sources.put("fx.Docs", DOCS.formatted(members));
+    static Map<TypeName, String> choosing(String members) {
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.VERDICT, "package external; public record Verdict(boolean accepted) { }");
+        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, REJECTED }\n");
+        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH, REJECT, APPROVE }\n");
+        sources.put(FxTypes.DOC_ACTIONS, HOST);
+        sources.put(FxTypes.DOCS, DOCS.formatted(members));
         return sources;
     }
 

@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.util.List;
@@ -83,9 +84,9 @@ class TransitionValuesTest {
     /** Automatic edges, a continuing failure route, a gate, an external edge and the hook the machine defaults to. */
     @Test
     void generatesTheKindsOfEdgesAsPinned() throws IOException {
-        Map<String, String> sources = TypedFixtures.graph(KINDS_HEADER, KINDS_OPERATIONS);
-        sources.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED, RETIRED }\n");
-        sources.put("fx.DocTransition",
+        Map<TypeName, String> sources = TypedFixtures.graph(KINDS_HEADER, KINDS_OPERATIONS);
+        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, REVIEW, PUBLISHED, RETIRED }\n");
+        sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN, FAST, PEEK, RETIRE }\n");
 
         PinnedCompanions.assertGenerated("kinds", Compilation.compileTyped(sources));
@@ -98,11 +99,11 @@ class TransitionValuesTest {
      */
     @Test
     void reportsTheWrongValuesOfEdgesAtEachValueInTheOrderTheyAreRead() {
-        Map<String, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER
+        Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER
                 .replace("@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)",
                         "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT,\n"
                         + "    timeout = {@Timeout(seconds = 1), @Timeout(seconds = 2)})"), WRONG_VALUES);
-        sources.put("fx.Busy",
+        sources.put(new TypeName("fx.Busy"),
                 "package fx;\npublic record Busy() implements io.github.graphmaquina.api.FailureKind { }\n");
 
         Compilation.Result result = Compilation.compileTyped(sources);

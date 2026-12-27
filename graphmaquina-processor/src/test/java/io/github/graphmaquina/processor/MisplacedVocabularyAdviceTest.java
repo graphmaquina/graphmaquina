@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -25,8 +26,8 @@ class MisplacedVocabularyAdviceTest {
 
     @Test
     void anEdgeOnATypeThatIsNoMachineBelongsOnItsFacade() {
-        Map<String, String> sources = Fixtures.validDocs();
-        sources.put("fx.Service", """
+        Map<TypeName, String> sources = Fixtures.validDocs();
+        sources.put(new TypeName("fx.Service"), """
                 package fx;
                 public interface Service {
                     @DocsGraph.Transition(id = DocTransition.RETURN, from = DocStatus.PUBLISHED, to = DocStatus.REVIEW)

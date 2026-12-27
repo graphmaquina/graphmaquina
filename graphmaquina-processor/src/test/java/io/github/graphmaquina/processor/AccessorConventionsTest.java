@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.util.List;
@@ -16,6 +17,8 @@ import org.junit.jupiter.api.Test;
  * the entity has them.
  */
 class AccessorConventionsTest {
+
+    private static final TypeName DOC_BASE = new TypeName("fx.DocBase");
 
     /**
      * The base the entity inherits a conventional reader and two writers of {@code setStatus} from, the one taking
@@ -75,19 +78,19 @@ class AccessorConventionsTest {
 
     @Test
     void generatesTheFirstFittingReaderAndWriterInTheOrderTheConventionsTryThem() throws IOException {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Doc", DOC);
-        sources.put("fx.DocBase", BASE);
-        sources.put("fx.Library", LIBRARY);
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOC, DOC);
+        sources.put(DOC_BASE, BASE);
+        sources.put(FxTypes.LIBRARY, LIBRARY);
 
         PinnedCompanions.assertGenerated("accessors", Compilation.compileTyped(sources));
     }
 
     @Test
     void reportsTiedWritersInTheOrderTheEntityHasThem() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Doc", TIED_DOC);
-        sources.put("fx.DocBase", TIED_BASE);
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOC, TIED_DOC);
+        sources.put(DOC_BASE, TIED_BASE);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

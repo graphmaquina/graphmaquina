@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -198,15 +199,15 @@ final class Fixtures {
     private Fixtures() { }
 
     /** The fx domain: entities, enums and DocActions. */
-    static Map<String, String> domain() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", DOC_STATUS);
-        sources.put("fx.DocTransition", DOC_TRANSITION);
-        sources.put("fx.PageStatus", PAGE_STATUS);
-        sources.put("fx.PageTransition", PAGE_TRANSITION);
-        sources.put("fx.Doc", DOC);
-        sources.put("fx.Page", PAGE);
-        sources.put("fx.DocActions", DOC_ACTIONS);
+    static Map<TypeName, String> domain() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, DOC_STATUS);
+        sources.put(FxTypes.DOC_TRANSITION, DOC_TRANSITION);
+        sources.put(FxTypes.PAGE_STATUS, PAGE_STATUS);
+        sources.put(FxTypes.PAGE_TRANSITION, PAGE_TRANSITION);
+        sources.put(FxTypes.DOC, DOC);
+        sources.put(FxTypes.PAGE, PAGE);
+        sources.put(FxTypes.DOC_ACTIONS, DOC_ACTIONS);
         return sources;
     }
 
@@ -217,28 +218,28 @@ final class Fixtures {
     }
 
     /** The domain plus a Docs interface. */
-    static Map<String, String> withDocs(String typeAnnotations, String members) {
-        Map<String, String> sources = domain();
-        sources.put("fx.Docs", docs(typeAnnotations, members));
+    static Map<TypeName, String> withDocs(String typeAnnotations, String members) {
+        Map<TypeName, String> sources = domain();
+        sources.put(FxTypes.DOCS, docs(typeAnnotations, members));
         return sources;
     }
 
     /** The domain, Pages, and a Docs interface. */
-    static Map<String, String> withPages(String typeAnnotations, String members) {
-        Map<String, String> sources = withDocs(typeAnnotations, members);
-        sources.put("fx.Pages", PAGES);
+    static Map<TypeName, String> withPages(String typeAnnotations, String members) {
+        Map<TypeName, String> sources = withDocs(typeAnnotations, members);
+        sources.put(FxTypes.PAGES, PAGES);
         return sources;
     }
 
     /** Domain, Pages, Docs and a set interface. */
-    static Map<String, String> withLibrary(String typeAnnotations, String members, String library) {
-        Map<String, String> sources = withPages(typeAnnotations, members);
-        sources.put("fx.Library", library);
+    static Map<TypeName, String> withLibrary(String typeAnnotations, String members, String library) {
+        Map<TypeName, String> sources = withPages(typeAnnotations, members);
+        sources.put(FxTypes.LIBRARY, library);
         return sources;
     }
 
     /** The valid Docs machine: {@link #DOCS_HEADER} and {@link #DOCS_BODY} over the fx domain. */
-    static Map<String, String> validDocs() {
+    static Map<TypeName, String> validDocs() {
         return withDocs(DOCS_HEADER, DOCS_BODY);
     }
 }

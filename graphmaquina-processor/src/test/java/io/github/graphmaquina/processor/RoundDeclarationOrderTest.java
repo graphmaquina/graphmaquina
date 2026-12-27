@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -48,13 +49,13 @@ class RoundDeclarationOrderTest {
      */
     @Test
     void reservesAndBuildsTheFacadesThenTheSetsOfARoundInTheOrderOfTheirSources() throws IOException {
-        Map<String, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY,
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
-        sources.put("fx.Pages", Fixtures.PAGES.replace("otherwise = \"a page is finished\"", "otherwise = \" \""));
-        sources.put("fx.Archive", ARCHIVE);
-        sources.put("fx._Library", Fixtures.LIBRARY.replace("interface Library ", "interface _Library "));
-        sources.put("fx.PagesRuntime", "package fx;\npublic final class PagesRuntime { }\n");
-        sources.put("fx.Shelf", SHELF);
+        sources.put(FxTypes.PAGES, Fixtures.PAGES.replace("otherwise = \"a page is finished\"", "otherwise = \" \""));
+        sources.put(new TypeName("fx.Archive"), ARCHIVE);
+        sources.put(new TypeName("fx._Library"), Fixtures.LIBRARY.replace("interface Library ", "interface _Library "));
+        sources.put(FxTypes.PAGES_RUNTIME, "package fx;\npublic final class PagesRuntime { }\n");
+        sources.put(FxTypes.SHELF, SHELF);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -32,6 +33,8 @@ import org.junit.jupiter.api.io.TempDir;
  * passes {@code Machine} an enum the consumer's classpath lacks, which is reported as that missing enum.</p>
  */
 class CrossModuleCharacterizationTest {
+
+    private static final TypeName PAYMENTS = new TypeName("pay.Payments");
 
     private static final String RESOURCES = "/cross-module-characterization";
     private static final UnaryOperator<String> RENAMES_A_STATE =
@@ -172,12 +175,12 @@ class CrossModuleCharacterizationTest {
     /** So is an enum the facade passes to {@code Machine} through a generic supertype of its own jar. */
     @Test
     void anEnumPassedThroughASupertypeIsReportedAsMissing() throws Exception {
-        Map<String, String> producer = new LinkedHashMap<>(tree("producer"));
+        Map<TypeName, String> producer = new LinkedHashMap<>(tree("producer"));
         String supertype = "extends Machine<Payment, PaymentStatus, PaymentTransition>";
-        assertTrue(producer.get("pay.Payments").contains(supertype));
-        producer.put("pay.Base", "package pay;\nimport io.github.graphmaquina.api.Machine;\n"
+        assertTrue(producer.get(PAYMENTS).contains(supertype));
+        producer.put(new TypeName("pay.Base"), "package pay;\nimport io.github.graphmaquina.api.Machine;\n"
                 + "public interface Base<E, S extends Enum<S>, T extends Enum<T>> extends Machine<E, S, T> {}\n");
-        producer.put("pay.Payments", producer.get("pay.Payments").replace(supertype,
+        producer.put(PAYMENTS, producer.get(PAYMENTS).replace(supertype,
                 "extends Base<Payment, PaymentStatus, PaymentTransition>"));
 
         assertMissingEnum(producer, "pay/PaymentStatus.class", "the state enum pay.PaymentStatus");
@@ -187,7 +190,7 @@ class CrossModuleCharacterizationTest {
     @Test
     void anUnresolvablePeerLiteralToday() throws Exception {
         Path jar = publishedProducer("payments.jar", UnaryOperator.identity());
-        Map<String, String> sources = new LinkedHashMap<>(tree("consumer"));
+        Map<TypeName, String> sources = new LinkedHashMap<>(tree("consumer"));
         sources.putAll(tree("unresolvable"));
 
         assertRefused(DiagnosticCode.SG601,
@@ -201,7 +204,7 @@ class CrossModuleCharacterizationTest {
     }
 
     /** The generator stops on {@code sources} over {@code classpath} with {@code code} and {@code message}. */
-    private static void assertRefused(DiagnosticCode code, String message, Map<String, String> sources,
+    private static void assertRefused(DiagnosticCode code, String message, Map<TypeName, String> sources,
             List<Path> classpath) {
         CodegenException failure = assertThrows(CodegenException.class,
                 () -> Compilation.prepare(sources, classpath));
@@ -214,7 +217,7 @@ class CrossModuleCharacterizationTest {
      * Compiles {@code sources} over {@code jar} through the whole lifecycle and returns what
      * {@code book.Scenario.run()} returns, with the classes it compiled and the jar's loaded together.
      */
-    private static Object compileAndRun(Map<String, String> sources, Path jar) throws Exception {
+    private static Object compileAndRun(Map<TypeName, String> sources, Path jar) throws Exception {
         Compilation.Prepared prepared = Compilation.prepare(sources, List.of(jar));
         Compilation.Result result = Compilation.compilePrepared(prepared);
         assertTrue(result.success(), result.describe());
@@ -242,7 +245,7 @@ class CrossModuleCharacterizationTest {
      * from which the class file {@code entry} of {@code enumType}, named by its role, moved into a jar of its own, as a
      * missing type; with both jars it compiles.
      */
-    private void assertMissingEnum(Map<String, String> producer, String entry, String enumType) throws Exception {
+    private void assertMissingEnum(Map<TypeName, String> producer, String entry, String enumType) throws Exception {
         Path jar = PublishedJars.publish(producer, directory.resolve("split.jar"), UnaryOperator.identity());
         Path enums = PublishedJars.moved(jar, entry, directory.resolve("enums.jar"));
         assertCompiles(tree("unused"), List.of(jar, enums));
@@ -254,14 +257,14 @@ class CrossModuleCharacterizationTest {
     }
 
     /** The control of a refusal: the same sources compile over the one jar that carries no fault. */
-    private static void assertCompiles(Map<String, String> sources, List<Path> classpath) {
+    private static void assertCompiles(Map<TypeName, String> sources, List<Path> classpath) {
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources, classpath));
 
         assertTrue(result.success(), result.describe());
     }
 
     /** The sources of the fixture tree {@code name}, read from the test resources. */
-    private static Map<String, String> tree(String name) {
+    private static Map<TypeName, String> tree(String name) {
         return FixtureSources.resource(RESOURCES + "/" + name);
     }
 }

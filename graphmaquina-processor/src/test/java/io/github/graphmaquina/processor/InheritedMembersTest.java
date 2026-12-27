@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -18,19 +19,23 @@ import org.junit.jupiter.api.Test;
  */
 class InheritedMembersTest {
 
+    private static final TypeName DOC_OPERATIONS = new TypeName("fx.DocOperations");
+    private static final TypeName REEVALUABLE = new TypeName("fx.Reevaluable");
+    private static final TypeName ASYNC_CAPABLE = new TypeName("fx.AsyncCapable");
+
     private static final String EXTENDS = "public interface Docs extends Machine<Doc, DocStatus, DocTransition> {";
 
     @Test
     void sg504AnOperationTheFacadeInheritsFromAnotherInterface() {
-        Map<String, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put("fx.Archivable", """
+        Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        sources.put(new TypeName("fx.Archivable"), """
                 package fx;
                 import io.github.graphmaquina.api.Outcome;
                 public interface Archivable {
                     Outcome<Doc, DocStatus, DocTransition> shelve(Doc doc);
                 }
                 """);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace(EXTENDS,
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(EXTENDS,
                 "public interface Docs extends Machine<Doc, DocStatus, DocTransition>, Archivable {"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -38,21 +43,21 @@ class InheritedMembersTest {
         assertEquals(1, result.countError(DiagnosticCode.SG504), result.describe());
         assertTrue(result.errors().get(0).contains("shelve") && result.errors().get(0).contains("fx.Archivable"),
                 result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
     /** The advice names the checks as well as the operations, since the companion implements both from the facade. */
     @Test
     void sg504AMethodTheFacadeInheritsFromAnotherInterfaceIsToBeDeclaredOnTheFacade() {
-        Map<String, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put("fx.Checkable", """
+        Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        sources.put(new TypeName("fx.Checkable"), """
                 package fx;
                 import io.github.graphmaquina.api.Eligibility;
                 public interface Checkable {
                     Eligibility<Doc, DocStatus, DocTransition> canShelve(Doc doc);
                 }
                 """);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace(EXTENDS,
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(EXTENDS,
                 "public interface Docs extends Machine<Doc, DocStatus, DocTransition>, Checkable {"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -71,12 +76,12 @@ class InheritedMembersTest {
      */
     @Test
     void sg504AnOperationDeclaredOnABaseOfTheFacade() {
-        Map<String, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER,
+        Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER,
                 Fixtures.DOCS_BODY.replace("""
                             @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                             Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                         """, ""));
-        sources.put("fx.DocOperations", """
+        sources.put(DOC_OPERATIONS, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -84,8 +89,8 @@ class InheritedMembersTest {
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 }
                 """);
-        sources.put("fx.Docs",
-                sources.get("fx.Docs").replace(EXTENDS, "public interface Docs extends DocOperations {"));
+        sources.put(FxTypes.DOCS,
+                sources.get(FxTypes.DOCS).replace(EXTENDS, "public interface Docs extends DocOperations {"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -101,12 +106,12 @@ class InheritedMembersTest {
      */
     @Test
     void reportsTheVocabularyOnABaseAndTheOperationItLeavesUnimplementedTogether() {
-        Map<String, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER,
+        Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER,
                 Fixtures.DOCS_BODY.replace("""
                             @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                             Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                         """, ""));
-        sources.put("fx.DocOperations", """
+        sources.put(DOC_OPERATIONS, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -117,22 +122,22 @@ class InheritedMembersTest {
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                 }
                 """);
-        sources.put("fx.Docs",
-                sources.get("fx.Docs").replace(EXTENDS, "public interface Docs extends DocOperations {"));
+        sources.put(FxTypes.DOCS,
+                sources.get(FxTypes.DOCS).replace(EXTENDS, "public interface Docs extends DocOperations {"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG606), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG504), result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG203), result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
     /** A base that only redeclares methods of Machine or Object, or adds default ones, leaves nothing to implement. */
     @Test
     void aBaseWithNothingAbstractOfItsOwnIsAccepted() {
-        Map<String, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put("fx.Documented", """
+        Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        sources.put(new TypeName("fx.Documented"), """
                 package fx;
                 import io.github.graphmaquina.api.GraphDefinition;
                 import io.github.graphmaquina.api.Machine;
@@ -142,7 +147,8 @@ class InheritedMembersTest {
                     default String label() { return "docs"; }
                 }
                 """);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace(EXTENDS, "public interface Docs extends Documented {"));
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
+                .replace(EXTENDS, "public interface Docs extends Documented {"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -156,37 +162,37 @@ class InheritedMembersTest {
      */
     @Test
     void anUnrelatedBaseRedeclaringWhatTheCompanionImplementsIsAccepted() throws Exception {
-        Map<String, String> sources = redeclaringBases();
+        Map<TypeName, String> sources = redeclaringBases();
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        Class<?> docActions = result.load("fx.DocActions");
-        Object builder = result.load("fx.LibraryRuntime").getMethod("builder", java.time.Duration.class, docActions)
+        Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
+        Object builder = result.load(FxTypes.LIBRARY_RUNTIME).getMethod("builder", java.time.Duration.class, docActions)
                 .invoke(null, java.time.Duration.ofSeconds(5), docActions.getConstructor().newInstance());
         try (AutoCloseable library = (AutoCloseable) builder.getClass().getMethod("build").invoke(builder)) {
             Object docs = library.getClass().getMethod("docs").invoke(library);
-            Class<?> docClass = result.load("fx.Doc");
+            Class<?> docClass = result.load(FxTypes.DOC);
             Object doc = docClass.getConstructor(String.class).newInstance("d1");
-            Object outcome = result.load("fx.Reevaluable").getMethod("reevaluate", Object.class).invoke(docs, doc);
+            Object outcome = result.load(REEVALUABLE).getMethod("reevaluate", Object.class).invoke(docs, doc);
             assertTrue(outcome instanceof io.github.graphmaquina.api.Outcome.Ignored, String.valueOf(outcome));
-            Object answer = result.load("fx.AsyncCapable").getMethod("async", java.util.function.Supplier.class)
+            Object answer = result.load(ASYNC_CAPABLE).getMethod("async", java.util.function.Supplier.class)
                     .invoke(docs, (java.util.function.Supplier<String>) () -> "answered");
             assertEquals("answered", ((java.util.concurrent.CompletionStage<?>) answer).toCompletableFuture().get());
         }
     }
 
     /** The bases of {@link #anUnrelatedBaseRedeclaringWhatTheCompanionImplementsIsAccepted()}, around the fx domain. */
-    private static Map<String, String> redeclaringBases() {
-        Map<String, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put("fx.Reevaluable", """
+    private static Map<TypeName, String> redeclaringBases() {
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        sources.put(REEVALUABLE, """
                 package fx;
                 import io.github.graphmaquina.api.Outcome;
                 public interface Reevaluable<E> {
                     Outcome<E, ?, ?> reevaluate(E entity);
                 }
                 """);
-        sources.put("fx.AsyncCapable", """
+        sources.put(ASYNC_CAPABLE, """
                 package fx;
                 import java.util.concurrent.CompletionStage;
                 import java.util.function.Supplier;
@@ -194,7 +200,7 @@ class InheritedMembersTest {
                     <R> CompletionStage<R> async(Supplier<R> call);
                 }
                 """);
-        sources.put("fx.Describable", """
+        sources.put(new TypeName("fx.Describable"), """
                 package fx;
                 public interface Describable {
                     String toString();
@@ -202,16 +208,16 @@ class InheritedMembersTest {
                     int hashCode();
                 }
                 """);
-        sources.put("fx.Lifecycle", """
+        sources.put(new TypeName("fx.Lifecycle"), """
                 package fx;
                 public interface Lifecycle {
                     void close();
                 }
                 """);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace(EXTENDS,
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(EXTENDS,
                 "public interface Docs extends Machine<Doc, DocStatus, DocTransition>, Reevaluable<Doc>, "
                         + "AsyncCapable, Describable {"));
-        sources.put("fx.Library", Fixtures.LIBRARY.replace("public interface Library extends Machines {",
+        sources.put(FxTypes.LIBRARY, Fixtures.LIBRARY.replace("public interface Library extends Machines {",
                 "public interface Library extends Machines, Lifecycle, Describable {"));
         return sources;
     }
@@ -224,15 +230,15 @@ class InheritedMembersTest {
      */
     @Test
     void sg504ARedeclarationWhoseResultTheCompanionCannotReturn() {
-        Map<String, String> inherited = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        inherited.put("fx.Strict", """
+        Map<TypeName, String> inherited = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
+        inherited.put(new TypeName("fx.Strict"), """
                 package fx;
                 import io.github.graphmaquina.api.Outcome;
                 public interface Strict {
                     Outcome.Applied<Doc, DocStatus, DocTransition> reevaluate(Doc doc);
                 }
                 """);
-        inherited.put("fx.Docs", inherited.get("fx.Docs").replace(EXTENDS,
+        inherited.put(FxTypes.DOCS, inherited.get(FxTypes.DOCS).replace(EXTENDS,
                 "public interface Docs extends Machine<Doc, DocStatus, DocTransition>, Strict {"));
         Compilation.Result throughBase = Compilation.compileTyped(inherited);
         assertEquals(1, throughBase.countError(DiagnosticCode.SG504), throughBase.describe());
@@ -240,7 +246,7 @@ class InheritedMembersTest {
                 + " Machine.reevaluate with a result the generated companion's reevaluate cannot return: declare it in"
                 + " fx.Strict with the result Machine.reevaluate has, or leave the redeclaration out"),
                 throughBase.describe());
-        assertFalse(throughBase.hasGenerated("fx.DocsRuntime"), throughBase.describe());
+        assertFalse(throughBase.hasGenerated(FxTypes.DOCS_RUNTIME), throughBase.describe());
 
         Compilation.Result declared = Compilation.compileTyped(Fixtures.withDocs(Fixtures.DOCS_HEADER,
                 Fixtures.DOCS_BODY
@@ -250,21 +256,21 @@ class InheritedMembersTest {
         assertTrue(declared.errors().get(0).contains("reevaluate redeclares Machine.reevaluate with a result the"
                 + " generated companion's reevaluate cannot return: declare it with the result Machine.reevaluate has,"
                 + " or leave the redeclaration out"), declared.describe());
-        assertFalse(declared.hasGenerated("fx.DocsRuntime"), declared.describe());
+        assertFalse(declared.hasGenerated(FxTypes.DOCS_RUNTIME), declared.describe());
     }
 
     /** A set inherits an accessor: it is not "no machine", it is an accessor the companion would not implement. */
     @Test
     void sg510AnAccessorTheSetInheritsFromAnotherInterface() {
-        Map<String, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY);
-        sources.put("fx.HasPages", """
+        sources.put(new TypeName("fx.HasPages"), """
                 package fx;
                 public interface HasPages {
                     Pages pages();
                 }
                 """);
-        sources.put("fx.Library", Fixtures.LIBRARY.replace("public interface Library extends Machines {",
+        sources.put(FxTypes.LIBRARY, Fixtures.LIBRARY.replace("public interface Library extends Machines {",
                 "public interface Library extends Machines, HasPages {").replace("    Pages pages();\n", ""));
 
         Compilation.Result inheritedAndDeclared = Compilation.compileTyped(sources);
@@ -272,10 +278,10 @@ class InheritedMembersTest {
         assertEquals(1, inheritedAndDeclared.countError(DiagnosticCode.SG510), inheritedAndDeclared.describe());
         assertTrue(inheritedAndDeclared.errors().get(0).contains("pages")
                 && inheritedAndDeclared.errors().get(0).contains("fx.HasPages"), inheritedAndDeclared.describe());
-        assertFalse(inheritedAndDeclared.hasGenerated("fx.LibraryRuntime"), inheritedAndDeclared.describe());
+        assertFalse(inheritedAndDeclared.hasGenerated(FxTypes.LIBRARY_RUNTIME), inheritedAndDeclared.describe());
 
-        sources.put("fx.Library", sources.get("fx.Library").replace("    Docs docs();\n", ""));
-        sources.put("fx.Docs", Fixtures.docs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY));
+        sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY).replace("    Docs docs();\n", ""));
+        sources.put(FxTypes.DOCS, Fixtures.docs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY));
         Compilation.Result inheritedOnly = Compilation.compileTyped(sources);
 
         assertEquals(1, inheritedOnly.countError(DiagnosticCode.SG510), inheritedOnly.describe());

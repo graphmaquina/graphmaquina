@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
 import java.io.IOException;
@@ -37,6 +38,8 @@ import org.junit.jupiter.api.io.TempDir;
  * refuse, never an SG303.
  */
 class TypedRecoveryDiagnosticsTest {
+
+    private static final TypeName OPEN = new TypeName("fx.Open");
 
     /** What SG302 says after the type it refuses. */
     private static final String FORBIDDEN = "; only throwable types foreign to the library, and never Throwable,"
@@ -87,7 +90,7 @@ class TypedRecoveryDiagnosticsTest {
     /** A record or a final class, top-level or a member of another class, is a failure kind. */
     @Test
     void everyNamedFinalClassOrRecordIsAFailureKind() {
-        Map<String, String> sources = RecoveryFixtures.sources("""
+        Map<TypeName, String> sources = RecoveryFixtures.sources("""
                     @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
                         action = TicketActionsRefs.Publish.class,
                         recoveries = {
@@ -98,17 +101,17 @@ class TypedRecoveryDiagnosticsTest {
                             @TicketsGraph.Recovery(kind = Limits.Exceeded.class, transition = SCHEDULE_RETRY)})
                     Outcome<Ticket, TicketState, TicketChange> publish(Ticket ticket);
                 """);
-        sources.put("fx.Paused", """
+        sources.put(new TypeName("fx.Paused"), """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ \
                 public record Paused() implements io.github.graphmaquina.api.FailureKind { }
                 """);
-        sources.put("fx.Throttled", """
+        sources.put(new TypeName("fx.Throttled"), """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ \
                 public final class Throttled implements io.github.graphmaquina.api.FailureKind { }
                 """);
-        sources.put("fx.Limits", """
+        sources.put(new TypeName("fx.Limits"), """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ public final class Limits {
                     private Limits() { }
@@ -137,14 +140,14 @@ class TypedRecoveryDiagnosticsTest {
                                 RuntimeException.class}))
                     Outcome<Ticket, TicketState, TicketChange> publish(Ticket ticket);
                 """));
-        Map<String, String> sources = RecoveryFixtures.sources("""
+        Map<TypeName, String> sources = RecoveryFixtures.sources("""
                     @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
                         action = TicketActionsRefs.Publish.class,
                         recoveries = @TicketsGraph.Recovery(kind = PublicationFailures.Rejected.class,
                             transition = RECORD_REJECTION, failsOn = Adapter.Halted.class))
                     Outcome<Ticket, TicketState, TicketChange> publish(Ticket ticket);
                 """);
-        sources.put("fx.Adapter", """
+        sources.put(new TypeName("fx.Adapter"), """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ public final class Adapter {
                     private Adapter() { }
@@ -173,24 +176,24 @@ class TypedRecoveryDiagnosticsTest {
      */
     @Test
     void sg303ForAKindThatIsNotAFailureKind() {
-        Map<String, String> kinds = new LinkedHashMap<>();
-        kinds.put("fx.Broken",
+        Map<TypeName, String> kinds = new LinkedHashMap<>();
+        kinds.put(FxTypes.BROKEN,
                 "/** Deliberately invalid failure-kind declaration. */ "
                 + "public final class Broken extends RuntimeException implements FailureKind { }");
-        kinds.put("fx.Open",
+        kinds.put(OPEN,
                 "/** Deliberately invalid failure-kind declaration. */ "
                 + "public class Open implements FailureKind { }");
-        kinds.put("fx.Partial",
+        kinds.put(new TypeName("fx.Partial"),
                 "/** Deliberately invalid failure-kind declaration. */ "
                 + "public abstract class Partial implements FailureKind { }");
-        kinds.put("fx.Outage",
+        kinds.put(new TypeName("fx.Outage"),
                 "/** Deliberately invalid failure-kind declaration. */ "
                 + "public interface Outage extends FailureKind { }");
-        kinds.put("fx.Severity",
+        kinds.put(new TypeName("fx.Severity"),
                 "/** Deliberately invalid failure-kind declaration. */ "
                 + "public enum Severity implements FailureKind { HIGH }");
-        for (Map.Entry<String, String> kind : kinds.entrySet()) {
-            Map<String, String> sources = RecoveryFixtures.sources("""
+        for (Map.Entry<TypeName, String> kind : kinds.entrySet()) {
+            Map<TypeName, String> sources = RecoveryFixtures.sources("""
                         @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
                             action = TicketActionsRefs.Publish.class,
                             recoveries = @TicketsGraph.Recovery(kind = %s.class,
@@ -232,7 +235,7 @@ class TypedRecoveryDiagnosticsTest {
     /** A kind that is not a failure kind and that two rules name is refused once, where it first appears. */
     @Test
     void sg303AndSg304ForAnInvalidKindTwoRulesDeclare() {
-        Map<String, String> sources = RecoveryFixtures.sources("""
+        Map<TypeName, String> sources = RecoveryFixtures.sources("""
                     @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
                         action = TicketActionsRefs.Publish.class,
                         recoveries = {
@@ -242,7 +245,7 @@ class TypedRecoveryDiagnosticsTest {
                                 transition = RECORD_REJECTION)})
                     Outcome<Ticket, TicketState, TicketChange> publish(Ticket ticket);
                 """);
-        sources.put("fx.Open", """
+        sources.put(OPEN, """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ \
                 public class Open implements io.github.graphmaquina.api.FailureKind { }
@@ -331,8 +334,8 @@ class TypedRecoveryDiagnosticsTest {
     /** Only a failure of an action selects a rule, so a move that declares rules is refused, apart from onFailure. */
     @Test
     void sg507ForRulesOnAMove() {
-        Map<String, String> sources = RecoveryFixtures.example();
-        sources.put("fx.Tickets", sources.get("fx.Tickets").replace(
+        Map<TypeName, String> sources = RecoveryFixtures.example();
+        sources.put(FxTypes.TICKETS, sources.get(FxTypes.TICKETS).replace(
                 "@TicketsGraph.Transition(id = RETRY, from = RETRY_PENDING, to = READY)",
                 "@TicketsGraph.Transition(id = RETRY, from = RETRY_PENDING, to = READY,\n"
                         + "        recoveries = @TicketsGraph.Recovery(kind = PublicationFailures.Unavailable.class,"
@@ -391,7 +394,7 @@ class TypedRecoveryDiagnosticsTest {
      */
     @Test
     void readsTheKindsAndTypesOfADependencysJar() throws IOException {
-        List<Path> library = List.of(jar(Map.of("lib.Outages", OUTAGES)));
+        List<Path> library = List.of(jar(Map.of(new TypeName("lib.Outages"), OUTAGES)));
 
         Compilation.Result valid = Compilation.compileTyped(RecoveryFixtures.sources("""
                     @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
@@ -435,14 +438,14 @@ class TypedRecoveryDiagnosticsTest {
      */
     @Test
     void javacAloneRefusesAKindTheFacadesPackageCannotAccess() {
-        Map<String, String> sources = RecoveryFixtures.sources("""
+        Map<TypeName, String> sources = RecoveryFixtures.sources("""
                     @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
                         action = TicketActionsRefs.Publish.class,
                         recoveries = @TicketsGraph.Recovery(kind = billing.Hidden.class,
                             transition = SCHEDULE_RETRY))
                     Outcome<Ticket, TicketState, TicketChange> publish(Ticket ticket);
                 """);
-        sources.put("billing.Hidden", """
+        sources.put(new TypeName("billing.Hidden"), """
                 package billing;
                 /** Fixture declaration for recovery diagnostics. */ \
                 record Hidden() implements io.github.graphmaquina.api.FailureKind { }
@@ -471,12 +474,12 @@ class TypedRecoveryDiagnosticsTest {
                 """;
         for (String form : List.of("method", "repeated-type", "container-type", "container-method",
                 "repeated-method")) {
-            Map<String, String> sources = RecoveryFixtures.sources(edge
+            Map<TypeName, String> sources = RecoveryFixtures.sources(edge
                     + "Outcome<Ticket, TicketState, TicketChange> publish(Ticket ticket);\n");
-            sources.put("fx.Open", "package fx; /** Nonfinal candidate rejected by " + DiagnosticCode.SG303 + ". */ "
+            sources.put(OPEN, "package fx; /** Nonfinal candidate rejected by " + DiagnosticCode.SG303 + ". */ "
                     + "public class Open implements io.github.graphmaquina.api.FailureKind {}\n");
-            String source = declaredAs(form, sources.get("fx.Tickets"), edge);
-            sources.put("fx.Tickets", source);
+            String source = declaredAs(form, sources.get(FxTypes.TICKETS), edge);
+            sources.put(FxTypes.TICKETS, source);
             Compilation.Result result = Compilation.compileTyped(sources);
             assertEquals(5, result.errors().size(), form + "\n" + result.describe());
             assertLocation(result, DiagnosticCode.SG303, 0, source, "Open.class", 0);
@@ -492,13 +495,13 @@ class TypedRecoveryDiagnosticsTest {
     void duplicateThrowableAnchorsFollowBothSourceOrders() {
         for (boolean fallbackFirst : List.of(false, true)) {
             for (boolean duplicateFallback : List.of(false, true)) {
-                Map<String, String> sources = ruleAndFallback(fallbackFirst, duplicateFallback);
+                Map<TypeName, String> sources = ruleAndFallback(fallbackFirst, duplicateFallback);
                 Compilation.Result result = Compilation.compileTyped(sources);
                 assertEquals(List.of("[" + DiagnosticCode.SG304 + "] fx.ServiceUnavailableException" + REPEATED),
                         result.errors(),
                         result.describe());
                 int occurrence = fallbackFirst && duplicateFallback ? 2 : 1;
-                assertLocation(result, DiagnosticCode.SG304, 0, sources.get("fx.Tickets"),
+                assertLocation(result, DiagnosticCode.SG304, 0, sources.get(FxTypes.TICKETS),
                         "ServiceUnavailableException.class",
                         occurrence);
             }
@@ -507,7 +510,7 @@ class TypedRecoveryDiagnosticsTest {
 
     @Test
     void threeRepeatedTypesReportOnlyTheSecondAndFallbackOnlyDuplicatesRemainLegal() {
-        Map<String, String> sources = RecoveryFixtures.sources("""
+        Map<TypeName, String> sources = RecoveryFixtures.sources("""
                 @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
                     action = TicketActionsRefs.Publish.class,
                     recoveries = @TicketsGraph.Recovery(kind = PublicationFailures.Unavailable.class,
@@ -518,7 +521,7 @@ class TypedRecoveryDiagnosticsTest {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertEquals(List.of("[" + DiagnosticCode.SG304 + "] fx.ServiceUnavailableException" + REPEATED),
                 result.errors(), result.describe());
-        assertLocation(result, DiagnosticCode.SG304, 0, sources.get("fx.Tickets"),
+        assertLocation(result, DiagnosticCode.SG304, 0, sources.get(FxTypes.TICKETS),
                 "ServiceUnavailableException.class", 1);
         Compilation.Result fallback = Compilation.compileTyped(RecoveryFixtures.sources("""
                 @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
@@ -533,7 +536,7 @@ class TypedRecoveryDiagnosticsTest {
 
     @Test
     void threeForbiddenTypesHaveThreeAdmissionErrorsAndOneDuplicateError() {
-        Map<String, String> sources = RecoveryFixtures.sources("""
+        Map<TypeName, String> sources = RecoveryFixtures.sources("""
                 @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
                     action = TicketActionsRefs.Publish.class,
                     recoveries = @TicketsGraph.Recovery(kind = PublicationFailures.Unavailable.class,
@@ -549,11 +552,11 @@ class TypedRecoveryDiagnosticsTest {
                 "[" + DiagnosticCode.SG304 + "] java.lang.RuntimeException" + REPEATED),
                 result.errors(), result.describe());
         for (int occurrence = 0; occurrence < 3; occurrence++) {
-            assertLocation(result, DiagnosticCode.SG302, occurrence, sources.get("fx.Tickets"),
+            assertLocation(result, DiagnosticCode.SG302, occurrence, sources.get(FxTypes.TICKETS),
                     "RuntimeException.class",
                     occurrence);
         }
-        assertLocation(result, DiagnosticCode.SG304, 0, sources.get("fx.Tickets"), "RuntimeException.class", 1);
+        assertLocation(result, DiagnosticCode.SG304, 0, sources.get(FxTypes.TICKETS), "RuntimeException.class", 1);
     }
 
     /** An unreadable sibling leaves SG302 on the full forbidden edge-level literal, in either array order. */
@@ -561,7 +564,7 @@ class TypedRecoveryDiagnosticsTest {
     void sg302AnchorsTheForbiddenEdgeTypeBesideAnUnreadableSibling() {
         for (String literals : List.of("RuntimeException.class, Missing.class",
                 "Missing.class, RuntimeException.class")) {
-            Map<String, String> sources = RecoveryFixtures.sources("""
+            Map<TypeName, String> sources = RecoveryFixtures.sources("""
                     @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
                         action = TicketActionsRefs.Publish.class,
                         failsOn = {%s}, onFailure = MARK_INTEGRATION_FAILED)
@@ -581,7 +584,7 @@ class TypedRecoveryDiagnosticsTest {
                     + FORBIDDEN),
                     result.errors().stream().filter((String message) -> message.startsWith("[SG")).toList(),
                     result.describe());
-            assertLocation(result, DiagnosticCode.SG302, 0, sources.get("fx.Tickets"), "RuntimeException.class",
+            assertLocation(result, DiagnosticCode.SG302, 0, sources.get(FxTypes.TICKETS), "RuntimeException.class",
                     0);
         }
     }
@@ -594,7 +597,7 @@ class TypedRecoveryDiagnosticsTest {
      */
     @Test
     void anUnresolvedTransitionConstantStopsJavacBeforeAnnotationProcessing() {
-        Map<String, String> sources = RecoveryFixtures.sources("""
+        Map<TypeName, String> sources = RecoveryFixtures.sources("""
                 @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
                     action = TicketActionsRefs.Publish.class,
                     recoveries = @TicketsGraph.Recovery(kind = PublicationFailures.Unavailable.class,
@@ -608,17 +611,17 @@ class TypedRecoveryDiagnosticsTest {
                 .filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
                         diagnostic.getKind() == Diagnostic.Kind.ERROR)
                 .findFirst().orElseThrow();
-        long start = sources.get("fx.Tickets").indexOf("transition = UNKNOWN") + "transition = ".length();
+        long start = sources.get(FxTypes.TICKETS).indexOf("transition = UNKNOWN") + "transition = ".length();
         assertFalse(error.getMessage(null).startsWith("[SG"), result.describe());
         assertEquals(start, error.getStartPosition(), result.describe());
         assertEquals(start + "UNKNOWN".length(), error.getEndPosition(), result.describe());
-        assertFalse(result.hasGenerated("fx.TicketsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.TICKETS_RUNTIME), result.describe());
     }
 
     /** An unresolved kind class reaches the processor, which skips that rule and still checks its sibling. */
     @Test
     void anUnreadableKindIsSkippedWhileASiblingRuleIsStillChecked() {
-        Map<String, String> sources = RecoveryFixtures.sources("""
+        Map<TypeName, String> sources = RecoveryFixtures.sources("""
                 @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
                     action = TicketActionsRefs.Publish.class,
                     recoveries = {
@@ -639,7 +642,7 @@ class TypedRecoveryDiagnosticsTest {
                 + " java.lang.RuntimeException" + FORBIDDEN),
                 result.errors().stream().filter((String message) -> message.startsWith("[SG")).toList(),
                 result.describe());
-        assertLocation(result, DiagnosticCode.SG302, 0, sources.get("fx.Tickets"), "RuntimeException.class", 0);
+        assertLocation(result, DiagnosticCode.SG302, 0, sources.get(FxTypes.TICKETS), "RuntimeException.class", 0);
     }
 
     /** An unreadable sibling leaves SG302 on the full forbidden literal of a rule, in either array order. */
@@ -647,7 +650,7 @@ class TypedRecoveryDiagnosticsTest {
     void sg302AnchorsTheForbiddenRuleTypeBesideAnUnreadableSibling() {
         for (String literals : List.of("RuntimeException.class, Missing.class",
                 "Missing.class, RuntimeException.class")) {
-            Map<String, String> sources = RecoveryFixtures.sources("""
+            Map<TypeName, String> sources = RecoveryFixtures.sources("""
                     @TicketsGraph.Transition(id = PUBLISH, from = READY, to = PUBLISHED,
                         action = TicketActionsRefs.Publish.class,
                         recoveries = @TicketsGraph.Recovery(kind = PublicationFailures.Unavailable.class,
@@ -669,7 +672,7 @@ class TypedRecoveryDiagnosticsTest {
                     + " java.lang.RuntimeException" + FORBIDDEN),
                     result.errors().stream().filter((String message) -> message.startsWith("[SG")).toList(),
                     result.describe());
-            assertLocation(result, DiagnosticCode.SG302, 0, sources.get("fx.Tickets"), "RuntimeException.class",
+            assertLocation(result, DiagnosticCode.SG302, 0, sources.get(FxTypes.TICKETS), "RuntimeException.class",
                     0);
         }
     }
@@ -737,7 +740,7 @@ class TypedRecoveryDiagnosticsTest {
      * The sources of the machine whose publication declares a rule and a fallback, in the order {@code fallbackFirst}
      * says; with {@code duplicateFallback} the fallback names its type twice.
      */
-    private static Map<String, String> ruleAndFallback(boolean fallbackFirst, boolean duplicateFallback) {
+    private static Map<TypeName, String> ruleAndFallback(boolean fallbackFirst, boolean duplicateFallback) {
         String fallback = "failsOn = {ServiceUnavailableException.class"
                 + (duplicateFallback ? ", ServiceUnavailableException.class" : "") + "},\n";
         String rule = "recoveries = @TicketsGraph.Recovery(kind = PublicationFailures.Unavailable.class,"
@@ -751,12 +754,12 @@ class TypedRecoveryDiagnosticsTest {
     }
 
     /** {@code sources} compiled on their own, without annotation processing, and packaged as a jar. */
-    private Path jar(Map<String, String> sources) throws IOException {
+    private Path jar(Map<TypeName, String> sources) throws IOException {
         Path root = directory.resolve("library-sources");
         Path classes = Files.createDirectories(directory.resolve("library-classes"));
         List<Path> files = new ArrayList<>();
-        for (Map.Entry<String, String> source : sources.entrySet()) {
-            Path file = root.resolve(source.getKey().replace('.', File.separatorChar) + ".java");
+        for (Map.Entry<TypeName, String> source : sources.entrySet()) {
+            Path file = Compilation.sourceFile(root, source.getKey());
             Files.createDirectories(file.getParent());
             Files.writeString(file, source.getValue(), StandardCharsets.UTF_8);
             files.add(file);

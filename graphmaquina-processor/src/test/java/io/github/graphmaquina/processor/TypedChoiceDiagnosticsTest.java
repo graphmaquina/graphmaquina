@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -61,8 +62,9 @@ class TypedChoiceDiagnosticsTest {
     /** The method is still read as the operation its Transition declares, so its signature is no further error. */
     @Test
     void aChoiceOnAnOperationIsRefused() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Docs", sources.get("fx.Docs").replace(PUBLISH, "    @DocsGraph.Choice(PUBLISH)\n" + PUBLISH));
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
+                .replace(PUBLISH, "    @DocsGraph.Choice(PUBLISH)\n" + PUBLISH));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -111,8 +113,8 @@ class TypedChoiceDiagnosticsTest {
 
     @Test
     void aChoiceOfAnExitIsRefused() {
-        Map<String, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace(PUBLISH, PUBLISH
+        Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(PUBLISH, PUBLISH
                 + choice("{PUBLISH, COMPLETE}", "pick(Doc doc)")));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -170,9 +172,9 @@ class TypedChoiceDiagnosticsTest {
     /** The edge the interface declares is refused for its own error, and only that error is reported. */
     @Test
     void aChoiceOfAnEdgeRefusedOnTheInterfaceReportsThatRefusalAlone() {
-        Map<String, String> sources = TypedChoiceGenerationTest.choosing(TypedChoiceGenerationTest.choice(
+        Map<TypeName, String> sources = TypedChoiceGenerationTest.choosing(TypedChoiceGenerationTest.choice(
                 "{REJECT, APPROVE}", OUTCOME, "review(Doc doc)"));
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("@DocsGraph.Transition(id = APPROVE, from = DRAFT,"
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@DocsGraph.Transition(id = APPROVE, from = DRAFT,"
                 + " to = PUBLISHED)", "@DocsGraph.Transition(id = APPROVE, from = DRAFT, to = PUBLISHED,"
                 + " action = DocActionsRefs.Publish.class, failsOn = Exception.class)"));
 
@@ -210,8 +212,8 @@ class TypedChoiceDiagnosticsTest {
     /** The Choice of another machine is that machine's vocabulary, so the method carries none of its own facade. */
     @Test
     void aChoiceOfAnotherMachineIsMisplacedVocabulary() {
-        Map<String, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace(PUBLISH, PUBLISH
+        Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(PUBLISH, PUBLISH
                 + "    @PagesGraph.Choice(PageTransition.FINISH)\n    " + OUTCOME + " finish(Doc doc);\n"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -227,10 +229,10 @@ class TypedChoiceDiagnosticsTest {
      * The minimal fixture with {@code parameters} as those of its operation and {@code members} declared after it.
      * Its identifiers gain {@code FAIL} and {@code ARCHIVE}, which no edge declares.
      */
-    private static Map<String, String> minimal(String parameters, String members) {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.DocTransition", "package fx;\npublic enum DocTransition { PUBLISH, FAIL, ARCHIVE }\n");
-        sources.put("fx.Docs", sources.get("fx.Docs").replace(PUBLISH,
+    private static Map<TypeName, String> minimal(String parameters, String members) {
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH, FAIL, ARCHIVE }\n");
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(PUBLISH,
                 "    Outcome<Doc, DocStatus, DocTransition> publish(" + parameters + ");\n" + members));
         return sources;
     }

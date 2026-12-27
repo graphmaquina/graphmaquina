@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -97,10 +98,10 @@ class RefusedMembersTest {
 
     /** Compiles the machine of {@code header}, its operation {@code submit} and {@code members}. */
     private static void assertErrors(String header, String members, String error) {
-        Map<String, String> sources = TypedFixtures.graph(header,
+        Map<TypeName, String> sources = TypedFixtures.graph(header,
                 "    @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)\n    " + OUTCOME
                         + " submit(Doc doc);\n" + members);
-        sources.put("fx.DocTransition",
+        sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK }\n");
 
         Compilation.Result result = Compilation.compileTyped(sources);

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -18,6 +19,9 @@ import org.junit.jupiter.api.Test;
  * type that {@code failsOn} may not list either is refused as {@code SG302} where the edge names the guard.
  */
 class GuardPropagatesProcessorTest {
+
+    private static final TypeName KYC_UNAVAILABLE = new TypeName("fx.KycUnavailable");
+    private static final TypeName KYC = new TypeName("fx.Kyc");
 
     private static final String UNAVAILABLE = """
             package fx;
@@ -65,17 +69,17 @@ class GuardPropagatesProcessorTest {
             """.formatted(propagates);
     }
 
-    private static Map<String, String> sources(String propagates) {
-        Map<String, String> sources = TypedFixtures.graph(HEADER, MEMBERS);
-        sources.put("fx.KycUnavailable", UNAVAILABLE);
-        sources.put("fx.Kyc", kyc(propagates));
-        sources.put("fx.Library", LIBRARY);
+    private static Map<TypeName, String> sources(String propagates) {
+        Map<TypeName, String> sources = TypedFixtures.graph(HEADER, MEMBERS);
+        sources.put(KYC_UNAVAILABLE, UNAVAILABLE);
+        sources.put(KYC, kyc(propagates));
+        sources.put(FxTypes.LIBRARY, LIBRARY);
         return sources;
     }
 
     /** The {@code .guard("kycReady", ...)} declaration the companion of {@code result} writes. */
     private static String declaration(Compilation.Result result) {
-        return result.generated("fx.DocsRuntime").lines()
+        return result.generated(FxTypes.DOCS_RUNTIME).lines()
                 .filter((String line) -> line.contains(".guard(\"kycReady\"")).findFirst().orElseThrow();
     }
 
@@ -100,14 +104,14 @@ class GuardPropagatesProcessorTest {
 
     @Test
     void aGuardOfAJarKeepsItsTypes() throws Exception {
-        Map<String, String> producer = TypedFixtures.domain();
-        producer.put("fx.KycUnavailable", UNAVAILABLE);
-        producer.put("fx.Kyc", kyc("(propagates = KycUnavailable.class)"));
+        Map<TypeName, String> producer = TypedFixtures.domain();
+        producer.put(KYC_UNAVAILABLE, UNAVAILABLE);
+        producer.put(KYC, kyc("(propagates = KycUnavailable.class)"));
         Path jar = PublishedJars.publish(producer, Compilation.temporaryDirectory().resolve("kyc.jar"),
                 UnaryOperator.identity());
-        Map<String, String> consumer = new LinkedHashMap<>();
-        consumer.put("fx.Docs", TypedFixtures.docs(HEADER, MEMBERS));
-        consumer.put("fx.Library", LIBRARY);
+        Map<TypeName, String> consumer = new LinkedHashMap<>();
+        consumer.put(FxTypes.DOCS, TypedFixtures.docs(HEADER, MEMBERS));
+        consumer.put(FxTypes.LIBRARY, LIBRARY);
 
         Compilation.Result result = Compilation.compileTyped(consumer, List.of(jar));
 

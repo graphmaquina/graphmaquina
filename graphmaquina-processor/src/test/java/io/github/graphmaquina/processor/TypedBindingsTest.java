@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,7 +41,7 @@ class TypedBindingsTest {
         TypedProcessors.Resolving.reset();
         TypedProcessors.Resolving.method("fx.ConditionsRefs.Ready", Bindings.Role.CONDITION,
                 "fx.Doc/fx.DocStatus/fx.DocTransition", "fx.Page/fx.PageStatus/fx.PageTransition");
-        Map<String, String> sources = competing();
+        Map<TypeName, String> sources = competing();
 
         Compilation.Result result = resolve(sources);
 
@@ -49,8 +50,8 @@ class TypedBindingsTest {
                 .orElseThrow(() -> new AssertionError(result.describe()));
         assertEquals("host.ready(entity, (java.lang.Iterable<? extends fx.Page>) peers, view)", call);
 
-        Map<String, String> bound = new LinkedHashMap<>(sources);
-        bound.put("fx.Bound", """
+        Map<TypeName, String> bound = new LinkedHashMap<>(sources);
+        bound.put(new TypeName("fx.Bound"), """
                 package fx;
                 import io.github.graphmaquina.api.WatchCondition;
                 public final class Bound {
@@ -93,8 +94,8 @@ class TypedBindingsTest {
 
     @Test
     void refusesASymbolThisCompilationDoesNotExport() {
-        Map<String, String> sources = hosts();
-        sources.put("fx.Fake", """
+        Map<TypeName, String> sources = hosts();
+        sources.put(new TypeName("fx.Fake"), """
                 package fx;
                 import io.github.graphmaquina.annotation.internal.GeneratedSymbol;
                 import io.github.graphmaquina.annotation.internal.SymbolKind;
@@ -149,8 +150,8 @@ class TypedBindingsTest {
      */
     @Test
     void refusesARawCompletionStageAsTheResultOfAnActionOrAGuard() {
-        Map<String, String> sources = hosts();
-        sources.put("fx.Stages", """
+        Map<TypeName, String> sources = hosts();
+        sources.put(new TypeName("fx.Stages"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphGuard;
@@ -187,33 +188,33 @@ class TypedBindingsTest {
     }
 
     /** An entity, a peer, and a marked condition an unmarked overload of the same arity competes with. */
-    private static Map<String, String> competing() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
+    private static Map<TypeName, String> competing() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, PUBLISHED }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { PUBLISH }
                 """);
-        sources.put("fx.Doc", """
+        sources.put(FxTypes.DOC, """
                 package fx;
                 public final class Doc { }
                 """);
-        sources.put("fx.PageStatus", """
+        sources.put(FxTypes.PAGE_STATUS, """
                 package fx;
                 public enum PageStatus { OPEN, DONE }
                 """);
-        sources.put("fx.PageTransition", """
+        sources.put(FxTypes.PAGE_TRANSITION, """
                 package fx;
                 public enum PageTransition { FINISH }
                 """);
-        sources.put("fx.Page", """
+        sources.put(FxTypes.PAGE, """
                 package fx;
                 public final class Page { }
                 """);
-        sources.put("fx.Conditions", """
+        sources.put(new TypeName("fx.Conditions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 import io.github.graphmaquina.api.PeerView;
@@ -238,11 +239,11 @@ class TypedBindingsTest {
      * no {@code @GraphBindings}, marks a hook {@code notified(Other)} and inherits the marked hook
      * {@code notified(Doc)} of {@code fx.BaseHooks}.
      */
-    private static Map<String, String> inheritedOverload() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
-        sources.put("fx.DocTransition", "package fx;\npublic enum DocTransition { PUBLISH }\n");
-        sources.put("fx.Doc", """
+    private static Map<TypeName, String> inheritedOverload() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
+        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH }\n");
+        sources.put(FxTypes.DOC, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Doc {
@@ -252,22 +253,22 @@ class TypedBindingsTest {
                     public void status(DocStatus value) { status = value; }
                 }
                 """);
-        sources.put("fx.Other", "package fx;\npublic final class Other { }\n");
-        sources.put("fx.BaseHooks", """
+        sources.put(new TypeName("fx.Other"), "package fx;\npublic final class Other { }\n");
+        sources.put(FxTypes.BASE_HOOKS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public class BaseHooks {
                     @GraphHook public void notified(Doc doc) { }
                 }
                 """);
-        sources.put("fx.Payments", """
+        sources.put(new TypeName("fx.Payments"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphHook;
                 public class Payments extends BaseHooks {
                     @GraphHook public void notified(Other other) { }
                 }
                 """);
-        sources.put("fx.Docs", """
+        sources.put(FxTypes.DOCS, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -288,44 +289,44 @@ class TypedBindingsTest {
     }
 
     /** Prepares the fixture and compiles it with the resolving processor instead of the real one. */
-    private static Compilation.Result resolve(Map<String, String> sources) {
+    private static Compilation.Result resolve(Map<TypeName, String> sources) {
         return Compilation.compileWithoutLifecycle(Compilation.prepare(sources),
                 List.of("-processor", TypedProcessors.Resolving.class.getName()));
     }
 
     /** The two entities of {@link #hosts()}, each with its states and its transitions. */
-    private static void putEntities(Map<String, String> sources) {
-        sources.put("fx.DocStatus", """
+    private static void putEntities(Map<TypeName, String> sources) {
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, PUBLISHED }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { PUBLISH }
                 """);
-        sources.put("fx.Doc", """
+        sources.put(FxTypes.DOC, """
                 package fx;
                 public final class Doc { }
                 """);
-        sources.put("fx.NoteStatus", """
+        sources.put(new TypeName("fx.NoteStatus"), """
                 package fx;
                 public enum NoteStatus { OPEN, CLOSED }
                 """);
-        sources.put("fx.NoteTransition", """
+        sources.put(new TypeName("fx.NoteTransition"), """
                 package fx;
                 public enum NoteTransition { FILE }
                 """);
-        sources.put("fx.Note", """
+        sources.put(new TypeName("fx.Note"), """
                 package fx;
                 public final class Note { }
                 """);
     }
 
     /** Two entities with their states, a marked generic base with a concrete host, and an overload family. */
-    private static Map<String, String> hosts() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    private static Map<TypeName, String> hosts() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putEntities(sources);
-        sources.put("fx.BaseActions", """
+        sources.put(FxTypes.BASE_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -336,7 +337,7 @@ class TypedBindingsTest {
                     }
                 }
                 """);
-        sources.put("fx.ConcreteActions", """
+        sources.put(new TypeName("fx.ConcreteActions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphBindings;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -348,7 +349,7 @@ class TypedBindingsTest {
                     }
                 }
                 """);
-        sources.put("fx.Overloads", """
+        sources.put(new TypeName("fx.Overloads"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphGuard;

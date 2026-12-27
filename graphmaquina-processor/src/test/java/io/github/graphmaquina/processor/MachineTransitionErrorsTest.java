@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import org.junit.jupiter.api.Test;
 
@@ -79,7 +80,7 @@ class MachineTransitionErrorsTest {
         assertEquals(1, overriding.countError(DiagnosticCode.SG504), overriding.describe());
         assertTrue(overriding.errors().get(0).contains("reevaluate") && overriding.errors().get(0).contains("Machine"),
                 overriding.describe());
-        assertFalse(overriding.hasGenerated("fx.DocsRuntime"), overriding.describe());
+        assertFalse(overriding.hasGenerated(FxTypes.DOCS_RUNTIME), overriding.describe());
     }
 
     /**
@@ -93,7 +94,7 @@ class MachineTransitionErrorsTest {
         assertEquals(1, overriding.countError(DiagnosticCode.SG504), overriding.describe());
         assertTrue(overriding.errors().get(0).contains("advance overrides Machine.advance, which the generated"
                 + " companion implements already"), overriding.describe());
-        assertFalse(overriding.hasGenerated("fx.DocsRuntime"), overriding.describe());
+        assertFalse(overriding.hasGenerated(FxTypes.DOCS_RUNTIME), overriding.describe());
     }
 
     /**
@@ -105,7 +106,7 @@ class MachineTransitionErrorsTest {
         Compilation.Result overload = body(SUBMIT + publish("")
                 + ARCHIVE.replace("archive(Doc doc)", "advance(Doc doc, String value)"));
         assertTrue(overload.success(), overload.describe());
-        String companion = overload.generated("fx.DocsRuntime");
+        String companion = overload.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(companion.contains("return stateMachine.execute(doc, DocTransition.ARCHIVE, value);"), companion);
         assertTrue(companion.contains("advance(Doc doc) { return stateMachine.advance(doc); }"), companion);
     }
@@ -150,12 +151,12 @@ class MachineTransitionErrorsTest {
      */
     @Test
     void sg302RefusesWhatTheRuntimeNeverMatchesAsADomainFailure() {
-        java.util.Map<String, String> refused = Fixtures.withDocs(Fixtures.DOCS_HEADER, SUBMIT
+        java.util.Map<TypeName, String> refused = Fixtures.withDocs(Fixtures.DOCS_HEADER, SUBMIT
                 + publish(", failsOn = {java.util.concurrent.CancellationException.class, Halted.class,"
                         + " java.util.concurrent.CompletionException.class,"
                         + " java.util.concurrent.ExecutionException.class}")
                 + ARCHIVE);
-        refused.put("fx.Halted", """
+        refused.put(new TypeName("fx.Halted"), """
                 package fx;
                 public class Halted extends java.util.concurrent.CancellationException { }
                 """);
@@ -175,9 +176,9 @@ class MachineTransitionErrorsTest {
                 "[" + DiagnosticCode.SG302 + "] failsOn does not allow java.util.concurrent.ExecutionException;")),
                 result.describe());
 
-        java.util.Map<String, String> accepted = Fixtures.withDocs(Fixtures.DOCS_HEADER, SUBMIT
+        java.util.Map<TypeName, String> accepted = Fixtures.withDocs(Fixtures.DOCS_HEADER, SUBMIT
                 + publish(", failsOn = {IllegalStateException.class, Wrapped.class}") + ARCHIVE);
-        accepted.put("fx.Wrapped", """
+        accepted.put(new TypeName("fx.Wrapped"), """
                 package fx;
                 public class Wrapped extends java.util.concurrent.CompletionException { }
                 """);

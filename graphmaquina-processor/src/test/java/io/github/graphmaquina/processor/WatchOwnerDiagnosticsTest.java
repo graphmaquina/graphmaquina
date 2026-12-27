@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -33,11 +34,11 @@ class WatchOwnerDiagnosticsTest {
     /** The refusal names the watch, at the line that opens it. */
     @Test
     void neitherOwnerNorLookupIsRefusedAtTheWatch() {
-        Map<String, String> sources = sources("");
+        Map<TypeName, String> sources = sources("");
         Compilation.Result result = compile(sources);
 
         assertErrors(List.of(NEITHER), result);
-        assertEquals(lineOf(sources.get("shop.Orders"), "@OrdersItems.Watch("),
+        assertEquals(lineOf(sources.get(ShopTypes.ORDERS), "@OrdersItems.Watch("),
                 result.lineOf(DiagnosticCode.SG405), result::describe);
     }
 
@@ -83,8 +84,8 @@ class WatchOwnerDiagnosticsTest {
     /** A watch with no owner still has its rules read, and a watch without rules is reported as one. */
     @Test
     void theRestOfAWatchWithoutAnOwnerIsStillRead() {
-        Map<String, String> sources = sources("");
-        sources.put("shop.Orders", replaced(sources.get("shop.Orders"),
+        Map<TypeName, String> sources = sources("");
+        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS),
                 "rules = @OrdersItems.When(allIn = ItemStatus.PACKED, transition = SHIP)", "rules = {}"));
 
         assertErrors(List.of(NEITHER, "[" + DiagnosticCode.SG404 + "] the watch of PAID declares no rule"),
@@ -96,14 +97,14 @@ class WatchOwnerDiagnosticsTest {
         assertEquals(expected, result.errors(), result.describe());
     }
 
-    private static Compilation.Result compile(Map<String, String> sources) {
+    private static Compilation.Result compile(Map<TypeName, String> sources) {
         return Compilation.compileTyped(sources);
     }
 
     /** The fixture, whose watch declares {@code owner} in place of its owner line. */
-    private static Map<String, String> sources(String owner) {
-        Map<String, String> sources = FixtureSources.resource(RESOURCES);
-        sources.put("shop.Orders", replaced(sources.get("shop.Orders"), OWNER, owner));
+    private static Map<TypeName, String> sources(String owner) {
+        Map<TypeName, String> sources = FixtureSources.resource(RESOURCES);
+        sources.put(ShopTypes.ORDERS, replaced(sources.get(ShopTypes.ORDERS), OWNER, owner));
         return sources;
     }
 

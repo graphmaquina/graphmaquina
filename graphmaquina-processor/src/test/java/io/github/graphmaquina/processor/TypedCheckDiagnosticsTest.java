@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -33,11 +34,11 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkOfARecoveryRouteIsNotExecutedByAnyOperation() {
-        Map<String, String> sources = minimal("Doc doc", check("FAIL", "canFail(Doc doc)"));
-        sources.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, FAILED }\n");
-        sources.put("fx.Unavailable", "package fx;\n"
+        Map<TypeName, String> sources = minimal("Doc doc", check("FAIL", "canFail(Doc doc)"));
+        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, FAILED }\n");
+        sources.put(FxTypes.UNAVAILABLE, "package fx;\n"
                 + "public record Unavailable() implements io.github.graphmaquina.api.FailureKind { }\n");
-        sources.put("fx.Docs", sources.get("fx.Docs")
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("terminals = PUBLISHED", "terminals = {PUBLISHED, FAILED}")
                 .replace("public interface Docs",
                         "@DocsGraph.Transition(id = FAIL, from = DRAFT, to = FAILED)\npublic interface Docs")
@@ -53,8 +54,8 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkOfAnExitIsNotExecutedByAnyOperation() {
-        Map<String, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
-        sources.put("fx.Docs", sources.get("fx.Docs")
+        Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace(PUBLISH, PUBLISH + check("COMPLETE", "canComplete(Doc doc)")));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -90,8 +91,8 @@ class TypedCheckDiagnosticsTest {
     /** The operation is refused for an error of its edge, and only that error is reported: its check adds no SG512. */
     @Test
     void checkOfAnOperationRefusedForItsEdgeReportsThatErrorAlone() {
-        Map<String, String> sources = minimal("Doc doc", check("PUBLISH", "canPublish(Doc doc)"));
-        sources.put("fx.Docs", sources.get("fx.Docs").replace("action = DocActionsRefs.Publish.class)",
+        Map<TypeName, String> sources = minimal("Doc doc", check("PUBLISH", "canPublish(Doc doc)"));
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
                 "action = DocActionsRefs.Publish.class, failsOn = Exception.class)"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -183,8 +184,8 @@ class TypedCheckDiagnosticsTest {
     /** The method is still read as the operation its Transition declares, so its signature is no further error. */
     @Test
     void transitionAndCheckOnOneMethodAreRefused() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Docs", sources.get("fx.Docs").replace(PUBLISH, "    @DocsGraph.Check(id = PUBLISH)\n"
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(PUBLISH, "    @DocsGraph.Check(id = PUBLISH)\n"
                 + PUBLISH));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -226,8 +227,8 @@ class TypedCheckDiagnosticsTest {
     /** The Check of another machine is that machine's vocabulary, so the method carries none of its own facade. */
     @Test
     void checkOfAnotherMachineIsMisplacedVocabulary() {
-        Map<String, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
-        sources.put("fx.Docs", sources.get("fx.Docs").replace(PUBLISH, PUBLISH
+        Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(PUBLISH, PUBLISH
                 + "    @PagesGraph.Check(id = PageTransition.FINISH)\n    " + ELIGIBILITY + " canFinish(Doc doc);\n"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -243,10 +244,10 @@ class TypedCheckDiagnosticsTest {
      * The minimal fixture with {@code parameters} as those of its operation and {@code members} declared after it.
      * Its identifiers gain {@code FAIL} and {@code ARCHIVE}, which no edge declares.
      */
-    private static Map<String, String> minimal(String parameters, String members) {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.DocTransition", "package fx;\npublic enum DocTransition { PUBLISH, FAIL, ARCHIVE }\n");
-        sources.put("fx.Docs", sources.get("fx.Docs").replace(PUBLISH,
+    private static Map<TypeName, String> minimal(String parameters, String members) {
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH, FAIL, ARCHIVE }\n");
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(PUBLISH,
                 "    Outcome<Doc, DocStatus, DocTransition> publish(" + parameters + ");\n" + members));
         return sources;
     }

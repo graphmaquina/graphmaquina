@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -17,12 +18,14 @@ import org.junit.jupiter.api.Test;
  */
 class GenericTypesTest {
 
+    private static final TypeName LEDGER = new TypeName("shop.Ledger");
+
     @Test
     void sg601AParameterizedEntity() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.TicketStatus", "package shop;\npublic enum TicketStatus { OPEN, CLOSED }\n");
-        sources.put("shop.TicketTransition", "package shop;\npublic enum TicketTransition { CLOSE }\n");
-        sources.put("shop.Ticket", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(new TypeName("shop.TicketStatus"), "package shop;\npublic enum TicketStatus { OPEN, CLOSED }\n");
+        sources.put(new TypeName("shop.TicketTransition"), "package shop;\npublic enum TicketTransition { CLOSE }\n");
+        sources.put(new TypeName("shop.Ticket"), """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Ticket<P> {
@@ -32,7 +35,7 @@ class GenericTypesTest {
                     public void status(TicketStatus value) { status = value; }
                 }
                 """);
-        sources.put("shop.Tickets", """
+        sources.put(new TypeName("shop.Tickets"), """
                 package shop;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -55,7 +58,7 @@ class GenericTypesTest {
         assertTrue(result.errors().get(0).contains("shop.Ticket<java.lang.String>")
                 && result.errors().get(0).contains("parameterized"), result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG605), result.describe());
-        assertFalse(result.hasGenerated("shop.TicketsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(new TypeName("shop.TicketsRuntime")), result.describe());
     }
 
     /**
@@ -65,10 +68,10 @@ class GenericTypesTest {
      */
     @Test
     void sg601AnEntityParameterizedThroughTheClassItIsAnInnerClassOf() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
-        sources.put("fx.DocTransition", "package fx;\npublic enum DocTransition { PUBLISH }\n");
-        sources.put("fx.Store", """
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
+        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH }\n");
+        sources.put(new TypeName("fx.Store"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Store<T> {
@@ -80,7 +83,7 @@ class GenericTypesTest {
                     }
                 }
                 """);
-        sources.put("fx.Docs", """
+        sources.put(FxTypes.DOCS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -103,7 +106,7 @@ class GenericTypesTest {
         assertTrue(result.errors().get(0).contains("fx.Store<java.lang.String>.Doc")
                 && result.errors().get(0).contains("parameterized"), result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG605), result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
     /**
@@ -112,18 +115,18 @@ class GenericTypesTest {
      */
     @Test
     void sg509AWatchOfAPeerOverAParameterizedEntity() {
-        Map<String, String> sources = TypedFixtures.watching();
-        sources.put("fx.Page", sources.get("fx.Page")
+        Map<TypeName, String> sources = TypedFixtures.watching();
+        sources.put(FxTypes.PAGE, sources.get(FxTypes.PAGE)
                 .replace("public final class Page {", "public final class Page<T> {")
                 .replace("public Page(String id, Doc doc)", "public Page(String id, Doc doc, T tag)"));
-        sources.put("fx.Doc", sources.get("fx.Doc").replace("List<Page>", "List<Page<String>>")
+        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("List<Page>", "List<Page<String>>")
                 .replace("Collection<Page>", "Collection<Page<String>>")
                 .replace("void attach(Page page)", "void attach(Page<String> page)"));
-        sources.put("fx.Pages", sources.get("fx.Pages").replace("Machine<Page, PageStatus, PageTransition>",
+        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace("Machine<Page, PageStatus, PageTransition>",
                 "Machine<Page<String>, PageStatus, PageTransition>")
                 .replace("Outcome<Page, PageStatus, PageTransition> finish(Page page)",
                         "Outcome<Page<String>, PageStatus, PageTransition> finish(Page<String> page)"));
-        sources.put("fx.DocActions", sources.get("fx.DocActions")
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS)
                 .replace("Iterable<? extends Page>", "Iterable<? extends Page<String>>")
                 .replace("Collection<? extends Page>", "Collection<? extends Page<String>>")
                 .replace("PeerView<Page, PageStatus, PageTransition>",
@@ -145,7 +148,7 @@ class GenericTypesTest {
         assertEquals(1, result.countError(DiagnosticCode.SG505), result.describe());
         assertTrue(result.errors().get(0).contains("shop.Ledger") && result.errors().get(0).contains("generic"),
                 result.describe());
-        assertFalse(result.hasGenerated("shop.OrdersRuntime"), result.describe());
+        assertFalse(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
     }
 
     /**
@@ -161,7 +164,7 @@ class GenericTypesTest {
         assertTrue(result.errors().get(0).contains("shop.Ledger.Book")
                 && result.errors().get(0).contains("an inner class of a generic class"), result.describe());
         assertFalse(result.errors().get(0).contains("has the signature this machine needs"), result.describe());
-        assertFalse(result.hasGenerated("shop.OrdersRuntime"), result.describe());
+        assertFalse(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
     }
 
     /** A static nested class of a generic class is not parameterized by it, so its instance members are bound. */
@@ -184,9 +187,9 @@ class GenericTypesTest {
      * The shop domain paid through {@code post}, an instance member of {@code Book}, a class nested in
      * {@code Ledger<X>} and declared with {@code modifier} after {@code public}.
      */
-    private static Map<String, String> book(String modifier) {
-        Map<String, String> sources = ledger("");
-        sources.put("shop.Ledger", """
+    private static Map<TypeName, String> book(String modifier) {
+        Map<TypeName, String> sources = ledger("");
+        sources.put(LEDGER, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -201,16 +204,16 @@ class GenericTypesTest {
                     public X last() { return null; }
                 }
                 """.formatted(modifier));
-        sources.put("shop.Orders", sources.get("shop.Orders").replace("LedgerRefs.Post", "LedgerBookRefs.Post"));
+        sources.put(ShopTypes.ORDERS, sources.get(ShopTypes.ORDERS).replace("LedgerRefs.Post", "LedgerBookRefs.Post"));
         return sources;
     }
 
     /** The shop domain paid through {@code Ledger<X>.post}, declared with {@code modifier} after {@code public}. */
-    private static Map<String, String> ledger(String modifier) {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("shop.OrderStatus", "package shop;\npublic enum OrderStatus { NEW, PAID }\n");
-        sources.put("shop.OrderTransition", "package shop;\npublic enum OrderTransition { PAY }\n");
-        sources.put("shop.Order", """
+    private static Map<TypeName, String> ledger(String modifier) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(ShopTypes.ORDER_STATUS, "package shop;\npublic enum OrderStatus { NEW, PAID }\n");
+        sources.put(ShopTypes.ORDER_TRANSITION, "package shop;\npublic enum OrderTransition { PAY }\n");
+        sources.put(ShopTypes.ORDER, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Order {
@@ -220,7 +223,7 @@ class GenericTypesTest {
                     public void status(OrderStatus value) { status = value; }
                 }
                 """);
-        sources.put("shop.Ledger", """
+        sources.put(LEDGER, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -233,7 +236,7 @@ class GenericTypesTest {
                     public X last() { return null; }
                 }
                 """.formatted(modifier));
-        sources.put("shop.Orders", """
+        sources.put(ShopTypes.ORDERS, """
                 package shop;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;

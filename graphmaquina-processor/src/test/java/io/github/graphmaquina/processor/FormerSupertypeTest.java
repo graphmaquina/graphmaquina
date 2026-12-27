@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -18,8 +19,8 @@ class FormerSupertypeTest {
 
     @Test
     void sg503AGetterOfATypeTheEntityNoLongerExtendsIsNoReaderOfIt() throws IOException {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Named", """
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.NAMED, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public class Named {
@@ -37,7 +38,7 @@ class FormerSupertypeTest {
                     public void status(DocStatus value) { status = value; }
                 }
                 """;
-        sources.put("fx.Doc", entity);
+        sources.put(FxTypes.DOC, entity);
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Files.writeString(prepared.request().sources().get(0).resolve("fx").resolve("Doc.java"),
                 entity.replace(" extends Named", ""), StandardCharsets.UTF_8);

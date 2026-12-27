@@ -90,8 +90,8 @@ class RepeatedCompilationTest {
      */
     @Test
     void reportsItsOwnPreviousCompanionsAsStaleOutputRatherThanAsCollisions() {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Library", """
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.LIBRARY, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -121,8 +121,8 @@ class RepeatedCompilationTest {
         Compilation.Result initial = Compilation.compilePrepared(first);
         assertTrue(initial.success(), initial.describe());
         Files.delete(first.request().classesOutput().resolve(PUBLISHED));
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.DocActions", sources.get("fx.DocActions").replace("@GraphAction public", "public"));
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace("@GraphAction public", "public"));
 
         Compilation.Result rerun = Compilation.recompileWithoutLifecycle(Compilation.prepare(project, sources));
 
@@ -136,8 +136,8 @@ class RepeatedCompilationTest {
 
     @Test
     void refusesAnInventoryOfAnotherSchemaAndLeavesCleanupToTheUser() throws IOException {
-        Map<String, String> sources = TypedFixtures.minimal();
-        sources.put("fx.Library", """
+        Map<TypeName, String> sources = TypedFixtures.minimal();
+        sources.put(FxTypes.LIBRARY, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -210,17 +210,17 @@ class RepeatedCompilationTest {
      * The fixture of {@link TypedFixtures#minimal()} with its action, its property, one state and its identifier
      * renamed.
      */
-    private static Map<String, String> renamed() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
+    private static Map<TypeName, String> renamed() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, LIVE }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { RELEASE }
                 """);
-        sources.put("fx.Doc", """
+        sources.put(FxTypes.DOC, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Doc {
@@ -230,7 +230,7 @@ class RepeatedCompilationTest {
                     public void status(DocStatus value) { status = value; }
                 }
                 """);
-        sources.put("fx.DocActions", """
+        sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -242,7 +242,7 @@ class RepeatedCompilationTest {
                     }
                 }
                 """);
-        sources.put("fx.Docs", """
+        sources.put(FxTypes.DOCS, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -262,15 +262,15 @@ class RepeatedCompilationTest {
     }
 
     /** The same rename with the facade left on the old names, which is what a half-finished edit looks like. */
-    private static Map<String, String> keptOldUses() {
-        Map<String, String> sources = new LinkedHashMap<>(renamed());
-        sources.put("fx.Docs", TypedFixtures.minimal().get("fx.Docs"));
+    private static Map<TypeName, String> keptOldUses() {
+        Map<TypeName, String> sources = new LinkedHashMap<>(renamed());
+        sources.put(FxTypes.DOCS, TypedFixtures.minimal().get(FxTypes.DOCS));
         return sources;
     }
 
     /** A project that declares no graph at all, which is the last export being deleted. */
-    private static Map<String, String> unrelated() {
-        return Map.of("fx.Unrelated", """
+    private static Map<TypeName, String> unrelated() {
+        return Map.of(new TypeName("fx.Unrelated"), """
                 package fx;
                 public final class Unrelated {
                     public String name() { return "unrelated"; }

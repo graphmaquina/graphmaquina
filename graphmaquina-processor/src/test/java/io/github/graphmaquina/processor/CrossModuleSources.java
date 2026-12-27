@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Objects;
@@ -20,12 +21,12 @@ final class CrossModuleSources {
     static final String PROPERTY = "graphmaquina.crossModule";
 
     /** The producer's sources: the packages {@code pay} and {@code stock}. */
-    static Map<String, String> producer() {
+    static Map<TypeName, String> producer() {
         return FixtureSources.read(root().resolve("producer"));
     }
 
     /** The consumer's sources: the packages {@code book}, {@code shop} and {@code app}. */
-    static Map<String, String> consumer() {
+    static Map<TypeName, String> consumer() {
         return FixtureSources.read(root().resolve("consumer"));
     }
 

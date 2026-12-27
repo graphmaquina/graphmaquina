@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,7 @@ class MisplacedVocabularyTest {
         assertTrue(result.errors().stream().anyMatch(
                 (String error) -> error.contains("rush") && error.contains("private")),
                 result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
     /**
@@ -74,7 +75,7 @@ class MisplacedVocabularyTest {
 
         assertEquals(1, result.countError(DiagnosticCode.SG504), result.describe());
         assertEquals(1, result.errors().size(), result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
     /**
@@ -92,8 +93,8 @@ class MisplacedVocabularyTest {
 
         assertEquals(1, result.countError(DiagnosticCode.SG606), result.describe());
         assertEquals(1, result.errors().size(), result.describe());
-        assertFalse(result.hasGenerated("shop.OrdersRuntime"), result.describe());
-        assertFalse(result.hasGenerated("shop.RefundsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(new TypeName("shop.RefundsRuntime")), result.describe());
     }
 
     /**
@@ -119,13 +120,13 @@ class MisplacedVocabularyTest {
     }
 
     /** Orders, which declares no operation, and Refunds, whose body is {@code refundsBody}. */
-    private static Map<String, String> crossed(String refundsBody) {
-        Map<String, String> sources = new java.util.LinkedHashMap<>();
-        sources.put("shop.OrderStatus", "package shop;\npublic enum OrderStatus { NEW, PAID }\n");
-        sources.put("shop.OrderTransition", "package shop;\npublic enum OrderTransition { PAY }\n");
-        sources.put("shop.RefundStatus", "package shop;\npublic enum RefundStatus { OPEN, DONE }\n");
-        sources.put("shop.RefundTransition", "package shop;\npublic enum RefundTransition { CLOSE }\n");
-        sources.put("shop.Order", """
+    private static Map<TypeName, String> crossed(String refundsBody) {
+        Map<TypeName, String> sources = new java.util.LinkedHashMap<>();
+        sources.put(ShopTypes.ORDER_STATUS, "package shop;\npublic enum OrderStatus { NEW, PAID }\n");
+        sources.put(ShopTypes.ORDER_TRANSITION, "package shop;\npublic enum OrderTransition { PAY }\n");
+        sources.put(new TypeName("shop.RefundStatus"), "package shop;\npublic enum RefundStatus { OPEN, DONE }\n");
+        sources.put(new TypeName("shop.RefundTransition"), "package shop;\npublic enum RefundTransition { CLOSE }\n");
+        sources.put(ShopTypes.ORDER, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Order {
@@ -135,7 +136,7 @@ class MisplacedVocabularyTest {
                     public void status(OrderStatus value) { status = value; }
                 }
                 """);
-        sources.put("shop.Refund", """
+        sources.put(new TypeName("shop.Refund"), """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Refund {
@@ -145,8 +146,8 @@ class MisplacedVocabularyTest {
                     public void status(RefundStatus value) { status = value; }
                 }
                 """);
-        sources.put("shop.Orders", ORDERS);
-        sources.put("shop.Refunds", """
+        sources.put(ShopTypes.ORDERS, ORDERS);
+        sources.put(new TypeName("shop.Refunds"), """
                 package shop;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -167,11 +168,11 @@ class MisplacedVocabularyTest {
      */
     @Test
     void sg606VocabularyOnAnythingButTheFacade() {
-        Map<String, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY + """
+        Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY + """
                     @DocsGraph.StatePolicy(state = ARCHIVED, otherwise = "nested")
                     interface Nested { }
                 """);
-        sources.put("fx.DocService", """
+        sources.put(new TypeName("fx.DocService"), """
                 package fx;
                 import io.github.graphmaquina.api.Outcome;
                 import static fx.DocStatus.*;
@@ -193,6 +194,6 @@ class MisplacedVocabularyTest {
                 && error.contains("Reject")), result.describe());
         assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("fx.Docs.Nested")),
                 result.describe());
-        assertFalse(result.hasGenerated("fx.DocsRuntime"), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 }

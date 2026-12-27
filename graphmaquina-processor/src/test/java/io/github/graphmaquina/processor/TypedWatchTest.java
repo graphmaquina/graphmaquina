@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.name.SourcePath;
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -31,7 +31,7 @@ class TypedWatchTest {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching());
 
         assertTrue(result.success(), result.describe());
-        String companion = result.generated("fx.DocsRuntime");
+        String companion = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(companion.contains(".watch(DocStatus.REVIEW, MachineKey.of(Page.class, PageStatus.class,"
                 + " PageTransition.class), (Doc doc) -> doc.pages(), (Page page) -> page.doc())"), companion);
         int condition = companion.indexOf(".when(\"ready\", (doc, peers, view) -> docActions.ready(");
@@ -50,11 +50,11 @@ class TypedWatchTest {
         String plain = "@GraphProperty public Doc doc() { return orphan ? null : doc; }";
         String optional = "@GraphProperty public Optional<Doc> doc() { return orphan ? null : Optional.of(doc); }";
         for (String reader : List.of(plain, optional)) {
-            Map<String, String> sources = TypedFixtures.watching();
-            sources.put("fx.Page", sources.get("fx.Page").replace(
+            Map<TypeName, String> sources = TypedFixtures.watching();
+            sources.put(FxTypes.PAGE, sources.get(FxTypes.PAGE).replace(
                     "@GraphProperty public Optional<Doc> doc() { return Optional.of(doc); }",
                     "public boolean orphan;\n    " + reader));
-            sources.put("fx.Scenario", """
+            sources.put(FxTypes.SCENARIO, """
                     package fx;
                     import io.github.graphmaquina.api.Outcome;
                     import io.github.graphmaquina.api.Reaction;
@@ -82,9 +82,9 @@ class TypedWatchTest {
 
             assertTrue(result.success(), result.describe());
             assertEquals("NullPointerException: the ownerOf of Doc/DocStatus.REVIEW returned null, REVIEW",
-                    result.load("fx.Scenario").getMethod("run").invoke(null), reader);
+                    result.load(FxTypes.SCENARIO).getMethod("run").invoke(null), reader);
             if (reader.equals(plain)) {
-                String companion = result.generated("fx.DocsRuntime");
+                String companion = result.generated(FxTypes.DOCS_RUNTIME);
                 assertTrue(companion.contains("(Page page) -> Optional.of(Objects.requireNonNull(page.doc(),"
                         + " \"the ownerOf of Doc/DocStatus.REVIEW returned null\"))"), companion);
             }
@@ -119,11 +119,11 @@ class TypedWatchTest {
 
     @Test
     void reportsAConditionThatDoesNotFitTheMachineAndItsPeer() {
-        Map<String, String> sources = TypedFixtures.watching(TypedFixtures.PEERS, """
+        Map<TypeName, String> sources = TypedFixtures.watching(TypedFixtures.PEERS, """
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(condition = DocConditionsRefs.Stale.class, transition = PUBLISH))
                 """);
-        sources.put("fx.DocConditions", """
+        sources.put(new TypeName("fx.DocConditions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphCondition;
                 import io.github.graphmaquina.api.PeerView;
@@ -188,7 +188,7 @@ class TypedWatchTest {
 
     @Test
     void reportsTwoWatchesOfOneStateEvenInDifferentPairs() {
-        Map<String, String> sources = notes(TypedFixtures.watching("@GraphPeers({Pages.class, Notes.class})\n",
+        Map<TypeName, String> sources = notes(TypedFixtures.watching("@GraphPeers({Pages.class, Notes.class})\n",
                 TypedFixtures.WATCH + """
                 @DocsNotes.Watch(state = REVIEW, peers = DocRefs.Notes.class, owner = NoteRefs.Doc.class,
                     rules = @DocsNotes.When(allIn = NoteStatus.FILED, transition = PUBLISH))
@@ -217,7 +217,7 @@ class TypedWatchTest {
      */
     @Test
     void refusesAPeerDeclaredTwiceBeforeJavacRuns() {
-        Map<String, String> sources = TypedFixtures.watching("@GraphPeers({Pages.class, Pages.class})\n",
+        Map<TypeName, String> sources = TypedFixtures.watching("@GraphPeers({Pages.class, Pages.class})\n",
                 TypedFixtures.WATCH);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> Compilation.prepare(sources));
@@ -234,8 +234,8 @@ class TypedWatchTest {
     @Test
     void reportsAPeerDeclaredTwice() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.watching());
-        rewrite(prepared, "fx.Docs", TypedFixtures.watching()
-                .get("fx.Docs").replace("@GraphPeers(Pages.class)", "@GraphPeers({Pages.class, Pages.class})"));
+        rewrite(prepared, FxTypes.DOCS, TypedFixtures.watching()
+                .get(FxTypes.DOCS).replace("@GraphPeers(Pages.class)", "@GraphPeers({Pages.class, Pages.class})"));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
@@ -249,17 +249,17 @@ class TypedWatchTest {
      * The watching fixture with a second peer machine, over notes of the same documents, so two pairs can watch one
      * state.
      */
-    private static Map<String, String> notes(Map<String, String> sources) {
-        Map<String, String> extended = new LinkedHashMap<>(sources);
-        extended.put("fx.NoteStatus", """
+    private static Map<TypeName, String> notes(Map<TypeName, String> sources) {
+        Map<TypeName, String> extended = new LinkedHashMap<>(sources);
+        extended.put(new TypeName("fx.NoteStatus"), """
                 package fx;
                 public enum NoteStatus { OPEN, FILED }
                 """);
-        extended.put("fx.NoteTransition", """
+        extended.put(new TypeName("fx.NoteTransition"), """
                 package fx;
                 public enum NoteTransition { FILE }
                 """);
-        extended.put("fx.Note", """
+        extended.put(new TypeName("fx.Note"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;
@@ -274,7 +274,7 @@ class TypedWatchTest {
                     @GraphProperty public Optional<Doc> doc() { return Optional.of(doc); }
                 }
                 """);
-        extended.put("fx.Notes", """
+        extended.put(new TypeName("fx.Notes"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -290,7 +290,7 @@ class TypedWatchTest {
                     Outcome<Note, NoteStatus, NoteTransition> file(Note note);
                 }
                 """);
-        extended.put("fx.Doc", sources.get("fx.Doc").replace("    void attach(Page page)",
+        extended.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("    void attach(Page page)",
                 "    private final List<Note> notes = new ArrayList<>();\n"
                         + "    @GraphProperty public Collection<Note> notes() { return notes; }\n"
                         + "    void attach(Page page)"));
@@ -298,9 +298,8 @@ class TypedWatchTest {
     }
 
     /** Replaces one original after the generator has already read it, as an edit between the two stages does. */
-    private static void rewrite(Compilation.Prepared prepared, String qualifiedName, String source) {
-        Path file = prepared.request().sources().get(0)
-                .resolve(qualifiedName.replace('.', File.separatorChar) + ".java");
+    private static void rewrite(Compilation.Prepared prepared, TypeName type, String source) {
+        Path file = Compilation.sourceFile(prepared.request().sources().get(0), type);
         try {
             Files.writeString(file, source, StandardCharsets.UTF_8);
         } catch (IOException failure) {

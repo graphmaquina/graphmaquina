@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -115,7 +116,7 @@ class TransitionIdentityTest {
                 + " action = DocActionsRefs.AutoPublish.class)\n"
                 + "    Outcome<Doc, DocStatus, DocTransition> autoPublish(Doc doc);\n");
         assertTrue(result.success(), result.describe());
-        String source = result.generated("fx.DocsRuntime");
+        String source = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(source.contains(".transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)"),
                 source);
         assertTrue(source.contains(".transition(DocTransition.AUTO_PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)"),
@@ -128,9 +129,9 @@ class TransitionIdentityTest {
                 "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)",
                 "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)"), BODY);
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated("fx.DocsRuntime")
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME)
                 .contains(".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.REVIEW)"),
-                result.generated("fx.DocsRuntime"));
+                result.generated(FxTypes.DOCS_RUNTIME));
     }
 
     /** An operation owns its identifier; the interface may open further branches of it from other origins. */
@@ -139,7 +140,7 @@ class TransitionIdentityTest {
         Compilation.Result result = compile(Fixtures.DOCS_HEADER
                 + "@DocsGraph.Transition(id = PUBLISH, from = DRAFT, to = REVIEW)\n", BODY);
         assertTrue(result.success(), result.describe());
-        String source = result.generated("fx.DocsRuntime");
+        String source = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(source.contains(".transition(DocTransition.PUBLISH, DocStatus.DRAFT, DocStatus.REVIEW)"), source);
         assertTrue(source.contains(".transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)"),
                 source);
@@ -147,7 +148,7 @@ class TransitionIdentityTest {
 
     @Test
     void aFailureRouteReachingTheSameDestinationUnderAnotherIdentifierIsAccepted() {
-        Map<String, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, BODY
+        Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, BODY
                 .replace("action = DocActionsRefs.Publish.class",
                         "action = DocActionsRefs.Publish.class, onFailure = AUTO_PUBLISH")
                 + "    @DocsGraph.Transition(id = AUTO_PUBLISH, from = REVIEW, to = PUBLISHED,"
@@ -155,7 +156,7 @@ class TransitionIdentityTest {
                 + "    Outcome<Doc, DocStatus, DocTransition> autoPublish(Doc doc);\n");
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated("fx.DocsRuntime").contains(".onFailure(DocTransition.AUTO_PUBLISH)"),
-                result.generated("fx.DocsRuntime"));
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(".onFailure(DocTransition.AUTO_PUBLISH)"),
+                result.generated(FxTypes.DOCS_RUNTIME));
     }
 }

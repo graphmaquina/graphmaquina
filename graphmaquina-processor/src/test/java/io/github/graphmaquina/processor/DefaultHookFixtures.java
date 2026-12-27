@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.Map;
 
 /**
@@ -10,8 +11,8 @@ import java.util.Map;
 final class DefaultHookFixtures {
     private DefaultHookFixtures() { }
 
-    static Map<String, String> sources(String definitionHook, String actionHook) {
-        Map<String, String> sources = TypedFixtures.graph("""
+    static Map<TypeName, String> sources(String definitionHook, String actionHook) {
+        Map<TypeName, String> sources = TypedFixtures.graph("""
             @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
                 state = DocRefs.Status.class, id = DocRefs.Id.class%s)
             @DocsGraph.StatePolicy(state = DRAFT, otherwise = "review first")
@@ -24,14 +25,14 @@ final class DefaultHookFixtures {
                     action = DocActionsRefs.Publish.class%s)
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
             """.formatted(actionHook));
-        sources.put("fx.Recorder", """
+        sources.put(FxTypes.RECORDER, """
             package fx;
             import io.github.graphmaquina.annotation.GraphHook;
             public final class Recorder {
                 @GraphHook public void persist(Doc doc) { }
             }
             """);
-        sources.put("fx.Library", """
+        sources.put(FxTypes.LIBRARY, """
             package fx;
             import io.github.graphmaquina.annotation.StateGraphs;
             import io.github.graphmaquina.api.Machines;

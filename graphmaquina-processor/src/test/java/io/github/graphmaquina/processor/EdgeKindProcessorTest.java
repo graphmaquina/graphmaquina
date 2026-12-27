@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
 import java.util.Map;
@@ -43,23 +44,23 @@ class EdgeKindProcessorTest {
 
     private static final String CHOICE = "io.github.graphmaquina.api.ChoiceEligibility<Doc, DocStatus, DocTransition>";
 
-    private static Map<String, String> sources(String header, String members) {
-        Map<String, String> sources = TypedFixtures.graph(header, members);
-        sources.put("fx.DocStatus", """
+    private static Map<TypeName, String> sources(String header, String members) {
+        Map<TypeName, String> sources = TypedFixtures.graph(header, members);
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, REVIEW, PUBLISHED, RETIRED }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK, RETIRE }
                 """);
-        sources.put("fx.Library", """
+        sources.put(FxTypes.LIBRARY, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
                 @StateGraphs public interface Library extends Machines { Docs docs(); }
                 """);
-        sources.put("fx.Consumer", """
+        sources.put(FxTypes.CONSUMER, """
                 package fx;
                 import java.util.List;
                 public final class Consumer {
@@ -89,7 +90,7 @@ class EdgeKindProcessorTest {
                 + "    @DocsGraph.Check(id = PEEK)\n    " + ELIGIBILITY + " canPeek(Doc doc, String reader);\n"));
 
         assertTrue(result.success(), result.describe());
-        assertEquals(List.of(true, true, false), result.load("fx.Consumer").getMethod("run").invoke(null));
+        assertEquals(List.of(true, true, false), result.load(FxTypes.CONSUMER).getMethod("run").invoke(null));
     }
 
     @Test

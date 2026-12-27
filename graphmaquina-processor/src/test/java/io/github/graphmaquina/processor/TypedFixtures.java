@@ -1,5 +1,6 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -16,10 +17,10 @@ final class TypedFixtures {
      * The smallest complete machine: a state enum, a transition enum, an entity exporting its state and its
      * identity, an action host and the machine that declares the graph with the vocabulary generated for it.
      */
-    static Map<String, String> minimal() {
-        Map<String, String> sources = new LinkedHashMap<>();
+    static Map<TypeName, String> minimal() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putMinimalDomain(sources);
-        sources.put("fx.DocActions", """
+        sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -31,7 +32,7 @@ final class TypedFixtures {
                     }
                 }
                 """);
-        sources.put("fx.Docs", """
+        sources.put(FxTypes.DOCS, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
@@ -52,16 +53,16 @@ final class TypedFixtures {
     }
 
     /** The states, the changes and the entity of {@link #minimal()}. */
-    private static void putMinimalDomain(Map<String, String> sources) {
-        sources.put("fx.DocStatus", """
+    private static void putMinimalDomain(Map<TypeName, String> sources) {
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, PUBLISHED }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { PUBLISH }
                 """);
-        sources.put("fx.Doc", """
+        sources.put(FxTypes.DOC, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Doc {
@@ -78,17 +79,17 @@ final class TypedFixtures {
      * exporting a synchronous action, an asynchronous one, a guard and a hook, so a fixture only has to write
      * its facade.
      */
-    static Map<String, String> domain() {
-        Map<String, String> sources = new LinkedHashMap<>();
-        sources.put("fx.DocStatus", """
+    static Map<TypeName, String> domain() {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, REVIEW, PUBLISHED }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH, RETURN }
                 """);
-        sources.put("fx.Doc", """
+        sources.put(FxTypes.DOC, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Doc {
@@ -98,7 +99,7 @@ final class TypedFixtures {
                     public void status(DocStatus value) { status = value; }
                 }
                 """);
-        sources.put("fx.DocActions", """
+        sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.annotation.GraphGuard;
@@ -138,7 +139,7 @@ final class TypedFixtures {
      * whichever of the two the generated code calls records {@code "marked"} or {@code "unmarked"} in
      * {@code selected}, so a test can tell which method really ran instead of reading the generated source.</p>
      */
-    static Map<String, String> watching() {
+    static Map<TypeName, String> watching() {
         return watching(PEERS, WATCH);
     }
 
@@ -146,38 +147,38 @@ final class TypedFixtures {
      * The same fixture with {@code peers} in place of its {@code @GraphPeers} declaration and {@code watch} in
      * place of its watch, so a test varies exactly the pair and the watch it is about.
      */
-    static Map<String, String> watching(String peers, String watch) {
-        Map<String, String> sources = new LinkedHashMap<>();
+    static Map<TypeName, String> watching(String peers, String watch) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
         putWatchingEnums(sources);
         putWatchingEntities(sources);
-        sources.put("fx.DocActions", DOC_ACTIONS.formatted("public final class DocActions {"));
+        sources.put(FxTypes.DOC_ACTIONS, DOC_ACTIONS.formatted("public final class DocActions {"));
         putWatchingMachines(sources, peers, watch);
         return sources;
     }
 
     /** The states and the changes of the document and of its pages. */
-    private static void putWatchingEnums(Map<String, String> sources) {
-        sources.put("fx.DocStatus", """
+    private static void putWatchingEnums(Map<TypeName, String> sources) {
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 public enum DocStatus { DRAFT, REVIEW, PUBLISHED }
                 """);
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH }
                 """);
-        sources.put("fx.PageStatus", """
+        sources.put(FxTypes.PAGE_STATUS, """
                 package fx;
                 public enum PageStatus { OPEN, DONE }
                 """);
-        sources.put("fx.PageTransition", """
+        sources.put(FxTypes.PAGE_TRANSITION, """
                 package fx;
                 public enum PageTransition { FINISH }
                 """);
     }
 
     /** The document and the page that belongs to it. */
-    private static void putWatchingEntities(Map<String, String> sources) {
-        sources.put("fx.Doc", """
+    private static void putWatchingEntities(Map<TypeName, String> sources) {
+        sources.put(FxTypes.DOC, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.ArrayList;
@@ -195,7 +196,7 @@ final class TypedFixtures {
                     void attach(Page page) { pages.add(page); }
                 }
                 """);
-        sources.put("fx.Page", """
+        sources.put(FxTypes.PAGE, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;
@@ -213,8 +214,8 @@ final class TypedFixtures {
     }
 
     /** The machine of the pages, the watching facade and the set that holds both. */
-    private static void putWatchingMachines(Map<String, String> sources, String peers, String watch) {
-        sources.put("fx.Pages", """
+    private static void putWatchingMachines(Map<TypeName, String> sources, String peers, String watch) {
+        sources.put(FxTypes.PAGES, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -230,8 +231,8 @@ final class TypedFixtures {
                     Outcome<Page, PageStatus, PageTransition> finish(Page page);
                 }
                 """);
-        sources.put("fx.Docs", watchingDocs(peers, watch));
-        sources.put("fx.Library", """
+        sources.put(FxTypes.DOCS, watchingDocs(peers, watch));
+        sources.put(FxTypes.LIBRARY, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
@@ -314,9 +315,9 @@ final class TypedFixtures {
     }
 
     /** The domain with a facade carrying {@code header} over its declaration and {@code members} inside it. */
-    static Map<String, String> graph(String header, String members) {
-        Map<String, String> sources = domain();
-        sources.put("fx.Docs", docs(header, members));
+    static Map<TypeName, String> graph(String header, String members) {
+        Map<TypeName, String> sources = domain();
+        sources.put(FxTypes.DOCS, docs(header, members));
         return sources;
     }
 

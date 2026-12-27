@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ class TypedAutomaticChainTest {
         Compilation.Result result = compile(ON_ADVANCE);
 
         assertTrue(result.success(), result.describe());
-        String generated = result.generated("fx.DocsRuntime");
+        String generated = result.generated(FxTypes.DOCS_RUNTIME);
         int structure = generated.indexOf(" structure() {");
         String call = ".automaticChain(AutomaticChain.ON_ADVANCE)";
         assertTrue(generated.substring(0, structure).contains(call), generated);
@@ -63,8 +64,8 @@ class TypedAutomaticChainTest {
 
         assertTrue(implicit.success(), implicit.describe());
         assertTrue(explicit.success(), explicit.describe());
-        assertFalse(implicit.generated("fx.DocsRuntime").contains("automaticChain"));
-        assertFalse(explicit.generated("fx.DocsRuntime").contains("automaticChain"));
+        assertFalse(implicit.generated(FxTypes.DOCS_RUNTIME).contains("automaticChain"));
+        assertFalse(explicit.generated(FxTypes.DOCS_RUNTIME).contains("automaticChain"));
     }
 
     @Test
@@ -99,33 +100,33 @@ class TypedAutomaticChainTest {
         Compilation.Result result = Compilation.compileTyped(ladder());
 
         assertTrue(result.success(), result.describe());
-        assertEquals("REVIEW ARCHIVED", result.load("fx.Scenario").getMethod("run").invoke(null));
+        assertEquals("REVIEW ARCHIVED", result.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
     }
 
     /** A set over a ladder of two automatic edges after the manual submit, and the scenario that runs it. */
-    private static Map<String, String> ladder() {
-        Map<String, String> sources = TypedFixtures.graph(HEADER.formatted(ON_ADVANCE)
+    private static Map<TypeName, String> ladder() {
+        Map<TypeName, String> sources = TypedFixtures.graph(HEADER.formatted(ON_ADVANCE)
                 .replace("terminals = PUBLISHED", "terminals = ARCHIVED") + """
                 @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published document is archived")
                 @DocsGraph.Transition(id = SLOW, from = PUBLISHED, to = ARCHIVED, automatic = true)
                 """, operations(true));
-        sources.put("fx.DocTransition", """
+        sources.put(FxTypes.DOC_TRANSITION, """
                 package fx;
                 /** Identifiers of the ladder. */
                 public enum DocTransition { SUBMIT, PUBLISH, RETURN, SLOW }
                 """);
-        sources.put("fx.DocStatus", """
+        sources.put(FxTypes.DOC_STATUS, """
                 package fx;
                 /** States of the ladder. */
                 public enum DocStatus { DRAFT, REVIEW, PUBLISHED, ARCHIVED }
                 """);
-        sources.put("fx.Library", """
+        sources.put(FxTypes.LIBRARY, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
                 import io.github.graphmaquina.api.Machines;
                 @StateGraphs public interface Library extends Machines { Docs docs(); }
                 """);
-        sources.put("fx.Scenario", """
+        sources.put(FxTypes.SCENARIO, """
                 package fx;
                 public final class Scenario {
                     public static String run() {

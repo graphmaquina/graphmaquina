@@ -40,7 +40,7 @@ class GeneratedMemberDocumentationTest {
         Compilation.Result result = Compilation.compileTyped(TypedFixtures.graph(HEADER, MEMBERS));
 
         assertTrue(result.success(), result.describe());
-        String companion = result.generated("fx.DocsRuntime");
+        String companion = result.generated(FxTypes.DOCS_RUNTIME);
         assertEquals("@param doc the entity to check @param text the input of the operation"
                 + " @return the answer: eligible, or ineligible with the reason", tags(companion, "canSubmit"));
         assertEquals("@param doc the entity to check @param text the input the gate's guards read"

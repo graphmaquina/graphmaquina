@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -14,7 +15,7 @@ class DefaultAfterCommitTest {
     private static final String EXPLICIT = ", afterCommit = DocActionsRefs.Notified.class";
 
     private static long hooks(Compilation.Result result, String name) {
-        return result.beforeStructure("fx.DocsRuntime").lines()
+        return result.beforeStructure(FxTypes.DOCS_RUNTIME).lines()
             .filter(line -> line.contains(".afterCommit(\"" + name + "\""))
             .count();
     }
@@ -24,7 +25,7 @@ class DefaultAfterCommitTest {
             Compilation.Result result = Compilation.compileTyped(DefaultHookFixtures.sources(value, ""));
             assertTrue(result.success(), result::describe);
             assertEquals(0, hooks(result, "persist"));
-            assertFalse(result.generated("fx.LibraryRuntime").contains("Recorder"));
+            assertFalse(result.generated(FxTypes.LIBRARY_RUNTIME).contains("Recorder"));
         }
     }
 
@@ -32,10 +33,10 @@ class DefaultAfterCommitTest {
         Compilation.Result result = Compilation.compileTyped(DefaultHookFixtures.sources(DEFAULT, ""));
         assertTrue(result.success(), result::describe);
         assertEquals(3, hooks(result, "persist"));
-        assertTrue(result.generated("fx.LibraryRuntime")
+        assertTrue(result.generated(FxTypes.LIBRARY_RUNTIME)
             .contains("public static Builder builder(Recorder recorder, DocActions docActions)"));
         // Only a declared edge carries a hook: nothing else in the built graph may.
-        assertFalse(result.generated("fx.DocsRuntime").lines()
+        assertFalse(result.generated(FxTypes.DOCS_RUNTIME).lines()
             .anyMatch(line -> line.contains(".afterCommit(") && !line.contains(".transition(")));
     }
 
@@ -50,8 +51,8 @@ class DefaultAfterCommitTest {
     }
 
     @Test void internalActionAndMultipleFromStatesInherit() {
-        Map<String, String> sources = DefaultHookFixtures.sources(DEFAULT, "");
-        sources.compute("fx.Docs", (key, text) -> text
+        Map<TypeName, String> sources = DefaultHookFixtures.sources(DEFAULT, "");
+        sources.compute(FxTypes.DOCS, (key, text) -> text
             .replace("@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)",
                 "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT, action = DocActionsRefs.Publish.class)")
             .replace("@DocsGraph.Transition(id = PUBLISH, from = REVIEW,",
@@ -62,8 +63,8 @@ class DefaultAfterCommitTest {
     }
 
     @Test void explicitMovesAndInternalEdgesReplaceDefaultWithoutUnusedInjection() {
-        Map<String, String> sources = DefaultHookFixtures.sources(DEFAULT, EXPLICIT);
-        sources.compute("fx.Docs", (key, text) -> text
+        Map<TypeName, String> sources = DefaultHookFixtures.sources(DEFAULT, EXPLICIT);
+        sources.compute(FxTypes.DOCS, (key, text) -> text
             .replace("@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)",
                 "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT" + EXPLICIT + ")")
             .replace("@DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)",
@@ -72,23 +73,23 @@ class DefaultAfterCommitTest {
         assertTrue(result.success(), result::describe);
         assertEquals(0, hooks(result, "persist"));
         assertEquals(3, hooks(result, "notified"));
-        assertFalse(result.generated("fx.LibraryRuntime").contains("Recorder"));
+        assertFalse(result.generated(FxTypes.LIBRARY_RUNTIME).contains("Recorder"));
         // Even an entirely overridden default must be validated at its declaration.
-        sources.compute("fx.Recorder", (key, text) -> text.replace("persist(Doc doc)", "persist(String doc)"));
+        sources.compute(FxTypes.RECORDER, (key, text) -> text.replace("persist(Doc doc)", "persist(String doc)"));
         Compilation.Result invalid = Compilation.compileTyped(sources);
         assertFalse(invalid.success());
         assertTrue(invalid.hasError(DiagnosticCode.SG505), invalid::describe);
-        assertFalse(invalid.hasGenerated("fx.DocsRuntime"));
+        assertFalse(invalid.hasGenerated(FxTypes.DOCS_RUNTIME));
     }
 
     @Test void staticDefaultNeedsNoRecorderInstance() {
-        Map<String, String> sources = DefaultHookFixtures.sources(DEFAULT, "");
-        sources.compute("fx.Recorder",
+        Map<TypeName, String> sources = DefaultHookFixtures.sources(DEFAULT, "");
+        sources.compute(FxTypes.RECORDER,
             (key, text) -> text.replace("public void persist", "public static void persist"));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
         assertEquals(3, hooks(result, "persist"));
-        assertTrue(result.generated("fx.LibraryRuntime")
+        assertTrue(result.generated(FxTypes.LIBRARY_RUNTIME)
             .contains("public static Builder builder(DocActions docActions)"));
     }
 
@@ -98,24 +99,24 @@ class DefaultAfterCommitTest {
         assertFalse(result.success());
         assertEquals(1, result.countError(DiagnosticCode.SG607), result::describe);
         assertEquals(10, result.lineOf(DiagnosticCode.SG607), result::describe);
-        assertFalse(result.hasGenerated("fx.DocsRuntime"));
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME));
     }
 
     @Test void rejectsForgedHookSymbols() {
-        Map<String, String> sources = DefaultHookFixtures.sources(", afterCommit = Fake.class", "");
-        sources.put("fx.Fake", """
+        Map<TypeName, String> sources = DefaultHookFixtures.sources(", afterCommit = Fake.class", "");
+        sources.put(new TypeName("fx.Fake"), """
             package fx;
             public final class Fake implements io.github.graphmaquina.symbol.HookSymbol { }
             """);
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success());
         assertTrue(result.hasError(DiagnosticCode.SG605), result::describe);
-        assertFalse(result.hasGenerated("fx.DocsRuntime"));
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME));
     }
 
     @Test void rejectsAmbiguousDefaultOverloadsOnceAtTheDefinition() {
-        Map<String, String> sources = DefaultHookFixtures.sources(DEFAULT, "");
-        sources.compute("fx.Recorder", (key, text) -> text.replace(
+        Map<TypeName, String> sources = DefaultHookFixtures.sources(DEFAULT, "");
+        sources.compute(FxTypes.RECORDER, (key, text) -> text.replace(
             "@GraphHook public void persist(Doc doc) { }", """
             @GraphHook public void persist(Doc doc) { }
             @GraphHook public void persist(Doc doc, \
@@ -125,8 +126,8 @@ class DefaultAfterCommitTest {
         assertFalse(result.success());
         assertEquals(1, result.countError(DiagnosticCode.SG505), result::describe);
         assertEquals(10, result.lineOf(DiagnosticCode.SG505), result::describe);
-        assertFalse(result.hasGenerated("fx.DocsRuntime"));
-        assertFalse(result.hasGenerated("fx.LibraryRuntime"));
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME));
+        assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME));
     }
 
     /**
@@ -134,15 +135,15 @@ class DefaultAfterCommitTest {
      * force on it; {@link DefaultAfterCommitRuntimeTest} runs it.
      */
     @Test void explicitSelfLoopCarriesOneEffectiveHook() {
-        Map<String, String> sources = DefaultHookFixtures.sources(DEFAULT, "");
-        sources.compute("fx.Docs", (key, text) -> text.replace(
+        Map<TypeName, String> sources = DefaultHookFixtures.sources(DEFAULT, "");
+        sources.compute(FxTypes.DOCS, (key, text) -> text.replace(
             "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)",
             "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW)"));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
-        String selfLoop = result.generated("fx.DocsRuntime").lines()
+        String selfLoop = result.generated(FxTypes.DOCS_RUNTIME).lines()
             .filter(line -> line.contains(".transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.REVIEW)"))
-            .findFirst().orElseThrow(() -> new AssertionError(result.generated("fx.DocsRuntime")));
+            .findFirst().orElseThrow(() -> new AssertionError(result.generated(FxTypes.DOCS_RUNTIME)));
         assertEquals(1, selfLoop.split("\\.afterCommit\\(", -1).length - 1, selfLoop);
         assertTrue(selfLoop.contains(".afterCommit(\"persist\""), selfLoop);
     }
@@ -152,6 +153,6 @@ class DefaultAfterCommitTest {
             ", afterCommit = {DocActionsRefs.Notified.class, DocActionsRefs.Notified.class}"));
         assertFalse(result.success());
         assertTrue(result.hasError(DiagnosticCode.SG607), result::describe);
-        assertFalse(result.hasGenerated("fx.DocsRuntime"));
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME));
     }
 }
