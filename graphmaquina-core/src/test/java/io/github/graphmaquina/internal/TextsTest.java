@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
  */
 class TextsTest {
 
+    private static final String UNPRINTABLE = "unprintable";
+
     /** A value that prints whatever its supplier answers or throws. */
     private record Printed(Supplier<String> text) {
         @Override
@@ -46,10 +48,10 @@ class TextsTest {
     @Test
     void aToStringThatThrowsPrintsTheClassOfWhatItThrew() {
         assertEquals("<toString threw java.lang.IllegalStateException>", Texts.show(new Printed(() -> {
-            throw new IllegalStateException("unprintable");
+            throw new IllegalStateException(UNPRINTABLE);
         })));
         assertEquals("<toString threw java.io.IOException>", Texts.show(new Printed(() -> {
-            TextsTest.<RuntimeException>sneaky(new IOException("unprintable"));
+            TextsTest.<RuntimeException>sneaky(new IOException(UNPRINTABLE));
             return "never";
         })));
     }
@@ -81,10 +83,10 @@ class TextsTest {
     @Test
     void anIdentityWhoseToStringThrowsPrintsTheClassOfWhatItThrew() {
         assertEquals("<toString threw java.lang.IllegalStateException>", Texts.showIdentity(new Printed(() -> {
-            throw new IllegalStateException("unprintable");
+            throw new IllegalStateException(UNPRINTABLE);
         })));
         assertEquals("<toString threw java.io.IOException>", Texts.showIdentity(new Printed(() -> {
-            TextsTest.<RuntimeException>sneaky(new IOException("unprintable"));
+            TextsTest.<RuntimeException>sneaky(new IOException(UNPRINTABLE));
             return "never";
         })));
     }

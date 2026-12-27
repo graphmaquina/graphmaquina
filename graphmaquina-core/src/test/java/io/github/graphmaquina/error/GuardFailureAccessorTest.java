@@ -22,6 +22,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
+import io.github.graphmaquina.dsl.DocReasons;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.Test;
  */
 class GuardFailureAccessorTest {
 
+    private static final GuardName KYC_READY = new GuardName("kycReady");
     private static final RuntimeException KYC_DOWN = new IllegalStateException("kyc unavailable");
 
     private static StateMachine<Doc, DocStatus, DocTransition> machine(
@@ -57,7 +59,7 @@ class GuardFailureAccessorTest {
 
     private static StateMachine<Doc, DocStatus, DocTransition> throwingGuard() {
         return machine((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard("kycReady", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(KYC_READY.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw KYC_DOWN;
                 }));
     }
@@ -69,7 +71,7 @@ class GuardFailureAccessorTest {
 
         assertEquals(CallPhase.GUARD, abort.phase());
         assertSame(KYC_DOWN, abort.guardFailure().orElseThrow());
-        assertEquals(new GuardName("kycReady"), abort.guard().orElseThrow());
+        assertEquals(KYC_READY, abort.guard().orElseThrow());
     }
 
     @Test
@@ -92,7 +94,7 @@ class GuardFailureAccessorTest {
                 () -> throwingGuard().eligibility(new Doc("1", DRAFT), SUBMIT));
 
         assertSame(KYC_DOWN, failure.guardFailure().orElseThrow());
-        assertEquals(new GuardName("kycReady"), failure.guard().orElseThrow());
+        assertEquals(KYC_READY, failure.guard().orElseThrow());
     }
 
     @Test
@@ -100,9 +102,9 @@ class GuardFailureAccessorTest {
         Doc peer = new Doc("2", REVIEW);
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT)
                 .terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived")
+                .statePolicy(DRAFT, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED)
+                .statePolicy(REVIEW, DocReasons.REVIEW_PUBLISHED)
+                .statePolicy(PUBLISHED, DocReasons.PUBLICATION_ARCHIVED)
                 .transition(SUBMIT, DRAFT, REVIEW)
                 .action("publishPeer", (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                     ctx.cascade(DOCS, peer, PUBLISH);
@@ -111,7 +113,7 @@ class GuardFailureAccessorTest {
                 .endTransition()
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                .guard("kycReady", (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
+                .guard(KYC_READY.value(), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                     throw KYC_DOWN;
                 })
                 .endTransition()

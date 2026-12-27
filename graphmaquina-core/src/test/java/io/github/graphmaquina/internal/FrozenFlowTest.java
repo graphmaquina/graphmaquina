@@ -4,6 +4,10 @@ import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.internal.FlowSamples.BATCH;
+import static io.github.graphmaquina.internal.FlowSamples.BATCH_ID;
+import static io.github.graphmaquina.internal.FlowSamples.COUNT;
+import static io.github.graphmaquina.internal.FlowSamples.NULL_KEY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -37,8 +41,6 @@ import org.junit.jupiter.api.Test;
  */
 class FrozenFlowTest {
 
-    private static final FlowKey<String> BATCH = FlowKey.of("batch", String.class);
-    private static final FlowKey<Integer> COUNT = FlowKey.of("count", Integer.class);
     @SuppressWarnings("rawtypes")
     private static final FlowKey<List> LINES = FlowKey.visible("lines", List.class);
 
@@ -74,9 +76,9 @@ class FrozenFlowTest {
     void aFrozenFlowAnswersItsValuesInOrderAndItsEntity() {
         Doc doc = new Doc("1", DRAFT);
         List<String> lines = new ArrayList<>(List.of("reserved"));
-        FrozenFlow flow = new FrozenFlow(Optional.of(doc), values(COUNT, 2, BATCH, "b-1", LINES, lines));
+        FrozenFlow flow = new FrozenFlow(Optional.of(doc), values(COUNT, 2, BATCH, BATCH_ID, LINES, lines));
         assertEquals(Optional.of(2), flow.get(COUNT));
-        assertEquals(Optional.of("b-1"), flow.get(BATCH));
+        assertEquals(Optional.of(BATCH_ID), flow.get(BATCH));
         assertSame(lines, flow.get(LINES).orElseThrow());
         assertEquals(Optional.empty(), flow.get(FlowKey.of("missing", String.class)));
         assertEquals(List.of(COUNT, BATCH, LINES), List.copyOf(flow.keys()));
@@ -88,11 +90,11 @@ class FrozenFlowTest {
     /** The values are copied: a later change to the map it was built from changes nothing, and keys() is read-only. */
     @Test
     void aFrozenFlowCopiesItsValuesAndNeverChanges() {
-        Map<FlowKey<?>, Object> source = values(BATCH, "b-1");
+        Map<FlowKey<?>, Object> source = values(BATCH, BATCH_ID);
         FrozenFlow flow = new FrozenFlow(Optional.empty(), source);
         source.put(COUNT, 3);
         source.remove(BATCH);
-        assertEquals(Optional.of("b-1"), flow.get(BATCH));
+        assertEquals(Optional.of(BATCH_ID), flow.get(BATCH));
         assertEquals(Optional.empty(), flow.get(COUNT));
         Set<FlowKey<?>> keys = flow.keys();
         assertThrows(UnsupportedOperationException.class, () -> keys.add(COUNT));
@@ -102,8 +104,8 @@ class FrozenFlowTest {
 
     @Test
     void aFrozenFlowRefusesWhatEveryFlowRefuses() {
-        FrozenFlow flow = new FrozenFlow(Optional.of(new Doc("1", DRAFT)), values(BATCH, "b-1"));
-        assertEquals("key is marked non-null but is null",
+        FrozenFlow flow = new FrozenFlow(Optional.of(new Doc("1", DRAFT)), values(BATCH, BATCH_ID));
+        assertEquals(NULL_KEY,
                 assertThrows(NullPointerException.class, () -> flow.get(null)).getMessage());
         assertEquals("type is marked non-null but is null",
                 assertThrows(NullPointerException.class, () -> flow.entity(null)).getMessage());
@@ -120,9 +122,9 @@ class FrozenFlowTest {
     @Test
     void aFrozenFlowRefusesNullsAndAValueOfAnotherClass() {
         Map<FlowKey<?>, Object> nullKey = new HashMap<>();
-        nullKey.put(null, "b-1");
+        nullKey.put(null, BATCH_ID);
         assertEquals("entity is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> new FrozenFlow(null, values(BATCH, "b-1"))).getMessage());
+                () -> new FrozenFlow(null, values(BATCH, BATCH_ID))).getMessage());
         assertEquals("values is marked non-null but is null", assertThrows(NullPointerException.class,
                 () -> new FrozenFlow(Optional.empty(), null)).getMessage());
         assertEquals("key", assertThrows(NullPointerException.class,
@@ -156,27 +158,27 @@ class FrozenFlowTest {
     @Test
     void twoFrozenFlowsAreEqualWhenTheirEntitiesAndTheirValuesAre() {
         Doc doc = new Doc("1", DRAFT);
-        FrozenFlow first = new FrozenFlow(Optional.of(doc), values(BATCH, "b-1", COUNT, 2));
-        FrozenFlow second = new FrozenFlow(Optional.of(doc), values(COUNT, 2, BATCH, "b-1"));
+        FrozenFlow first = new FrozenFlow(Optional.of(doc), values(BATCH, BATCH_ID, COUNT, 2));
+        FrozenFlow second = new FrozenFlow(Optional.of(doc), values(COUNT, 2, BATCH, BATCH_ID));
         assertEquals(first, second);
         assertEquals(first.hashCode(), second.hashCode());
-        assertNotEquals(first, new FrozenFlow(Optional.of(doc), values(BATCH, "b-1", COUNT, 3)));
-        assertNotEquals(first, new FrozenFlow(Optional.of(doc), values(BATCH, "b-1")));
-        assertNotEquals(first, new FrozenFlow(Optional.of(new Doc("1", DRAFT)), values(BATCH, "b-1", COUNT, 2)));
-        assertNotEquals(first, new FrozenFlow(Optional.empty(), values(BATCH, "b-1", COUNT, 2)));
+        assertNotEquals(first, new FrozenFlow(Optional.of(doc), values(BATCH, BATCH_ID, COUNT, 3)));
+        assertNotEquals(first, new FrozenFlow(Optional.of(doc), values(BATCH, BATCH_ID)));
+        assertNotEquals(first, new FrozenFlow(Optional.of(new Doc("1", DRAFT)), values(BATCH, BATCH_ID, COUNT, 2)));
+        assertNotEquals(first, new FrozenFlow(Optional.empty(), values(BATCH, BATCH_ID, COUNT, 2)));
         assertEquals(FlowView.empty(), new FrozenFlow(Optional.empty(), Map.of()));
         assertEquals(FlowView.empty().hashCode(), new FrozenFlow(Optional.empty(), Map.of()).hashCode());
         assertNotEquals(FlowView.empty(), new FrozenFlow(Optional.of(doc), Map.of()));
         UnboundFlow unbound = new UnboundFlow();
-        unbound.put(BATCH, "b-1");
-        assertNotEquals(new FrozenFlow(Optional.empty(), values(BATCH, "b-1")), unbound);
+        unbound.put(BATCH, BATCH_ID);
+        assertNotEquals(new FrozenFlow(Optional.empty(), values(BATCH, BATCH_ID)), unbound);
     }
 
     /** No owner thread: another thread reads every value, the keys and the entity. */
     @Test
     void anyThreadCanReadAFrozenFlow() throws InterruptedException {
         Doc doc = new Doc("1", DRAFT);
-        FrozenFlow flow = new FrozenFlow(Optional.of(doc), values(BATCH, "b-1"));
+        FrozenFlow flow = new FrozenFlow(Optional.of(doc), values(BATCH, BATCH_ID));
         List<Object> read = new ArrayList<>();
         Thread other = new Thread(() -> {
             read.add(flow.get(BATCH));
@@ -185,18 +187,19 @@ class FrozenFlowTest {
         });
         other.start();
         other.join();
-        assertEquals(List.of(Optional.of("b-1"), List.of(BATCH), doc), read);
+        assertEquals(List.of(Optional.of(BATCH_ID), List.of(BATCH), doc), read);
     }
 
     /** toString() names the keys as name:Type and never prints a value or the entity, which may not print at all. */
     @Test
     void toStringNamesTheKeysAndNeverAValueOrTheEntity() {
         FlowKey<Odd> odd = FlowKey.visible("odd", Odd.class);
-        FrozenFlow flow = new FrozenFlow(Optional.of(new Odd()), values(BATCH, "b-1", odd, new Odd()));
+        FrozenFlow flow = new FrozenFlow(Optional.of(new Odd()), values(BATCH, BATCH_ID, odd, new Odd()));
         assertEquals("FrozenFlow[keys=[batch:String, odd:Odd]]", flow.toString());
         assertEquals("FrozenFlow[keys=[]]", FlowView.empty().toString());
         assertEquals("FrozenFlow[keys=[batch:String]]",
-                new FrozenFlow(Optional.of(new Odd()), values(BATCH, "b-1"), trail(new Doc("1", DRAFT), 1)).toString());
+                new FrozenFlow(Optional.of(new Odd()), values(BATCH, BATCH_ID), trail(new Doc("1", DRAFT), 1))
+                        .toString());
     }
 
     /**
@@ -207,7 +210,7 @@ class FrozenFlowTest {
     void aFrozenFlowHoldsACopyOfItsTrail() throws InterruptedException {
         Doc doc = new Doc("1", DRAFT);
         List<FlowEntry> source = new ArrayList<>(trail(doc, 1));
-        FrozenFlow flow = new FrozenFlow(Optional.of(doc), values(BATCH, "b-1"), source);
+        FrozenFlow flow = new FrozenFlow(Optional.of(doc), values(BATCH, BATCH_ID), source);
         source.clear();
         assertEquals(trail(doc, 1), flow.trail());
         assertThrows(UnsupportedOperationException.class, () -> flow.trail().clear());
@@ -216,7 +219,7 @@ class FrozenFlowTest {
         other.start();
         other.join();
         assertEquals(List.of(trail(doc, 1)), read);
-        assertEquals(List.of(), new FrozenFlow(Optional.of(doc), values(BATCH, "b-1")).trail());
+        assertEquals(List.of(), new FrozenFlow(Optional.of(doc), values(BATCH, BATCH_ID)).trail());
         assertEquals(List.of(), FlowView.empty().trail());
     }
 
@@ -237,13 +240,13 @@ class FrozenFlowTest {
     @Test
     void twoFrozenFlowsAreEqualOnlyWithEqualTrails() {
         Doc doc = new Doc("1", DRAFT);
-        FrozenFlow first = new FrozenFlow(Optional.of(doc), values(BATCH, "b-1"), trail(doc, 1));
-        FrozenFlow second = new FrozenFlow(Optional.of(doc), values(BATCH, "b-1"), trail(doc, 1));
+        FrozenFlow first = new FrozenFlow(Optional.of(doc), values(BATCH, BATCH_ID), trail(doc, 1));
+        FrozenFlow second = new FrozenFlow(Optional.of(doc), values(BATCH, BATCH_ID), trail(doc, 1));
         assertEquals(first, second);
         assertEquals(first.hashCode(), second.hashCode());
-        assertNotEquals(first, new FrozenFlow(Optional.of(doc), values(BATCH, "b-1"), trail(doc, 2)));
-        assertNotEquals(first, new FrozenFlow(Optional.of(doc), values(BATCH, "b-1")));
-        assertNotEquals(first, new FrozenFlow(Optional.of(doc), values(BATCH, "b-1"), trail(doc, 1).subList(0, 1)));
+        assertNotEquals(first, new FrozenFlow(Optional.of(doc), values(BATCH, BATCH_ID), trail(doc, 2)));
+        assertNotEquals(first, new FrozenFlow(Optional.of(doc), values(BATCH, BATCH_ID)));
+        assertNotEquals(first, new FrozenFlow(Optional.of(doc), values(BATCH, BATCH_ID), trail(doc, 1).subList(0, 1)));
         assertNotEquals(FlowView.empty(), new FrozenFlow(Optional.empty(), Map.of(), trail(doc, 1)));
         assertEquals(FlowView.empty(), new FrozenFlow(Optional.empty(), Map.of(), List.of()));
     }

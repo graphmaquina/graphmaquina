@@ -46,6 +46,8 @@ class DiagnosticCodeTest {
      */
     private static final Pattern COMMENT = Pattern.compile("^\\s*(//|/\\*(?!.*\\*/\\s*\\S)|(?!.*\\*/\\s*\\S)\\*)");
     private static final String TEXT_BLOCK_DELIMITER = "\"\"\"";
+    /** The source that the offending lines of these tests are said to come from. */
+    private static final String HERE = "here";
     private static final String SPELLS = " spells a code: take it from its DiagnosticCode constant";
     /** Numbers once used and then removed, from the repository's history; they have no constant to name. */
     private static final Set<Integer> RETIRED = Set.of(101, 104, 501, 506, 609);
@@ -53,9 +55,9 @@ class DiagnosticCodeTest {
     private static final String ENUM_SOURCE =
             "graphmaquina-core/src/main/java/io/github/graphmaquina/diagnostic/DiagnosticCode.java";
     private static final Set<String> REGISTERED = registered();
-    /** A registered code, assembled so that this file spells none itself. */
-    private static final String HELD = "SG" + "602";
-    /** A code the enum does not hold, assembled likewise. */
+    /** A registered code. */
+    private static final String HELD = DiagnosticCode.SG602.name();
+    /** A code the enum does not hold, assembled so that this file spells no code outside the enum. */
     private static final String UNHELD = "SG" + "999";
 
     @Test
@@ -98,7 +100,7 @@ class DiagnosticCodeTest {
                 "    package fx; /** Entity of the # fixture. */",
                 "assertEquals(XDiagnosticCode.#.name(), code);",
                 "assertEquals(\"x\" + DiagnosticCode.# + \"#\", code);")) {
-            assertEquals(List.of("here" + SPELLS), offences("here", line, false), line);
+            assertEquals(List.of(HERE + SPELLS), offences(HERE, line, false), line);
         }
     }
 
@@ -114,7 +116,7 @@ class DiagnosticCodeTest {
                 "    // # is named in prose.",
                 "    /* # is named in prose. */",
                 "    /** # is named in prose. */")) {
-            assertEquals(List.of(), offences("here", line, false), line);
+            assertEquals(List.of(), offences(HERE, line, false), line);
         }
     }
 
@@ -122,21 +124,21 @@ class DiagnosticCodeTest {
     void everyLineOfATextBlockIsCodeWhateverItStartsWith() {
         List<String> source = lines("String text = \"\"\"", "    * #", "    // #", "    package fx; #", "    \"\"\";",
                 "// #");
-        assertEquals(List.of("here:2" + SPELLS, "here:3" + SPELLS, "here:4" + SPELLS), offences("here", source));
+        assertEquals(List.of("here:2" + SPELLS, "here:3" + SPELLS, "here:4" + SPELLS), offences(HERE, source));
     }
 
     @Test
     void aCommentLineNamingTheDelimiterOpensNoTextBlockAndAnUnclosedOneIsReported() {
         assertEquals(List.of("here:2" + SPELLS),
-                offences("here", lines("// a text block opens with \"\"\"", "String text = \"#\";")));
+                offences(HERE, lines("// a text block opens with \"\"\"", "String text = \"#\";")));
         assertEquals(List.of("here ends inside a text block: the guard cannot tell its lines from comments"),
-                offences("here", lines("String text = \"\"\"", "    body")));
+                offences(HERE, lines("String text = \"\"\"", "    body")));
     }
 
     @Test
     void aCodeTheEnumDoesNotHoldIsMentionedEvenInACommentLine() {
         assertEquals(List.of("here mentions " + UNHELD + ", which DiagnosticCode does not hold"),
-                offences("here", "    // " + UNHELD + " is named in prose.", false));
+                offences(HERE, "    // " + UNHELD + " is named in prose.", false));
     }
 
     /**

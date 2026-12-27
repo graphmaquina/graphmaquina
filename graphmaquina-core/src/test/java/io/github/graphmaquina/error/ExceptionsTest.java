@@ -34,10 +34,13 @@ class ExceptionsTest {
 
     private static final MachineKey<String, DayOfWeek, Month> KEY =
             MachineKey.of(String.class, DayOfWeek.class, Month.class);
-    private static final MachineCall CALL = new MachineCall(KEY, "e",
+    private static final String ENTITY = "e";
+    private static final String MESSAGE = "m";
+    private static final ActionName ACTION = new ActionName("A");
+    private static final MachineCall CALL = new MachineCall(KEY, ENTITY,
             CallRequest.EXECUTE, Optional.of(Month.JANUARY), CallOrigin.APPLICATION);
     private static final ActionRecord RAN =
-            new ActionRecord(KEY, "e", DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.TUESDAY, new ActionName("A"), 0,
+            new ActionRecord(KEY, ENTITY, DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.TUESDAY, ACTION, 0,
             ActionStatus.OK);
 
     private static CascadeStep step(String identity) {
@@ -45,9 +48,9 @@ class ExceptionsTest {
     }
 
     private static AbortDetails details() {
-        return new AbortDetails(KEY, "e", Optional.of(DayOfWeek.MONDAY), Optional.of(Month.JANUARY),
-                Optional.of(DayOfWeek.TUESDAY), Optional.of(new ActionName("A")),
-                List.of(step("e")), List.of(RAN));
+        return new AbortDetails(KEY, ENTITY, Optional.of(DayOfWeek.MONDAY), Optional.of(Month.JANUARY),
+                Optional.of(DayOfWeek.TUESDAY), Optional.of(ACTION),
+                List.of(step(ENTITY)), List.of(RAN));
     }
 
     @Test
@@ -80,7 +83,7 @@ class ExceptionsTest {
         assertEquals(Optional.of(DayOfWeek.MONDAY), error.from());
         assertEquals(Optional.of(Month.JANUARY), error.transition());
         assertEquals(Optional.of(DayOfWeek.TUESDAY), error.to());
-        assertEquals(Optional.of(new ActionName("A")), error.action());
+        assertEquals(Optional.of(ACTION), error.action());
         assertTrue(error.getMessage().contains("MONDAY -JANUARY-> TUESDAY"));
         assertTrue(error.getMessage().contains("[route String/DayOfWeek#e]"));
     }
@@ -100,7 +103,7 @@ class ExceptionsTest {
     /** Before an edge is resolved there is no destination to report, and none is invented. */
     @Test
     void detailsBeforeResolutionCarryNeitherIdentityNorDestination() {
-        AbortDetails unresolved = new AbortDetails(KEY, "e", Optional.of(DayOfWeek.MONDAY), Optional.empty(),
+        AbortDetails unresolved = new AbortDetails(KEY, ENTITY, Optional.of(DayOfWeek.MONDAY), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), List.of());
         assertEquals("MONDAY", unresolved.describeEdge());
         TransitionAbortedException error =
@@ -108,18 +111,18 @@ class ExceptionsTest {
         assertEquals(Optional.empty(), error.to());
         assertTrue(error.getMessage().contains("String/DayOfWeek MONDAY: no watch left"));
 
-        AbortDetails requested = new AbortDetails(KEY, "e", Optional.of(DayOfWeek.MONDAY), Optional.of(Month.JANUARY),
-                Optional.empty(), Optional.empty(), List.of(), List.of());
+        AbortDetails requested = new AbortDetails(KEY, ENTITY, Optional.of(DayOfWeek.MONDAY),
+                Optional.of(Month.JANUARY), Optional.empty(), Optional.empty(), List.of(), List.of());
         assertEquals("MONDAY -JANUARY-> ?", requested.describeEdge());
     }
 
     /** Before the state was read there is no state to report either. */
     @Test
     void detailsBeforeTheStateReadReportAQuestionMarkForIt() {
-        AbortDetails unread = new AbortDetails(KEY, "e", Optional.empty(), Optional.of(Month.JANUARY), Optional.empty(),
-                Optional.empty(), List.of(), List.of());
+        AbortDetails unread = new AbortDetails(KEY, ENTITY, Optional.empty(), Optional.of(Month.JANUARY),
+                Optional.empty(), Optional.empty(), List.of(), List.of());
         assertEquals("? -JANUARY-> ?", unread.describeEdge());
-        AbortDetails reevaluation = new AbortDetails(KEY, "e", Optional.empty(), Optional.empty(), Optional.empty(),
+        AbortDetails reevaluation = new AbortDetails(KEY, ENTITY, Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), List.of(), List.of());
         assertEquals("?", reevaluation.describeEdge());
     }
@@ -185,8 +188,8 @@ class ExceptionsTest {
     @Test
     void afterCommitCarriesTheHookTheHopAndTheRecords() {
         IllegalStateException cause = new IllegalStateException("ledger down");
-        TransitionRecord<String, DayOfWeek, Month> hop = new TransitionRecord<>(KEY, "e", DayOfWeek.MONDAY,
-                Month.JANUARY, DayOfWeek.TUESDAY, TransitionKind.ACTION, Optional.of(new ActionName("A")), 0);
+        TransitionRecord<String, DayOfWeek, Month> hop = new TransitionRecord<>(KEY, ENTITY, DayOfWeek.MONDAY,
+                Month.JANUARY, DayOfWeek.TUESDAY, TransitionKind.ACTION, Optional.of(ACTION), 0);
         AfterCommitException error = new AfterCommitException(CALL, List.of(RAN), List.of(hop), hop,
                 new HookName("bookHold"), cause);
         assertSame(cause, error.getCause());
@@ -203,11 +206,11 @@ class ExceptionsTest {
 
     @Test
     void afterCommitCarriesTheStartsOfTheCall() {
-        TransitionRecord<String, DayOfWeek, Month> hop = new TransitionRecord<>(KEY, "e", DayOfWeek.MONDAY,
+        TransitionRecord<String, DayOfWeek, Month> hop = new TransitionRecord<>(KEY, ENTITY, DayOfWeek.MONDAY,
                 Month.JANUARY, DayOfWeek.TUESDAY, TransitionKind.MOVE, Optional.empty(), 0);
         MachineKey<Integer, Month, DayOfWeek> child = MachineKey.of(Integer.class, Month.class, DayOfWeek.class);
         SubmachineStart<Integer, Month, DayOfWeek> start = new SubmachineStart<>(child, 7, Month.MAY, Month.JANUARY,
-                KEY, "e", DayOfWeek.TUESDAY, 0);
+                KEY, ENTITY, DayOfWeek.TUESDAY, 0);
         List<SubmachineStart<?, ?, ?>> starts = new ArrayList<>(List.of(start));
         AfterCommitException error = new AfterCommitException(CALL, List.of(), List.of(hop), starts, hop,
                 new HookName("audit"),
@@ -237,11 +240,11 @@ class ExceptionsTest {
     @Test
     void anEligibilityCheckCarriesWhatItAskedAndKeepsItsMessage() {
         IllegalStateException cause = new IllegalStateException("guard down");
-        EligibilityCheckException error = new EligibilityCheckException(KEY, "e", Month.JANUARY,
+        EligibilityCheckException error = new EligibilityCheckException(KEY, ENTITY, Month.JANUARY,
                 Optional.of(DayOfWeek.MONDAY), Optional.of(new GuardName("reviewed")), "the check failed",
                 Optional.of(cause));
         assertEquals(KEY, error.key());
-        assertEquals("e", error.entity());
+        assertEquals(ENTITY, error.entity());
         assertEquals(Month.JANUARY, error.transition());
         assertEquals(Optional.of(DayOfWeek.MONDAY), error.from());
         assertEquals(Optional.of(new GuardName("reviewed")), error.guard());
@@ -252,7 +255,7 @@ class ExceptionsTest {
 
     @Test
     void anEligibilityCheckThatReadNoStateNorRanAGuardHasNeitherAndMayHaveNoCause() {
-        EligibilityCheckException error = new EligibilityCheckException(KEY, "e", Month.JANUARY, Optional.empty(),
+        EligibilityCheckException error = new EligibilityCheckException(KEY, ENTITY, Month.JANUARY, Optional.empty(),
                 Optional.empty(), "the state is null", Optional.empty());
         assertEquals(Optional.empty(), error.from());
         assertEquals(Optional.empty(), error.guard());
@@ -263,23 +266,26 @@ class ExceptionsTest {
     @Test
     void anEligibilityCheckRefusesANullArgument() {
         assertEquals("key is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> check(null, "e", Month.JANUARY, Optional.empty(), Optional.empty(), "m", Optional.empty()))
+                () -> check(null, ENTITY, Month.JANUARY, Optional.empty(), Optional.empty(), MESSAGE, Optional.empty()))
                 .getMessage());
         assertEquals("entity is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> check(KEY, null, Month.JANUARY, Optional.empty(), Optional.empty(), "m", Optional.empty()))
+                () -> check(KEY, null, Month.JANUARY, Optional.empty(), Optional.empty(), MESSAGE, Optional.empty()))
                 .getMessage());
         assertEquals("transition is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> check(KEY, "e", null, Optional.empty(), Optional.empty(), "m", Optional.empty()))
+                () -> check(KEY, ENTITY, null, Optional.empty(), Optional.empty(), MESSAGE, Optional.empty()))
                 .getMessage());
         assertEquals("from is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> check(KEY, "e", Month.JANUARY, null, Optional.empty(), "m", Optional.empty())).getMessage());
+                () -> check(KEY, ENTITY, Month.JANUARY, null, Optional.empty(), MESSAGE, Optional.empty()))
+                .getMessage());
         assertEquals("guard is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> check(KEY, "e", Month.JANUARY, Optional.empty(), null, "m", Optional.empty())).getMessage());
+                () -> check(KEY, ENTITY, Month.JANUARY, Optional.empty(), null, MESSAGE, Optional.empty()))
+                .getMessage());
         assertEquals("message", assertThrows(NullPointerException.class,
-                () -> check(KEY, "e", Month.JANUARY, Optional.empty(), Optional.empty(), null, Optional.empty()))
+                () -> check(KEY, ENTITY, Month.JANUARY, Optional.empty(), Optional.empty(), null, Optional.empty()))
                 .getMessage());
         assertEquals("cause is marked non-null but is null", assertThrows(NullPointerException.class,
-                () -> check(KEY, "e", Month.JANUARY, Optional.empty(), Optional.empty(), "m", null)).getMessage());
+                () -> check(KEY, ENTITY, Month.JANUARY, Optional.empty(), Optional.empty(), MESSAGE, null))
+                .getMessage());
     }
 
     private static EligibilityCheckException check(MachineKey<?, ?, ?> key, Object entity, Enum<?> transition,
