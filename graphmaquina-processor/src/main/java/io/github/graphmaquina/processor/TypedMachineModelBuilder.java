@@ -188,17 +188,14 @@ final class TypedMachineModelBuilder {
     private Optional<MachineModel> model(TypeElement type, MachineTypes types, AnnotationMirror definition,
                                          int before) {
         Annotations.Values<Definition> written = annotations.values(definition);
-        Optional<AnnotationValue> declaredInitial = written.find(Definition.INITIAL);
         Optional<AnnotationValue> declaredState = written.find(Definition.STATE);
         Optional<AnnotationValue> declaredId = written.find(Definition.ID);
-        if (declaredInitial.isEmpty() || declaredState.isEmpty() || declaredId.isEmpty()) {
+        if (declaredState.isEmpty() || declaredId.isEmpty()) {
             // javac refuses a Definition that omits an element it requires, and leaves that element out.
             return Optional.empty();
         }
-        Optional<StateName> initial = TypedValues.state(declaredInitial.get(), types);
-        Optional<List<StateName>> terminals = TypedValues.states(written.array(Definition.TERMINALS), types);
-        Optional<List<StateName>> cycleAllowed = TypedValues.states(written.array(Definition.ALLOWS_CYCLE), types);
-        if (initial.isEmpty() || terminals.isEmpty() || cycleAllowed.isEmpty()) {
+        Optional<DefinitionConstants> constants = DefinitionConstants.read(written, types);
+        if (constants.isEmpty()) {
             return Optional.empty();
         }
         Optional<StateAccess> state = TypedValues.symbol(declaredState.get()).flatMap((TypeMirror symbol) ->
@@ -227,10 +224,10 @@ final class TypedMachineModelBuilder {
         checkDuplicateKeys(type, declared, executed);
         return state.isEmpty() || id.isEmpty() || diagnostics.errors() > before
                 ? Optional.empty()
-                : Optional.of(new MachineModel(types, ElementNames.packageOf(type), initial.get(), terminals.get(),
-                        cycleAllowed.get(), state.get().reader(), state.get().writer(), id.get(), statePolicies,
-                        rejections, declared, executed, watched, bound, declaredChecks, declaredChoices, orders,
-                        TypedPolicies.automaticChain(written)));
+                : Optional.of(new MachineModel(types, ElementNames.packageOf(type), constants.get().initial(),
+                        constants.get().terminals(), constants.get().cycleAllowed(), state.get().reader(),
+                        state.get().writer(), id.get(), statePolicies, rejections, declared, executed, watched, bound,
+                        declaredChecks, declaredChoices, orders, constants.get().automaticChain()));
     }
 
     /**

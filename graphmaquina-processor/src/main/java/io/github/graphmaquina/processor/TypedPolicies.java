@@ -1,8 +1,6 @@
 package io.github.graphmaquina.processor;
 
-import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.AutomaticOrder;
-import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Definition;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Reject;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.StatePolicy;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -22,15 +20,13 @@ import java.util.Set;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.element.VariableElement;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 /**
  * Reads what a facade declares about its states rather than about its edges: the policy that words the refusals of a
- * state, the identifiers a state refuses for a reason of their own, the order in which a state tries its automatic
- * edges, and the chain in which those edges follow one another. All but the chain, which the {@code Definition} holds,
- * are read from {@code declarations}, the annotations of that kind the facade carries of its own vocabulary.
+ * state, the identifiers a state refuses for a reason of their own, and the order in which a state tries its automatic
+ * edges. Each is read from {@code declarations}, the annotations of that kind the facade carries of its own vocabulary.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class TypedPolicies {
@@ -99,17 +95,6 @@ final class TypedPolicies {
             }
         }
         return orders;
-    }
-
-    /**
-     * The chain the {@code Definition} whose values are {@code written} declares, and the default when javac could not
-     * read the value, which it has already reported.
-     */
-    static AutomaticChain automaticChain(Annotations.Values<Definition> written) {
-        return written.find(Definition.AUTOMATIC_CHAIN)
-                .filter((AnnotationValue value) -> value.getValue() instanceof VariableElement)
-                .map((AnnotationValue value) -> TypedValues.enumConstant(value, AutomaticChain.class))
-                .orElse(AutomaticChain.AFTER_COMMIT);
     }
 
     /** The identifiers the facade refuses from a state, each with the reason it is refused for. */
