@@ -5,9 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Source fixtures shared by the processor tests. Everything lives in package {@code fx}, and every generated type a
- * fixture names is one the pre-javac generator produces from these very sources, so a fixture is prepared and compiled
- * exactly as a consumer build does.
+ * Source fixtures shared by the processor tests. Everything lives in package {@code fx}, but for the domain of
+ * {@link #shop}, which lives in {@code shop}, and every generated type a fixture names is one the pre-javac generator
+ * produces from these very sources, so a fixture is prepared and compiled exactly as a consumer build does.
  */
 final class Fixtures {
 
@@ -20,6 +20,15 @@ final class Fixtures {
             package fx;
             public enum DocTransition { SUBMIT, PUBLISH, AUTO_PUBLISH, RETURN, ARCHIVE }
             """;
+
+    /** The states of a document that is only published, for a domain of its own. */
+    static final String TWO_DOC_STATES = "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n";
+
+    /** The one transition between {@link #TWO_DOC_STATES}. */
+    static final String ONE_DOC_TRANSITION = "package fx;\npublic enum DocTransition { PUBLISH }\n";
+
+    /** A document without members, for the tests that need its name alone. */
+    static final String BARE_DOC = "package fx;\npublic final class Doc { }\n";
 
     static final String PAGE_STATUS = """
             package fx;
@@ -170,6 +179,32 @@ final class Fixtures {
                 Outcome<Doc, DocStatus, DocTransition> autoPublish(Doc doc);
             """;
 
+    /** {@link #DOCS_HEADER} with a blank reason in the policy of the drafts. */
+    static final String DOCS_HEADER_WITH_A_BLANK_REASON =
+            DOCS_HEADER.replace("otherwise = \"a draft is sent to review\"", "otherwise = \" \"");
+
+    /** {@link #PAGES} with a blank reason in its one policy. */
+    static final String PAGES_WITH_A_BLANK_REASON =
+            PAGES.replace("otherwise = \"a page is finished\"", "otherwise = \" \"");
+
+    /** The declaration of the class {@code DocActions}, which a test edits in the source of an action host. */
+    static final String HOST_DECLARATION = "public final class DocActions {";
+
+    /** An exception an action may name in {@code failsOn}. */
+    static final String BROKEN = """
+            package fx;
+            public final class Broken extends RuntimeException {
+                private static final long serialVersionUID = 1L;
+            }
+            """;
+
+    /** A kind of failure a recovery may name. */
+    static final String UNAVAILABLE = """
+            package fx;
+            import io.github.graphmaquina.api.FailureKind;
+            public record Unavailable() implements FailureKind { }
+            """;
+
     /** What {@link #DOCS_BODY} spells to run the archive asynchronously, so a test can make it synchronous. */
     static final String ASYNC_ARCHIVE = "action = DocActionsRefs.ArchiveAsync.class, timeout = @Timeout(seconds = 2)";
 
@@ -195,6 +230,29 @@ final class Fixtures {
                 Pages pages();
             }
             """;
+
+    /** The set that holds {@code Docs} alone. */
+    static final String DOCS_LIBRARY = """
+            package fx;
+            import io.github.graphmaquina.annotation.StateGraphs;
+            import io.github.graphmaquina.api.Machines;
+            @StateGraphs public interface Library extends Machines { Docs docs(); }
+            """;
+
+    /** The entity of the shop domain. */
+    static final String SHOP_ORDER = """
+            package shop;
+            import io.github.graphmaquina.annotation.GraphProperty;
+            public final class Order {
+                @GraphProperty private OrderStatus status = OrderStatus.NEW;
+                @GraphProperty public String id() { return "o1"; }
+                public OrderStatus status() { return status; }
+                public void status(OrderStatus value) { status = value; }
+            }
+            """;
+
+    /** The action {@link #shop()} pays an order with, as its edge names it. */
+    static final String SHOP_CHARGE = "PaymentsRefs.Charge.class";
 
     private Fixtures() { }
 
@@ -241,5 +299,59 @@ final class Fixtures {
     /** The valid Docs machine: {@link #DOCS_HEADER} and {@link #DOCS_BODY} over the fx domain. */
     static Map<TypeName, String> validDocs() {
         return withDocs(DOCS_HEADER, DOCS_BODY);
+    }
+
+    /**
+     * {@code docs}, a facade of {@link TypedFixtures}, with {@code elements}, which start with a comma, after the
+     * action {@code publish} of its edge.
+     */
+    static String withPublishElements(String docs, String elements) {
+        return docs.replace("action = DocActionsRefs.Publish.class)",
+                "action = DocActionsRefs.Publish.class" + elements + ")");
+    }
+
+    /** The shop domain, whose orders are paid with {@link #SHOP_CHARGE}. */
+    static Map<TypeName, String> shop() {
+        return shop(SHOP_CHARGE);
+    }
+
+    /** The shop domain: orders paid with {@code action}, and the facade over them. */
+    static Map<TypeName, String> shop(String action) {
+        Map<TypeName, String> sources = new LinkedHashMap<>();
+        sources.put(ShopTypes.ORDER_STATUS, "package shop;\npublic enum OrderStatus { NEW, PAID, CANCELLED }\n");
+        sources.put(ShopTypes.ORDER_TRANSITION, "package shop;\npublic enum OrderTransition { PAY, CANCEL }\n");
+        sources.put(ShopTypes.ORDER, SHOP_ORDER);
+        sources.put(ShopTypes.PAYMENTS, """
+                package shop;
+                import io.github.graphmaquina.annotation.GraphAction;
+                import io.github.graphmaquina.api.ActionOutcome;
+                import io.github.graphmaquina.api.TransitionContext;
+                public final class Payments {
+                    @GraphAction public ActionOutcome charge(TransitionContext<Order, OrderStatus, OrderTransition> \
+                context) {
+                        return ActionOutcome.ok();
+                    }
+                }
+                """);
+        sources.put(ShopTypes.ORDERS, """
+                package shop;
+                import io.github.graphmaquina.annotation.GenerateGraphApi;
+                import io.github.graphmaquina.api.Machine;
+                import io.github.graphmaquina.api.Outcome;
+                import static shop.OrderStatus.*;
+                import static shop.OrderTransition.*;
+                @GenerateGraphApi
+                @OrdersGraph.Definition(initial = NEW, terminals = {PAID, CANCELLED}, state = OrderRefs.Status.class,
+                    id = OrderRefs.Id.class)
+                @OrdersGraph.StatePolicy(state = NEW, otherwise = "a new order is paid or cancelled")
+                public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
+                    @OrdersGraph.Transition(id = PAY, from = NEW, to = PAID, action = %s)
+                    Outcome<Order, OrderStatus, OrderTransition> pay(Order order);
+
+                    @OrdersGraph.Transition(id = CANCEL, from = NEW, to = CANCELLED)
+                    Outcome<Order, OrderStatus, OrderTransition> cancel(Order order);
+                }
+                """.formatted(action));
+        return sources;
     }
 }
