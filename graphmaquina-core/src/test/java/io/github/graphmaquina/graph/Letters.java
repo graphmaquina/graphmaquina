@@ -12,6 +12,8 @@ final class Letters {
     static final StateName B = new StateName("B");
     static final StateName C = new StateName("C");
     static final StateName D = new StateName("D");
+    static final StateName E = new StateName("E");
+    static final StateName F = new StateName("F");
     /** The node that no graph declares. */
     static final StateName Z = new StateName("Z");
 
