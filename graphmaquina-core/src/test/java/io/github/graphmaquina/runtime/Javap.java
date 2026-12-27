@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.spi.ToolProvider;
+import java.util.stream.Stream;
 
 /** What the JDK's javap prints of a compiled class, for the tests that read the bytecode of the library. */
 final class Javap {
@@ -25,13 +26,13 @@ final class Javap {
 
     /** What {@code javap -p} prints for the class {@code name} compiled under {@code classes}. */
     static String members(Path classes, BinaryName name) {
-        return print(classes, name, "-p");
+        return print(classes, name, JdkOption.PRIVATE_MEMBERS);
     }
 
     /** The lines {@code javap -c -p} prints for the compiled {@code type}. */
     static List<String> code(Class<?> type) throws URISyntaxException {
         Path classes = Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
-        return print(classes, BinaryName.of(type), "-c", "-p").lines().toList();
+        return print(classes, BinaryName.of(type), JdkOption.CODE, JdkOption.PRIVATE_MEMBERS).lines().toList();
     }
 
     /**
@@ -42,9 +43,9 @@ final class Javap {
         return CALL_OR_ALLOCATION.matcher(instructionText).matches();
     }
 
-    private static String print(Path classes, BinaryName name, String... options) {
-        List<String> arguments = new ArrayList<>(List.of(options));
-        arguments.addAll(List.of("-cp", classes.toString(), name.value()));
+    private static String print(Path classes, BinaryName name, JdkOption... options) {
+        List<String> arguments = new ArrayList<>(Stream.of(options).map(JdkOption::text).toList());
+        arguments.addAll(List.of(JdkOption.CLASS_PATH.text(), classes.toString(), name.value()));
         StringWriter out = new StringWriter();
         StringWriter err = new StringWriter();
         int code = ToolProvider.findFirst(TOOL).orElseThrow().run(new PrintWriter(out), new PrintWriter(err),

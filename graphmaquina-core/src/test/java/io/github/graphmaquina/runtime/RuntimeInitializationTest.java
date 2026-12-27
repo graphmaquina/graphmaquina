@@ -346,9 +346,9 @@ class RuntimeInitializationTest {
             execute(docs, Scenario.ERROR.doc(DRAFT), SUBMIT);
             execute(docs, Scenario.COLLECT.doc(DRAFT), SUBMIT);
             execute(docs, Scenario.REJECTED.doc(REVIEW), PUBLISH);
-            call("reevaluate", () -> docs.reevaluate(new Doc("still", DRAFT)));
+            call(Operation.REEVALUATE.method(), () -> docs.reevaluate(new Doc("still", DRAFT)));
             execute(docs, new Doc("archived", PUBLISHED), ARCHIVE);
-            call("advance", () -> docs.advance(new Doc("retouched", PUBLISHED)));
+            call(Operation.ADVANCE.method(), () -> docs.advance(new Doc("retouched", PUBLISHED)));
             Marker.CALL.print("supplyAsync " + docs.supplyAsync(() -> "done").get(10, TimeUnit.SECONDS));
             registry.close();
         }

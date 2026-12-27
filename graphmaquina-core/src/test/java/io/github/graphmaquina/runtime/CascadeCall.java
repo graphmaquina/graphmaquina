@@ -7,12 +7,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 enum CascadeCall {
 
-    SINGLE("cascade"), ALL("cascadeAll");
+    SINGLE(MethodName.CASCADE), ALL(MethodName.CASCADE_ALL);
 
-    private final String method;
+    private final MethodName method;
 
     @Override
     public String toString() {
-        return method;
+        return method.value();
     }
 }

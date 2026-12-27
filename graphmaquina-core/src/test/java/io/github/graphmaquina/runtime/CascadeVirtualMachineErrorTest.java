@@ -541,7 +541,7 @@ class CascadeVirtualMachineErrorTest {
      */
     @Test
     void whateverACascadeAllRunsOnceItAcceptedItsIdentifierRunsUnderACatchThatCondemnsTheCall() throws Exception {
-        MethodCode code = MethodCode.of(Transaction.class, new MethodName("cascadeEach"));
+        MethodCode code = MethodCode.of(Transaction.class, MethodName.CASCADE_EACH);
         List<String> outside = new ArrayList<>();
         boolean accepted = false;
         for (Instruction instruction : code.instructions()) {
@@ -560,7 +560,7 @@ class CascadeVirtualMachineErrorTest {
      */
     @Test
     void theCatchThatPoisonsTheCallForAnUnknownFacadeCondemnsItFirst() throws Exception {
-        MethodCode code = MethodCode.of(Transaction.class, new MethodName("cascadeKeyFor"));
+        MethodCode code = MethodCode.of(Transaction.class, MethodName.CASCADE_KEY_FOR);
         List<String> handlers = code.handlers().stream().map((Handler handler) -> handler.type()
                 + (code.condemnsFirst(handler) ? " condemns the call first" : " records the poison first")).toList();
         assertEquals(List.of("Class io/github/graphmaquina/error/StateMachineException condemns the call first"),
@@ -653,9 +653,6 @@ class CascadeVirtualMachineErrorTest {
         }
     }
 
-    /** The name of a method of the compiled main classes, which javac does not check. */
-    private record MethodName(String value) { }
-
     /** The code of a method of the compiled main classes as {@code javap -c} prints it, and its exception table. */
     private record MethodCode(List<Instruction> instructions, List<Handler> handlers) {
 
@@ -677,7 +674,7 @@ class CascadeVirtualMachineErrorTest {
 
         /** Whether {@code line} declares the method {@code name}, as the listing indents a member. */
         private static boolean declaresMethod(String line, MethodName name) {
-            return line.startsWith("  ") && !line.startsWith("   ") && line.contains(" " + name.value() + "(")
+            return line.startsWith("  ") && !line.startsWith("   ") && line.contains(" " + name.declaration())
                     && line.endsWith(");");
         }
 

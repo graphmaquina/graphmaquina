@@ -460,14 +460,14 @@ class EligibilityFailureTest {
                 (StateMachine<Doc, DocStatus, DocTransition> m, Doc other) -> m.execute(other, DISCARD);
         BiFunction<StateMachine<Doc, DocStatus, DocTransition>, Doc, Object> reevaluate =
                 (StateMachine<Doc, DocStatus, DocTransition> m, Doc other) -> m.reevaluate(other);
-        return Stream.of(Named.of("execute", execute), Named.of("reevaluate", reevaluate));
+        return Stream.of(Operation.EXECUTE.by(execute), Operation.REEVALUATE.by(reevaluate));
     }
 
     /** Each call that code of a check may try to start on its thread: an execute, a reevaluation and a check. */
     static Stream<Named<BiFunction<StateMachine<Doc, DocStatus, DocTransition>, Doc, Object>>> nestedCalls() {
         BiFunction<StateMachine<Doc, DocStatus, DocTransition>, Doc, Object> eligibility =
                 (StateMachine<Doc, DocStatus, DocTransition> m, Doc other) -> m.eligibility(other, DISCARD);
-        return Stream.concat(nestedWrites(), Stream.of(Named.of("eligibility", eligibility)));
+        return Stream.concat(nestedWrites(), Stream.of(Operation.ELIGIBILITY.by(eligibility)));
     }
 
     /** While a check runs, its guard cannot start a call; the refusal it lets through fails it. */

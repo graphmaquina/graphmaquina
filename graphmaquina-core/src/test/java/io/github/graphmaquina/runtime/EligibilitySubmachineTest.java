@@ -486,8 +486,8 @@ class EligibilitySubmachineTest {
         BiFunction<StateMachine<Payment, PaymentStatus, PaymentTransition>, Payment, Object> eligibility =
                 (StateMachine<Payment, PaymentStatus, PaymentTransition> m, Payment payment) ->
                         m.eligibility(payment, VOID);
-        return Stream.of(Named.of("execute", execute), Named.of("reevaluate", reevaluate),
-                Named.of("eligibility", eligibility));
+        return Stream.of(Operation.EXECUTE.by(execute), Operation.REEVALUATE.by(reevaluate),
+                Operation.ELIGIBILITY.by(eligibility));
     }
 
     /** A parentOf that starts a call or a check while the check runs is refused, and the check fails with it. */

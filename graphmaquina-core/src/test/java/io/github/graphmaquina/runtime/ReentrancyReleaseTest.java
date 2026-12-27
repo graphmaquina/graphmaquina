@@ -28,7 +28,7 @@ class ReentrancyReleaseTest {
 
     private static final Pattern ANY_HANDLER = Pattern.compile("\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+any");
     /** The call that reads the identity of an entity. */
-    private static final Member REF_OF = new Member(DefaultStateMachine.class, "refOf");
+    private static final Member REF_OF = new Member(DefaultStateMachine.class, MethodName.REF_OF);
 
     /** An instruction: its offset, and its mnemonic followed by javap's comment on its operands, if any. */
     private record Instruction(int offset, String text) {
@@ -46,6 +46,10 @@ class ReentrancyReleaseTest {
 
     /** A field or a method of a class. */
     private record Member(Class<?> owner, String nameText) {
+
+        Member(Class<?> owner, MethodName method) {
+            this(owner, method.value());
+        }
 
         /** How javap names it in the listing of {@code reader}: without its class, when that is {@code reader}. */
         String in(Class<?> reader) {
@@ -70,22 +74,26 @@ class ReentrancyReleaseTest {
 
     /** A method whose finally releases a scope: its class, the call its try makes and what the release stores. */
     private enum Holder {
-        ADMITTED(Checks.class, "admitted(", new Member(Steps.class, "admit"), Stored.ACTIVE, Stored.TOP),
-        STEP_AND_COMMIT(RootCall.class, "stepAndCommit(", new Member(Function.class, "apply"),
+        ADMITTED(Checks.class, MethodName.ADMITTED.declaration(), new Member(Steps.class, MethodName.ADMIT),
                 Stored.ACTIVE, Stored.TOP),
-        SYNC_VERDICT(Steps.class, "syncVerdict(", new Member(TransitionGuard.class, "test"), Stored.GUARDS),
-        CHECK(Checks.class, "check(", new Member(Checks.class, "admitted"), Stored.GUARDS),
-        REQUIRE_CHECK_MAY_START(Reentrancy.class, "requireCheckMayStart(", REF_OF, Stored.GUARDS),
-        STATE_OF(DefaultPeerView.class, "stateOf(", REF_OF, Stored.GUARDS),
-        COMMITTED_STATE_OF(committedPeerView(), "stateOf(", REF_OF, Stored.GUARDS),
-        CASCADE_BY_KEY(DefaultTransitionContext.class, "cascade(" + MachineKey.class.getName(),
-                new Member(Cascades.class, "cascade"), Stored.GUARDS),
-        CASCADE_ALL_BY_KEY(DefaultTransitionContext.class, "cascadeAll(" + MachineKey.class.getName(),
-                new Member(Cascades.class, "cascadeAll"), Stored.GUARDS),
-        CASCADE_BY_CLASS(DefaultTransitionContext.class, "cascade(" + Class.class.getName(),
-                new Member(Transaction.class, "cascadeKeyFor"), Stored.GUARDS),
-        CASCADE_ALL_BY_CLASS(DefaultTransitionContext.class, "cascadeAll(" + Class.class.getName(),
-                new Member(Cascades.class, "cascadeAll"), Stored.GUARDS);
+        STEP_AND_COMMIT(RootCall.class, MethodName.STEP_AND_COMMIT.declaration(),
+                new Member(Function.class, MethodName.APPLY), Stored.ACTIVE, Stored.TOP),
+        SYNC_VERDICT(Steps.class, MethodName.SYNC_VERDICT.declaration(),
+                new Member(TransitionGuard.class, MethodName.TEST), Stored.GUARDS),
+        CHECK(Checks.class, MethodName.CHECK.declaration(), new Member(Checks.class, MethodName.ADMITTED),
+                Stored.GUARDS),
+        REQUIRE_CHECK_MAY_START(Reentrancy.class, MethodName.REQUIRE_CHECK_MAY_START.declaration(), REF_OF,
+                Stored.GUARDS),
+        STATE_OF(DefaultPeerView.class, MethodName.STATE_OF.declaration(), REF_OF, Stored.GUARDS),
+        COMMITTED_STATE_OF(committedPeerView(), MethodName.STATE_OF.declaration(), REF_OF, Stored.GUARDS),
+        CASCADE_BY_KEY(DefaultTransitionContext.class, MethodName.CASCADE.declaration(MachineKey.class),
+                new Member(Cascades.class, MethodName.CASCADE), Stored.GUARDS),
+        CASCADE_ALL_BY_KEY(DefaultTransitionContext.class, MethodName.CASCADE_ALL.declaration(MachineKey.class),
+                new Member(Cascades.class, MethodName.CASCADE_ALL), Stored.GUARDS),
+        CASCADE_BY_CLASS(DefaultTransitionContext.class, MethodName.CASCADE.declaration(Class.class),
+                new Member(Transaction.class, MethodName.CASCADE_KEY_FOR), Stored.GUARDS),
+        CASCADE_ALL_BY_CLASS(DefaultTransitionContext.class, MethodName.CASCADE_ALL.declaration(Class.class),
+                new Member(Cascades.class, MethodName.CASCADE_ALL), Stored.GUARDS);
 
         private final Class<?> type;
         /** The method's name and an opening parenthesis, then the type of its first parameter for an overload. */
