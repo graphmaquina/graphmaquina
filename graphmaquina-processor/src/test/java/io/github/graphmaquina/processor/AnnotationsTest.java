@@ -15,15 +15,17 @@ import org.junit.jupiter.api.Test;
 /** How the values of an annotation are read by the names of its elements. */
 class AnnotationsTest {
 
+    private static final TypeName MARKED = new TypeName("fx.Marked");
+
     /** Asking for an element the annotation does not have is a mistake of the caller, which the failure names. */
     @Test
     void anElementTheAnnotationDoesNotHaveIsRefusedByName() {
         List<String> refusals = new ArrayList<>();
 
-        Compilation.Result result = Probe.process(Map.of(new TypeName("fx.Marked"),
+        Compilation.Result result = Probe.process(Map.of(MARKED,
                 "package fx;\n@SuppressWarnings(\"unused\")\npublic final class Marked { }\n"),
                 List.of((ProcessingEnvironment environment) -> {
-                    AnnotationMirror annotation = environment.getElementUtils().getTypeElement("fx.Marked")
+                    AnnotationMirror annotation = environment.getElementUtils().getTypeElement(MARKED.value())
                             .getAnnotationMirrors().get(0);
                     Annotations annotations = new Annotations(environment.getElementUtils());
                     refusals.add(assertThrows(IllegalArgumentException.class,

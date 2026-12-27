@@ -126,16 +126,7 @@ class MisplacedVocabularyTest {
         sources.put(ShopTypes.ORDER_TRANSITION, "package shop;\npublic enum OrderTransition { PAY }\n");
         sources.put(new TypeName("shop.RefundStatus"), "package shop;\npublic enum RefundStatus { OPEN, DONE }\n");
         sources.put(new TypeName("shop.RefundTransition"), "package shop;\npublic enum RefundTransition { CLOSE }\n");
-        sources.put(ShopTypes.ORDER, """
-                package shop;
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Order {
-                    @GraphProperty private OrderStatus status = OrderStatus.NEW;
-                    @GraphProperty public String id() { return "o1"; }
-                    public OrderStatus status() { return status; }
-                    public void status(OrderStatus value) { status = value; }
-                }
-                """);
+        sources.put(ShopTypes.ORDER, Fixtures.SHOP_ORDER);
         sources.put(new TypeName("shop.Refund"), """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphProperty;

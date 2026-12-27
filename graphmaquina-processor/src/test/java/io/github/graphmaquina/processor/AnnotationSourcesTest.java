@@ -8,7 +8,6 @@ import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.RecoveryModel;
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -51,6 +50,9 @@ class AnnotationSourcesTest {
 
     private static final TypeName SAMPLE = new TypeName("fx.Sample");
     private static final TypeName CARRIER = new TypeName("fx.Carrier");
+
+    /** The edge a recovery built here takes, which no source declares. */
+    private static final TransitionName RETRY = new TransitionName("RETRY");
 
     /** Two annotation types of one simple name, used on a field, on a method and on a parameter. */
     private static final String SAME_NAMED_FLAGS = """
@@ -215,7 +217,7 @@ class AnnotationSourcesTest {
             AnnotationMirror rule = declared.annotations(Transition.RECOVERIES).getFirst();
             List<AnnotationValue> ruleValues = annotations.<Recovery>values(rule).array(Recovery.FAILS_ON);
             AnnotationValue kind = annotations.<Recovery>values(rule).value(Recovery.KIND);
-            RecoveryModel recovery = new RecoveryModel((TypeMirror) kind.getValue(), new TransitionName("RETRY"),
+            RecoveryModel recovery = new RecoveryModel((TypeMirror) kind.getValue(), RETRY,
                     classes(ruleValues), rule, kind, ruleValues, false);
             for (AnnotationValue value : ruleValues) {
                 assertTrue(diagnostics.sourceStart(DiagnosticAnchor.of(carrier, rule, value)).isEmpty());
@@ -269,7 +271,7 @@ class AnnotationSourcesTest {
             for (AnnotationMirror rule : declared.annotations(Transition.RECOVERIES)) {
                 Annotations.Values<Recovery> values = annotations.values(rule);
                 AnnotationValue kind = values.value(Recovery.KIND);
-                recoveries.add(new RecoveryModel((TypeMirror) kind.getValue(), new TransitionName("RETRY"),
+                recoveries.add(new RecoveryModel((TypeMirror) kind.getValue(), RETRY,
                         classes(values.array(Recovery.FAILS_ON)), rule, kind, values.array(Recovery.FAILS_ON), false));
             }
             List<AnnotationValue> failsOn = declared.array(Transition.FAILS_ON);
@@ -307,8 +309,10 @@ class AnnotationSourcesTest {
         DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
         try (StandardJavaFileManager manager =
                 compiler.getStandardFileManager(collector, null, StandardCharsets.UTF_8)) {
-            List<String> options = new ArrayList<>(List.of("-classpath", System.getProperty("java.class.path")
-                    + File.pathSeparator + classes, "-d", classes.toString()));
+            List<Path> classpath = new ArrayList<>(Compilation.classpath());
+            classpath.add(classes);
+            List<String> options = new ArrayList<>(Compilation.classpathOption(classpath));
+            options.addAll(List.of("-d", classes.toString()));
             options.add(processor == null ? "-proc:none" : "-proc:only");
             JavaCompiler.CompilationTask task = compiler.getTask(null, manager, collector, options, null,
                     manager.getJavaFileObjects(file));

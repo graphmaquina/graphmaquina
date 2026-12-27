@@ -26,8 +26,6 @@ class LookupExportTest {
 
     private static final TypeName ORDER_LOOKUPS = new TypeName("fx.OrderLookups");
 
-    private static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
-
     @Test
     void publishesAStaticAndAnInstanceLookupWithTheLookupRole() throws IOException {
         Compilation.Prepared prepared = Compilation.prepare(lookups("""
@@ -38,7 +36,8 @@ class LookupExportTest {
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertTrue(result.success(), result.describe());
-        ExportIndex index = ManifestCodec.readExports(prepared.request().classesOutput().resolve(PUBLISHED));
+        ExportIndex index = ManifestCodec.readExports(
+                prepared.request().classesOutput().resolve(PublishedJars.PUBLISHED));
         Map<TypeName, Set<SymbolKind>> kinds = new LinkedHashMap<>();
         for (SymbolDescriptor symbol : index.model().symbols()) {
             kinds.put(symbol.qualifiedName(), symbol.kinds());

@@ -27,25 +27,31 @@ class ExactInvocationTest {
 
     private static final TypeName DOC_WATCHES = new TypeName("fx.DocWatches");
 
+    /** What the host of {@link TypedFixtures#watching()} says once its marked condition ran. */
+    private static final String MARKED = "marked";
+
+    /** How the host declares the overload it does not mark, after the modifier of its access. */
+    private static final String UNMARKED_OVERLOAD = "boolean ready(Doc doc, Collection";
+
     @Test
     void runsTheMarkedOverloadOfAWatchCondition() throws Exception {
-        assertEquals("marked", publishThroughTheWatch(TypedFixtures.watching()));
+        assertEquals(MARKED, publishThroughTheWatch(TypedFixtures.watching()));
     }
 
     @Test
     void runsTheMarkedOverloadInsteadOfAPackagePrivateOverload() throws Exception {
         Map<TypeName, String> sources = TypedFixtures.watching();
         sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace(
-                "public boolean ready(Doc doc, Collection", "boolean ready(Doc doc, Collection"));
-        assertEquals("marked", publishThroughTheWatch(sources));
+                "public " + UNMARKED_OVERLOAD, UNMARKED_OVERLOAD));
+        assertEquals(MARKED, publishThroughTheWatch(sources));
     }
 
     @Test
     void runsTheMarkedOverloadInsteadOfAProtectedOverload() throws Exception {
         Map<TypeName, String> sources = TypedFixtures.watching();
         sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace(
-                "public boolean ready(Doc doc, Collection", "protected boolean ready(Doc doc, Collection"));
-        assertEquals("marked", publishThroughTheWatch(sources));
+                "public " + UNMARKED_OVERLOAD, "protected " + UNMARKED_OVERLOAD));
+        assertEquals(MARKED, publishThroughTheWatch(sources));
     }
 
     /**
@@ -72,12 +78,12 @@ class ExactInvocationTest {
                 "@Tag(value = \"packed\", unit = java.util.concurrent.TimeUnit.DAYS) "
                         + "Iterable<? extends @Tag(\"page\") Page> pages"));
 
-        assertEquals("marked", publishThroughTheWatch(sources));
+        assertEquals(MARKED, publishThroughTheWatch(sources));
     }
 
     @Test
     void runsTheMarkedOverloadInheritedFromABaseHost() throws Exception {
-        assertEquals("marked", publishThroughTheWatch(inheritedHost()));
+        assertEquals(MARKED, publishThroughTheWatch(inheritedHost()));
     }
 
     /** The host marks the only overload it declares, and inherits the one javac would pick for the pages. */
@@ -85,7 +91,7 @@ class ExactInvocationTest {
     void runsTheMarkedOverloadInsteadOfAnInheritedOne() throws Exception {
         Map<TypeName, String> sources = TypedFixtures.watching();
         String host = sources.get(FxTypes.DOC_ACTIONS);
-        String unmarked = host.substring(host.indexOf("    public boolean ready(Doc doc, Collection"),
+        String unmarked = host.substring(host.indexOf("    public " + UNMARKED_OVERLOAD),
                 host.lastIndexOf('}'));
         String selected = "    public String selected = \"none\";\n";
         sources.put(DOC_WATCHES, """
@@ -99,7 +105,7 @@ class ExactInvocationTest {
                 .replace("import java.util.Collection;\n", "")
                 .replace("class DocActions", "class DocActions extends DocWatches"));
 
-        assertEquals("marked", publishThroughTheWatch(sources));
+        assertEquals(MARKED, publishThroughTheWatch(sources));
     }
 
     /**
@@ -124,19 +130,14 @@ class ExactInvocationTest {
                 """);
         sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace("from = OPEN, to = DONE)",
                 "from = OPEN, to = DONE, action = DocActionsRefs.Finish.class)"));
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
-                "action = DocActionsRefs.Publish.class, failsOn = Broken.class)"));
+        sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
+                ", failsOn = Broken.class"));
         AnotherProcessor.generates(Map.of(FxTypes.NOTICE, "package fx;\npublic final class Notice { }\n",
-                FxTypes.BROKEN, """
-                        package fx;
-                        public final class Broken extends RuntimeException {
-                            private static final long serialVersionUID = 1L;
-                        }
-                        """));
+                FxTypes.BROKEN, Fixtures.BROKEN));
 
-        assertEquals("marked", publishThroughTheWatch(Compilation.compileWithoutLifecycle(
-                Compilation.prepare(sources), List.of("-processor", StateGraphProcessor.class.getName() + ","
-                        + AnotherProcessor.class.getName()))));
+        assertEquals(MARKED, publishThroughTheWatch(Compilation.compileWithoutLifecycle(
+                Compilation.prepare(sources),
+                Compilation.processors(StateGraphProcessor.class, AnotherProcessor.class))));
     }
 
     /**
@@ -159,7 +160,7 @@ class ExactInvocationTest {
         assertEquals(List.of(hostClass), Arrays.asList(builders.get(0).getParameterTypes()));
 
         Object builder = builders.get(0).invoke(null, host);
-        Object library = builder.getClass().getMethod("build").invoke(builder);
+        Object library = builder.getClass().getMethod(CompanionMembers.BUILD.value()).invoke(builder);
         try {
             Object docs = companion.getMethod("docs").invoke(library);
             Class<?> docClass = result.load(FxTypes.DOC);
@@ -196,7 +197,7 @@ class ExactInvocationTest {
     private static List<Method> builders(Class<?> companion) {
         List<Method> found = new ArrayList<>();
         for (Method method : companion.getMethods()) {
-            if (method.getName().equals("builder")) {
+            if (method.getName().equals(CompanionMembers.BUILDER.value())) {
                 found.add(method);
             }
         }

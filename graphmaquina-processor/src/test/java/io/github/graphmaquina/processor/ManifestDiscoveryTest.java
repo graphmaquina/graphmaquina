@@ -12,7 +12,6 @@ import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -35,6 +34,9 @@ class ManifestDiscoveryTest {
     private static final TypeName DOCS_GRAPH_NOPE = new TypeName("fx.DocsGraph.Nope");
     private static final TypeName OUTER = new TypeName("fx.Outer");
     private static final TypeName SUB = new TypeName("fx.Sub");
+
+    /** The name of the file a build writes the manifest to. */
+    private static final String MANIFEST_FILE = "annotation-manifest.json";
 
     /** Every annotation the processor claims whatever the compilation generates. */
     private static final Set<String> FIXED = Set.of(
@@ -69,6 +71,15 @@ class ManifestDiscoveryTest {
             @GenerateGraphApi
             public interface Docs { }
             """);
+
+    /** A host whose one hook no machine uses. */
+    private static final String HOOKS = """
+            package fx;
+            public final class Hooks {
+                @io.github.graphmaquina.annotation.GraphHook
+                public void notify(java.lang.Object value) {}
+            }
+            """;
 
     /** The vocabulary the generator emits for the machine of {@link TypedFixtures#minimal()}. */
     private static final Set<String> GENERATED = Set.of(
@@ -111,8 +122,8 @@ class ManifestDiscoveryTest {
         sources.put(MAPPER_IMPL, FOREIGN_GENERATED);
         ManifestProcessors.GeneratedProbe.reset();
 
-        Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources), processors(
-                StateGraphProcessor.class, ManifestProcessors.GeneratedProbe.class));
+        Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources),
+                Compilation.processors(StateGraphProcessor.class, ManifestProcessors.GeneratedProbe.class));
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
@@ -157,7 +168,7 @@ class ManifestDiscoveryTest {
 
         ManifestProcessors.Recording.reset();
         ManifestProcessors.Other.reset();
-        Compilation.compileWithoutLifecycle(prepared, processors(ManifestProcessors.Recording.class));
+        Compilation.compileWithoutLifecycle(prepared, Compilation.processors(ManifestProcessors.Recording.class));
 
         assertEquals(new TreeSet<>(FIXED), new TreeSet<>(ManifestProcessors.Recording.claimed()));
     }
@@ -179,7 +190,7 @@ class ManifestDiscoveryTest {
 
         ManifestProcessors.Recording.reset();
         ManifestProcessors.Other.reset();
-        Compilation.compileRaw(UNGENERATED, processors(ManifestProcessors.Recording.class));
+        Compilation.compileRaw(UNGENERATED, Compilation.processors(ManifestProcessors.Recording.class));
 
         assertEquals(new TreeSet<>(FIXED), new TreeSet<>(ManifestProcessors.Recording.claimed()));
     }
@@ -192,7 +203,7 @@ class ManifestDiscoveryTest {
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
-                && error.contains("annotation-manifest.json") && error.contains("does not exist")),
+                && error.contains(MANIFEST_FILE) && error.contains("does not exist")),
                 result::describe);
     }
 
@@ -257,7 +268,7 @@ class ManifestDiscoveryTest {
     @Test
     void reportsAMemberWhoseSignatureChangedAfterGeneration() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        rewriteOriginal(prepared, FxTypes.DOC_ACTIONS, """
+        ManifestEdits.original(prepared, FxTypes.DOC_ACTIONS, (String before) -> """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -275,30 +286,18 @@ class ManifestDiscoveryTest {
 
     @Test
     void refusesAChangedParameterTypeBeforePublishingAnUnusedExport() {
-        String original = """
-                package fx;
-                public final class Hooks {
-                    @io.github.graphmaquina.annotation.GraphHook
-                    public void notify(java.lang.Object value) {}
-                }
-                """;
-        Compilation.Prepared prepared = Compilation.prepare(Map.of(FxTypes.HOOKS, original));
-        rewriteOriginal(prepared, FxTypes.HOOKS, original.replace("java.lang.Object", "java.lang.String"));
+        Compilation.Prepared prepared = Compilation.prepare(Map.of(FxTypes.HOOKS, HOOKS));
+        ManifestEdits.original(prepared, FxTypes.HOOKS,
+                (String hooks) -> hooks.replace("java.lang.Object", "java.lang.String"));
         assertSingleManifestError(Compilation.compilePrepared(prepared), "fx.Hooks.notify");
-        assertFalse(Files.exists(prepared.request().classesOutput().resolve("META-INF/graphmaquina/exports.json")));
+        assertFalse(Files.exists(prepared.request().classesOutput().resolve(PublishedJars.PUBLISHED)));
     }
 
     @Test
     void refusesAChangedStaticModifierBeforePublishingAnUnusedExport() {
-        String original = """
-                package fx;
-                public final class Hooks {
-                    @io.github.graphmaquina.annotation.GraphHook
-                    public void notify(java.lang.Object value) {}
-                }
-                """;
-        Compilation.Prepared prepared = Compilation.prepare(Map.of(FxTypes.HOOKS, original));
-        rewriteOriginal(prepared, FxTypes.HOOKS, original.replace("public void", "public static void"));
+        Compilation.Prepared prepared = Compilation.prepare(Map.of(FxTypes.HOOKS, HOOKS));
+        ManifestEdits.original(prepared, FxTypes.HOOKS,
+                (String hooks) -> hooks.replace("public void", "public static void"));
         assertSingleManifestError(Compilation.compilePrepared(prepared), "fx.Hooks.notify");
     }
 
@@ -361,7 +360,7 @@ class ManifestDiscoveryTest {
     @Test
     void reportsAnEnumWhoseConstantsChangedAfterGeneration() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        rewriteOriginal(prepared, FxTypes.DOC_STATUS, """
+        ManifestEdits.original(prepared, FxTypes.DOC_STATUS, (String before) -> """
                 package fx;
                 public enum DocStatus { DRAFT, PUBLISHED, ARCHIVED }
                 """);
@@ -372,7 +371,7 @@ class ManifestDiscoveryTest {
     @Test
     void reportsATransitionEnumWhoseConstantsChangedAfterGeneration() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.minimal());
-        rewriteOriginal(prepared, FxTypes.DOC_TRANSITION, """
+        ManifestEdits.original(prepared, FxTypes.DOC_TRANSITION, (String before) -> """
                 package fx;
                 public enum DocTransition { PUBLISH, ARCHIVE }
                 """);
@@ -385,22 +384,15 @@ class ManifestDiscoveryTest {
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG602), result.describe());
         assertTrue(result.errors().stream().anyMatch(error -> error.contains("[" + DiagnosticCode.SG602 + "]")
-                && error.contains("annotation-manifest.json") && error.contains(cause)), result::describe);
+                && error.contains(MANIFEST_FILE) && error.contains(cause)), result::describe);
     }
 
     /** Prepares {@code sources} and compiles them with the given test processors instead of the real one. */
     private static Compilation.Result record(Map<TypeName, String> sources, Class<?>... processors) {
         ManifestProcessors.Recording.reset();
         ManifestProcessors.Other.reset();
-        return Compilation.compileWithoutLifecycle(Compilation.prepare(sources), processors(processors));
-    }
-
-    private static List<String> processors(Class<?>... processors) {
-        List<String> names = new ArrayList<>();
-        for (Class<?> processor : processors) {
-            names.add(processor.getName());
-        }
-        return List.of("-processor", String.join(",", names));
+        return Compilation.compileWithoutLifecycle(Compilation.prepare(sources),
+                Compilation.processors(processors));
     }
 
     private static Set<String> union(Set<String> first, Set<String> second) {
@@ -435,16 +427,6 @@ class ManifestDiscoveryTest {
 
     /** A manifest path under a directory that exists, so only the file itself is missing. */
     private static Path absentManifest() {
-        return Compilation.temporaryDirectory().resolve("annotation-manifest.json");
-    }
-
-    /** Replaces one original after the generator has already read it, as an edit between the two stages does. */
-    private static void rewriteOriginal(Compilation.Prepared prepared, TypeName type, String source) {
-        Path file = Compilation.sourceFile(prepared.request().sources().get(0), type);
-        try {
-            Files.writeString(file, source, StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
+        return Compilation.temporaryDirectory().resolve(MANIFEST_FILE);
     }
 }

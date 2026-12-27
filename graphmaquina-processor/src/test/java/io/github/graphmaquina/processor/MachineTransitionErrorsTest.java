@@ -36,6 +36,11 @@ class MachineTransitionErrorsTest {
                 + elements + ")\n    Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);\n";
     }
 
+    /** {@link #ARCHIVE} with the name and the parameters {@code signature} in the place of its own. */
+    private static String archiveAs(String signature) {
+        return ARCHIVE.replace("archive(Doc doc)", signature);
+    }
+
     /** The header with {@code elements} appended to its type-level transition. */
     private static String declared(String elements) {
         return Fixtures.DOCS_HEADER.replace("@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)",
@@ -76,7 +81,7 @@ class MachineTransitionErrorsTest {
         assertTrue(redeclared.success(), redeclared.describe());
 
         Compilation.Result overriding = body(SUBMIT + publish("")
-                + ARCHIVE.replace("archive(Doc doc)", "reevaluate(Doc doc)"));
+                + archiveAs("reevaluate(Doc doc)"));
         assertEquals(1, overriding.countError(DiagnosticCode.SG504), overriding.describe());
         assertTrue(overriding.errors().get(0).contains("reevaluate") && overriding.errors().get(0).contains("Machine"),
                 overriding.describe());
@@ -90,7 +95,7 @@ class MachineTransitionErrorsTest {
     @Test
     void anAdvanceOperationIsSg504() {
         Compilation.Result overriding = body(SUBMIT + publish("")
-                + ARCHIVE.replace("archive(Doc doc)", "advance(Doc doc)"));
+                + archiveAs("advance(Doc doc)"));
         assertEquals(1, overriding.countError(DiagnosticCode.SG504), overriding.describe());
         assertTrue(overriding.errors().get(0).contains("advance overrides Machine.advance, which the generated"
                 + " companion implements already"), overriding.describe());
@@ -104,7 +109,7 @@ class MachineTransitionErrorsTest {
     @Test
     void anAdvanceOverloadWithInputIsAccepted() {
         Compilation.Result overload = body(SUBMIT + publish("")
-                + ARCHIVE.replace("archive(Doc doc)", "advance(Doc doc, String value)"));
+                + archiveAs("advance(Doc doc, String value)"));
         assertTrue(overload.success(), overload.describe());
         String companion = overload.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(companion.contains("return stateMachine.execute(doc, DocTransition.ARCHIVE, value);"), companion);

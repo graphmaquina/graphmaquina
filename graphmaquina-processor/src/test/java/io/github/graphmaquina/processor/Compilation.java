@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
@@ -41,6 +42,9 @@ import javax.tools.ToolProvider;
  * laxer rules is a failure here.</p>
  */
 final class Compilation {
+
+    /** How javac words its refusal of a name it does not resolve. */
+    static final String CANNOT_FIND_SYMBOL = "cannot find symbol";
 
     private static final String COMPILATION_ID = "fx:test:main";
 
@@ -159,9 +163,34 @@ final class Compilation {
                 throw new IllegalStateException(e);
             }
         }
+
+        /** What the static {@code run()} of {@code type} returns, which is how a fixture says what happened in it. */
+        Object run(TypeName type) throws ReflectiveOperationException {
+            return Compilation.run(load(type));
+        }
     }
 
     private Compilation() { }
+
+    /** What the static {@code run()} of {@code type} returns, for a class of a loader of the test's own. */
+    static Object run(Class<?> type) throws ReflectiveOperationException {
+        return type.getMethod("run").invoke(null);
+    }
+
+    /** The option that has javac run the processors {@code types} and no other, in that order. */
+    static List<String> processors(Class<?>... types) {
+        List<String> names = new ArrayList<>();
+        for (Class<?> type : types) {
+            names.add(type.getName());
+        }
+        return List.of("-processor", String.join(",", names));
+    }
+
+    /** The option that has javac, or javadoc, read the classes of {@code entries}, in that order. */
+    static List<String> classpathOption(List<Path> entries) {
+        return List.of("-classpath", entries.stream().map(Path::toString)
+                .collect(Collectors.joining(File.pathSeparator)));
+    }
 
     /**
      * Materializes {@code sources} under a fresh temporary project and runs the generator over them.
@@ -420,20 +449,16 @@ final class Compilation {
 
     /** The same, with {@code extraClasspath} after the request's own classpath, for javac alone. */
     private static List<String> standardOptions(GenerationRequest request, List<Path> extraClasspath) {
-        List<String> entries = new ArrayList<>();
-        for (Path entry : request.classpath()) {
-            entries.add(entry.toString());
-        }
-        for (Path entry : extraClasspath) {
-            entries.add(entry.toString());
-        }
-        return List.of(
-                "-processor", StateGraphProcessor.class.getName(),
-                "-classpath", String.join(File.pathSeparator, entries),
+        List<Path> entries = new ArrayList<>(request.classpath());
+        entries.addAll(extraClasspath);
+        List<String> options = new ArrayList<>(processors(StateGraphProcessor.class));
+        options.addAll(classpathOption(entries));
+        options.addAll(List.of(
                 "-d", request.classesOutput().toString(),
                 "-s", request.processorSourcesOutput().toString(),
                 "-encoding", request.encoding().name(),
-                "-Xlint:all,-serial", "-Werror");
+                "-Xlint:all,-serial", "-Werror"));
+        return options;
     }
 
     private static Result run(List<Path> files, List<String> options, GenerationRequest request) {
@@ -485,7 +510,7 @@ final class Compilation {
     }
 
     /** Every {@code .java} file under {@code root}, in a stable order; an absent root contributes nothing. */
-    private static List<Path> javaFiles(Path root) {
+    static List<Path> javaFiles(Path root) {
         if (!Files.isDirectory(root)) {
             return List.of();
         }
@@ -500,7 +525,7 @@ final class Compilation {
     }
 
     /** The classpath of the test JVM, which is what the processor and the generator resolve against. */
-    private static List<Path> classpath() {
+    static List<Path> classpath() {
         List<Path> entries = new ArrayList<>();
         for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
             if (!entry.isEmpty()) {

@@ -37,8 +37,8 @@ class DiagnosticsFallbackTest {
     @Test
     void aWrappedEnvironmentStartsTheProcessorAndReportsThroughMessager() {
         Compilation.Prepared prepared = Compilation.prepare(RecoveryFixtures.sources(FORBIDDEN_RULE));
-        Compilation.Result wrapped = Compilation.compilePrepared(prepared, List.of("-processor",
-                Wrapping.class.getName()));
+        Compilation.Result wrapped = Compilation.compilePrepared(prepared,
+                Compilation.processors(Wrapping.class));
         Compilation.Result plain = Compilation.compileTyped(RecoveryFixtures.sources(FORBIDDEN_RULE));
 
         assertFalse(wrapped.success(), wrapped.describe());

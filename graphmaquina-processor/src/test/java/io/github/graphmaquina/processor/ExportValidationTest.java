@@ -6,10 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -239,7 +235,8 @@ class ExportValidationTest {
     @Test
     void refusesAnExportWhoseMarkerDisappearedAfterItWasGenerated() {
         Compilation.Prepared prepared = Compilation.prepare(exports(FxTypes.HOST, ACTION_HOST));
-        rewriteOriginal(prepared, FxTypes.HOST, ACTION_HOST.replace("@GraphAction ", ""));
+        ManifestEdits.original(prepared, FxTypes.HOST,
+                (String host) -> host.replace("@GraphAction ", ""));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
@@ -251,7 +248,7 @@ class ExportValidationTest {
     @Test
     void refusesAnExportWhoseRoleChangedAfterItWasGenerated() {
         Compilation.Prepared prepared = Compilation.prepare(exports(FxTypes.HOST, ACTION_HOST));
-        rewriteOriginal(prepared, FxTypes.HOST, ACTION_HOST.replace("@GraphAction", "@GraphGuard")
+        ManifestEdits.original(prepared, FxTypes.HOST, (String host) -> host.replace("@GraphAction", "@GraphGuard")
                 .replace("import io.github.graphmaquina.annotation.GraphAction;",
                         "import io.github.graphmaquina.annotation.GraphGuard;"));
 
@@ -270,8 +267,8 @@ class ExportValidationTest {
      */
     @Test
     void reportsTheOtherProblemsOfTheCompilationBesideAnExportThatDoesNotHold() {
-        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER
-                .replace("otherwise = \"a draft is sent to review\"", "otherwise = \" \""), Fixtures.DOCS_BODY);
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON,
+                Fixtures.DOCS_BODY);
         sources.put(new TypeName("fx.Audit"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -314,7 +311,7 @@ class ExportValidationTest {
                         + "{ calls.add(\"publish\"); return ActionOutcome.ok(); }",
                 "@GraphAction public String publish(TransitionContext<Doc, DocStatus, DocTransition> ctx) "
                         + "{ return \"publish\"; }"));
-        sources.put(FxTypes.PAGES, Fixtures.PAGES.replace("otherwise = \"a page is finished\"", "otherwise = \" \""));
+        sources.put(FxTypes.PAGES, Fixtures.PAGES_WITH_A_BLANK_REASON);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -338,31 +335,12 @@ class ExportValidationTest {
             }
             """;
 
-    /** Replaces one original after the generator has read it, as an edit between the two stages does. */
-    private static void rewriteOriginal(Compilation.Prepared prepared, TypeName type, String source) {
-        try {
-            Files.writeString(Compilation.sourceFile(prepared.request().sources().get(0), type), source,
-                    StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
-
     /** The entity and its state and transition enums, which every fixture needs, plus the host under test. */
     private static Map<TypeName, String> exports(TypeName type, String source) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(FxTypes.DOC_STATUS, """
-                package fx;
-                public enum DocStatus { DRAFT, PUBLISHED }
-                """);
-        sources.put(FxTypes.DOC_TRANSITION, """
-                package fx;
-                public enum DocTransition { PUBLISH }
-                """);
-        sources.put(FxTypes.DOC, """
-                package fx;
-                public final class Doc { }
-                """);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
+        sources.put(FxTypes.DOC, Fixtures.BARE_DOC);
         sources.put(type, source);
         return sources;
     }

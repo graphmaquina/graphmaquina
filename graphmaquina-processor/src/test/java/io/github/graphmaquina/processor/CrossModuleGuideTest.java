@@ -3,7 +3,9 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import io.github.graphmaquina.processor.GuideBlocks.Language;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -23,9 +25,13 @@ import org.junit.jupiter.api.Test;
  */
 class CrossModuleGuideTest {
 
-    private static final String PAGE = "cross-module-composition.md";
-    private static final String JAVA = "java";
-    private static final String TEXT = "text";
+    private static final Path PAGE = Path.of("cross-module-composition.md");
+    private static final Language JAVA = new Language("java");
+    private static final Language TEXT = new Language("text");
+
+    /** The page the blocks a test writes itself stand on, and the one source they may quote. */
+    private static final Path WRITTEN_PAGE = Path.of("page.md");
+    private static final List<String> WRITTEN_SOURCES = List.of("class A { }\n");
 
     /** A language that a reader would take for Java: {@code java} in any case, or followed by a character not a letter. */
     private static final Pattern JAVA_LIKE = Pattern.compile("java([^a-z].*)?");
@@ -45,7 +51,7 @@ class CrossModuleGuideTest {
     /** The two blocks of the section on finding a watch's owner with a lookup: the lookup and the watch. */
     @Test
     void everyOwnerLookupBlockOfTheWatchGuideIsAVerbatimCopyOfAScenarioSource() throws IOException {
-        String page = "coordination.md";
+        Path page = Path.of("coordination.md");
         List<GuideBlocks.Block> blocks = GuideBlocks.of(GuideBlocks.read(page));
         List<GuideBlocks.Block> java = javaBlocks(blocks,
                 (String code) -> code.contains("ownerLookup") || code.contains("@GraphLookup"));
@@ -72,7 +78,7 @@ class CrossModuleGuideTest {
     void aBlankBlockQuotesNothing() {
         List<GuideBlocks.Block> java = javaBlocks(GuideBlocks.of("# Page\n\n```java\n```\n"), ANY);
 
-        assertEquals(List.of("page.md:3"), missing("page.md", java, List.of("class A { }\n")));
+        assertEquals(List.of("page.md:3"), missing(WRITTEN_PAGE, java, WRITTEN_SOURCES));
     }
 
     /** A block that lost the first letter of its first line, or the last of its last, is no copy of whole lines. */
@@ -81,7 +87,7 @@ class CrossModuleGuideTest {
         String page = "```java\nlass A { }\n```\n```java\nclass A {\n```\n```java\nclass A { }\n```\n";
         List<GuideBlocks.Block> java = javaBlocks(GuideBlocks.of(page), ANY);
 
-        assertEquals(List.of("page.md:1", "page.md:4"), missing("page.md", java, List.of("class A { }\n")));
+        assertEquals(List.of("page.md:1", "page.md:4"), missing(WRITTEN_PAGE, java, WRITTEN_SOURCES));
     }
 
     /** A Java fence may carry more information after its language; a fence that only looks like Java fails. */
@@ -90,9 +96,9 @@ class CrossModuleGuideTest {
         List<GuideBlocks.Block> blocks = GuideBlocks.of(
                 "```java title=\"A\"\nclass A { }\n```\n```Java\nclass A { }\n```\n```javascript\nlet a;\n```\n");
 
-        assertEquals(List.of(), missing("page.md", javaBlocks(blocks, ANY), List.of("class A { }\n")));
+        assertEquals(List.of(), missing(WRITTEN_PAGE, javaBlocks(blocks, ANY), WRITTEN_SOURCES));
         assertEquals(1, javaBlocks(blocks, ANY).size());
-        assertEquals(List.of("page.md:4 Java"), unknownJavaFences("page.md", blocks));
+        assertEquals(List.of("page.md:4 Java"), unknownJavaFences(WRITTEN_PAGE, blocks));
     }
 
     /** The Java blocks of {@code blocks} whose code {@code selected} accepts. */
@@ -103,16 +109,16 @@ class CrossModuleGuideTest {
     }
 
     /** Where {@code page} opens a block whose language looks like Java but is not {@code java}, with that language. */
-    private static List<String> unknownJavaFences(String page, List<GuideBlocks.Block> blocks) {
+    private static List<String> unknownJavaFences(Path page, List<GuideBlocks.Block> blocks) {
         return blocks.stream()
                 .filter((GuideBlocks.Block block) -> !block.language().equals(JAVA)
-                        && JAVA_LIKE.matcher(block.language().toLowerCase(Locale.ROOT)).matches())
-                .map((GuideBlocks.Block block) -> page + ":" + block.line() + " " + block.language())
+                        && JAVA_LIKE.matcher(block.language().value().toLowerCase(Locale.ROOT)).matches())
+                .map((GuideBlocks.Block block) -> page + ":" + block.line() + " " + block.language().value())
                 .toList();
     }
 
     /** Where {@code page} opens a block of {@code java} that no source of {@code sources} holds, as {@code page:line}. */
-    private static List<String> missing(String page, List<GuideBlocks.Block> java, Collection<String> sources) {
+    private static List<String> missing(Path page, List<GuideBlocks.Block> java, Collection<String> sources) {
         List<String> missing = new ArrayList<>();
         for (GuideBlocks.Block block : java) {
             if (block.code().isBlank() || sources.stream().noneMatch((String source) -> holds(source, block.code()))) {

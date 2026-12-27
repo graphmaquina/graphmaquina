@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -30,6 +30,27 @@ class MachineHeaderErrorsTest {
 
     private static final TypeName HOLDER = new TypeName("fx.Holder");
 
+    /** A text of the facade and the same text with a name mistyped. */
+    private record Typo(String written, String mistyped) {
+
+        /** {@code source} with the typo. */
+        private String in(String source) {
+            return source.replace(written, mistyped);
+        }
+    }
+
+    /** A typo that names {@code name}, which is no constant of the enum the machine takes it from. */
+    private record MistypedConstant(Typo typo, String name) {
+
+        private MistypedConstant(Typo typo, StateName state) {
+            this(typo, state.value());
+        }
+
+        private MistypedConstant(Typo typo, TransitionName transition) {
+            this(typo, transition.value());
+        }
+    }
+
     @Test
     void validDocsHasNoErrors() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.validDocs());
@@ -44,17 +65,22 @@ class MachineHeaderErrorsTest {
      */
     @Test
     void aStateThatIsNotAConstantIsRefusedByJavacAlone() {
-        List<String[]> typos = List.of(
-                new String[] {"initial = DRAFT", "initial = DRAFTT", "DRAFTT"},
-                new String[] {"terminals = ARCHIVED", "terminals = {ARCHIVED, GONE}", "GONE"},
-                new String[] {"allowsCycle = REVIEW", "allowsCycle = LOOP", "LOOP"},
-                new String[] {"@DocsGraph.StatePolicy(state = DRAFT", "@DocsGraph.StatePolicy(state = DRAF", "DRAF"},
-                new String[] {"@DocsGraph.Transition(id = RETURN", "@DocsGraph.Transition(id = RETURNN", "RETURNN"});
-        for (String[] typo : typos) {
-            assertTrue(Fixtures.DOCS_HEADER.contains(typo[0]), typo[0]);
+        List<MistypedConstant> mistyped = List.of(
+                new MistypedConstant(new Typo("initial = DRAFT", "initial = DRAFTT"), new StateName("DRAFTT")),
+                new MistypedConstant(new Typo("terminals = ARCHIVED", "terminals = {ARCHIVED, GONE}"),
+                        new StateName("GONE")),
+                new MistypedConstant(new Typo("allowsCycle = REVIEW", "allowsCycle = LOOP"), new StateName("LOOP")),
+                new MistypedConstant(new Typo("@DocsGraph.StatePolicy(state = DRAFT",
+                        "@DocsGraph.StatePolicy(state = DRAF"), new StateName("DRAF")),
+                new MistypedConstant(new Typo("@DocsGraph.Transition(id = RETURN",
+                        "@DocsGraph.Transition(id = RETURNN"), new TransitionName("RETURNN")));
+        for (MistypedConstant constant : mistyped) {
+            Typo typo = constant.typo();
+            assertTrue(Fixtures.DOCS_HEADER.contains(typo.written()), typo.written());
             Map<TypeName, String> sources =
-                    Fixtures.withDocs(Fixtures.DOCS_HEADER.replace(typo[0], typo[1]), Fixtures.DOCS_BODY);
-            long start = sources.get(FxTypes.DOCS).indexOf(typo[1]) + typo[1].lastIndexOf(typo[2]);
+                    Fixtures.withDocs(typo.in(Fixtures.DOCS_HEADER), Fixtures.DOCS_BODY);
+            long start = sources.get(FxTypes.DOCS).indexOf(typo.mistyped())
+                    + typo.mistyped().lastIndexOf(constant.name());
 
             Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -62,7 +88,8 @@ class MachineHeaderErrorsTest {
             assertFalse(result.errors().stream().anyMatch(error -> error.contains("[SG")), result.describe());
             assertEquals(1, result.diagnostics().stream().filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
                     diagnostic.getKind() == Diagnostic.Kind.ERROR && diagnostic.getStartPosition() == start
-                            && diagnostic.getEndPosition() == start + typo[2].length()).count(), result.describe());
+                            && diagnostic.getEndPosition() == start + constant.name().length()).count(),
+                    result.describe());
             assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         }
     }
@@ -75,48 +102,39 @@ class MachineHeaderErrorsTest {
      */
     @Test
     void aMistypedSymbolIsRefusedByJavacAlone() {
-        List<String[]> typos = List.of(
-                new String[] {"state = DocRefs.Status.class", "state = DocRefs.Statuss.class"},
-                new String[] {"id = DocRefs.Id.class", "id = DocRefs.Ids.class"},
-                new String[] {"action = DocActionsRefs.Publish.class", "action = DocActionsRefs.Publsh.class"},
-                new String[] {"guards = DocActionsRefs.Approved.class", "guards = DocActionsRefs.Aproved.class"},
-                new String[] {"afterCommit = DocActionsRefs.Notify.class", "afterCommit = DocActionsRefs.Notfy.class"},
-                new String[] {"action = DocActionsRefs.ArchiveAsync.class",
-                        "action = DocActionsRefs.ArchivAsync.class"},
-                new String[] {"kind = Unavailable.class", "kind = Unavailabl.class"},
-                new String[] {"failsOn = Broken.class", "failsOn = Brokn.class"},
-                new String[] {"peers = DocRefs.Pages.class", "peers = DocRefs.Pags.class"},
-                new String[] {"owner = PageRefs.Doc.class", "owner = PageRefs.Dc.class"});
+        List<Typo> typos = List.of(
+                new Typo("state = DocRefs.Status.class", "state = DocRefs.Statuss.class"),
+                new Typo("id = DocRefs.Id.class", "id = DocRefs.Ids.class"),
+                new Typo("action = DocActionsRefs.Publish.class", "action = DocActionsRefs.Publsh.class"),
+                new Typo("guards = DocActionsRefs.Approved.class", "guards = DocActionsRefs.Aproved.class"),
+                new Typo("afterCommit = DocActionsRefs.Notify.class", "afterCommit = DocActionsRefs.Notfy.class"),
+                new Typo("action = DocActionsRefs.ArchiveAsync.class",
+                        "action = DocActionsRefs.ArchivAsync.class"),
+                new Typo("kind = Unavailable.class", "kind = Unavailabl.class"),
+                new Typo("failsOn = Broken.class", "failsOn = Brokn.class"),
+                new Typo("peers = DocRefs.Pages.class", "peers = DocRefs.Pags.class"),
+                new Typo("owner = PageRefs.Doc.class", "owner = PageRefs.Dc.class"));
         String publish = """
                     failsOn = Broken.class,
                     recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = RETURN),
                     onFailure = RETURN,""";
         Map<TypeName, String> valid = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY.replace("onFailure = RETURN,", publish), Fixtures.LIBRARY);
-        valid.put(FxTypes.UNAVAILABLE, """
-                package fx;
-                import io.github.graphmaquina.api.FailureKind;
-                public record Unavailable() implements FailureKind { }
-                """);
-        valid.put(FxTypes.BROKEN, """
-                package fx;
-                public final class Broken extends RuntimeException {
-                    private static final long serialVersionUID = 1L;
-                }
-                """);
+        valid.put(FxTypes.UNAVAILABLE, Fixtures.UNAVAILABLE);
+        valid.put(FxTypes.BROKEN, Fixtures.BROKEN);
         Compilation.Result accepted = Compilation.compileTyped(valid);
         assertTrue(accepted.success(), accepted.describe());
         List<String> offenders = new ArrayList<>();
-        for (String[] typo : typos) {
+        for (Typo typo : typos) {
             Map<TypeName, String> sources = new LinkedHashMap<>(valid);
-            assertTrue(sources.get(FxTypes.DOCS).contains(typo[0]), typo[0]);
-            sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(typo[0], typo[1]));
+            assertTrue(sources.get(FxTypes.DOCS).contains(typo.written()), typo.written());
+            sources.put(FxTypes.DOCS, typo.in(sources.get(FxTypes.DOCS)));
 
             Compilation.Result result = Compilation.compileTyped(sources);
 
             if (result.success() || result.errors().stream().anyMatch(error -> error.contains("[SG"))
-                    || result.errors().stream().noneMatch(error -> error.contains("cannot find symbol"))) {
-                offenders.add(typo[1] + "\n" + result.describe());
+                    || result.errors().stream().noneMatch(error -> error.contains(Compilation.CANNOT_FIND_SYMBOL))) {
+                offenders.add(typo.mistyped() + "\n" + result.describe());
             }
         }
         assertTrue(offenders.isEmpty(), String.join("\n", offenders));
@@ -211,7 +229,7 @@ class MachineHeaderErrorsTest {
     @Test
     void sg601StatesAndTransitionsThatAreNotTwoDistinctEnums() {
         Compilation.Prepared prepared = Compilation.prepare(Fixtures.validDocs());
-        rewriteOriginal(prepared, FxTypes.DOCS, Fixtures.docs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY)
+        ManifestEdits.original(prepared, FxTypes.DOCS, (String docs) -> docs
                 .replace("Machine<Doc, DocStatus, DocTransition>", "Machine<Doc, DocStatus, DocStatus>"));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
@@ -220,16 +238,6 @@ class MachineHeaderErrorsTest {
         assertEquals(1, result.countError(DiagnosticCode.SG601), result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG502), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
-    }
-
-    /** Replaces one original after the generator has read it, as an edit between the two stages does. */
-    private static void rewriteOriginal(Compilation.Prepared prepared, TypeName type, String source) {
-        try {
-            Files.writeString(Compilation.sourceFile(prepared.request().sources().get(0), type), source,
-                    StandardCharsets.UTF_8);
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
     }
 
     /** A property symbol exists, but the accessors it names cannot read or write what the use requires. */
@@ -259,7 +267,7 @@ class MachineHeaderErrorsTest {
         assertTrue(duplicate.hasError(DiagnosticCode.SG102), duplicate.describe());
 
         Compilation.Result blank = Compilation.compileTyped(Fixtures.withDocs(
-                Fixtures.DOCS_HEADER.replace("otherwise = \"a draft is sent to review\"", "otherwise = \" \""),
+                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON,
                 Fixtures.DOCS_BODY));
         assertTrue(blank.hasError(DiagnosticCode.SG103), blank.describe());
         assertEquals(0, blank.countError(DiagnosticCode.SG701), blank.describe());

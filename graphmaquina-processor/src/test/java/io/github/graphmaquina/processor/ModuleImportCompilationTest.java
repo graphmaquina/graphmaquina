@@ -80,14 +80,6 @@ class ModuleImportCompilationTest {
             }
             """;
 
-    /** The set the scenario builds the machine from. */
-    private static final String LIBRARY = """
-            package fx;
-            import io.github.graphmaquina.annotation.StateGraphs;
-            import io.github.graphmaquina.api.Machines;
-            @StateGraphs public interface Library extends Machines { Docs docs(); }
-            """;
-
     /** Submits a draft and publishes it, and tells how the publication ended. */
     private static final String SCENARIO = """
             package fx;
@@ -117,7 +109,7 @@ class ModuleImportCompilationTest {
                 List.of("--release", "25"));
 
         assertTrue(result.success(), result::describe);
-        assertEquals("failed by the IOException, DRAFT", result.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
+        assertEquals("failed by the IOException, DRAFT", result.run(FxTypes.SCENARIO));
     }
 
     /** The enums, then the constants above, each under its qualified name. */
@@ -128,7 +120,7 @@ class ModuleImportCompilationTest {
         sources.put(FxTypes.DOC, DOC);
         sources.put(FxTypes.DOC_ACTIONS, ACTIONS);
         sources.put(FxTypes.DOCS, DOCS);
-        sources.put(FxTypes.LIBRARY, LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.SCENARIO, SCENARIO);
         return sources;
     }

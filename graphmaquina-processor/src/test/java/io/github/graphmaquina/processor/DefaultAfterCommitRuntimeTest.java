@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.processor.DefaultHookFixtures.DefaultHook;
+import io.github.graphmaquina.processor.DefaultHookFixtures.EdgeElements;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -17,8 +19,7 @@ class DefaultAfterCommitRuntimeTest {
 
     private static Map<TypeName, String> sources() {
         Map<TypeName, String> sources = DefaultHookFixtures.sources(
-            ", afterCommit = RecorderRefs.Persist.class",
-            ", afterCommit = DocActionsRefs.Notified.class, onFailure = RETURN");
+            DefaultHook.PERSIST, EdgeElements.NOTIFIED_AND_FAILURE_ROUTE);
         sources.put(FxTypes.RECORDER, """
             package fx;
             import io.github.graphmaquina.annotation.GraphHook;
@@ -36,8 +37,8 @@ class DefaultAfterCommitRuntimeTest {
             }
             """);
         sources.compute(FxTypes.DOC_ACTIONS, (key, text) -> text
-            .replace("public final class DocActions {",
-                "public final class DocActions { public boolean fail; public int notified;")
+            .replace(Fixtures.HOST_DECLARATION,
+                Fixtures.HOST_DECLARATION + " public boolean fail; public int notified;")
             .replace("return ActionOutcome.ok();",
                 "return fail ? ActionOutcome.failed(\"declined\") : ActionOutcome.ok();")
             .replace("public void notified(Doc doc) { }", "public void notified(Doc doc) { notified++; }"));
@@ -71,7 +72,7 @@ class DefaultAfterCommitRuntimeTest {
             """.formatted(body));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
-        return result.load(FxTypes.SCENARIO).getMethod("run").invoke(null);
+        return result.run(FxTypes.SCENARIO);
     }
 
     @Test void hookSeesCommittedStateOnCallingThreadBeforeTheObservers() throws Exception {
@@ -97,7 +98,7 @@ class DefaultAfterCommitRuntimeTest {
     @Test void actionWithoutOverrideRunsDefault() throws Exception {
         Map<TypeName, String> fixture = sources();
         fixture.compute(FxTypes.DOCS, (key, text) -> text.replace(
-            ", afterCommit = DocActionsRefs.Notified.class", ""));
+            EdgeElements.NOTIFIED.elements(), ""));
         assertEquals(Boolean.TRUE, execute(fixture, """
             library.docs().submit(doc);
             recorder.events.clear();
@@ -123,7 +124,7 @@ class DefaultAfterCommitRuntimeTest {
     }
 
     @Test void contextualDefaultReceivesMoveAndAsyncActionMetadata() throws Exception {
-        Map<TypeName, String> sources = DefaultHookFixtures.sources(", afterCommit = RecorderRefs.Persist.class", "");
+        Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.PERSIST, EdgeElements.NONE);
         sources.put(FxTypes.RECORDER, """
             package fx;
             import io.github.graphmaquina.annotation.GraphHook;
@@ -160,14 +161,13 @@ class DefaultAfterCommitRuntimeTest {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
         assertEquals(List.of("DRAFT:REVIEW:MOVE:false:REVIEW", "REVIEW:PUBLISHED:ACTION:true:PUBLISHED"),
-            result.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
+            result.run(FxTypes.SCENARIO));
     }
 
     @Test void defaultAndActionShareOneInjectedHost() throws Exception {
-        Map<TypeName, String> sources =
-                DefaultHookFixtures.sources(", afterCommit = DocActionsRefs.Notified.class", "");
+        Map<TypeName, String> sources = DefaultHookFixtures.sources(DefaultHook.NOTIFIED, EdgeElements.NONE);
         sources.compute(FxTypes.DOC_ACTIONS, (key, text) -> text
-            .replace("public final class DocActions {", "public final class DocActions { public int calls;")
+            .replace(Fixtures.HOST_DECLARATION, Fixtures.HOST_DECLARATION + " public int calls;")
             .replace("return ActionOutcome.ok();", "calls++; return ActionOutcome.ok();")
             .replace("public void notified(Doc doc) { }", "public void notified(Doc doc) { calls++; }"));
         sources.put(FxTypes.SCENARIO, """
@@ -187,7 +187,7 @@ class DefaultAfterCommitRuntimeTest {
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
         // Both committed hops invoke the default, and publishing invokes the action on the same instance.
-        assertEquals(3, result.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
+        assertEquals(3, result.run(FxTypes.SCENARIO));
     }
 
     /**
@@ -273,6 +273,6 @@ class DefaultAfterCommitRuntimeTest {
             """);
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result::describe);
-        assertEquals(2, result.load(WATCH_SCENARIO).getMethod("run").invoke(null));
+        assertEquals(2, result.run(WATCH_SCENARIO));
     }
 }

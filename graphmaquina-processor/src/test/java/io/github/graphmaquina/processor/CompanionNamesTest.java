@@ -77,8 +77,8 @@ class CompanionNamesTest {
                     public String seen() { return seen; }
                 }
                 """);
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
-                "action = DocActionsRefs.Publish.class, afterCommit = hooks.DocRefs.Notified.class)"));
+        sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
+                ", afterCommit = hooks.DocRefs.Notified.class"));
         sources.put(FxTypes.CONSUMER, CONSUMER.formatted(HOST_NAMED_DOC, HOST_NAMED_DOC,
                 "new DocActions(), host"));
 

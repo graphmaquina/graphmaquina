@@ -68,20 +68,13 @@ class AccessorConventionsTest {
             }
             """;
 
-    /** The set whose companion reads and writes the state of each entity through the accessors resolved for it. */
-    private static final String LIBRARY = """
-            package fx;
-            import io.github.graphmaquina.annotation.StateGraphs;
-            import io.github.graphmaquina.api.Machines;
-            @StateGraphs public interface Library extends Machines { Docs docs(); }
-            """;
-
     @Test
     void generatesTheFirstFittingReaderAndWriterInTheOrderTheConventionsTryThem() throws IOException {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOC, DOC);
         sources.put(DOC_BASE, BASE);
-        sources.put(FxTypes.LIBRARY, LIBRARY);
+        // Its companion reads and writes the state of each entity through the accessors resolved for it.
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
 
         PinnedCompanions.assertGenerated("accessors", Compilation.compileTyped(sources));
     }

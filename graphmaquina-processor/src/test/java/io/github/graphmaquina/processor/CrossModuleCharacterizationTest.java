@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,7 +38,37 @@ class CrossModuleCharacterizationTest {
     private static final TypeName PAYMENTS = new TypeName("pay.Payments");
     private static final TypeName PAYMENT_STATUS = new TypeName("pay.PaymentStatus");
 
-    private static final String RESOURCES = "/cross-module-characterization";
+    private static final TypeName SCENARIO = new TypeName("book.Scenario");
+
+    /** The jar of the producer where a test has one alone. */
+    private static final Path PAYMENTS_JAR = Path.of("payments.jar");
+
+    /** The sources of one compilation, by the directory of {@code /cross-module-characterization} that holds them. */
+    @RequiredArgsConstructor
+    private enum Tree {
+
+        /** The machine {@code pay.Payments}. */
+        PRODUCER("producer"),
+
+        /** The bookings, which bind the payments as a sub-machine. */
+        CONSUMER("consumer"),
+
+        /** A set that holds the payments. */
+        SHELF("shelf"),
+
+        /** A class that uses nothing of the producer. */
+        UNUSED("unused"),
+
+        /** The bookings with a peer that names no class. */
+        UNRESOLVABLE("unresolvable");
+
+        private final String directory;
+
+        private Map<TypeName, String> sources() {
+            return FixtureSources.resource("/cross-module-characterization/" + directory);
+        }
+    }
+
     private static final UnaryOperator<String> RENAMES_A_STATE =
             (String index) -> index.replace("\"DECLINED\"", "\"REFUSED\"");
     private static final UnaryOperator<String> NAMES_AN_UNDECLARED_STATE_ENUM = (String index) ->
@@ -52,9 +83,9 @@ class CrossModuleCharacterizationTest {
      */
     @Test
     void aConsumerBindsAPeerFromAJar() throws Exception {
-        Path jar = publishedProducer("payments.jar", UnaryOperator.identity());
+        Path jar = publishedProducer(PAYMENTS_JAR, UnaryOperator.identity());
 
-        assertEquals("CONFIRMED CAPTURED", compileAndRun(tree("consumer"), jar));
+        assertEquals("CONFIRMED CAPTURED", compileAndRun(Tree.CONSUMER.sources(), jar));
     }
 
     /**
@@ -63,14 +94,14 @@ class CrossModuleCharacterizationTest {
      */
     @Test
     void aPeerFromAJarWithoutIndexIsReportedAtThatJar() throws Exception {
-        Path jar = publishedProducer("payments.jar", UnaryOperator.identity());
+        Path jar = publishedProducer(PAYMENTS_JAR, UnaryOperator.identity());
         PublishedJars.stripIndex(jar);
 
         assertRefused(DiagnosticCode.SG602,
                 "the peer machine pay.Payments declared by book.Bookings comes from " + jar
                 + ", which carries no export index META-INF/graphmaquina/exports.json, so no index this compilation"
                 + " reads lists it: package the index the producer's StateGraph build publishes with its classes, or"
-                + " rebuild the producer through the complete lifecycle", tree("consumer"), List.of(jar));
+                + " rebuild the producer through the complete lifecycle", Tree.CONSUMER.sources(), List.of(jar));
     }
 
     /**
@@ -79,14 +110,14 @@ class CrossModuleCharacterizationTest {
      */
     @Test
     void aPeerFromAJarWithAStaleIndexIsReportedAtThatJar() throws Exception {
-        Path jar = publishedProducer("payments.jar", RENAMES_A_STATE);
+        Path jar = publishedProducer(PAYMENTS_JAR, RENAMES_A_STATE);
 
         assertRefused(DiagnosticCode.SG602,
                 "the peer machine pay.Payments declared by book.Bookings comes from " + jar
                 + ", whose export index META-INF/graphmaquina/exports.json gives pay.PaymentStatus the states"
                 + " [PENDING, CAPTURED, REFUSED], but that enum now declares [PENDING, CAPTURED, DECLINED]: package"
                 + " the index the producer's StateGraph build publishes with its classes, or rebuild the producer"
-                + " through the complete lifecycle", tree("consumer"), List.of(jar));
+                + " through the complete lifecycle", Tree.CONSUMER.sources(), List.of(jar));
     }
 
     /**
@@ -95,12 +126,12 @@ class CrossModuleCharacterizationTest {
      */
     @Test
     void aPeerListedByTwoJarsIsRefusedNamingBothJars() throws Exception {
-        Path first = publishedProducer("a.jar", UnaryOperator.identity());
-        Path second = publishedProducer("b.jar", UnaryOperator.identity());
+        Path first = publishedProducer(Path.of("a.jar"), UnaryOperator.identity());
+        Path second = publishedProducer(Path.of("b.jar"), UnaryOperator.identity());
 
         assertRefused(DiagnosticCode.SG602,
                 "the machine pay.Payments is described by the export indexes of " + first + " and "
-                + second + ": keep one artifact of its producer on the classpath", tree("consumer"),
+                + second + ": keep one artifact of its producer on the classpath", Tree.CONSUMER.sources(),
                 List.of(first, second));
     }
 
@@ -110,13 +141,13 @@ class CrossModuleCharacterizationTest {
      */
     @Test
     void aSetHoldingAMachineListedByTwoJarsIsRefusedNamingBothJars() throws Exception {
-        Path first = publishedProducer("a.jar", UnaryOperator.identity());
-        Path second = publishedProducer("b.jar", UnaryOperator.identity());
-        assertCompiles(tree("shelf"), List.of(first));
+        Path first = publishedProducer(Path.of("a.jar"), UnaryOperator.identity());
+        Path second = publishedProducer(Path.of("b.jar"), UnaryOperator.identity());
+        assertCompiles(Tree.SHELF.sources(), List.of(first));
 
         assertRefused(DiagnosticCode.SG602,
                 "the machine pay.Payments is described by the export indexes of " + first + " and "
-                + second + ": keep one artifact of its producer on the classpath", tree("shelf"),
+                + second + ": keep one artifact of its producer on the classpath", Tree.SHELF.sources(),
                 List.of(first, second));
     }
 
@@ -126,11 +157,11 @@ class CrossModuleCharacterizationTest {
      */
     @Test
     void aSetHoldingAMachineWhoseIndexIsStaleIsRefusedToday() throws Exception {
-        Path current = publishedProducer("current.jar", UnaryOperator.identity());
-        Path stale = publishedProducer("stale.jar", RENAMES_A_STATE);
-        assertCompiles(tree("shelf"), List.of(current));
+        Path current = publishedProducer(Path.of("current.jar"), UnaryOperator.identity());
+        Path stale = publishedProducer(Path.of("stale.jar"), RENAMES_A_STATE);
+        assertCompiles(Tree.SHELF.sources(), List.of(current));
 
-        Compilation.Prepared prepared = Compilation.prepare(tree("shelf"), List.of(stale));
+        Compilation.Prepared prepared = Compilation.prepare(Tree.SHELF.sources(), List.of(stale));
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertEquals(List.of("[" + DiagnosticCode.SG602 + "] the annotation manifest "
@@ -147,12 +178,15 @@ class CrossModuleCharacterizationTest {
      */
     @Test
     void aStaleIndexIsRefusedEvenWhenNothingUsesItsMachine() throws Exception {
-        assertCompiles(tree("unused"), List.of(publishedProducer("current.jar", UnaryOperator.identity())));
+        assertCompiles(Tree.UNUSED.sources(),
+                List.of(publishedProducer(Path.of("current.jar"), UnaryOperator.identity())));
 
-        assertManifestRefused(publishedProducer("renamed.jar", RENAMES_A_STATE), "gives pay.PaymentStatus the states"
-                + " [PENDING, CAPTURED, REFUSED], but that enum now declares [PENDING, CAPTURED, DECLINED]");
-        assertManifestRefused(publishedProducer("undeclared.jar", NAMES_AN_UNDECLARED_STATE_ENUM), "describes the"
-                + " machine pay.Payments over the state enum pay.Gone, which this compilation does not declare");
+        assertManifestRefused(publishedProducer(Path.of("renamed.jar"), RENAMES_A_STATE),
+                "gives pay.PaymentStatus the states [PENDING, CAPTURED, REFUSED], but that enum now declares [PENDING,"
+                + " CAPTURED, DECLINED]");
+        assertManifestRefused(publishedProducer(Path.of("undeclared.jar"), NAMES_AN_UNDECLARED_STATE_ENUM),
+                "describes the machine pay.Payments over the state enum pay.Gone, which this compilation does not"
+                + " declare");
     }
 
     /**
@@ -164,20 +198,20 @@ class CrossModuleCharacterizationTest {
      */
     @Test
     void aStateEnumAJarOffTheClasspathHoldsIsReportedAsMissing() throws Exception {
-        assertMissingEnum(tree("producer"), PAYMENT_STATUS, "the state enum pay.PaymentStatus");
+        assertMissingEnum(Tree.PRODUCER.sources(), PAYMENT_STATUS, "the state enum pay.PaymentStatus");
     }
 
     /** So is a transition enum another jar holds. */
     @Test
     void aTransitionEnumAJarOffTheClasspathHoldsIsReportedAsMissing() throws Exception {
-        assertMissingEnum(tree("producer"), new TypeName("pay.PaymentTransition"),
+        assertMissingEnum(Tree.PRODUCER.sources(), new TypeName("pay.PaymentTransition"),
                 "the transition enum pay.PaymentTransition");
     }
 
     /** So is an enum the facade passes to {@code Machine} through a generic supertype of its own jar. */
     @Test
     void anEnumPassedThroughASupertypeIsReportedAsMissing() throws Exception {
-        Map<TypeName, String> producer = new LinkedHashMap<>(tree("producer"));
+        Map<TypeName, String> producer = new LinkedHashMap<>(Tree.PRODUCER.sources());
         String supertype = "extends Machine<Payment, PaymentStatus, PaymentTransition>";
         assertTrue(producer.get(PAYMENTS).contains(supertype));
         producer.put(new TypeName("pay.Base"), "package pay;\nimport io.github.graphmaquina.api.Machine;\n"
@@ -191,18 +225,21 @@ class CrossModuleCharacterizationTest {
     /** A peer literal that names no class is a different refusal from a peer that names a machine of a jar. */
     @Test
     void anUnresolvablePeerLiteralToday() throws Exception {
-        Path jar = publishedProducer("payments.jar", UnaryOperator.identity());
-        Map<TypeName, String> sources = new LinkedHashMap<>(tree("consumer"));
-        sources.putAll(tree("unresolvable"));
+        Path jar = publishedProducer(PAYMENTS_JAR, UnaryOperator.identity());
+        Map<TypeName, String> sources = new LinkedHashMap<>(Tree.CONSUMER.sources());
+        sources.putAll(Tree.UNRESOLVABLE.sources());
 
         assertRefused(DiagnosticCode.SG601,
                 "the peer machine nowhere.Missing declared by book.Bookings is unresolved", sources,
                 List.of(jar));
     }
 
-    /** The producer compiled on its own into {@code name}, packaged with the index {@code index} rewrites. */
-    private Path publishedProducer(String name, UnaryOperator<String> index) throws Exception {
-        return PublishedJars.publish(tree("producer"), directory.resolve(name), index);
+    /**
+     * The producer compiled on its own into {@code jar}, under the test's directory, packaged with the index
+     * {@code index} rewrites.
+     */
+    private Path publishedProducer(Path jar, UnaryOperator<String> index) throws Exception {
+        return PublishedJars.publish(Tree.PRODUCER.sources(), directory.resolve(jar), index);
     }
 
     /** The generator stops on {@code sources} over {@code classpath} with {@code code} and {@code message}. */
@@ -226,7 +263,7 @@ class CrossModuleCharacterizationTest {
         URL[] classes = {prepared.request().classesOutput().toUri().toURL(), jar.toUri().toURL()};
         try (URLClassLoader loader =
                 new URLClassLoader(classes, CrossModuleCharacterizationTest.class.getClassLoader())) {
-            return loader.loadClass("book.Scenario").getMethod("run").invoke(null);
+            return Compilation.run(loader.loadClass(SCENARIO.value()));
         }
     }
 
@@ -235,7 +272,7 @@ class CrossModuleCharacterizationTest {
      * annotation manifest, which carries the index of {@code jar}.
      */
     private static void assertManifestRefused(Path jar, String problem) {
-        Compilation.Prepared prepared = Compilation.prepare(tree("unused"), List.of(jar));
+        Compilation.Prepared prepared = Compilation.prepare(Tree.UNUSED.sources(), List.of(jar));
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertEquals(List.of("[" + DiagnosticCode.SG602 + "] the annotation manifest "
@@ -250,7 +287,7 @@ class CrossModuleCharacterizationTest {
     private void assertMissingEnum(Map<TypeName, String> producer, TypeName moved, String enumType) throws Exception {
         Path jar = PublishedJars.publish(producer, directory.resolve("split.jar"), UnaryOperator.identity());
         Path enums = PublishedJars.moved(jar, moved, directory.resolve("enums.jar"));
-        assertCompiles(tree("unused"), List.of(jar, enums));
+        assertCompiles(Tree.UNUSED.sources(), List.of(jar, enums));
 
         assertManifestRefused(jar, "describes the machine pay.Payments over " + enumType + ", which that machine passes"
                 + " to Machine but this compilation's classpath does not declare: add the dependency that declares"
@@ -263,10 +300,5 @@ class CrossModuleCharacterizationTest {
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources, classpath));
 
         assertTrue(result.success(), result.describe());
-    }
-
-    /** The sources of the fixture tree {@code name}, read from the test resources. */
-    private static Map<TypeName, String> tree(String name) {
-        return FixtureSources.resource(RESOURCES + "/" + name);
     }
 }

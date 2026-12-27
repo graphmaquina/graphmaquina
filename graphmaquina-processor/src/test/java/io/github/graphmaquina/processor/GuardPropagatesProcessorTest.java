@@ -45,13 +45,6 @@ class GuardPropagatesProcessorTest {
                 Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
             """;
 
-    private static final String LIBRARY = """
-            package fx;
-            import io.github.graphmaquina.annotation.StateGraphs;
-            import io.github.graphmaquina.api.Machines;
-            @StateGraphs public interface Library extends Machines { Docs docs(); }
-            """;
-
     /** The guard host, whose marker carries {@code propagates}, such as {@code (propagates = X.class)}, or nothing. */
     private static String kyc(String propagates) {
         return """
@@ -73,7 +66,7 @@ class GuardPropagatesProcessorTest {
         Map<TypeName, String> sources = TypedFixtures.graph(HEADER, MEMBERS);
         sources.put(KYC_UNAVAILABLE, UNAVAILABLE);
         sources.put(KYC, kyc(propagates));
-        sources.put(FxTypes.LIBRARY, LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         return sources;
     }
 
@@ -111,7 +104,7 @@ class GuardPropagatesProcessorTest {
                 UnaryOperator.identity());
         Map<TypeName, String> consumer = new LinkedHashMap<>();
         consumer.put(FxTypes.DOCS, TypedFixtures.docs(HEADER, MEMBERS));
-        consumer.put(FxTypes.LIBRARY, LIBRARY);
+        consumer.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
 
         Compilation.Result result = Compilation.compileTyped(consumer, List.of(jar));
 

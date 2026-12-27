@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -41,7 +42,7 @@ class MissingGenericTypeTest {
     @ParameterizedTest
     @ValueSource(strings = {"gone.Plain", "gone.Box<String>", "gone.Pair<String, Integer>", "gone.Box<String>[]",
         "java.util.List<gone.Box<String>>", "gone.Box<String>.Item", "gone.Box.Nested", "gone.Box.Nested[]"})
-    void buildsAHostThatInheritsAMethodOverAMissingType(String type) throws IOException {
+    void buildsAHostThatInheritsAMethodOverAMissingType(RenderedType type) throws IOException {
         Map<TypeName, String> library = new LinkedHashMap<>();
         library.put(new TypeName("gone.Plain"), "package gone;\npublic class Plain { }\n");
         library.put(new TypeName("gone.Box"),

@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -23,6 +24,18 @@ class LaterRoundMembersTest {
     private static final SimpleName DOC = new SimpleName("Doc");
     private static final SimpleName PAGE = new SimpleName("Page");
 
+    /** The hook the edge of a machine names, by the element that names it. */
+    @RequiredArgsConstructor
+    private enum EdgeHook {
+
+        NONE(""),
+        NOTIFIED_OF_PAGE_NOTICES(", afterCommit = PageNoticesRefs.Notified.class"),
+        NOTIFIED_OF_HOOKS(", afterCommit = HooksRefs.Notified.class"),
+        CLOSED_OF_HOOKS(", afterCommit = HooksRefs.Closed.class");
+
+        private final String element;
+    }
+
     private static final String TEXTS = """
             package fx;
             public final class Texts {
@@ -34,7 +47,7 @@ class LaterRoundMembersTest {
     /** The accessors of the state of {@code Pages} are those of a generic base of the entity both machines share. */
     @Test
     void readsTheAccessorsOfAGenericBaseInTheRoundOfTheMachine() {
-        Map<TypeName, String> sources = machines(DOC, "", "");
+        Map<TypeName, String> sources = machines(DOC, EdgeHook.NONE, EdgeHook.NONE);
         sources.put(new TypeName("fx.Paged"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -65,7 +78,7 @@ class LaterRoundMembersTest {
     /** The hook of {@code Pages} has its role from a contract that an interface declares over its own variable. */
     @Test
     void findsTheContractOfAnInheritedHookInTheRoundOfTheMachine() {
-        Map<TypeName, String> sources = machines(PAGE, "", ", afterCommit = PageNoticesRefs.Notified.class");
+        Map<TypeName, String> sources = machines(PAGE, EdgeHook.NONE, EdgeHook.NOTIFIED_OF_PAGE_NOTICES);
         putEntities(sources);
         sources.put(new TypeName("fx.Notices"), """
                 package fx;
@@ -99,8 +112,7 @@ class LaterRoundMembersTest {
      */
     @Test
     void judgesAHookByTheParameterTypeTheRoundOfTheMachineKnows() {
-        String hook = ", afterCommit = HooksRefs.Notified.class";
-        Map<TypeName, String> sources = machines(PAGE, hook, hook);
+        Map<TypeName, String> sources = machines(PAGE, EdgeHook.NOTIFIED_OF_HOOKS, EdgeHook.NOTIFIED_OF_HOOKS);
         putEntities(sources);
         sources.put(FxTypes.DOC, sources.get(FxTypes.DOC)
                 .replace("class Doc ", "class Doc implements fx.gen.Noticed "));
@@ -126,8 +138,7 @@ class LaterRoundMembersTest {
      */
     @Test
     void readsWhatAHookThrowsInTheRoundOfTheMachine() {
-        Map<TypeName, String> sources = machines(PAGE, ", afterCommit = HooksRefs.Closed.class",
-                ", afterCommit = HooksRefs.Notified.class");
+        Map<TypeName, String> sources = machines(PAGE, EdgeHook.CLOSED_OF_HOOKS, EdgeHook.NOTIFIED_OF_HOOKS);
         putEntities(sources);
         sources.put(FxTypes.HOOKS, """
                 package fx;
@@ -191,7 +202,7 @@ class LaterRoundMembersTest {
                 """));
 
         assertTrue(result.success(), result.describe());
-        assertEquals("the condition", result.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
+        assertEquals("the condition", result.run(FxTypes.SCENARIO));
     }
 
     /** A run that submits a document with one open page and reads which method its host says the watch called. */
@@ -214,9 +225,9 @@ class LaterRoundMembersTest {
 
     /**
      * {@code Docs} over {@code Doc} and {@code Pages} over {@code entity}, with the enums of both. The edge of each
-     * ends with {@code docs} or {@code pages}, and only the policy of {@code Pages} names a text of a later round.
+     * names the hook {@code docs} or {@code pages}, and only the policy of {@code Pages} names a text of a later round.
      */
-    private static Map<TypeName, String> machines(SimpleName entity, String docs, String pages) {
+    private static Map<TypeName, String> machines(SimpleName entity, EdgeHook docs, EdgeHook pages) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         putMachine(sources, DOC, DOC, docs, "\"a doc is finished\"");
         putMachine(sources, PAGE, entity, pages, "Texts.OPEN");
@@ -224,7 +235,7 @@ class LaterRoundMembersTest {
     }
 
     private static void putMachine(Map<TypeName, String> sources, SimpleName name, SimpleName entity,
-            String edge, String policy) {
+            EdgeHook hook, String policy) {
         sources.put(new TypeName("fx." + name + "Status"),
                 "package fx;\npublic enum " + name + "Status { OPEN, DONE }\n");
         sources.put(new TypeName("fx." + name + "Id"), "package fx;\npublic enum " + name + "Id { FINISH }\n");
@@ -241,7 +252,7 @@ class LaterRoundMembersTest {
                     @%1$ssGraph.Transition(id = %1$sId.FINISH, from = %1$sStatus.OPEN, to = %1$sStatus.DONE%4$s)
                     Outcome<%2$s, %1$sStatus, %1$sId> finish(%2$s entity);
                 }
-                """.formatted(name, entity, policy, edge));
+                """.formatted(name, entity, policy, hook.element));
     }
 
     /** The entities {@code Doc} and {@code Page}, each with the state of its own machine. */
@@ -265,7 +276,7 @@ class LaterRoundMembersTest {
         Map<TypeName, String> all = new LinkedHashMap<>(generated);
         all.put(new TypeName("fx.Texts"), TEXTS);
         AnotherProcessor.generates(all);
-        return Compilation.compilePrepared(Compilation.prepare(sources), List.of("-processor",
-                StateGraphProcessor.class.getName() + "," + AnotherProcessor.class.getName()));
+        return Compilation.compilePrepared(Compilation.prepare(sources),
+                Compilation.processors(StateGraphProcessor.class, AnotherProcessor.class));
     }
 }
