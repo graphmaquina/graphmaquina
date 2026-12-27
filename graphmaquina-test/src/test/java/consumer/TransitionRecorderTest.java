@@ -2,6 +2,7 @@ package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
 import static io.github.graphmaquina.api.WatchCondition.allIn;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -24,7 +25,6 @@ import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
-import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -339,7 +339,7 @@ class TransitionRecorderTest {
         complete(recorder, TestDomain.KEY, new Outcome.Failed<>(entity, State.NEW, Id.PREPARE, State.READY,
                 Id.RECOVER, State.FAILED, "boom", Optional.empty(), List.of(), List.of()));
         complete(recorder, TestDomain.KEY, new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, "not ready",
-                RejectionKind.GUARD, Optional.of(new GuardName("first"))));
+                RejectionKind.GUARD, Optional.of(FIRST_GUARD)));
         complete(recorder, TestDomain.KEY, ignored(entity));
         OutcomeSequenceAssert<Entity, State, Id> view =
                 recorder.assertRecorded().forEntity(TestDomain.KEY, entity);

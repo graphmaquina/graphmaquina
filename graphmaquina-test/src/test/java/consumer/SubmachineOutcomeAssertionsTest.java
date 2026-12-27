@@ -3,6 +3,7 @@ package consumer;
 import static consumer.GraphAssertionErrors.assertFailure;
 import static io.github.graphmaquina.test.GraphAssertions.assertThat;
 import static io.github.graphmaquina.test.GraphAssertions.captureFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -11,7 +12,6 @@ import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StatesWritten;
-import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.RejectedOutcomeAssert;
@@ -74,7 +74,7 @@ class SubmachineOutcomeAssertionsTest {
         };
         try (MachineRegistry registry = checkout.registry()) {
             assertThat(captureFailure(() -> registry.of(Checkout.ORDERS).execute(order, OrderChange.CHECKOUT)))
-                    .isAfterCommit().hasHookNamed(new HookName("audit")).hasCauseSameAs(down)
+                    .isAfterCommit().hasHookNamed(AUDIT_HOOK).hasCauseSameAs(down)
                     .hasPhase(CallPhase.HOOK).hasStatesWritten(StatesWritten.ALL)
                     .starts().hasSize(1)
                     .forChild(Checkout.PAYMENTS, payment).single()

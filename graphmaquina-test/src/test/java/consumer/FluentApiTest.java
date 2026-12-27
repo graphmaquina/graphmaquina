@@ -1,6 +1,7 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -13,7 +14,6 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.InvalidGraphException;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.test.ActionOutcomeAssert;
 import io.github.graphmaquina.test.EntityStateAssert;
 import io.github.graphmaquina.test.GraphAssert;
@@ -51,7 +51,7 @@ class FluentApiTest {
         GraphAssertions.assertThat(result).isApplied().from(State.NEW)
                 .movedTo(State.READY).hasEntityState(Entity::state, State.READY);
         GraphAssertions.assertThat(TestDomain.graph(Duration.ofSeconds(1)))
-                .transition(State.NEW, Id.PREPARE).isAction().hasActionNamed(new ActionName("prepare"));
+                .transition(State.NEW, Id.PREPARE).isAction().hasActionNamed(PREPARE_ACTION);
     }
 
     @Test

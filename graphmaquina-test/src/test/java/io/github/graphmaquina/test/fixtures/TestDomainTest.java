@@ -1,5 +1,9 @@
 package io.github.graphmaquina.test.fixtures;
 
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -13,9 +17,7 @@ import io.github.graphmaquina.api.TransitionKey;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.dsl.StateGraph;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
-import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -66,24 +68,24 @@ class TestDomainTest {
                 TestDomain.graph(TIMEOUT).findTransition(State.NEW, Id.PREPARE).orElseThrow();
         assertEquals(TransitionKind.ACTION, edge.kind());
         assertEquals(State.READY, edge.to());
-        assertEquals(Optional.of(new ActionName("prepare")), edge.action().map(ActionRef::name));
+        assertEquals(Optional.of(PREPARE_ACTION), edge.action().map(ActionRef::name));
         assertTrue(edge.action().orElseThrow().isAsync(), "the prepare action must be asynchronous");
         List<GuardName> guards = edge.guards().stream().map(GuardRef::name).toList();
-        assertEquals(List.of(new GuardName("first"), new GuardName("second")), guards);
+        assertEquals(List.of(FIRST_GUARD, SECOND_GUARD), guards);
         assertEquals(Optional.of(TIMEOUT), edge.timeout());
         assertEquals(Optional.of(Id.RECOVER), edge.onFailure());
         assertEquals(List.of(IOException.class), edge.failsOn());
-        assertEquals(Optional.of(new HookName("audit")), edge.afterCommit().map(HookRef::name));
+        assertEquals(Optional.of(AUDIT_HOOK), edge.afterCommit().map(HookRef::name));
     }
 
     @Test
     void everyStateCarriesTheRejectionPolicyItDeclaredOrTheGeneratedTerminalOne() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(TIMEOUT);
-        assertEquals("prepare first", graph.policy(State.NEW).otherwise());
-        assertEquals("finish only", graph.policy(State.READY).otherwise());
-        assertEquals("terminal state DONE accepts no transitions", graph.policy(State.DONE).otherwise());
-        assertEquals("terminal state FAILED accepts no transitions", graph.policy(State.FAILED).otherwise());
-        assertEquals("prepare first", graph.policy(State.NEW).reasonFor(Id.ABANDON));
+        assertEquals(TestDomain.PREPARE_FIRST, graph.policy(State.NEW).otherwise());
+        assertEquals(TestDomain.FINISH_ONLY, graph.policy(State.READY).otherwise());
+        assertEquals(TestDomain.DONE_IS_TERMINAL, graph.policy(State.DONE).otherwise());
+        assertEquals(TestDomain.FAILED_IS_TERMINAL, graph.policy(State.FAILED).otherwise());
+        assertEquals(TestDomain.PREPARE_FIRST, graph.policy(State.NEW).reasonFor(Id.ABANDON));
     }
 
     @Test
@@ -114,8 +116,8 @@ class TestDomainTest {
     private static GraphDefinition<Entity, State, Id> graphWithoutAsyncEdges() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "prepare first")
-                .statePolicy(State.READY, "finish only")
+                .statePolicy(State.NEW, TestDomain.PREPARE_FIRST)
+                .statePolicy(State.READY, TestDomain.FINISH_ONLY)
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()

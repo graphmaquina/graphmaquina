@@ -1,6 +1,8 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -68,8 +70,8 @@ class OutcomeAssertionsTest {
     void aGuardRejectionIsNotTheAbsenceOfAnEdge() {
         Entity entity = new Entity("e", State.NEW);
         Outcome<Entity, State, Id> rejected = new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE,
-                "not ready", RejectionKind.GUARD, Optional.of(new GuardName("first")));
-        OutcomeAssert.assertThat(rejected).isRejected().isRejectedByGuardNamed(new GuardName("first"));
+                "not ready", RejectionKind.GUARD, Optional.of(FIRST_GUARD));
+        OutcomeAssert.assertThat(rejected).isRejected().isRejectedByGuardNamed(FIRST_GUARD);
         assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(rejected).isRejected().hasNoTransition());
     }
@@ -287,7 +289,7 @@ class OutcomeAssertionsTest {
         OutcomeAssert.assertThat(rejected(entity, Optional.empty())).hasStatus(OutcomeStatus.REJECTED)
                 .hasCode(OutcomeCode.NO_TRANSITION);
         OutcomeAssert.assertThat(rejected(entity,
-                Optional.of(new GuardName("first")))).hasCode(OutcomeCode.GUARD_REJECTED);
+                Optional.of(FIRST_GUARD))).hasCode(OutcomeCode.GUARD_REJECTED);
         OutcomeAssert.assertThat(ignored(entity)).hasStatus(OutcomeStatus.IGNORED)
                 .hasCode(OutcomeCode.NO_RULE_MATCHED);
         assertFailure(assertThrows(GraphAssertionError.class,
@@ -302,7 +304,7 @@ class OutcomeAssertionsTest {
     void aNarrowedViewKeepsTheSharedClassification() {
         Entity entity = new Entity("e", State.NEW);
         RejectedOutcomeAssert<Entity, State, Id> view =
-                OutcomeAssert.assertThat(rejected(entity, Optional.of(new GuardName("first")))).isRejected();
+                OutcomeAssert.assertThat(rejected(entity, Optional.of(FIRST_GUARD))).isRejected();
         assertSame(view, view.hasCode(OutcomeCode.GUARD_REJECTED).hasStatus(OutcomeStatus.REJECTED)
                 .hasExplanation("not ready"));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCode(OutcomeCode.NO_TRANSITION)),
@@ -352,7 +354,7 @@ class OutcomeAssertionsTest {
     void anOutcomeReadThroughAReactionKeepsItsPlaceInTheNewExpectations() {
         Entity entity = new Entity("e", State.NEW);
         Reaction done = new Reaction.Done(TestDomain.KEY, entity,
-                rejected(entity, Optional.of(new GuardName("first"))));
+                rejected(entity, Optional.of(FIRST_GUARD)));
         OutcomeAssert<Entity, State, Id> view = ReactionsAssert.assertThat(List.of(done))
                 .forEntity(TestDomain.KEY, entity).single().isDone().outcome();
         view.hasStatus(OutcomeStatus.REJECTED).hasCode(OutcomeCode.GUARD_REJECTED).hasExplanation("not ready");
@@ -488,7 +490,7 @@ class OutcomeAssertionsTest {
                 OutcomeAssert.assertThat(rejected(entity, Optional.empty())).isRejected();
         assertSame(view, view.hasNoTransition());
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> view.isRejectedByGuardNamed(new GuardName("first"))),
+                () -> view.isRejectedByGuardNamed(FIRST_GUARD)),
                 "rejected outcome", "kind", RejectionKind.GUARD, RejectionKind.NO_TRANSITION);
     }
 
@@ -496,11 +498,11 @@ class OutcomeAssertionsTest {
     void aGuardRejectionNamesTheGuardThatRejected() {
         Entity entity = new Entity("e", State.NEW);
         RejectedOutcomeAssert<Entity, State, Id> view =
-                OutcomeAssert.assertThat(rejected(entity, Optional.of(new GuardName("first")))).isRejected();
-        assertSame(view, view.isRejectedByGuardNamed(new GuardName("first")));
+                OutcomeAssert.assertThat(rejected(entity, Optional.of(FIRST_GUARD))).isRejected();
+        assertSame(view, view.isRejectedByGuardNamed(FIRST_GUARD));
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> view.isRejectedByGuardNamed(new GuardName("second"))),
-                "rejected outcome", "guard", Optional.of(new GuardName("second")), Optional.of(new GuardName("first")));
+                () -> view.isRejectedByGuardNamed(SECOND_GUARD)),
+                "rejected outcome", "guard", Optional.of(SECOND_GUARD), Optional.of(FIRST_GUARD));
         assertFailure(assertThrows(GraphAssertionError.class, view::hasNoTransition),
                 "rejected outcome", "kind", RejectionKind.NO_TRANSITION, RejectionKind.GUARD);
     }

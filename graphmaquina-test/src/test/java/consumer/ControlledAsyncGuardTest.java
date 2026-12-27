@@ -2,6 +2,7 @@ package consumer;
 
 import static consumer.BoundedWaits.awaitBlocked;
 import static consumer.BoundedWaits.awaitLatch;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.GATE_GUARD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -17,7 +18,6 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.dsl.StateGraph;
-import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.AsyncAssertions;
@@ -76,7 +76,7 @@ class ControlledAsyncGuardTest {
             assertEquals(Status.SENT, call.call().to());
             assertTrue(call.complete(GuardResult.reject("closed for the day")));
             AsyncAssertions.await(result, GENEROUS).isRejected()
-                    .isRejectedByGuardNamed(new GuardName("gate"))
+                    .isRejectedByGuardNamed(GATE_GUARD)
                     .hasReason("closed for the day")
                     .hasRecordedState(Status.NEW);
             assertEquals(List.of(), send.invocations());
@@ -379,7 +379,7 @@ class ControlledAsyncGuardTest {
                 .initial(Status.NEW).terminal(Status.SENT)
                 .statePolicy(Status.NEW, "only sending")
                 .transition(Move.SEND, Status.NEW, Status.SENT)
-                    .asyncAction("send", action).asyncGuard("gate", guard).endTransition()
+                    .asyncAction("send", action).asyncGuard(GATE_GUARD.value(), guard).endTransition()
                 .build();
         return MachineRegistry.builder()
                 .add(StateMachines.from(graph).state(Parcel::status, Parcel::setStatus)

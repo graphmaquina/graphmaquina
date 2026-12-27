@@ -1,6 +1,9 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FINISH_ACTION;
+import static io.github.graphmaquina.test.fixtures.TestDomain.FINISH_ONLY;
+import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -269,11 +272,11 @@ class AutomaticStepsAssertionsTest {
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(
                         StateGraph.define(TestDomain.KEY).initial(State.NEW).terminal(State.DONE)
                                 .terminal(State.FAILED)
-                                .statePolicy(State.NEW, "prepare first").statePolicy(State.READY, "finish only")
+                                .statePolicy(State.NEW, PREPARE_FIRST).statePolicy(State.READY, FINISH_ONLY)
                                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                                 .transition(Id.FINISH, State.READY, State.DONE).automatic()
-                                    .action("finish", (TransitionContext<Entity, State, Id> ctx) ->
+                                    .action(FINISH_ACTION.value(), (TransitionContext<Entity, State, Id> ctx) ->
                                             ActionOutcome.ok()).endTransition()
                                 .build())
                         .state(Entity::state, Entity::setState).identity(Entity::id)).build()) {

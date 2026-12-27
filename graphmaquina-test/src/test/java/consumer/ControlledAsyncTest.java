@@ -2,7 +2,10 @@ package consumer;
 
 import static consumer.BoundedWaits.awaitBlocked;
 import static consumer.BoundedWaits.awaitLatch;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
+import static io.github.graphmaquina.test.fixtures.TestDomain.FINISH_ONLY;
 import static io.github.graphmaquina.test.fixtures.TestDomain.KEY;
+import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -16,7 +19,6 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.AsyncAssertions;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -168,7 +170,7 @@ class ControlledAsyncTest {
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> call = action.awaitInvocation(GENEROUS);
             AsyncAssertions.awaitFailure(result, GENEROUS).isAbort()
                     .at(KEY, entity, State.NEW, Id.PREPARE, State.READY)
-                    .hasActionNamed(new ActionName("prepare"))
+                    .hasActionNamed(PREPARE_ACTION)
                     .hasCause(TimeoutException.class);
             assertFalse(call.isDone());
             assertTrue(call.complete(ActionOutcome.ok()));
@@ -291,8 +293,8 @@ class ControlledAsyncTest {
         action.close();
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "prepare first").statePolicy(State.READY, "finish only")
-                .transition(Id.PREPARE, State.NEW, State.READY).asyncAction("prepare", action)
+                .statePolicy(State.NEW, PREPARE_FIRST).statePolicy(State.READY, FINISH_ONLY)
+                .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(PREPARE_ACTION.value(), action)
                     .onFailure(Id.RECOVER).failsOn(IllegalStateException.class).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()

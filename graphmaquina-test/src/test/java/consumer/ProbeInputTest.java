@@ -1,6 +1,8 @@
 package consumer;
 
 import static io.github.graphmaquina.test.GraphAssertions.assertThat;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.GATE_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
 import static io.github.graphmaquina.test.fixtures.TestDomain.KEY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -12,6 +14,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.AsyncAssertions;
 import io.github.graphmaquina.test.fixtures.TestDomain;
@@ -39,15 +42,19 @@ import org.junit.jupiter.api.Test;
  */
 class ProbeInputTest {
 
+    private static final ActionName WORK_ACTION = new ActionName("work");
+    private static final ActionName RECOVER_ACTION = new ActionName("recover");
+
     private static final Duration BUDGET = Duration.ofSeconds(5);
 
     @Test
     void syncHistoryAndTraceRetainEachInputAfterTheRegistryCloses() {
         CallTrace trace = CallTrace.create();
         GuardProbe<Entity, State, Id> guard =
-                GuardProbe.<Entity, State, Id>create("gate", trace).otherwiseReturn(GuardResult.pass());
+                GuardProbe.<Entity, State, Id>create(GATE_GUARD.value(), trace).otherwiseReturn(GuardResult.pass());
         ActionProbe<Entity, State, Id> action =
-                ActionProbe.<Entity, State, Id>create("prepare", trace).otherwiseReturn(ActionOutcome.ok());
+                ActionProbe.<Entity, State, Id>create(PREPARE_ACTION.value(), trace)
+                        .otherwiseReturn(ActionOutcome.ok());
         Object first = new Object();
         Object second = new Object();
         try (MachineRegistry registry = TestDomain.registry(graph(guard, action))) {
@@ -76,8 +83,8 @@ class ProbeInputTest {
         Entity child = new Entity("child", State.NEW);
         Object input = new Object();
         GuardProbe<Entity, State, Id> guard =
-                GuardProbe.<Entity, State, Id>create("gate", trace).otherwiseReturn(GuardResult.pass());
-        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create("prepare", trace)
+                GuardProbe.<Entity, State, Id>create(GATE_GUARD.value(), trace).otherwiseReturn(GuardResult.pass());
+        ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION.value(), trace)
                 .otherwiseReturn(ActionOutcome.ok())
                 .onCall(ctx -> {
                     if (ctx.entity() == root) {
@@ -99,20 +106,20 @@ class ProbeInputTest {
     void failureActionKeepsInputForFailedResultsAndConfiguredExceptions() {
         for (boolean throwing : new boolean[] {false, true}) {
             CallTrace trace = CallTrace.create();
-            ActionProbe<Entity, State, Id> work = ActionProbe.create("work", trace);
+            ActionProbe<Entity, State, Id> work = ActionProbe.create(WORK_ACTION.value(), trace);
             if (throwing) {
                 work.thenThrow(new IllegalStateException("unavailable"));
             } else {
                 work.thenReturn(ActionOutcome.failed("unavailable"));
             }
             ActionProbe<Entity, State, Id> recovery =
-                    ActionProbe.<Entity, State, Id>create("recover", trace).thenReturn(ActionOutcome.ok());
+                    ActionProbe.<Entity, State, Id>create(RECOVER_ACTION.value(), trace).thenReturn(ActionOutcome.ok());
             GraphDefinition<Entity, State, Id> definition = StateGraph.define(KEY).initial(State.NEW)
                     .terminal(State.DONE).terminal(State.FAILED)
                     .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
-                    .transition(Id.PREPARE, State.NEW, State.READY).action("work", work)
+                    .transition(Id.PREPARE, State.NEW, State.READY).action(WORK_ACTION.value(), work)
                         .onFailure(Id.RECOVER).failsOn(IllegalStateException.class).endTransition()
-                    .transition(Id.RECOVER, State.NEW, State.FAILED).action("recover", recovery)
+                    .transition(Id.RECOVER, State.NEW, State.FAILED).action(RECOVER_ACTION.value(), recovery)
                         .endTransition()
                     .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                     .build();
@@ -137,7 +144,7 @@ class ProbeInputTest {
                 .terminal(State.DONE).terminal(State.FAILED)
                 .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
                 .transition(Id.PREPARE, State.NEW, State.READY)
-                    .asyncAction("prepare", action).asyncGuard("gate", guard).timeout(BUDGET)
+                    .asyncAction(PREPARE_ACTION.value(), action).asyncGuard(GATE_GUARD.value(), guard).timeout(BUDGET)
                     .endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
@@ -223,7 +230,7 @@ class ProbeInputTest {
                 .terminal(State.DONE).terminal(State.FAILED)
                 .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
                 .transition(Id.PREPARE, State.NEW, State.READY)
-                    .action("prepare", action).guard("gate", guard).endTransition()
+                    .action(PREPARE_ACTION.value(), action).guard(GATE_GUARD.value(), guard).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                 .build();

@@ -1,6 +1,7 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -22,7 +23,7 @@ import io.github.graphmaquina.error.CascadeStep;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.WatchChainExceededException;
 import io.github.graphmaquina.name.ActionName;
-import io.github.graphmaquina.name.HookName;
+import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.AbortAssert;
@@ -51,6 +52,9 @@ import org.junit.jupiter.api.Test;
  * that fails without a route. A mismatch is read off the fields of the {@link GraphAssertionError}.
  */
 class EngineFailureAssertionsTest {
+
+    private static final ActionName SEND_ACTION = new ActionName("Send");
+    private static final ConditionName ALWAYS = new ConditionName("always");
 
     // --- the abort ---------------------------------------------------------------------------------
 
@@ -213,7 +217,7 @@ class EngineFailureAssertionsTest {
             view.error(0).atUnresolved(LABELS, first, LabelStatus.VOID, Printing.PRINT).hasNoAction()
                     .hasCascadePathExactly(List.of(new CascadeStep(PARCELS, Optional.of("p1"))));
             view.error(1).atUnresolved(LABELS, second, LabelStatus.VOID, Printing.PRINT).hasNoAction();
-            view.journal().hasActionsExactly(new ActionName("Send")).hasStatusesExactly(ActionStatus.THREW);
+            view.journal().hasActionsExactly(SEND_ACTION).hasStatusesExactly(ActionStatus.THREW);
             TransitionFailureAssert.assertThat(failure).isAbort()
                     .at(PARCELS, parcel, ParcelStatus.HELD, Delivery.SEND, ParcelStatus.SENT).hasNoAction();
             assertEquals(ParcelStatus.HELD, parcel.status());
@@ -238,7 +242,7 @@ class EngineFailureAssertionsTest {
                     () -> registry.of(PARCELS).execute(parcel, Delivery.SEND));
             TransitionFailureAssert.assertThat(failure).isAfterCommit()
                     .at(PARCELS, parcel, ParcelStatus.HELD, Delivery.SEND, ParcelStatus.SENT)
-                    .hasHookNamed(new HookName("audit")).hasCauseSameAs(boom);
+                    .hasHookNamed(AUDIT_HOOK).hasCauseSameAs(boom);
             assertEquals(ParcelStatus.SENT, parcel.status());
             assertThrows(GraphAssertionError.class,
                     () -> TransitionFailureAssert.assertThat(failure).isAbort());
@@ -256,9 +260,9 @@ class EngineFailureAssertionsTest {
                     () -> registry.of(PARCELS).execute(parcel, Delivery.SEND));
             TransitionFailureAssert.assertThat(failure).isAbort()
                     .at(PARCELS, parcel, ParcelStatus.HELD, Delivery.SEND, ParcelStatus.SENT)
-                    .hasActionNamed(new ActionName("Send"))
+                    .hasActionNamed(SEND_ACTION)
                     .hasCascadePathExactly(List.of(new CascadeStep(PARCELS, Optional.of("p1"))))
-                    .journal().hasActionsExactly(new ActionName("Send")).hasStatusesExactly(ActionStatus.FAILED);
+                    .journal().hasActionsExactly(SEND_ACTION).hasStatusesExactly(ActionStatus.FAILED);
             assertEquals(ParcelStatus.HELD, parcel.status());
         }
     }
@@ -326,8 +330,9 @@ class EngineFailureAssertionsTest {
                 .initial(ParcelStatus.HELD).terminal(ParcelStatus.SENT).terminal(ParcelStatus.LOST)
                 .statePolicy(ParcelStatus.HELD, "a held parcel is either sent or lost")
                 .transition(Delivery.SEND, ParcelStatus.HELD, ParcelStatus.SENT)
-                    .action("Send", (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) -> send.process(ctx))
-                    .afterCommit("audit", (Parcel parcel) -> audit.accept(parcel))
+                    .action(SEND_ACTION.value(),
+                            (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) -> send.process(ctx))
+                    .afterCommit(AUDIT_HOOK.value(), (Parcel parcel) -> audit.accept(parcel))
                     .endTransition()
                 .transition(Delivery.LOSE, ParcelStatus.HELD, ParcelStatus.LOST).endTransition()
                 .build();
@@ -378,11 +383,13 @@ class EngineFailureAssertionsTest {
                 .transition(Step.PUBLISH, Phase.REVIEW, Phase.PUBLISHED).endTransition()
                 .transition(Step.ARCHIVE, Phase.PUBLISHED, Phase.ARCHIVED).endTransition()
                 .watch(Phase.DRAFT, DOCS, (Doc doc) -> List.of(doc), (Doc doc) -> Optional.of(doc))
-                    .when("always", (Doc doc, Collection<? extends Doc> peers, PeerView<Doc, Phase, Step> view) -> true)
+                    .when(ALWAYS.value(),
+                            (Doc doc, Collection<? extends Doc> peers, PeerView<Doc, Phase, Step> view) -> true)
                         .execute(Step.SUBMIT)
                     .endWatch()
                 .watch(Phase.REVIEW, DOCS, (Doc doc) -> List.of(doc), (Doc doc) -> Optional.of(doc))
-                    .when("always", (Doc doc, Collection<? extends Doc> peers, PeerView<Doc, Phase, Step> view) -> true)
+                    .when(ALWAYS.value(),
+                            (Doc doc, Collection<? extends Doc> peers, PeerView<Doc, Phase, Step> view) -> true)
                         .execute(Step.SEND_BACK)
                     .endWatch()
                 .build();

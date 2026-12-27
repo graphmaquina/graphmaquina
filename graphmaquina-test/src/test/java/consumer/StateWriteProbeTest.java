@@ -1,6 +1,7 @@
 package consumer;
 
 import static io.github.graphmaquina.test.TransitionFailureAssert.captureFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -376,7 +377,7 @@ class StateWriteProbeTest {
         return StateGraph.define(ORDER).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
                 .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
-                .transition(Id.PREPARE, State.NEW, State.READY).action("prepare", prepare).endTransition()
+                .transition(Id.PREPARE, State.NEW, State.READY).action(PREPARE_ACTION.value(), prepare).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                 .build();

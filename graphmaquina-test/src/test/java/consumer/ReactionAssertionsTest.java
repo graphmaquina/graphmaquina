@@ -2,6 +2,7 @@ package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
 import static io.github.graphmaquina.api.WatchCondition.allIn;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -27,7 +28,6 @@ import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UninitializedStateException;
 import io.github.graphmaquina.name.ActionName;
-import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.AbortedReactionAssert;
@@ -61,6 +61,8 @@ import org.junit.jupiter.api.Test;
  * own null-subject case.
  */
 class ReactionAssertionsTest {
+
+    private static final ActionName SEND_SHIPMENT = new ActionName("SendShipment");
 
     // --- the premise of this task: the direct and the recursive check have different scopes ---------
 
@@ -415,7 +417,7 @@ class ReactionAssertionsTest {
         AfterCommitException cause = new AfterCommitException(
                 new MachineCall(TestDomain.KEY, entity, CallRequest.EXECUTE, Optional.of(Id.PREPARE),
                         CallOrigin.APPLICATION), List.of(), List.of(hop), hop,
-                new HookName("audit"), new IllegalStateException("the hook threw"));
+                AUDIT_HOOK, new IllegalStateException("the hook threw"));
         AbortedReactionAssert<Entity, State, Id> view =
                 single(new Reaction.Aborted(TestDomain.KEY, entity, cause), entity).isAborted();
         view.hasCause(AfterCommitException.class).hasCauseSameAs(cause);
@@ -769,7 +771,7 @@ class ReactionAssertionsTest {
             reactions.forEntity(SHIPMENTS, shipment).single().isDone().outcome()
                     .isApplied().movedTo(ShipmentStatus.SENT)
                     .records().forEntity(SHIPMENTS, shipment).single()
-                    .from(ShipmentStatus.OPEN).to(ShipmentStatus.SENT).hasActionNamed(new ActionName("SendShipment"));
+                    .from(ShipmentStatus.OPEN).to(ShipmentStatus.SENT).hasActionNamed(SEND_SHIPMENT);
             assertEquals(ShipmentStatus.SENT, shipment.status());
         }
     }
@@ -856,7 +858,7 @@ class ReactionAssertionsTest {
                 .initial(ShipmentStatus.OPEN).terminal(ShipmentStatus.SENT)
                 .statePolicy(ShipmentStatus.OPEN, "an open shipment only sends")
                 .transition(Sending.SEND, ShipmentStatus.OPEN, ShipmentStatus.SENT)
-                    .action("SendShipment",
+                    .action(SEND_SHIPMENT.value(),
                             (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> sendShipment.process(ctx))
                     .endTransition()
                 .watch(ShipmentStatus.OPEN, PARCELS, Shipment::parcels, Parcel::shipment)

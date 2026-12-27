@@ -1,5 +1,9 @@
 package consumer;
 
+import static consumer.SnapshotChanges.HEADER;
+import static consumer.SnapshotChanges.TRUE;
+import static io.github.graphmaquina.test.fixtures.TestDomain.FINISH_ONLY;
+import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -45,15 +49,15 @@ class AutomaticSnapshotTest {
     @Test
     void theMarksAndTheOrderAreRecordedWhereTheGraphDeclaresThem() {
         Map<SnapshotPath, String> fields = GraphSnapshot.capture(AutomaticDomain.graph()).fieldTexts();
-        assertEquals("true", fields.get(new SnapshotPath("/transitions/NEW/PREPARE/automatic")));
-        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/FINISH/automatic")));
-        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/ABANDON/automatic")));
-        assertEquals("true", fields.get(new SnapshotPath("/transitions/FAILED/FINISH/automatic")));
-        assertEquals("true", fields.get(new SnapshotPath("/transitions/NEW/PREPARE/recoveries/0/continues")));
-        assertEquals("true", fields.get(new SnapshotPath("/transitions/READY/FINISH/onFailureContinues")));
+        assertEquals(TRUE, fields.get(new SnapshotPath("/transitions/NEW/PREPARE/automatic")));
+        assertEquals(TRUE, fields.get(new SnapshotPath("/transitions/READY/FINISH/automatic")));
+        assertEquals(TRUE, fields.get(new SnapshotPath("/transitions/READY/ABANDON/automatic")));
+        assertEquals(TRUE, fields.get(new SnapshotPath("/transitions/FAILED/FINISH/automatic")));
+        assertEquals(TRUE, fields.get(new SnapshotPath("/transitions/NEW/PREPARE/recoveries/0/continues")));
+        assertEquals(TRUE, fields.get(new SnapshotPath("/transitions/READY/FINISH/onFailureContinues")));
         assertEquals("2", fields.get(new SnapshotPath("/automaticOrder/READY/count")));
-        assertEquals("FINISH", fields.get(new SnapshotPath("/automaticOrder/READY/0")));
-        assertEquals("ABANDON", fields.get(new SnapshotPath("/automaticOrder/READY/1")));
+        assertEquals(Id.FINISH.name(), fields.get(new SnapshotPath("/automaticOrder/READY/0")));
+        assertEquals(Id.ABANDON.name(), fields.get(new SnapshotPath("/automaticOrder/READY/1")));
     }
 
     @Test
@@ -83,7 +87,7 @@ class AutomaticSnapshotTest {
                         || path.value().endsWith("continues") || path.value().endsWith("Continues")),
                 fields.keySet().toString());
         assertTrue(GraphSnapshot.capture(TestDomain.graph(Duration.ofSeconds(1))).serialize()
-                .startsWith("graphmaquina-snapshot-v1\n"));
+                .startsWith(HEADER));
     }
 
     @Test
@@ -114,13 +118,13 @@ class AutomaticSnapshotTest {
                 GraphSnapshot.capture(refusingAutomaticFrom(none)).serialize());
         GraphDefinition<Entity, State, Id> single = StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "prepare first").statePolicy(State.READY, "finish only")
+                .statePolicy(State.NEW, PREPARE_FIRST).statePolicy(State.READY, FINISH_ONLY)
                 .transition(Id.PREPARE, State.NEW, State.READY).automatic().endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).automatic().endTransition()
                 .build();
         GraphSnapshot snapshot = GraphSnapshot.capture(refusingAutomaticFrom(single));
-        assertEquals("true", snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/PREPARE/automatic")));
+        assertEquals(TRUE, snapshot.fieldTexts().get(new SnapshotPath("/transitions/NEW/PREPARE/automatic")));
         assertTrue(snapshot.fieldTexts().keySet().stream()
                 .noneMatch((SnapshotPath path) -> path.value().startsWith("/automaticOrder")));
     }

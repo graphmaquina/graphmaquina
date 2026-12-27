@@ -1,6 +1,11 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PAID_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
+import static io.github.graphmaquina.test.fixtures.TestDomain.FINISH_ONLY;
+import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -56,7 +61,7 @@ class EligibilityAssertionsTest {
 
     @Test
     void anIneligibleAnswerIsIneligible() {
-        EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(guardRejected("first"));
+        EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(guardRejected(FIRST_GUARD));
         assertSame(view, view.isIneligible());
     }
 
@@ -78,30 +83,30 @@ class EligibilityAssertionsTest {
     @Test
     void aGuardRefusalIsNotTheAbsenceOfAnEdge() {
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> EligibilityAssert.assertThat(guardRejected("first")).hasNoTransition()),
+                () -> EligibilityAssert.assertThat(guardRejected(FIRST_GUARD)).hasNoTransition()),
                 "eligibility", "kind", RejectionKind.NO_TRANSITION, RejectionKind.GUARD,
                 "eligibility: kind expected <NO_TRANSITION> but was <GUARD>");
     }
 
     @Test
     void aGuardRefusalNamesTheGuardThatRefused() {
-        EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(guardRejected("first"));
-        assertSame(view, view.isRejectedByGuardNamed(new GuardName("first")));
+        EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(guardRejected(FIRST_GUARD));
+        assertSame(view, view.isRejectedByGuardNamed(FIRST_GUARD));
     }
 
     @Test
     void anotherGuardNameIsNotTheGuardThatRefused() {
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> EligibilityAssert.assertThat(guardRejected("first"))
-                        .isRejectedByGuardNamed(new GuardName("second"))),
-                "eligibility", "guard", Optional.of(new GuardName("second")), Optional.of(new GuardName("first")),
+                () -> EligibilityAssert.assertThat(guardRejected(FIRST_GUARD))
+                        .isRejectedByGuardNamed(SECOND_GUARD)),
+                "eligibility", "guard", Optional.of(SECOND_GUARD), Optional.of(FIRST_GUARD),
                 "eligibility: guard expected <Optional[second]> but was <Optional[first]>");
     }
 
     @Test
     void theAbsenceOfAnEdgeIsNotAGuardRefusal() {
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> EligibilityAssert.assertThat(noEdge()).isRejectedByGuardNamed(new GuardName("first"))),
+                () -> EligibilityAssert.assertThat(noEdge()).isRejectedByGuardNamed(FIRST_GUARD)),
                 "eligibility", "kind", RejectionKind.GUARD, RejectionKind.NO_TRANSITION,
                 "eligibility: kind expected <GUARD> but was <NO_TRANSITION>");
     }
@@ -166,7 +171,7 @@ class EligibilityAssertionsTest {
         return Stream.of(
                 named("hasNoTransition", EligibilityAssert::hasNoTransition),
                 named("isRejectedByGuardNamed", (EligibilityAssert<Entity, State, Id> view) ->
-                        view.isRejectedByGuardNamed(new GuardName("first"))),
+                        view.isRejectedByGuardNamed(FIRST_GUARD)),
                 named("isDetached", EligibilityAssert::isDetached),
                 named("isReservedExit", EligibilityAssert::isReservedExit),
                 named("hasReason", (EligibilityAssert<Entity, State, Id> view) -> view.hasReason("not ready")));
@@ -214,8 +219,8 @@ class EligibilityAssertionsTest {
 
     @Test
     void everyExpectationReturnsTheViewSoThatAChainKeepsItsTypes() {
-        EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(guardRejected("first"));
-        assertSame(view, view.isIneligible().isRejectedByGuardNamed(new GuardName("first")).hasReason("not ready")
+        EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(guardRejected(FIRST_GUARD));
+        assertSame(view, view.isIneligible().isRejectedByGuardNamed(FIRST_GUARD).hasReason("not ready")
                 .from(State.NEW).transition(Id.PREPARE));
     }
 
@@ -223,9 +228,9 @@ class EligibilityAssertionsTest {
 
     @Test
     void theFacadeHandsAnEligibilityToItsOwnView() {
-        Eligibility<Entity, State, Id> answer = guardRejected("first");
+        Eligibility<Entity, State, Id> answer = guardRejected(FIRST_GUARD);
         EligibilityAssert<Entity, State, Id> view = GraphAssertions.assertThat(answer);
-        view.isIneligible().isRejectedByGuardNamed(new GuardName("first"));
+        view.isIneligible().isRejectedByGuardNamed(FIRST_GUARD);
         assertFailure(assertThrows(GraphAssertionError.class, () -> GraphAssertions.assertThat(answer).isEligible()),
                 "eligibility", "variant", "Eligible", "Ineligible");
     }
@@ -248,7 +253,7 @@ class EligibilityAssertionsTest {
                 Arguments.of(named("isIneligible", EligibilityAssert::isIneligible), "variant", "Ineligible"),
                 Arguments.of(named("hasNoTransition", EligibilityAssert::hasNoTransition), "variant", "Ineligible"),
                 Arguments.of(named("isRejectedByGuardNamed", (EligibilityAssert<Entity, State, Id> view) ->
-                        view.isRejectedByGuardNamed(new GuardName("first"))), "variant", "Ineligible"),
+                        view.isRejectedByGuardNamed(FIRST_GUARD)), "variant", "Ineligible"),
                 Arguments.of(named("isDetached", EligibilityAssert::isDetached), "variant", "Ineligible"),
                 Arguments.of(named("isReservedExit", EligibilityAssert::isReservedExit), "variant", "Ineligible"),
                 Arguments.of(named("hasReason", (EligibilityAssert<Entity, State, Id> view) ->
@@ -282,7 +287,7 @@ class EligibilityAssertionsTest {
     void anAnswerOfTheEngineNamesTheGuardThatRefuses() {
         Entity entity = new Entity("e", State.READY);
         GraphAssertions.assertThat(engine().eligibility(entity, Id.FINISH))
-                .isIneligible().isRejectedByGuardNamed(new GuardName("paid")).hasReason("not paid")
+                .isIneligible().isRejectedByGuardNamed(PAID_GUARD).hasReason("not paid")
                 .from(State.READY).transition(Id.FINISH);
     }
 
@@ -290,7 +295,7 @@ class EligibilityAssertionsTest {
     void anAnswerOfTheEngineSaysThatNoEdgeLeavesTheState() {
         Entity entity = new Entity("e", State.NEW);
         GraphAssertions.assertThat(engine().eligibility(entity, Id.FINISH))
-                .hasNoTransition().hasReason("prepare first").from(State.NEW).transition(Id.FINISH);
+                .hasNoTransition().hasReason(PREPARE_FIRST).from(State.NEW).transition(Id.FINISH);
     }
 
     // --- fixtures ----------------------------------------------------------------------------------
@@ -298,12 +303,12 @@ class EligibilityAssertionsTest {
     private static StateMachine<Entity, State, Id> engine() {
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(TestDomain.KEY)
                 .initial(State.NEW).terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "prepare first")
-                .statePolicy(State.READY, "finish only")
+                .statePolicy(State.NEW, PREPARE_FIRST)
+                .statePolicy(State.READY, FINISH_ONLY)
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE)
-                    .guard("paid", (GuardContext<Entity, State, Id> context) ->
+                    .guard(PAID_GUARD.value(), (GuardContext<Entity, State, Id> context) ->
                             GuardResult.reject("not paid"))
                     .endTransition()
                 .build();
@@ -323,9 +328,9 @@ class EligibilityAssertionsTest {
         return ineligible("not ready", RejectionKind.NO_TRANSITION);
     }
 
-    private static Eligibility<Entity, State, Id> guardRejected(String guard) {
+    private static Eligibility<Entity, State, Id> guardRejected(GuardName guard) {
         return new Eligibility.Ineligible<>(new Entity("e", State.NEW), State.NEW, Id.PREPARE, "not ready",
-                RejectionKind.GUARD, Optional.of(new GuardName(guard)));
+                RejectionKind.GUARD, Optional.of(guard));
     }
 
     private static Eligibility<Entity, State, Id> ineligible(String reason, RejectionKind kind) {

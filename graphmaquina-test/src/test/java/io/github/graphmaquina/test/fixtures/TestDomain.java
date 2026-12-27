@@ -1,5 +1,10 @@
 package io.github.graphmaquina.test.fixtures;
 
+import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
+import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
+
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.GraphDefinition;
@@ -43,6 +48,18 @@ public final class TestDomain {
     public static final MachineKey<Entity, State, Id> KEY =
             MachineKey.of(Entity.class, State.class, Id.class);
 
+    /** The reason the NEW of a machine over {@link Id} gives an identifier it has no edge for. */
+    public static final String PREPARE_FIRST = "prepare first";
+
+    /** The reason the READY of a machine over {@link Id} gives an identifier it has no edge for. */
+    public static final String FINISH_ONLY = "finish only";
+
+    /** The reason the library writes for DONE when it is terminal. */
+    public static final String DONE_IS_TERMINAL = "terminal state DONE accepts no transitions";
+
+    /** The reason the library writes for FAILED when it is terminal. */
+    public static final String FAILED_IS_TERMINAL = "terminal state FAILED accepts no transitions";
+
     private TestDomain() { }
 
     public static GraphDefinition<Entity, State, Id> graph(Duration timeout) {
@@ -53,15 +70,15 @@ public final class TestDomain {
             Duration timeout, AsyncTransitionAction<Entity, State, Id> action) {
         return StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "prepare first")
-                .statePolicy(State.READY, "finish only")
+                .statePolicy(State.NEW, PREPARE_FIRST)
+                .statePolicy(State.READY, FINISH_ONLY)
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
-                .transition(Id.PREPARE, State.NEW, State.READY).asyncAction("prepare", action)
-                    .guard("first", ctx -> GuardResult.pass())
-                    .guard("second", ctx -> GuardResult.pass())
+                .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(PREPARE_ACTION.value(), action)
+                    .guard(FIRST_GUARD.value(), ctx -> GuardResult.pass())
+                    .guard(SECOND_GUARD.value(), ctx -> GuardResult.pass())
                     .timeout(timeout).onFailure(Id.RECOVER).failsOn(IOException.class)
-                    .afterCommit("audit", entity -> { })
+                    .afterCommit(AUDIT_HOOK.value(), entity -> { })
                     .endTransition()
                 .build();
     }
