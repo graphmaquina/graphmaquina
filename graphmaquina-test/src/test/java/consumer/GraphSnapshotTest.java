@@ -70,8 +70,6 @@ import org.junit.jupiter.api.Test;
  */
 class GraphSnapshotTest {
 
-    private static final String UNSUPPORTED_VERSION = "unsupported snapshot version";
-
     private static final String MINIMAL = """
             graphmaquina-snapshot-v1
             /catalog/0\tCLOSE
@@ -557,15 +555,15 @@ class GraphSnapshotTest {
 
     @Test
     void anUnknownVersionIsRejected() {
-        assertMessage("graphmaquina-snapshot-v2\n/initial\tOPEN\n", UNSUPPORTED_VERSION);
-        assertMessage("graphmaquina-snapshot-v3\n/initial\tOPEN\n", UNSUPPORTED_VERSION);
-        assertMessage("", UNSUPPORTED_VERSION);
+        assertMessage("graphmaquina-snapshot-v2\n/initial\tOPEN\n", Reported.UNSUPPORTED_VERSION);
+        assertMessage("graphmaquina-snapshot-v3\n/initial\tOPEN\n", Reported.UNSUPPORTED_VERSION);
+        assertMessage("", Reported.UNSUPPORTED_VERSION);
     }
 
     @Test
     void aVersionLineWithAStrayCarriageReturnNamesTheCarriageReturn() {
         assertMessage("graphmaquina-snapshot-v1\r\n/initial\tOPEN\r\n",
-                "unsupported snapshot version \"graphmaquina-snapshot-v1\\r\", "
+                Reported.UNSUPPORTED_VERSION + " \"graphmaquina-snapshot-v1\\r\", "
                         + "expected \"graphmaquina-snapshot-v1\"");
     }
 

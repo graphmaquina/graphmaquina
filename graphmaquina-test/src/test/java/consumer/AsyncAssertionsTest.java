@@ -337,7 +337,7 @@ class AsyncAssertionsTest {
     @Test
     void aBudgetThatIsNotPositiveIsRejected() {
         CompletableFuture<Outcome<Entity, State, Id>> stage = new CompletableFuture<>();
-        assertEquals("the budget must be positive, not PT0S",
+        assertEquals(Reported.BUDGET_NOT_POSITIVE,
                 assertThrows(IllegalArgumentException.class,
                         () -> AsyncAssertions.await(stage, Duration.ZERO)).getMessage());
         assertThrows(IllegalArgumentException.class,

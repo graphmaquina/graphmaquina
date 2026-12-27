@@ -185,7 +185,7 @@ class GraphGoldensTest {
                  }
                 """;
         assertEquals(difference, error.actual());
-        assertEquals(RESOURCE + ": content expected <matching golden> but was <" + difference + ">"
+        assertEquals(RESOURCE + Reported.CONTENT_DIFFERS + difference + ">"
                 + Reported.REGENERATE, error.getMessage());
     }
 

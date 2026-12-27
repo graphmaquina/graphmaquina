@@ -20,6 +20,15 @@ final class Reported {
     static final String MATCHING_GOLDEN = "matching golden";
     static final String EXISTING_GOLDEN = "an existing golden resource";
 
+    static final String BUDGET_NOT_POSITIVE = "the budget must be positive, not PT0S";
+    static final String UNSUPPORTED_VERSION = "unsupported snapshot version";
+
+    /** The class of the failure follows. */
+    static final String RECOVERY_CONTINUES_FOR = "recovery continues for ";
+
+    /** Follows the name of a golden; the difference and a {@code >} follow it. */
+    static final String CONTENT_DIFFERS = ": content expected <" + MATCHING_GOLDEN + "> but was <";
+
     /** The system properties of the goldens, by the names a user types. */
     static final String UPDATE_PROPERTY = "graphmaquina.goldens.update";
     static final String ROOT_PROPERTY = "graphmaquina.goldens.root";

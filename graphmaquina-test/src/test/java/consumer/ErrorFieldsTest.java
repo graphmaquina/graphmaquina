@@ -146,7 +146,7 @@ class ErrorFieldsTest {
         assertPrints("path[2]", new CheckedProperty.PathStep(2));
         assertPrints("value of " + key, new CheckedProperty.FlowValue(key));
         assertPrints("exit DONE", new CheckedProperty.Exit(State.DONE));
-        assertPrints("recovery continues for " + Declined.class.getName(),
+        assertPrints(Reported.RECOVERY_CONTINUES_FOR + Declined.class.getName(),
                 new CheckedProperty.RecoveryContinues(Declined.class));
         assertPrints("scripted response for call 4", new CheckedProperty.ScriptedResponse(4));
         assertNotEquals(new CheckedProperty.IndexPresent(1), new CheckedProperty.IndexPresent(2));

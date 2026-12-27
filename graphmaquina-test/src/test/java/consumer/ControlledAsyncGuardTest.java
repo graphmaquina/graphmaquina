@@ -366,7 +366,7 @@ class ControlledAsyncGuardTest {
         Duration tooLong = Duration.ofSeconds(Long.MAX_VALUE);
         assertThrows(NullPointerException.class, () -> action.awaitInvocation(null));
         assertThrows(NullPointerException.class, () -> gate.awaitInvocation(null));
-        assertEquals("the budget must be positive, not PT0S",
+        assertEquals(Reported.BUDGET_NOT_POSITIVE,
                 assertThrows(IllegalArgumentException.class,
                         () -> action.awaitInvocation(Duration.ZERO)).getMessage());
         assertThrows(IllegalArgumentException.class, () -> action.awaitInvocation(Duration.ofMillis(-1)));

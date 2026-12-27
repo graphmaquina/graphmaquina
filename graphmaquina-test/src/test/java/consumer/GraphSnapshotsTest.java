@@ -65,8 +65,8 @@ class GraphSnapshotsTest {
         assertEquals(Reported.MATCHING_GOLDEN, error.expected());
         assertEquals("/transitions/NEW/PREPARE/timeout: expected \"PT1S\" but was \"PT30S\"\n",
                 error.actual());
-        assertEquals(RESOURCE + ": content expected <matching golden> but was "
-                + "</transitions/NEW/PREPARE/timeout: expected \"PT1S\" but was \"PT30S\"\n>" + Reported.REGENERATE,
+        assertEquals(RESOURCE + Reported.CONTENT_DIFFERS
+                + "/transitions/NEW/PREPARE/timeout: expected \"PT1S\" but was \"PT30S\"\n>" + Reported.REGENERATE,
                 error.getMessage());
     }
 
@@ -101,7 +101,7 @@ class GraphSnapshotsTest {
                      /machine/transitions\tio.github.graphmaquina.test.fixtures.TestDomain$Id
                     """;
             assertEquals(difference, error.actual());
-            assertEquals(RESOURCE + ": content expected <matching golden> but was <" + difference + ">"
+            assertEquals(RESOURCE + Reported.CONTENT_DIFFERS + difference + ">"
                     + Reported.REGENERATE, error.getMessage());
         }
     }
@@ -183,7 +183,7 @@ class GraphSnapshotsTest {
                             GoldenOptions.readOnly(loader)));
             assertTrue(error.getMessage().contains("<" + RESOURCE + ">"), error.getMessage());
             assertTrue(error.getMessage().contains("is not a readable snapshot"), error.getMessage());
-            assertTrue(error.getMessage().contains("unsupported snapshot version"), error.getMessage());
+            assertTrue(error.getMessage().contains(Reported.UNSUPPORTED_VERSION), error.getMessage());
             assertInstanceOf(IllegalArgumentException.class, error.getCause());
         }
         assertEquals(stored, Files.readString(root.resolve(RESOURCE), StandardCharsets.UTF_8));

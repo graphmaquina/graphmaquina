@@ -556,7 +556,7 @@ class TransitionAssertionsTest {
                 GraphAssert.assertThat(AutomaticDomain.graph()).transition(State.NEW, Id.PREPARE);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> edge.recoveryContinues(AutomaticDomain.Refused.class)), PREPARE,
-                new Property("recovery continues for " + AutomaticDomain.Refused.class.getName()), Boolean.TRUE,
+                new Property(Reported.RECOVERY_CONTINUES_FOR + AutomaticDomain.Refused.class.getName()), Boolean.TRUE,
                 Boolean.FALSE);
         TransitionAssert<Entity, State, Id> other =
                 GraphAssert.assertThat(AutomaticDomain.graph()).transition(State.READY, Id.FINISH);
