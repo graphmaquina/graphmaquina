@@ -80,20 +80,21 @@ final class CodegenProcess {
             ExecOperations execOperations) {
         JavaInstallationMetadata metadata = launcher.getMetadata();
         int languageVersion = metadata.getLanguageVersion().asInt();
+        String minimum = MINIMUM_LANGUAGE_VERSION + " or later.";
         if (languageVersion < MINIMUM_LANGUAGE_VERSION) {
             throw new GradleException("the StateGraph generator needs a Java " + MINIMUM_LANGUAGE_VERSION
                 + " toolchain or later, but the one it runs under, the JDK javac compiles with unless the"
                 + " generation task's javaLauncher names another, is Java " + languageVersion
                 + " at " + metadata.getInstallationPath().getAsFile() + ". Raise java.toolchain.languageVersion,"
                 + " the toolchain of the compile task or that javaLauncher, whichever selects it, to "
-                + MINIMUM_LANGUAGE_VERSION + " or later.");
+                + minimum);
         }
         if (!compilerOf(metadata).isFile()) {
             throw new GradleException("the StateGraph generator needs the jdk.compiler module, but the"
                 + " installation it runs under, at " + metadata.getInstallationPath().getAsFile()
                 + ", carries no " + compilerOf(metadata).getName() + ", so it is a runtime, not a JDK."
                 + " Point the generation task's javaLauncher, or whatever selects that installation, at a full JDK "
-                + MINIMUM_LANGUAGE_VERSION + " or later.");
+                + minimum);
         }
         return new CodegenProcess(launcher.getExecutablePath().getAsFile(), generatorClasspath, execOperations);
     }
@@ -112,8 +113,7 @@ final class CodegenProcess {
             spec.setExecutable(executable);
             spec.getMainClass().set(MAIN_CLASS.toString());
             spec.classpath(generatorClasspath);
-            // The name of the option is a copy: CodegenMain, in graphmaquina-codegen, owns it.
-            spec.args(operation.toString(), "--request", requestFile.toString());
+            spec.args(operation.renderArguments(requestFile));
             spec.setErrorOutput(diagnostics);
             spec.setIgnoreExitValue(true);
         });
@@ -220,7 +220,7 @@ final class CodegenProcess {
     public static void writeListExports(@NonNull Path file, List<File> classpath) {
         StringBuilder json = new StringBuilder(256);
         json.append("{\n");
-        paths(json, RequestMember.CLASSPATH, List.copyOf(Objects.requireNonNull(classpath, "classpath")));
+        paths(json, RequestMember.CLASSPATH, List.copyOf(RequestMember.CLASSPATH.require(classpath)));
         json.append("\n}\n");
         try {
             Files.createDirectories(file.getParent());
@@ -304,7 +304,7 @@ final class CodegenProcess {
 
         /** Copies the classpath, so a request never reflects a later change of the collection it was built from. */
         public ExportRequest {
-            classpath = List.copyOf(Objects.requireNonNull(classpath, "classpath"));
+            classpath = List.copyOf(RequestMember.CLASSPATH.require(classpath));
         }
     }
 
@@ -334,13 +334,13 @@ final class CodegenProcess {
 
         /** Copies the two lists, so a request never reflects a later change of the collection it was built from. */
         public Request {
-            sources = List.copyOf(Objects.requireNonNull(sources, "sources"));
-            classpath = List.copyOf(Objects.requireNonNull(classpath, "classpath"));
-            Objects.requireNonNull(sourcesOutput, "sourcesOutput");
-            Objects.requireNonNull(processorSourcesOutput, "processorSourcesOutput");
-            Objects.requireNonNull(classesOutput, "classesOutput");
-            Objects.requireNonNull(workDirectory, "workDirectory");
-            Objects.requireNonNull(compilationId, "compilationId");
+            sources = List.copyOf(RequestMember.SOURCES.require(sources));
+            classpath = List.copyOf(RequestMember.CLASSPATH.require(classpath));
+            RequestMember.SOURCES_OUTPUT.require(sourcesOutput);
+            RequestMember.PROCESSOR_SOURCES_OUTPUT.require(processorSourcesOutput);
+            RequestMember.CLASSES_OUTPUT.require(classesOutput);
+            RequestMember.WORK_DIRECTORY.require(workDirectory);
+            RequestMember.COMPILATION_ID.require(compilationId);
         }
 
         /**
