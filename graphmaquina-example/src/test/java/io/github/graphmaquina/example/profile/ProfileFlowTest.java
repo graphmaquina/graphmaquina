@@ -1,5 +1,7 @@
 package io.github.graphmaquina.example.profile;
 
+import static io.github.graphmaquina.example.profile.ProfileData.ADA;
+import static io.github.graphmaquina.example.profile.ProfileData.MAIN_STREET;
 import static io.github.graphmaquina.example.profile.ProfileStatus.COMPLETE;
 import static io.github.graphmaquina.example.profile.ProfileStatus.DRAFT;
 import static io.github.graphmaquina.example.profile.ProfileStatus.NAMED;
@@ -41,8 +43,8 @@ class ProfileFlowTest {
     @Test
     void anEditCommitsWithoutChaining() {
         Profile profile = new Profile(new ProfileId("p1"));
-        profile.setName(new ProfileName("Ada"));
-        profile.setAddress(new PostalAddress("1 Main Street"));
+        profile.setName(ADA);
+        profile.setAddress(MAIN_STREET);
 
         Outcome<Profile, ProfileStatus, ProfileTransition> outcome = profiles.edit(profile);
 
@@ -54,8 +56,8 @@ class ProfileFlowTest {
     @Test
     void advanceCompletesTheProfileInOneCall() {
         Profile profile = new Profile(new ProfileId("p2"));
-        profile.setName(new ProfileName("Ada"));
-        profile.setAddress(new PostalAddress("1 Main Street"));
+        profile.setName(ADA);
+        profile.setAddress(MAIN_STREET);
         profiles.edit(profile);
 
         Outcome<Profile, ProfileStatus, ProfileTransition> outcome = profiles.advance(profile);
@@ -73,12 +75,12 @@ class ProfileFlowTest {
                 .rejections().single().transition(NAME).hasReason("the profile has no name");
         assertEquals(DRAFT, profile.status());
 
-        profile.setName(new ProfileName("Ada"));
+        profile.setName(ADA);
         assertThat(profiles.advance(profile)).isApplied().requestedTransition(NAME)
                 .hasEntityState(Profile::status, NAMED)
                 .automaticBlock().rejections().single().transition(ProfileTransition.COMPLETE)
                 .hasReason("the profile has no address");
-        assertEquals(Optional.of(new ProfileName("Ada")), profile.name());
+        assertEquals(Optional.of(ADA), profile.name());
         assertEquals(Optional.empty(), profile.address());
     }
 
@@ -90,8 +92,8 @@ class ProfileFlowTest {
             assertEquals("the address of a profile must not be blank",
                     assertThrows(IllegalArgumentException.class, () -> new PostalAddress(blank)).getMessage());
         }
-        assertEquals("Ada", new ProfileName("Ada").toString());
-        assertEquals("1 Main Street", new PostalAddress("1 Main Street").toString());
+        assertEquals("Ada", ADA.toString());
+        assertEquals("1 Main Street", MAIN_STREET.toString());
         assertThrows(NullPointerException.class, () -> new ProfileName(null));
         assertThrows(NullPointerException.class, () -> new PostalAddress(null));
     }
