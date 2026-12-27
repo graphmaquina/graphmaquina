@@ -47,7 +47,7 @@ class GuideCopiesTest {
 
         private final String property;
 
-        private String read(String relativePath) throws IOException {
+        private String read(Path relativePath) throws IOException {
             return Files.readString(Path.of(System.getProperty(property)).resolve(relativePath), UTF_8);
         }
     }
@@ -73,7 +73,7 @@ class GuideCopiesTest {
         private final String file;
 
         private String read() throws IOException {
-            return Folder.DOCS.read(file);
+            return Folder.DOCS.read(Path.of(file));
         }
 
         /** Where a block that starts at {@code line} is, as a failure of this test says it. */
@@ -86,27 +86,30 @@ class GuideCopiesTest {
     }
 
     /** A Java block of the guide's section on the call's flow: the shop's source it quotes, and its declaration. */
-    private record Quote(String source, String declaration) { }
+    private record Quote(Path source, String declaration) { }
 
     /**
-     * A Java block of a guide that a link introduces: what the link names, the line the block starts at, and its code.
+     * A Java block of a guide that a link introduces: what the link names, which is a file of the example or one of the
+     * shop's tests, the line the block starts at, and its code.
      */
-    private record TestQuote(String source, int start, String code) { }
+    private record TestQuote(Path source, int start, String code) { }
 
     private static final List<Page> TESTING_PAGES =
             List.of(Page.TESTING, Page.TESTING_SAMPLES, Page.TESTING_ADVANCED);
-    private static final List<String> SHOP_TESTS =
-            List.of("OrderFlowTest", "TestingApiTest", "DiagramsTest", "GraphContractsTest");
-    private static final Pattern LINK =
-            Pattern.compile("\\[(" + String.join("|", SHOP_TESTS) + ")\\]\\(");
-    private static final String EXAMPLE_PACKAGE = "/java/io/github/graphmaquina/example/";
+    private static final List<Class<?>> SHOP_TESTS =
+            List.of(OrderFlowTest.class, TestingApiTest.class, DiagramsTest.class, GraphContractsTest.class);
+    /** A link to one of the tests of the shop, which names the test and not its file. */
+    private static final Pattern LINK = Pattern.compile("\\[(" + SHOP_TESTS.stream().map(Class::getSimpleName)
+            .collect(Collectors.joining("|")) + ")\\]\\(");
+    private static final String EXAMPLE_PACKAGE = "java/io/github/graphmaquina/example/";
+    /** The example's sources and its tests, below the module's {@code src} directory. */
+    private static final Path MAIN = Path.of("main", EXAMPLE_PACKAGE);
+    private static final Path TEST = Path.of("test", EXAMPLE_PACKAGE);
     private static final Pattern EXAMPLE_LINK = linkTo("");
     /** The files the eligibility page quotes: the two facades that declare checks, and the two tests that ask them. */
-    private static final Set<String> ELIGIBILITY_SOURCES = Set.of(
-            "main/java/io/github/graphmaquina/example/order/Orders.java",
-            "main/java/io/github/graphmaquina/example/billing/Payments.java",
-            "test/java/io/github/graphmaquina/example/EligibilityTest.java",
-            "test/java/io/github/graphmaquina/example/billing/BookingFlowTest.java");
+    private static final Set<Path> ELIGIBILITY_SOURCES = Set.of(
+            MAIN.resolve("order/Orders.java"), MAIN.resolve("billing/Payments.java"),
+            TEST.resolve("EligibilityTest.java"), TEST.resolve("billing/BookingFlowTest.java"));
     /**
      * The Java blocks of the eligibility page that a link to a file of the example introduces: eight of its twelve, the
      * other four being those that GuideOutcomeFragmentsTest, in graphmaquina-test, compiles.
@@ -117,15 +120,15 @@ class GuideCopiesTest {
     /** A link to a source or a test of the shipment, which the choices page quotes. */
     private static final Pattern SHIPMENT_LINK = linkTo("shipment/");
     /** The shipment's facade, whose declaration of the choice the choices page quotes. */
-    private static final String SHIPMENTS = "main/java/io/github/graphmaquina/example/shipment/Shipments.java";
+    private static final Path SHIPMENTS = MAIN.resolve("shipment/Shipments.java");
     /** A link to a source or a test of the loan, which the pages on edge kinds and guard evidence quote. */
     private static final Pattern LOAN_LINK = linkTo("loan/");
     /** Each page that quotes the loan, with the file of the loan it is about. */
-    private static final Map<Page, String> LOAN_PAGES = Map.of(
-            Page.EDGE_KINDS, "main/java/io/github/graphmaquina/example/loan/Loans.java",
-            Page.GUARD_EVIDENCE, "main/java/io/github/graphmaquina/example/loan/LoanGuards.java",
-            Page.DEPENDENCY_INJECTION, "main/java/io/github/graphmaquina/example/loan/LoanWiring.java",
-            Page.COMMIT_AND_PERSISTENCE, "test/java/io/github/graphmaquina/example/loan/DerivedStateTest.java");
+    private static final Map<Page, Path> LOAN_PAGES = Map.of(
+            Page.EDGE_KINDS, MAIN.resolve("loan/Loans.java"),
+            Page.GUARD_EVIDENCE, MAIN.resolve("loan/LoanGuards.java"),
+            Page.DEPENDENCY_INJECTION, MAIN.resolve("loan/LoanWiring.java"),
+            Page.COMMIT_AND_PERSISTENCE, TEST.resolve("loan/DerivedStateTest.java"));
     /** The pages whose every Java block quotes the loan. */
     private static final Set<Page> LOAN_ONLY_PAGES = Set.of(Page.EDGE_KINDS, Page.GUARD_EVIDENCE);
     private static final Pattern JAVADOC = Pattern.compile("\n[ \t]*/\\*\\*.*?\\*/", Pattern.DOTALL);
@@ -139,15 +142,15 @@ class GuideCopiesTest {
      * example's package, that path starts with what {@code folderExpression} matches.
      */
     private static Pattern linkTo(String folderExpression) {
-        return Pattern.compile("\\]\\(\\.\\./graphmaquina-example/src/((?:main|test)" + EXAMPLE_PACKAGE
+        return Pattern.compile("\\]\\(\\.\\./graphmaquina-example/src/((?:main|test)/" + EXAMPLE_PACKAGE
                 + folderExpression + "[^)]+\\.java)\\)");
     }
 
     /** Reads the example's file that {@code quote} names: a source of {@code main}, or a test of {@code test}. */
     private static String readSource(TestQuote quote) throws IOException {
-        String link = quote.source();
-        Folder folder = link.startsWith("main/") ? Folder.SOURCES : Folder.TESTS;
-        return folder.read(link.substring(link.indexOf(EXAMPLE_PACKAGE) + EXAMPLE_PACKAGE.length()));
+        Path source = quote.source();
+        return source.startsWith(MAIN) ? Folder.SOURCES.read(MAIN.relativize(source))
+                : Folder.TESTS.read(TEST.relativize(source));
     }
 
     /** {@code block} with each of its lines that is not blank indented by {@code spaces} spaces. */
@@ -178,7 +181,7 @@ class GuideCopiesTest {
             List<TestQuote> quotes = new TestQuoteReader(LINK).read(page.read());
             quoted += quotes.size();
             for (TestQuote quote : quotes) {
-                String source = Folder.TESTS.read(quote.source() + ".java");
+                String source = Folder.TESTS.read(Path.of(quote.source() + ".java"));
                 if (quote.code().isBlank() || !holds(source, quote.code(), 0, 4, 8, 12)) {
                     missing.add(page.at(quote.start()) + " " + quote.source());
                 }
@@ -265,7 +268,7 @@ class GuideCopiesTest {
     @Test
     void thePagesOnTheLoanQuoteItVerbatim() throws IOException {
         List<String> missing = new ArrayList<>();
-        for (Map.Entry<Page, String> page : LOAN_PAGES.entrySet()) {
+        for (Map.Entry<Page, Path> page : LOAN_PAGES.entrySet()) {
             missing.addAll(loanQuoteProblems(page.getKey(), page.getValue()));
         }
         assertEquals(List.of(), missing);
@@ -276,7 +279,7 @@ class GuideCopiesTest {
      * that is not verbatim, no quote of {@code about}, and, on a page whose every Java block quotes the loan, a block
      * that follows no link to it.
      */
-    private static List<String> loanQuoteProblems(Page page, String about) throws IOException {
+    private static List<String> loanQuoteProblems(Page page, Path about) throws IOException {
         String text = page.read();
         List<TestQuote> quotes = new TestQuoteReader(LOAN_LINK).read(text);
         List<String> missing = new ArrayList<>(unquoted(page, quotes));
@@ -304,10 +307,11 @@ class GuideCopiesTest {
     @Test
     void theGuideQuotesTheShopsFlowCodeVerbatim() throws IOException {
         Matcher blocks = JAVA_BLOCK.matcher(Page.CALL_FLOW.read());
-        List<Quote> quotes = List.of(new Quote("ShopFlow.java", "public final class ShopFlow {"),
-                new Quote("order/OrderActions.java", "public ActionOutcome cancel("),
-                new Quote("item/ItemActions.java", "public ActionOutcome restock("),
-                new Quote("item/ItemActions.java", "public void applyRestock("));
+        Path itemActions = Path.of("item/ItemActions.java");
+        List<Quote> quotes = List.of(new Quote(Path.of("ShopFlow.java"), "public final class ShopFlow {"),
+                new Quote(Path.of("order/OrderActions.java"), "public ActionOutcome cancel("),
+                new Quote(itemActions, "public ActionOutcome restock("),
+                new Quote(itemActions, "public void applyRestock("));
         List<String> missing = new ArrayList<>();
         for (Quote quote : quotes) {
             assertTrue(blocks.find(), "the page holds fewer than four Java blocks");
@@ -336,7 +340,7 @@ class GuideCopiesTest {
         assertTrue(mention >= 0, "the composition page no longer names SameEntitySubmachineTest");
         int sectionEnd = guide.indexOf("\n## ", mention);
         Matcher blocks = JAVA_BLOCK.matcher(guide).region(mention, sectionEnd < 0 ? guide.length() : sectionEnd);
-        String source = Folder.TESTS.read("billing/SameEntitySubmachineTest.java");
+        String source = Folder.TESTS.read(Path.of("billing/SameEntitySubmachineTest.java"));
         List<String> quoted = new ArrayList<>();
         List<String> missing = new ArrayList<>();
         while (blocks.find()) {
@@ -360,7 +364,7 @@ class GuideCopiesTest {
         private final Pattern link;
         private final List<TestQuote> quotes = new ArrayList<>();
         private final List<String> block = new ArrayList<>();
-        private Optional<String> source = Optional.empty();
+        private Optional<Path> source = Optional.empty();
         private boolean inBlock;
         private boolean isJava;
         private int start;
@@ -393,7 +397,7 @@ class GuideCopiesTest {
         private void scanOutsideBlock(int index, String line) {
             Matcher found = link.matcher(line);
             if (found.find()) {
-                source = Optional.of(found.group(1));
+                source = Optional.of(Path.of(found.group(1)));
             }
             if (line.startsWith("```")) {
                 inBlock = true;
