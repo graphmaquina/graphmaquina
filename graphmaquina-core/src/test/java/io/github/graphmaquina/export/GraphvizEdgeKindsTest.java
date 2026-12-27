@@ -19,6 +19,7 @@ import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.fixtures.DotEdges;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -44,7 +45,7 @@ class GraphvizEdgeKindsTest {
     }
 
     private static String line(String dot, DocTransition identifier) {
-        return dot.lines().filter((String line) -> line.contains("<b>" + identifier.name() + "</b>")).findFirst()
+        return dot.lines().filter((String line) -> line.contains(DotEdges.bold(identifier.name()))).findFirst()
                 .orElseThrow(() -> new AssertionError("no edge " + identifier + " in\n" + dot));
     }
 

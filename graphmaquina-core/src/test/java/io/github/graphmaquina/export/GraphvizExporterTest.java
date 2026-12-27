@@ -919,7 +919,7 @@ class GraphvizExporterTest {
         return "digraph " + baseQuote(name) + " {\n"
                 + "    graph [rankdir=LR, bgcolor=\"#ffffff\", pad=\"0.3\", nodesep=\"0.45\", ranksep=\"0.7\", "
                 + "fontname=Helvetica, fontsize=12, fontcolor=\"#1b1f3a\", labelloc=t, "
-                + "labeljust=l, label=<" + (name.isEmpty() ? "" : bold(baseHtml(name))) + ">];\n"
+                + "labeljust=l, label=<" + (name.isEmpty() ? "" : DotEdges.bold(baseHtml(name))) + ">];\n"
                 + "    node [shape=box, style=\"rounded,filled\", color=\"#1b1f3a\", fillcolor=\"#ffffff\", "
                 + "fontcolor=\"#1b1f3a\", fontname=Helvetica, fontsize=12, penwidth=1.2, "
                 + "margin=\"0.18,0.06\"];\n"
@@ -932,7 +932,7 @@ class GraphvizExporterTest {
      * left-aligned line per part in the muted color.
      */
     static String html(String identifier, String... parts) {
-        String bold = identifier.isEmpty() ? "" : bold(identifier);
+        String bold = identifier.isEmpty() ? "" : DotEdges.bold(identifier);
         if (parts.length == 0) {
             return "<" + bold + ">";
         }
@@ -941,11 +941,6 @@ class GraphvizExporterTest {
             lines.append(part).append(BR);
         }
         return "<" + bold + BR + "<font color=\"#4f5677\">" + lines + "</font>>";
-    }
-
-    /** {@code inHtml}, a text already escaped, in bold. */
-    private static String bold(String inHtml) {
-        return "<b>" + inHtml + "</b>";
     }
 
     /** The attributes of an edge whose first one is its label: {@code label}, then any others. */

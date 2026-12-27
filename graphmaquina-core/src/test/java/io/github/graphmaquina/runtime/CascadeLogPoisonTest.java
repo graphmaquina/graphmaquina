@@ -86,7 +86,7 @@ class CascadeLogPoisonTest {
     private static final String STATE_A_POLICY = "GO leaves A";
 
     /** What a poison line writes before its error. */
-    private static final String POISON_ERROR = LogMark.POISON.text() + "error=";
+    private static final String POISON_ERROR = LogMark.POISON.text() + LogMark.ERROR.text();
 
     /** What the Error of the TRACE backend says. */
     private static final String BACKEND_BROKEN = "the TRACE backend failed";

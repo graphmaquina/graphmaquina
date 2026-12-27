@@ -100,7 +100,7 @@ class CollectRollbackFailureTest {
                     () -> registry.of(DOCS).execute(root, SUBMIT));
             List<String> lines = log.records().stream().map(LogRecord::getMessage).toList();
             assertTrue(lines.stream().noneMatch(LogMark.COLLECT_ROLLBACK::isIn), lines.toString());
-            assertTrue(lines.stream().anyMatch((String line) -> line.startsWith("call=")
+            assertTrue(lines.stream().anyMatch((String line) -> line.startsWith(LogMark.CALL.text())
                     && line.endsWith(" depth=0 poison error=" + thrown)), lines.toString());
             assertEquals(StatesWritten.NONE, thrown.statesWritten());
             assertEquals(1, caught.size());

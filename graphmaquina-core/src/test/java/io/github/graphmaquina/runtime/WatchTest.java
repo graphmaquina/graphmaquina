@@ -173,9 +173,9 @@ class WatchTest {
      * {@code caused by <simple name>} when that cause carries one.
      */
     private static String describe(Reaction reaction) {
-        return switch (reaction) {
-            case Reaction.Done done -> "Done " + done.outcome().status().name();
-            case Reaction.Aborted aborted -> "Aborted " + withCause(aborted.cause());
+        return reaction.getClass().getSimpleName() + " " + switch (reaction) {
+            case Reaction.Done done -> done.outcome().status().name();
+            case Reaction.Aborted aborted -> withCause(aborted.cause());
         };
     }
 

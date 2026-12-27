@@ -35,6 +35,7 @@ import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GatewayException;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.LogLines;
+import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -306,7 +307,8 @@ class RuntimeLogTraceNestedAbortTest {
             String message = error.getMessage();
             String said = message.substring(message.indexOf(": ") + 2, message.lastIndexOf(" [route"));
             return lines(log).stream().map((String line) -> line.replace("poison error=" + text,
-                    "poison error=<the abort: " + said + ">").replace("error=" + text, "error=<the abort>")).toList();
+                    "poison error=<the abort: " + said + ">")
+                    .replace(LogMark.ERROR.text() + text, "error=<the abort>")).toList();
         }
     }
 }

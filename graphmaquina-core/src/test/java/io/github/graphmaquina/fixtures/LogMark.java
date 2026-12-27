@@ -16,6 +16,8 @@ public enum LogMark {
     CALL("call="),
     /** Any line of an eligibility check; the check's id follows. */
     CHECK("check="),
+    /** What a call or a check failed with; it follows, in the lines of several kinds. */
+    ERROR("error="),
     START(" start "),
     GUARD(" guard "),
     /** The last line of a call that returns, or of a check that answers. */
