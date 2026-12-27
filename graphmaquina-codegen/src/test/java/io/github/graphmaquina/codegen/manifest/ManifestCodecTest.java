@@ -935,6 +935,9 @@ class ManifestCodecTest {
         return values;
     }
 
+    /** The key of the graphs themselves, and the coordinates of an origin. */
+    private static final Set<String> KEYS_LEFT_OUT = Set.of("graphs", "path", "line", "column");
+
     /**
      * The member names of the graph objects of a written index, from its {@code graphs} key to its {@code symbols}
      * key, in the order the document spells them and without the {@code path}, {@code line} and {@code column} of an
@@ -945,15 +948,10 @@ class ManifestCodecTest {
         Matcher matcher = Pattern.compile("\"([a-zA-Z]+)\":").matcher(
             json.substring(json.indexOf("\"graphs\""), json.indexOf("\"symbols\"")));
         while (matcher.find()) {
-            if (isMemberName(matcher.group(1))) {
+            if (!KEYS_LEFT_OUT.contains(matcher.group(1))) {
                 names.add(matcher.group(1));
             }
         }
         return names;
-    }
-
-    /** Whether {@code key} names a member, and is neither the {@code graphs} key nor a coordinate of an origin. */
-    private static boolean isMemberName(String key) {
-        return !"path".equals(key) && !"line".equals(key) && !"column".equals(key) && !"graphs".equals(key);
     }
 }

@@ -38,11 +38,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.ThrowingConsumer;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -87,11 +91,19 @@ class CompilationOutputsTest {
         }
     }
 
+    /** An inventory of the outputs: the one a finished cycle sealed, or the one an unfinished cycle left. */
+    @RequiredArgsConstructor
+    private enum Inventory {
+        SEALED(OutputFile.OWNED_OUTPUTS), PENDING(OutputFile.PENDING_OWNED_OUTPUTS);
+
+        private final OutputFile file;
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"owned-outputs.json", "owned-outputs.pending.json"})
-    void refusesInventoriesOfAnotherSchemaBeforeChangingAnyOutput(String inventoryName) throws IOException {
+    @EnumSource
+    void refusesInventoriesOfAnotherSchemaBeforeChangingAnyOutput(Inventory refused) throws IOException {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
-        Path inventory = workDirectory.resolve(inventoryName);
+        Path inventory = refused.file.in(workDirectory);
         ManifestCodec.writeOwned(inventory, new OwnedOutputs(99, List.of(new RelativePath("fx/Old.java")),
                 List.of(new RelativePath("fx/Old.class")), List.of(OutputFile.PUBLISHED_INDEX.path()), List.of()));
         Map<Path, byte[]> original = new LinkedHashMap<>();
@@ -271,10 +283,10 @@ class CompilationOutputsTest {
      * with {@code SG603} naming it, in the sealed and in the pending inventory, before any output is changed.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"owned-outputs.json", "owned-outputs.pending.json"})
-    void refusesAnInventoryPathThatNoPathCanSpell(String inventoryName) throws IOException {
+    @EnumSource
+    void refusesAnInventoryPathThatNoPathCanSpell(Inventory inventory) throws IOException {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
-        ManifestCodec.writeOwned(workDirectory.resolve(inventoryName),
+        ManifestCodec.writeOwned(inventory.file.in(workDirectory),
                 new OwnedOutputs(2, List.of(new RelativePath("fx/Old_\u0000.java")), List.of(), List.of(), List.of()));
         Path kept = write(OutputFile.PUBLISHED_INDEX.in(classesOutput), new byte[] {1});
 
@@ -286,6 +298,19 @@ class CompilationOutputsTest {
         assertTrue(Files.exists(kept));
     }
 
+    /** A list of paths, of an inventory or, the last one, of the manifest. */
+    private enum PathList { SOURCES, BINARIES, EXCLUDED_BINARIES, OWNED_SOURCES }
+
+    /** An entry in a list of a file that holds another kind of file, and what the refusal calls that kind. */
+    static Stream<Arguments> misplacedEntries() {
+        return Stream.of(
+                Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.BINARIES, "fx", "class file"),
+                Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.EXCLUDED_BINARIES, "a", "class file"),
+                Arguments.of(OutputFile.OWNED_OUTPUTS, PathList.SOURCES, "x", "source file"),
+                Arguments.of(OutputFile.PENDING_OWNED_OUTPUTS, PathList.BINARIES, "fx/.class", "class file"),
+                Arguments.of(OutputFile.ANNOTATION_MANIFEST, PathList.OWNED_SOURCES, "x", "Java source"));
+    }
+
     /**
      * After an interrupted cycle, an inventory entry that is not the kind of file its list holds, a binary or an
      * excluded binary that is no class file or a source that is no Java source, is refused with {@code SG603} naming
@@ -294,31 +319,27 @@ class CompilationOutputsTest {
      * {@code SG602} naming the manifest.
      */
     @ParameterizedTest
-    @CsvSource({
-        "owned-outputs.json, binaries, fx, class file",
-        "owned-outputs.json, excludedBinaries, a, class file",
-        "owned-outputs.json, sources, x, source file",
-        "owned-outputs.pending.json, binaries, fx/.class, class file",
-        "annotation-manifest.json, ownedSources, x, ''"})
-    void refusesAnEntryThatIsNotTheKindOfFileItsListHolds(String file, String list, String entry, String kind)
-            throws IOException {
+    @MethodSource("misplacedEntries")
+    void refusesAnEntryThatIsNotTheKindOfFileItsListHolds(OutputFile file, PathList list, String entry,
+                                                          String kindText) throws IOException {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         Path manifest = OutputFile.ANNOTATION_MANIFEST.in(workDirectory);
         Path pending = OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory);
-        writeTheInterruptedCycle(Path.of(file), inventory(list, new RelativePath(entry)), entry);
+        writeTheInterruptedCycle(file, inventory(list, new RelativePath(entry)), entry);
         byte[] interrupted = Files.readAllBytes(pending);
 
         Exception failure = assertThrows(Exception.class, () -> CompilationOutputs.prepare(request()));
 
         assertArrayEquals(interrupted, Files.readAllBytes(pending), failure.toString());
         CodegenException refusal = assertInstanceOf(CodegenException.class, failure);
-        if (file.equals(manifest.getFileName().toString())) {
+        if (file == OutputFile.ANNOTATION_MANIFEST) {
             assertEquals(DiagnosticCode.SG602, refusal.code());
-            assertEquals("inventory path '" + entry + "' names no Java source in " + manifest, refusal.getMessage());
+            assertEquals("inventory path '" + entry + "' names no " + kindText + " in " + manifest,
+                    refusal.getMessage());
         } else {
             assertEquals(DiagnosticCode.SG603, refusal.code());
-            Path root = kind.equals("class file") ? classesOutput : processorSourcesOutput;
-            assertEquals("the inventory " + file + " claims '" + entry + "', which is not a " + kind + " under "
+            Path root = list == PathList.SOURCES ? processorSourcesOutput : classesOutput;
+            assertEquals("the inventory " + file + " claims '" + entry + "', which is not a " + kindText + " under "
                     + root.toAbsolutePath().normalize(), refusal.getMessage());
         }
     }
@@ -394,14 +415,22 @@ class CompilationOutputsTest {
         assertTrue(Files.isSymbolicLink(back));
     }
 
+    /** The two steps of a cycle, before and after javac runs. */
+    @RequiredArgsConstructor
+    private enum Step {
+        PREPARE(CompilationOutputs::prepare), COMPLETE(CompilationOutputs::complete);
+
+        private final ThrowingConsumer<GenerationRequest> call;
+    }
+
     /**
      * A manifest whose processor inventory no path can spell, such as one holding the NUL character, is refused with
      * {@code SG602} naming the manifest, both by a preparation after an interrupted cycle, which reads that inventory,
      * and by the completion, before either changes an output.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"prepare", "complete"})
-    void refusesAManifestWhoseProcessorInventoryNoPathCanSpell(String step) throws IOException {
+    @EnumSource
+    void refusesAManifestWhoseProcessorInventoryNoPathCanSpell(Step step) throws IOException {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         CompilationOutputs.prepare(request());
         writeProvisionalIndex();
@@ -413,13 +442,7 @@ class CompilationOutputsTest {
                 StandardCharsets.UTF_8);
         byte[] pending = Files.readAllBytes(OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory));
 
-        Exception failure = assertThrows(Exception.class, () -> {
-            if (step.equals("prepare")) {
-                CompilationOutputs.prepare(request());
-            } else {
-                CompilationOutputs.complete(request());
-            }
-        });
+        Exception failure = assertThrows(Exception.class, () -> step.call.accept(request()));
 
         CodegenException refusal = assertInstanceOf(CodegenException.class, failure);
         assertEquals(DiagnosticCode.SG602, refusal.code());
@@ -679,16 +702,19 @@ class CompilationOutputsTest {
         assertTrue(Files.isRegularFile(UnitFiles.COMPANION_SOURCE.under(sourcesOutput)));
     }
 
+    /** How a second path can name one directory. */
+    private enum Alias { SYMBOLIC_LINK, OTHER_CASE }
+
     /**
      * One directory spelled two ways is still one directory: when the processor's source output names the generated
      * source output through a symbolic link, or in another case on a volume that does not tell names apart by case, a
      * source of the generation there is its own and stays.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"symbolic link", "case"})
-    void keepsTheGeneratedSourceWhereBothSourceOutputsAreOneDirectorySpelledTwoWays(String spelling)
+    @EnumSource
+    void keepsTheGeneratedSourceWhereBothSourceOutputsAreOneDirectorySpelledTwoWays(Alias kind)
             throws IOException {
-        Path alias = spelling.equals("case")
+        Path alias = kind == Alias.OTHER_CASE
                 ? sourcesOutput.resolveSibling(otherCase(sourcesOutput.getFileName().toString()))
                 : SymbolicLinks.create(project.resolve("processor-alias"), sourcesOutput);
         assumeTrue(!alias.equals(sourcesOutput) && Files.isDirectory(alias) && Files.isSameFile(alias, sourcesOutput),
@@ -727,6 +753,22 @@ class CompilationOutputsTest {
         assertTrue(Files.isRegularFile(UnitFiles.OTHER_CLASS.under(classesOutput)));
     }
 
+    /** What a processor inventory that says nothing can be, and how to leave one in its file. */
+    @RequiredArgsConstructor
+    private enum UnusableInventory {
+        MISSING((Path file) -> { }),
+        HALF_WRITTEN((Path file) -> Files.writeString(file,
+                "{\n  \"schemaVersion\": 2,\n  \"generatedTypes\": [\n    \"fx.Old_\"")),
+        EXPONENT_OUT_OF_RANGE((Path file) -> Files.writeString(file,
+                "{\n  \"schemaVersion\": 1e99999999999,\n  \"generatedTypes\": [\n    \"fx.Old_\"\n  ]\n}\n")),
+        NUL_IN_A_NAME((Path file) -> writeProcessorInventoryNaming(file, new TypeName("fx.Old_\u0000"))),
+        PATH_AS_A_NAME((Path file) -> writeProcessorInventoryNaming(file, new TypeName("../outside/Victim"))),
+        EMPTY_NAME((Path file) -> writeProcessorInventoryNaming(file, new TypeName(""))),
+        WINDOWS_PATH_AS_A_NAME((Path file) -> writeProcessorInventoryNaming(file, new TypeName("C:\\x")));
+
+        private final ThrowingConsumer<Path> writing;
+    }
+
     /**
      * Nothing says what the processor generated without a processor inventory, with one the codec refuses, such as
      * one the interrupted javac stopped writing halfway or one holding a number whose exponent is out of range, or
@@ -736,22 +778,12 @@ class CompilationOutputsTest {
      * valid names name.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"missing", "half-written", "an exponent out of range", "NUL in a name", "a path",
-        "an empty name", "a Windows path"})
-    void retiresNothingThatOnlyAnUnusableProcessorInventoryWouldName(String inventory) throws IOException {
+    @EnumSource
+    void retiresNothingThatOnlyAnUnusableProcessorInventoryWouldName(UnusableInventory inventory) throws Throwable {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE, UnitFiles.DOCS_GRAPH_SOURCE));
         CompilationOutputs.prepare(request());
         compileProcessorSources();
-        Path file = OutputFile.PROCESSOR_INVENTORY.in(workDirectory);
-        switch (inventory) {
-            case "missing" -> { }
-            case "half-written" -> Files.writeString(file,
-                    "{\n  \"schemaVersion\": 2,\n  \"generatedTypes\": [\n    \"fx.Old_\"", StandardCharsets.UTF_8);
-            case "an exponent out of range" -> Files.writeString(file,
-                    "{\n  \"schemaVersion\": 1e99999999999,\n  \"generatedTypes\": [\n    \"fx.Old_\"\n  ]\n}\n",
-                    StandardCharsets.UTF_8);
-            default -> writeProcessorInventoryNamingAnUnusableName(file, inventory);
-        }
+        inventory.writing.accept(OutputFile.PROCESSOR_INVENTORY.in(workDirectory));
 
         CompilationOutputs.prepare(request());
 
@@ -940,22 +972,22 @@ class CompilationOutputsTest {
     }
 
     /** An inventory whose list {@code list} holds {@code entry} alone, and no other list anything. */
-    private static OwnedOutputs inventory(String list, RelativePath entry) {
+    private static OwnedOutputs inventory(PathList list, RelativePath entry) {
         List<RelativePath> claimed = List.of(entry);
-        return new OwnedOutputs(2, list.equals("sources") ? claimed : List.of(),
-                list.equals("binaries") ? claimed : List.of(), List.of(),
-                list.equals("excludedBinaries") ? claimed : List.of());
+        return new OwnedOutputs(2, list == PathList.SOURCES ? claimed : List.of(),
+                list == PathList.BINARIES ? claimed : List.of(), List.of(),
+                list == PathList.EXCLUDED_BINARIES ? claimed : List.of());
     }
 
     /**
      * Writes the state an interrupted cycle left, in which {@code file}, of the work directory, holds {@code entry}:
      * {@code inventory} as the inventory or as the pending one, or the manifest with the entry among its owned sources.
      */
-    private void writeTheInterruptedCycle(Path file, OwnedOutputs inventory, String entry) throws IOException {
-        Path written = workDirectory.resolve(file);
+    private void writeTheInterruptedCycle(OutputFile file, OwnedOutputs inventory, String entry) throws IOException {
+        Path written = file.in(workDirectory);
         Path pending = OutputFile.PENDING_OWNED_OUTPUTS.in(workDirectory);
         ManifestCodec.writeOwned(pending, new OwnedOutputs(2, List.of(), List.of(), List.of(), List.of()));
-        if (written.equals(OutputFile.ANNOTATION_MANIFEST.in(workDirectory))) {
+        if (file == OutputFile.ANNOTATION_MANIFEST) {
             Files.writeString(written, Files.readString(written).replace("\"" + UnitFiles.CARRIER_SOURCE + "\"",
                     "\"" + UnitFiles.CARRIER_SOURCE + "\", \"" + entry + "\""));
         } else {
@@ -963,15 +995,9 @@ class CompilationOutputsTest {
         }
     }
 
-    /**
-     * Writes at {@code file} a processor inventory that names {@code fx.Old_} and also the unusable name that
-     * {@code inventory} describes.
-     */
-    private static void writeProcessorInventoryNamingAnUnusableName(Path file, String inventory)
-            throws IOException {
-        TypeName invalid = new TypeName(Map.of("NUL in a name", "fx.Old_\u0000", "a path", "../outside/Victim",
-                "an empty name", "", "a Windows path", "C:\\x").get(inventory));
-        ManifestCodec.writeProcessorInventory(file, List.of(UnitFiles.OLD, invalid));
+    /** Writes at {@code file} a processor inventory that names {@code fx.Old_} and also {@code unusable}. */
+    private static void writeProcessorInventoryNaming(Path file, TypeName unusable) throws IOException {
+        ManifestCodec.writeProcessorInventory(file, List.of(UnitFiles.OLD, unusable));
     }
 
     /** The provisional index the processor writes through the Filer, and the bytes it must be promoted with. */

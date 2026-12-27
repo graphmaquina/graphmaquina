@@ -25,9 +25,11 @@ import io.github.graphmaquina.fixtures.Probe;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -101,7 +103,9 @@ class CollectJournalTest {
             return ActionOutcome.ok();
         };
         packItem.behaviour = (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
-            packOrFail(ctx, nested, grandchild);
+            packing(a, b, d, nested, grandchild)
+                    .getOrDefault(ctx.entity(), (TransitionContext<Item, ItemStatus, ItemTransition> packed) -> { })
+                    .accept(ctx);
             return ActionOutcome.ok();
         };
         CascadeException error;
@@ -115,18 +119,22 @@ class CollectJournalTest {
         assertTheAggregateJournalIsTheLastAbortsJournal(error);
     }
 
-    /** Item a cascades to {@code nested}, b fails, d cascades to {@code grandchild} and then fails, c just packs. */
-    private static void packOrFail(TransitionContext<Item, ItemStatus, ItemTransition> ctx, Item nested,
-            Item grandchild) {
-        switch (ctx.entity().id()) {
-            case "a" -> ctx.cascade(ITEMS, nested, ItemTransition.PACK);
-            case "b" -> throw new IllegalStateException("b cannot be packed");
-            case "d" -> {
-                ctx.cascade(ITEMS, grandchild, ItemTransition.PACK);
-                throw new IllegalStateException("d cannot be packed");
-            }
-            default -> { }
-        }
+    /**
+     * What packing does with the items it holds, and with no other: {@code a} cascades to {@code nested}, {@code b}
+     * fails, and {@code d} cascades to {@code grandchild} and then fails.
+     */
+    private static Map<Item, Consumer<TransitionContext<Item, ItemStatus, ItemTransition>>> packing(Item a, Item b,
+            Item d, Item nested, Item grandchild) {
+        return Map.of(
+                a, (TransitionContext<Item, ItemStatus, ItemTransition> ctx) ->
+                        ctx.cascade(ITEMS, nested, ItemTransition.PACK),
+                b, (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
+                    throw new IllegalStateException("b cannot be packed");
+                },
+                d, (TransitionContext<Item, ItemStatus, ItemTransition> ctx) -> {
+                    ctx.cascade(ITEMS, grandchild, ItemTransition.PACK);
+                    throw new IllegalStateException("d cannot be packed");
+                });
     }
 
     private static void assertTheJournalsStoppedAtTheirElementAndOneWasReadInside(CascadeException error,

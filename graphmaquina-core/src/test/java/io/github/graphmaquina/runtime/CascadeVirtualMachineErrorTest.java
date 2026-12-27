@@ -53,6 +53,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
@@ -617,15 +618,17 @@ class CascadeVirtualMachineErrorTest {
     /** An instruction of a method: its offset, and its mnemonic followed by the member or class it names, if any. */
     private record Instruction(int offset, String text) {
 
-        /** Whether it calls a method or allocates, where a StackOverflowError or an OutOfMemoryError can strike. */
+        /** {@link Javap#callsOrAllocates}. */
         boolean callsOrAllocates() {
-            String mnemonic = text.split(" ", 2)[0];
-            return mnemonic.startsWith("invoke") || mnemonic.equals("new") || mnemonic.endsWith("newarray");
+            return Javap.callsOrAllocates(text);
         }
     }
 
     /** A row of an exception table: the offsets it covers, {@code to} excluded, its handler's, and what it catches. */
     private record Handler(int from, int to, int target, String type) {
+
+        /** What javap prints as the type of a finally and of a catch of Throwable. */
+        private static final Set<String> ANY_THROWABLE = Set.of("any", "Class java/lang/Throwable");
 
         /** Whether the row covers {@code offset}. */
         boolean covers(int offset) {
@@ -634,14 +637,13 @@ class CascadeVirtualMachineErrorTest {
 
         /** Whether the row catches any throwable. */
         boolean catchesAnyThrowable() {
-            return type.equals("any") || type.equals("Class java/lang/Throwable");
+            return ANY_THROWABLE.contains(type);
         }
     }
 
     /** The code of a method of the compiled main classes as {@code javap -c} prints it, and its exception table. */
     private record MethodCode(List<Instruction> instructions, List<Handler> handlers) {
 
-        private static final Pattern INSTRUCTION = Pattern.compile("\\s+(\\d+): ([a-z][a-z0-9_]*)\\s*(.*)");
         private static final Pattern HANDLER = Pattern.compile("\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+(.+)");
 
         /** The code of the only method of {@code type} named {@code name}. */
@@ -680,7 +682,7 @@ class CascadeVirtualMachineErrorTest {
         /** Adds the instruction or the exception table row that {@code line} holds, if it holds one. */
         private static void addRow(String line, boolean table, List<Instruction> instructions,
                 List<Handler> handlers) {
-            Matcher instruction = INSTRUCTION.matcher(line);
+            Matcher instruction = Javap.INSTRUCTION.matcher(line);
             Matcher handler = HANDLER.matcher(line);
             if (!table && instruction.matches()) {
                 instructions.add(new Instruction(Integer.parseInt(instruction.group(1)),

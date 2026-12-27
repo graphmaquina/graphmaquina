@@ -20,7 +20,6 @@ import org.junit.jupiter.params.provider.CsvSource;
  */
 class ReentrancyReleaseTest {
 
-    private static final Pattern INSTRUCTION = Pattern.compile("\\s+(\\d+): ([a-z][a-z0-9_]*)\\s*(.*)");
     private static final Pattern ANY_HANDLER = Pattern.compile("\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+any");
 
     /** An instruction: its offset, and its mnemonic followed by javap's comment on its operands, if any. */
@@ -28,9 +27,7 @@ class ReentrancyReleaseTest {
 
         /** Whether it calls, allocates or throws, where a StackOverflowError or an OutOfMemoryError can strike. */
         boolean callsAllocatesOrThrows() {
-            String mnemonic = text.split(" ", 2)[0];
-            return mnemonic.startsWith("invoke") || mnemonic.equals("new") || mnemonic.endsWith("newarray")
-                    || mnemonic.equals("athrow");
+            return Javap.callsOrAllocates(text) || text.startsWith("athrow");
         }
     }
 
@@ -103,7 +100,7 @@ class ReentrancyReleaseTest {
     private static void parse(List<String> lines, String method, List<Instruction> code, List<int[]> any) {
         for (int index = declarationOf(lines, method) + 1; index < lines.size() && !lines.get(index).isEmpty();
                 index++) {
-            Matcher instruction = INSTRUCTION.matcher(lines.get(index));
+            Matcher instruction = Javap.INSTRUCTION.matcher(lines.get(index));
             Matcher handler = ANY_HANDLER.matcher(lines.get(index));
             if (handler.matches()) {
                 any.add(new int[] {Integer.parseInt(handler.group(1)), Integer.parseInt(handler.group(2)),

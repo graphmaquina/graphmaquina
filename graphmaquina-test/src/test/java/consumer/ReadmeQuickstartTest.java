@@ -50,7 +50,7 @@ class ReadmeQuickstartTest {
                     () -> "README consumer timed out; transcript: " + transcript);
             String output = Files.readString(transcript);
             assertEquals(0, process.exitValue(), output);
-            assertTrue(output.lines().anyMatch((String line) -> line.equals("> Task :test")), output);
+            assertTrue(output.lines().toList().contains("> Task :test"), output);
             assertTrue(output.contains("All ticket scenarios passed."), output);
             assertTicketTestResult(project.resolve(
                     "build/test-results/test/TEST-com.example.tickets.TicketsTest.xml"));

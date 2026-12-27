@@ -27,7 +27,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -203,16 +205,32 @@ class EnumBoundariesTest {
         assertTrue(noTransition.getMessage().startsWith("transition"), noTransition.getMessage());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"single", "fail-fast", "collect", "empty-fail-fast", "empty-collect"})
+    /** A cascade with the identifier of another machine: to a peer, or to a list, which can be empty. */
+    @RequiredArgsConstructor
     @SuppressWarnings({"rawtypes", "unchecked"})
-    void foreignCascadesFailBeforeReadingThePeerOrCommitting(String mode) {
+    private enum ForeignCascade {
+        SINGLE((TransitionContext raw, Entity peer) -> raw.cascade(KEY, peer, Foreign.GO)),
+        FAIL_FAST((TransitionContext raw, Entity peer) ->
+                raw.cascadeAll(KEY, List.of(peer), Foreign.GO, CascadePolicy.FAIL_FAST)),
+        COLLECT((TransitionContext raw, Entity peer) ->
+                raw.cascadeAll(KEY, List.of(peer), Foreign.GO, CascadePolicy.COLLECT)),
+        EMPTY_FAIL_FAST((TransitionContext raw, Entity peer) ->
+                raw.cascadeAll(KEY, List.of(), Foreign.GO, CascadePolicy.FAIL_FAST)),
+        EMPTY_COLLECT((TransitionContext raw, Entity peer) ->
+                raw.cascadeAll(KEY, List.of(), Foreign.GO, CascadePolicy.COLLECT));
+
+        private final BiConsumer<TransitionContext, Entity> call;
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void foreignCascadesFailBeforeReadingThePeerOrCommitting(ForeignCascade cascade) {
         Entity peer = new Entity();
         int[] peerReads = new int[1];
         int[] effects = new int[1];
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE)
                 .statePolicy(State.OPEN, NO).transition(Id.GO, State.OPEN, State.DONE).action(GOES.value(), ctx -> {
-                    cascadeForeign(ctx, mode, peer);
+                    cascade.call.accept(ctx, peer);
                     return ActionOutcome.ok();
                 }).afterCommit("hook", e -> effects[0]++).endTransition().build();
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(graph).identity(e -> {
@@ -235,22 +253,6 @@ class EnumBoundariesTest {
             assertEquals(0, peerReads[0]);
             assertEquals(0, effects[0]);
         }
-    }
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private static void cascadeForeign(TransitionContext raw, String mode, Entity peer) {
-        switch (mode) {
-            case "single" -> raw.cascade(KEY, peer, Foreign.GO);
-            case "fail-fast", "empty-fail-fast" ->
-                    raw.cascadeAll(KEY, elementsFor(mode, peer), Foreign.GO, CascadePolicy.FAIL_FAST);
-            case "collect", "empty-collect" ->
-                    raw.cascadeAll(KEY, elementsFor(mode, peer), Foreign.GO, CascadePolicy.COLLECT);
-            default -> throw new AssertionError(mode);
-        }
-    }
-
-    private static List<Entity> elementsFor(String mode, Entity peer) {
-        return mode.startsWith("empty") ? List.of() : List.of(peer);
     }
 
     @ParameterizedTest
