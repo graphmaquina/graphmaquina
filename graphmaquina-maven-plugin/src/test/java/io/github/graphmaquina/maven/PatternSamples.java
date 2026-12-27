@@ -27,6 +27,12 @@ final class PatternSamples {
     /** {@link #TRAILING_DRAFTS} spelled as an Ant pattern, which plexus-utils does not complete. */
     static final String ANT_DRAFTS = "%ant[fx/drafts/]";
 
+    /** A regular expression that does not compile: its group is never closed. */
+    static final String UNCLOSED_REGEX = "%regex[a(b]";
+
+    /** Spellings that plexus-utils reads as plain patterns: too short between the brackets, or never closed. */
+    static final List<String> PLAIN_SPELLINGS = List.of("%ant[*]", "%ant[**]", "%regex[/]", "%regex[\\]", "%regex[a/");
+
     /** A source of {@link #DRAFTS_DIRECTORY}. */
     static final SourcePath DRAFT = new SourcePath("fx/drafts/Draft.java");
 

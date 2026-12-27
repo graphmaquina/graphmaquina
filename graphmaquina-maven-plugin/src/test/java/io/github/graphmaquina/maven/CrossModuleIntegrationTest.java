@@ -1,7 +1,6 @@
 package io.github.graphmaquina.maven;
 
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
-import io.github.graphmaquina.maven.Coordinates.ArtifactId;
 import io.github.graphmaquina.maven.Coordinates.GroupId;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -154,7 +153,8 @@ class CrossModuleIntegrationTest {
 
     /** The jar {@link #installProducer} installed. */
     private static Path installedProducer() {
-        return MavenFixture.installedJar(new Coordinates(new GroupId("fx.build"), new ArtifactId("fixture")), "1.0.0");
+        return MavenFixture.installedJar(new Coordinates(new GroupId("fx.build"), FixtureProject.BASIC.artifactId()),
+                "1.0.0");
     }
 
     /** Whether {@code output} holds the line of both scenarios, as a whole line. */

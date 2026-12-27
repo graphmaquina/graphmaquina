@@ -48,9 +48,6 @@ class SourcePatternsTest {
     private static final SourcePath CARRIER =
             new SourcePath("io/github/graphmaquina/generated/bootstrap/GraphCompilation0123456789abcdef.java");
 
-    /** A regular expression that does not compile: its group is never closed. */
-    private static final String UNCLOSED = "%regex[a(b]";
-
     /** The include of what the generator writes outside the packages of the project, the carrier among it. */
     private static final String GENERATED = "io/github/graphmaquina/generated/**";
 
@@ -70,10 +67,11 @@ class SourcePatternsTest {
      * whose separators plexus-utils rewrites differently for each platform, and wildcards that meet a surrogate pair
      * or a line terminator.
      */
-    private static final List<String> INCLUDES = PatternSamples.with(PatternSamples.WIDE_INCLUDES,
+    private static final List<String> INCLUDES = PatternSamples.with(
+            PatternSamples.with(PatternSamples.WIDE_INCLUDES, PatternSamples.PLAIN_SPELLINGS.toArray(String[]::new)),
             LEADING_GENERATED, GENERATED, "/*/Orders.java", "/fx/drafts/", "fx\\", "%ant[/fx/**]", ANT_DRAFTS,
-            "%ant[*]", "%ant[**]", "%regex[fx/drafts/.*]", "%regex[fx\\\\drafts\\\\.*]",
-            "%regex[fx\\/drafts\\/.*]", "%regex[[^/]*\\.java]", "%regex[\\]", "%regex[/]", "%regex[a/", " fx/** ",
+            "%regex[fx/drafts/.*]", "%regex[fx\\\\drafts\\\\.*]",
+            "%regex[fx\\/drafts\\/.*]", "%regex[[^/]*\\.java]", " fx/** ",
             "FX/**", "fx/Draft?.java", "/io/**", "//fx//**", "a b/**", "fx/?.java", "fx/??.java", "fx/a?b.java",
             "fx/*");
 
@@ -162,17 +160,17 @@ class SourcePatternsTest {
      */
     @Test
     void anExpressionThatDoesNotCompileFailsOnlyWhenAPathIsMatchedAgainstIt(@TempDir Path root) throws IOException {
-        SourcePatterns invalid = patterns(List.of(UNCLOSED), List.of(), '/');
+        SourcePatterns invalid = patterns(List.of(PatternSamples.UNCLOSED_REGEX), List.of(), '/');
 
         assertTrue(invalid.narrow());
         assertEquals(List.of(), invalid.select(root.resolve("absent")));
         assertThrows(PatternSyntaxException.class, () -> invalid.selects(ROOT_SOURCE));
         assertThrows(PatternSyntaxException.class, () -> invalid.selects(ROOT_SOURCE));
-        assertThrows(PatternSyntaxException.class, () -> matches(UNCLOSED, ROOT_SOURCE, '/'));
-        assertTrue(patterns(List.of("**", UNCLOSED), List.of(), '/').selects(ORDERS));
-        assertFalse(patterns(List.of("fx/**"), List.of(UNCLOSED), '/')
+        assertThrows(PatternSyntaxException.class, () -> matches(PatternSamples.UNCLOSED_REGEX, ROOT_SOURCE, '/'));
+        assertTrue(patterns(List.of("**", PatternSamples.UNCLOSED_REGEX), List.of(), '/').selects(ORDERS));
+        assertFalse(patterns(List.of("fx/**"), List.of(PatternSamples.UNCLOSED_REGEX), '/')
                 .selects(OTHER));
-        assertEquals(Optional.empty(), patterns(List.of("/other", UNCLOSED), List.of("other"), '/')
+        assertEquals(Optional.empty(), patterns(List.of("/other", PatternSamples.UNCLOSED_REGEX), List.of("other"), '/')
                 .skippedDirectory(OTHER));
     }
 

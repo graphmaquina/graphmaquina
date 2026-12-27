@@ -88,10 +88,11 @@ class SourcePatternsReferenceTest {
      * Patterns written out rather than generated: empty, blank and lone separators, spellings too short to be read
      * as one, unterminated or wrongly cased, an expression that does not compile, and spellings inside spellings.
      */
-    private static final List<String> WRITTEN_PATTERNS = List.of("", " ", "/", "\\", "**", "**/", "*", "%ant[*]",
-            "%ant[]", "%ant[ab]", ANT_DRAFTS, "%ant[**]", "%regex[/]", "%regex[\\]", "%regex[a/", "%regex[]",
-            "%regex[ab]", "%regex[", "%ant[", "%regex[.*]x", "%REGEX[.*]", "%regex[a(b]", " %regex[.*] ",
-            "%ant[%regex[.*]]", "%regex[%ant[**]]", "%regex[\\\\\\]", "%regex[fx\\\\\\\\drafts.*]");
+    private static final List<String> WRITTEN_PATTERNS = PatternSamples.with(PatternSamples.PLAIN_SPELLINGS,
+            "", " ", "/", "\\", "**", "**/", "*", "%ant[]", "%ant[ab]", ANT_DRAFTS, "%regex[]",
+            "%regex[ab]", PlexusScanner.REGEX_HANDLER_PREFIX, PlexusScanner.ANT_HANDLER_PREFIX, "%regex[.*]x",
+            "%REGEX[.*]", PatternSamples.UNCLOSED_REGEX, " %regex[.*] ", "%ant[%regex[.*]]", "%regex[%ant[**]]",
+            "%regex[\\\\\\]", "%regex[fx\\\\\\\\drafts.*]");
 
     /** The names generated paths are made of: an empty name, and names a default exclude or a wildcard meets. */
     private static final List<String> PATH_NAMES = List.of(FIXTURES, DRAFTS, DEEPER, "other", IO, "github",

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.maven;
 
+import io.github.graphmaquina.maven.Coordinates.ArtifactId;
 import java.nio.file.Path;
 
 /** The projects the fixtures write: the resource each POM is read from, the directory and the name of the artifact. */
@@ -25,12 +26,12 @@ enum FixtureProject {
 
     private final String pom;
     private final String directory;
-    private final String artifactId;
+    private final ArtifactId artifactId;
 
     FixtureProject(String pom, String directory, String artifactId) {
         this.pom = pom;
         this.directory = directory;
-        this.artifactId = artifactId;
+        this.artifactId = new ArtifactId(artifactId);
     }
 
     /** A module, whose directory is named after its artifact. */
@@ -51,6 +52,11 @@ enum FixtureProject {
     /** The name of the directory this project is written to. */
     String directory() {
         return directory;
+    }
+
+    /** The name of the artifact this project builds. */
+    ArtifactId artifactId() {
+        return artifactId;
     }
 
     /** The jar the {@code package} phase of this project writes, relative to the project directory. */

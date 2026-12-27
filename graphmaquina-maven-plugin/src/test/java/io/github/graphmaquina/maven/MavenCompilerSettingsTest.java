@@ -1057,7 +1057,7 @@ class MavenCompilerSettingsTest {
 
     /** The {@code -encoding} argument that names {@code encoding}, as {@code <arg>} elements on one line. */
     private static String encodingArgument(EncodingName encoding) {
-        return "<arg>-encoding</arg><arg>" + encoding + "</arg>";
+        return PomArgument.element("-encoding") + PomArgument.element(encoding.toString());
     }
 
     /** A project of its own in the directory {@code name} of the temporary one, for a test that builds several. */

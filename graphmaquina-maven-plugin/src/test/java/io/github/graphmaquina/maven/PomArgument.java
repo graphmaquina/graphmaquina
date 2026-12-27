@@ -60,9 +60,14 @@ record PomArgument(List<String> words) {
         StringBuilder elements = new StringBuilder();
         for (PomArgument argument : arguments) {
             for (String word : argument.words) {
-                elements.append("\n                <arg>").append(word).append("</arg>");
+                elements.append("\n                ").append(element(word));
             }
         }
         return elements.toString();
+    }
+
+    /** The {@code <arg>} element of {@code word}. */
+    static String element(String word) {
+        return "<arg>" + word + "</arg>";
     }
 }
