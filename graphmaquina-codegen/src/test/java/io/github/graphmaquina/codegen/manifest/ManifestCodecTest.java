@@ -71,7 +71,7 @@ class ManifestCodecTest {
     private static final RelativePath DOCS_GRAPH_SOURCE = new RelativePath("fx/DocsGraph.java");
     private static final RelativePath VALID_SOURCE = new RelativePath("fx/Valid.java");
     /** What the parameters of a test write for the NUL character, which a report of the tests cannot hold. */
-    private static final String NUL = "NUL";
+    private static final String NUL = "a NUL character";
 
     @TempDir
     Path directory;
