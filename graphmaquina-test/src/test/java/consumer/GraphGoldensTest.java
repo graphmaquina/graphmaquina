@@ -70,7 +70,7 @@ class GraphGoldensTest {
             throws Exception {
         Path root = Files.createDirectory(Folder.ROOT.in(temp));
         Path outside = Files.createDirectory(Folder.OUTSIDE.in(temp));
-        Path inside = Files.writeString(Golden.INSIDE.in(root), "old\n");
+        Path inside = Files.writeString(Golden.INSIDE.in(root), Golden.OLD);
         Files.createSymbolicLink(Folder.AWAY.in(root), outside);
         Path external = Files.createSymbolicLink(Golden.X.in(outside), inside);
         List<Path> written = new ArrayList<>();
@@ -81,7 +81,7 @@ class GraphGoldensTest {
         }
         assertTrue(Files.isSymbolicLink(external));
         assertEquals(inside, Files.readSymbolicLink(external));
-        assertEquals("old\n", Files.readString(inside));
+        assertEquals(Golden.OLD, Files.readString(inside));
         assertEquals(List.of(), written);
         try (Stream<Path> entries = Files.list(outside)) {
             assertEquals(List.of(external), entries.toList());

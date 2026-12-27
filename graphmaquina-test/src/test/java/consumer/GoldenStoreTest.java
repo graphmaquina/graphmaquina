@@ -62,8 +62,7 @@ class GoldenStoreTest {
 
     private static final String UNICODE = "é ☃ \uD83D\uDE80\n";
 
-    /** What a linked file holds before an update and after it. */
-    private static final String OLD = "old\n";
+    /** What a linked file that held {@link Golden#OLD} holds after an update. */
     private static final String NEW = "new\n";
 
     /** Targets of the links the tests make, relative to the directory of the link. */
@@ -414,18 +413,18 @@ class GoldenStoreTest {
             throws Exception {
         Path root = Files.createDirectory(Folder.ROOT.in(temp));
         Path outside = Files.createDirectory(Folder.OUTSIDE.in(temp));
-        Path inside = Files.writeString(Golden.INSIDE.in(root), OLD);
+        Path inside = Files.writeString(Golden.INSIDE.in(root), Golden.OLD);
         Files.createSymbolicLink(Folder.AWAY.in(root), outside);
         Path external = Files.createSymbolicLink(Golden.X.in(outside), inside);
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {
             assertThrows(IllegalArgumentException.class,
-                    () -> GoldenStore.assertMatches(Golden.AWAY_X.resource(), OLD,
+                    () -> GoldenStore.assertMatches(Golden.AWAY_X.resource(), Golden.OLD,
                             GoldenOptions.updating(loader, root, written::add), DIFF));
         }
         assertTrue(Files.isSymbolicLink(external));
         assertEquals(inside, Files.readSymbolicLink(external));
-        assertEquals(OLD, Files.readString(inside));
+        assertEquals(Golden.OLD, Files.readString(inside));
         assertEquals(List.of(), written);
         try (Stream<Path> entries = Files.list(outside)) {
             assertEquals(List.of(external), entries.toList());
@@ -460,7 +459,7 @@ class GoldenStoreTest {
     void aSymbolicLinkToAFileInsideTheRootIsWrittenThroughAndKept(@TempDir Path root) throws Exception {
         Path shared = Files.createDirectory(Folder.SHARED.in(root));
         Path module = Files.createDirectory(Folder.MODULE.in(root));
-        Path target = Files.writeString(Golden.X.in(shared), OLD);
+        Path target = Files.writeString(Golden.X.in(shared), Golden.OLD);
         Path link = Files.createSymbolicLink(Golden.X.in(module), LINK_TO_SHARED);
         List<Path> written = new ArrayList<>();
         try (URLClassLoader loader = loader(root)) {

@@ -37,6 +37,9 @@ enum Golden {
     /** What some editors save before a text, and no part of it. */
     static final String BYTE_ORDER_MARK = "\uFEFF";
 
+    /** What a golden holds before an update of it, or a test that must leave it as it is. */
+    static final String OLD = "old\n";
+
     private final String path;
 
     GoldenResource resource() {
