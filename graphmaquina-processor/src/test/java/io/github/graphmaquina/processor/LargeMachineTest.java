@@ -9,6 +9,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionGuard;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -38,13 +39,20 @@ class LargeMachineTest {
     private static final TypeName ITEM_STATUS = new TypeName("big.ItemStatus");
     private static final TypeName ITEM_TRANSITION = new TypeName("big.ItemTransition");
 
+    /** The field of the companion that holds the key of the machine. */
+    private static final MemberName KEY = new MemberName("KEY");
+
+    /** The first letter of every state and of every identifier, before its number. */
+    private static final char STATE = 'S';
+    private static final char TRANSITION = 'T';
+
     private static final int EDGES = 3000;
     private static final int STATES = 10;
     private static final long ONE_MEGABYTE = 1024L * 1024L;
 
     @Test
     void theCompanionOfThousandsOfEdgesCompilesOnAOneMegabyteStackAndBuildsTheDefinitionOfTheDsl() throws Exception {
-        Map<TypeName, String> sources = machine(EDGES, "static ");
+        Map<TypeName, String> sources = machine(EDGES, Membership.STATIC);
         AtomicReference<Compilation.Result> compiled = new AtomicReference<>();
         AtomicReference<Throwable> thrown = new AtomicReference<>();
         Thread compiler = new Thread(null, () -> {
@@ -64,7 +72,8 @@ class LargeMachineTest {
         assertTrue(companion.contains("private static GraphBuilder<Item, ItemStatus, ItemTransition> graphPart31("),
                 companion.substring(0, 4000));
         GraphDefinition<?, ?, ?> generated =
-                (GraphDefinition<?, ?, ?>) result.load(ITEMS_RUNTIME).getMethod("graph").invoke(null);
+                (GraphDefinition<?, ?, ?>) result.load(ITEMS_RUNTIME)
+                        .getMethod(CompanionMembers.GRAPH.value()).invoke(null);
         GraphDefinition<?, ?, ?> dsl = twin(result, EDGES);
         assertEquals(EDGES, generated.transitions().size());
         assertEquals(GraphView.of(dsl), GraphView.of(generated));
@@ -84,7 +93,7 @@ class LargeMachineTest {
     @Test
     void theMethodsThatDeclareAPartOfTheGraphTakeTheParametersOfTheDefinition() throws Exception {
         int edges = 150;
-        Compilation.Result result = Compilation.compileTyped(machine(edges, ""));
+        Compilation.Result result = Compilation.compileTyped(machine(edges, Membership.INSTANCE));
 
         assertTrue(result.success(), result.describe());
         String companion = result.generated(ITEMS_RUNTIME);
@@ -96,7 +105,7 @@ class LargeMachineTest {
         Constructor<?> constructor = host.getDeclaredConstructor();
         constructor.setAccessible(true);
         GraphDefinition<?, ?, ?> generated = (GraphDefinition<?, ?, ?>) result.load(ITEMS_RUNTIME)
-                .getMethod("graph", host).invoke(null, constructor.newInstance());
+                .getMethod(CompanionMembers.GRAPH.value(), host).invoke(null, constructor.newInstance());
         assertEquals(GraphView.of(twin(result, edges)), GraphView.of(generated));
     }
 
@@ -107,7 +116,7 @@ class LargeMachineTest {
     @Test
     void theMethodsThatDeclareAPartOfTheStructureTakeTheBuilderAlone() throws Exception {
         int edges = 150;
-        Compilation.Result result = Compilation.compileTyped(machine(edges, ""));
+        Compilation.Result result = Compilation.compileTyped(machine(edges, Membership.INSTANCE));
 
         assertTrue(result.success(), result.describe());
         String companion = result.generated(ITEMS_RUNTIME);
@@ -125,12 +134,12 @@ class LargeMachineTest {
      * The machine {@code big.Items}: ten states in a line, a policy for each but the terminal one, a rejection, and
      * {@code edges} edges, the {@code t}-th leaving state {@code t % 9} for the next one through the identifier
      * {@code Tt}, each running the action {@code advance} and every tenth asking the guard {@code allowed} first,
-     * both {@code modifier} members of {@code big.ItemActions}.
+     * both of {@code membership} in {@code big.ItemActions}.
      */
-    private static Map<TypeName, String> machine(int edges, String modifier) {
+    private static Map<TypeName, String> machine(int edges, Membership membership) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(ITEM_STATUS, EnumSources.numbered(ITEM_STATUS, 'S', STATES));
-        sources.put(ITEM_TRANSITION, EnumSources.numbered(ITEM_TRANSITION, 'T', edges));
+        sources.put(ITEM_STATUS, EnumSources.numbered(ITEM_STATUS, STATE, STATES));
+        sources.put(ITEM_TRANSITION, EnumSources.numbered(ITEM_TRANSITION, TRANSITION, edges));
         sources.put(new TypeName("big.Item"), """
                 package big;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -160,7 +169,7 @@ class LargeMachineTest {
                         return GuardResult.pass();
                     }
                 }
-                """.formatted(modifier));
+                """.formatted(membership.modifier()));
         sources.put(new TypeName("big.Items"), facade(edges));
         return sources;
     }
@@ -201,18 +210,18 @@ class LargeMachineTest {
             throws ReflectiveOperationException {
         Class states = result.load(ITEM_STATUS);
         Class transitions = result.load(ITEM_TRANSITION);
-        MachineKey key = (MachineKey) result.load(ITEMS_RUNTIME).getField("KEY").get(null);
+        MachineKey key = (MachineKey) result.load(ITEMS_RUNTIME).getField(KEY.value()).get(null);
         GraphBuilder graph = StateGraph.define(key);
-        graph = graph.initial(Enum.valueOf(states, "S0"));
-        graph = graph.terminal(Enum.valueOf(states, "S9"));
+        graph = graph.initial(constant(states, STATE, 0));
+        graph = graph.terminal(constant(states, STATE, STATES - 1));
         for (int s = 0; s < STATES - 1; s++) {
-            graph = graph.statePolicy(Enum.valueOf(states, "S" + s), "no " + s);
+            graph = graph.statePolicy(constant(states, STATE, s), "no " + s);
         }
-        graph = graph.reject(Enum.valueOf(states, "S5"), Enum.valueOf(transitions, "T0"), "T0 leaves S0 only");
+        graph = graph.reject(constant(states, STATE, 5), constant(transitions, TRANSITION, 0), "T0 leaves S0 only");
         for (int t = 0; t < edges; t++) {
             int from = t % (STATES - 1);
-            TransitionBuilder edge = graph.transition(Enum.valueOf(transitions, "T" + t),
-                    Enum.valueOf(states, "S" + from), Enum.valueOf(states, "S" + (from + 1)));
+            TransitionBuilder edge = graph.transition(constant(transitions, TRANSITION, t),
+                    constant(states, STATE, from), constant(states, STATE, from + 1));
             edge = edge.action("advance", (TransitionAction) (context) -> ActionOutcome.ok());
             if (t % 10 == 0) {
                 edge = edge.guard("allowed", (TransitionGuard) (context) -> GuardResult.pass());
@@ -220,5 +229,11 @@ class LargeMachineTest {
             graph = edge.endTransition();
         }
         return graph.build();
+    }
+
+    /** The constant of {@code type} that {@code prefix} and {@code index} name. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Enum constant(Class type, char prefix, int index) {
+        return Enum.valueOf(type, String.valueOf(prefix) + index);
     }
 }

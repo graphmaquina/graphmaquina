@@ -4,9 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,7 +38,9 @@ class LaterRoundValuesTest {
     private static final TypeName STAGE = new TypeName("fx.model.Stage");
     private static final TypeName LIBRARY = new TypeName("fx.app.Library");
 
-    private static final String PUBLISHED = "META-INF/graphmaquina/exports.json";
+    /** An exception every round knows, in the place of the one {@link AnotherProcessor} generates. */
+    private static final SimpleName KNOWN_EXCEPTION = new SimpleName("IllegalStateException");
+
 
     /** An application annotation that takes a class, which {@link ManifestProcessors.Other} claims. */
     private static final String MARKER = """
@@ -88,16 +92,14 @@ class LaterRoundValuesTest {
 
     @Test
     void anApplicationAnnotationOnTheFacadeMayNameTheCompanion() {
-        Map<TypeName, String> sources = marked(TypedFixtures.minimal());
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@GenerateGraphApi\n",
-                "@GenerateGraphApi\n@OtherMarker(DocsRuntime.class)\n"));
+        Map<TypeName, String> sources = facadeMarkedWith(FxTypes.DOCS_RUNTIME.simpleName());
 
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Compilation.Result result = compile(prepared, ManifestProcessors.Other.class);
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
-        assertTrue(Files.isRegularFile(prepared.request().classesOutput().resolve(PUBLISHED)), result.describe());
+        assertTrue(Files.isRegularFile(publishedIndex(prepared)), result.describe());
     }
 
     @Test
@@ -111,23 +113,22 @@ class LaterRoundValuesTest {
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
-        assertTrue(Files.isRegularFile(prepared.request().classesOutput().resolve(PUBLISHED)), result.describe());
+        assertTrue(Files.isRegularFile(publishedIndex(prepared)), result.describe());
     }
 
     /** {@link AnotherProcessor} generates {@code fx.Extra} in the first round, which javac resolves in the second. */
     @Test
     void anApplicationAnnotationMayNameATypeAnotherProcessorGenerates() {
-        Map<TypeName, String> sources = marked(TypedFixtures.minimal());
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@GenerateGraphApi\n",
-                "@GenerateGraphApi\n@OtherMarker(Extra.class)\n"));
-        AnotherProcessor.generates(Map.of(new TypeName("fx.Extra"), "package fx;\npublic final class Extra { }\n"));
+        TypeName extra = new TypeName("fx.Extra");
+        Map<TypeName, String> sources = facadeMarkedWith(extra.simpleName());
+        AnotherProcessor.generates(Map.of(extra, "package fx;\npublic final class Extra { }\n"));
 
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Compilation.Result result = compile(prepared, ManifestProcessors.Other.class, AnotherProcessor.class);
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
-        assertTrue(Files.isRegularFile(prepared.request().classesOutput().resolve(PUBLISHED)), result.describe());
+        assertTrue(Files.isRegularFile(publishedIndex(prepared)), result.describe());
     }
 
     /**
@@ -136,15 +137,13 @@ class LaterRoundValuesTest {
      */
     @Test
     void anApplicationAnnotationNamingNoTypeLeavesTheMachineToItself() {
-        Map<TypeName, String> sources = marked(TypedFixtures.minimal());
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@GenerateGraphApi\n",
-                "@GenerateGraphApi\n@OtherMarker(Nowhere.class)\n"));
+        Map<TypeName, String> sources = facadeMarkedWith(new SimpleName("Nowhere"));
 
         Compilation.Result result = compile(Compilation.prepare(sources), ManifestProcessors.Other.class);
 
         assertFalse(result.success(), result.describe());
         assertFalse(result.errors().isEmpty(), result.describe());
-        assertTrue(result.errors().stream().allMatch((String error) -> error.contains("cannot find symbol")
+        assertTrue(result.errors().stream().allMatch((String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)
                 && !error.contains("[SG")), result.describe());
         assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
@@ -163,17 +162,8 @@ class LaterRoundValuesTest {
                     recoveries = @DocsGraph.Recovery(kind = Unavailable.class, transition = RETURN),
                     onFailure = RETURN,"""), Fixtures.LIBRARY);
         AnotherProcessor.generates(Map.of(
-                FxTypes.UNAVAILABLE, """
-                        package fx;
-                        import io.github.graphmaquina.api.FailureKind;
-                        public record Unavailable() implements FailureKind { }
-                        """,
-                FxTypes.BROKEN, """
-                        package fx;
-                        public final class Broken extends RuntimeException {
-                            private static final long serialVersionUID = 1L;
-                        }
-                        """));
+                FxTypes.UNAVAILABLE, Fixtures.UNAVAILABLE,
+                FxTypes.BROKEN, Fixtures.BROKEN));
 
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Compilation.Result result = compile(prepared, AnotherProcessor.class);
@@ -183,7 +173,7 @@ class LaterRoundValuesTest {
         assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
         assertTrue(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
-        assertTrue(Files.isRegularFile(prepared.request().classesOutput().resolve(PUBLISHED)), result.describe());
+        assertTrue(Files.isRegularFile(publishedIndex(prepared)), result.describe());
     }
 
     /**
@@ -204,7 +194,7 @@ class LaterRoundValuesTest {
         assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertEquals(1, result.errors().stream().filter((String error) -> error.contains("[SG")).count(),
                 result.describe());
-        assertTrue(result.errors().stream().anyMatch((String error) -> error.contains("cannot find symbol")),
+        assertTrue(result.errors().stream().anyMatch((String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)),
                 result.describe());
         assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
@@ -234,7 +224,7 @@ class LaterRoundValuesTest {
         assertFalse(companion.contains("<error>"), companion);
         assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
         assertTrue(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
-        assertTrue(Files.isRegularFile(prepared.request().classesOutput().resolve(PUBLISHED)), result.describe());
+        assertTrue(Files.isRegularFile(publishedIndex(prepared)), result.describe());
     }
 
     /**
@@ -308,7 +298,7 @@ class LaterRoundValuesTest {
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains("\"PT3.5S\""),
                 result.generated(FxTypes.DOCS_RUNTIME));
         assertTrue(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
-        assertTrue(Files.isRegularFile(prepared.request().classesOutput().resolve(PUBLISHED)), result.describe());
+        assertTrue(Files.isRegularFile(publishedIndex(prepared)), result.describe());
     }
 
     /**
@@ -329,7 +319,7 @@ class LaterRoundValuesTest {
         assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains("\"<error>\""),
                 result.generated(FxTypes.DOCS_RUNTIME));
         assertTrue(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
-        assertTrue(Files.isRegularFile(prepared.request().classesOutput().resolve(PUBLISHED)), result.describe());
+        assertTrue(Files.isRegularFile(publishedIndex(prepared)), result.describe());
     }
 
     /**
@@ -348,12 +338,12 @@ class LaterRoundValuesTest {
 
         assertFalse(result.success(), result.describe());
         assertFalse(result.errors().isEmpty(), result.describe());
-        assertTrue(result.errors().stream().allMatch((String error) -> error.contains("cannot find symbol")
+        assertTrue(result.errors().stream().allMatch((String error) -> error.contains(Compilation.CANNOT_FIND_SYMBOL)
                 && !error.contains("[SG")), result.describe());
         assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
-        assertFalse(Files.exists(prepared.request().classesOutput().resolve(PUBLISHED)), result.describe());
+        assertFalse(Files.exists(publishedIndex(prepared)), result.describe());
     }
 
     /**
@@ -366,7 +356,8 @@ class LaterRoundValuesTest {
     void aSetOfALaterRoundCallsTheWriterOfAMachineOfAnEarlierOneAsTheFirstRoundWould() {
         AnotherProcessor.generates(Map.of(BROKEN_NAME, BROKEN));
 
-        Compilation.Result result = compile(Compilation.prepare(staged("Broken")), AnotherProcessor.class);
+        Compilation.Result result = compile(Compilation.prepare(staged(BROKEN_NAME.simpleName())),
+                AnotherProcessor.class);
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of(), result.diagnostics(), result.describe());
@@ -380,9 +371,9 @@ class LaterRoundValuesTest {
      */
     @Test
     void aSetIsGeneratedTheSameInALaterRound() {
-        Map<TypeName, String> waiting = staged("Broken");
+        Map<TypeName, String> waiting = staged(BROKEN_NAME.simpleName());
         waiting.put(STAGE, "package fx.model;\npublic interface Stage { }\n");
-        Map<TypeName, String> immediate = staged("IllegalStateException");
+        Map<TypeName, String> immediate = staged(KNOWN_EXCEPTION);
         immediate.put(STAGE, "package fx.model;\npublic interface Stage { }\n");
         AnotherProcessor.generates(Map.of(BROKEN_NAME, BROKEN));
         Compilation.Result later = compile(Compilation.prepare(waiting), AnotherProcessor.class);
@@ -397,7 +388,7 @@ class LaterRoundValuesTest {
     /** A set {@link AnotherProcessor} generates in the first round holds machines the first round resolved. */
     @Test
     void aSetAnotherProcessorGeneratesCallsTheWriterAsTheFirstRoundWould() {
-        Map<TypeName, String> sources = staged("IllegalStateException");
+        Map<TypeName, String> sources = staged(KNOWN_EXCEPTION);
         AnotherProcessor.generates(Map.of(LIBRARY, sources.remove(LIBRARY)));
 
         Compilation.Result result = compile(Compilation.prepare(sources), AnotherProcessor.class);
@@ -413,7 +404,7 @@ class LaterRoundValuesTest {
      * state writer that takes {@code Stage}, a package-private interface its state enum implements; Docs's edge
      * fails on {@code failsOn}.
      */
-    private static Map<TypeName, String> staged(String failsOn) {
+    private static Map<TypeName, String> staged(SimpleName failsOn) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         putPagesModel(sources);
         putDocsModel(sources, failsOn);
@@ -465,7 +456,7 @@ class LaterRoundValuesTest {
     }
 
     /** The machine of the docs, whose edge fails on {@code failsOn}, with its entity and its static action host. */
-    private static void putDocsModel(Map<TypeName, String> sources, String failsOn) {
+    private static void putDocsModel(Map<TypeName, String> sources, SimpleName failsOn) {
         sources.put(new TypeName("fx.model.DocStatus"),
                 "package fx.model;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
         sources.put(new TypeName("fx.model.DocTransition"),
@@ -509,18 +500,29 @@ class LaterRoundValuesTest {
                 """.formatted(failsOn));
     }
 
+    /** The minimal machine, whose facade {@link #MARKER} marks with the class {@code type}. */
+    private static Map<TypeName, String> facadeMarkedWith(SimpleName type) {
+        Map<TypeName, String> sources = marked(TypedFixtures.minimal());
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@GenerateGraphApi\n",
+                "@GenerateGraphApi\n@OtherMarker(" + type + ".class)\n"));
+        return sources;
+    }
+
     /** {@code sources} with {@link #MARKER}. */
     private static Map<TypeName, String> marked(Map<TypeName, String> sources) {
         sources.put(FxTypes.OTHER_MARKER, MARKER);
         return sources;
     }
 
+    /** Where a compilation of {@code prepared} publishes the export index. */
+    private static Path publishedIndex(Compilation.Prepared prepared) {
+        return prepared.request().classesOutput().resolve(PublishedJars.PUBLISHED);
+    }
+
     /** Compiles {@code prepared} with the build's lifecycle, the processor and {@code others} after it. */
     private static Compilation.Result compile(Compilation.Prepared prepared, Class<?>... others) {
-        List<String> processors = new ArrayList<>(List.of(StateGraphProcessor.class.getName()));
-        for (Class<?> other : others) {
-            processors.add(other.getName());
-        }
-        return Compilation.compilePrepared(prepared, List.of("-processor", String.join(",", processors)));
+        List<Class<?>> processors = new ArrayList<>(List.of(others));
+        processors.add(0, StateGraphProcessor.class);
+        return Compilation.compilePrepared(prepared, Compilation.processors(processors.toArray(new Class<?>[0])));
     }
 }

@@ -12,10 +12,14 @@ import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionSpec;
+import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.lang.reflect.Method;
 import java.time.Duration;
@@ -25,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -35,6 +40,56 @@ import org.junit.jupiter.params.provider.CsvSource;
  * implements run.
  */
 class MachineGenerationTest {
+
+    private static final MemberName AUTO_PUBLISH = new MemberName("autoPublish");
+    private static final MemberName SUBMIT = new MemberName("submit");
+
+    /**
+     * {@code Docs} of a compilation, loaded: an instance of its action host, the graph its companion binds to it, the
+     * companion's facade over that graph, and a new document.
+     */
+    private record LoadedDocs(Object actions, GraphDefinition<Object, ?, ?> graph, Object facade, Object doc) {
+
+        private static LoadedDocs of(Compilation.Result result) throws ReflectiveOperationException {
+            Class<?> host = result.load(FxTypes.DOC_ACTIONS);
+            Object actions = host.getConstructor().newInstance();
+            Class<?> companion = result.load(FxTypes.DOCS_RUNTIME);
+            @SuppressWarnings("unchecked")
+            GraphDefinition<Object, ?, ?> graph =
+                    (GraphDefinition<Object, ?, ?>) companion.getMethod(CompanionMembers.GRAPH.value(), host)
+                            .invoke(null, actions);
+            Class<?> entity = result.load(FxTypes.DOC);
+            Object facade = companion.getConstructor(StateMachine.class).newInstance(machine(graph,
+                    entity.getMethod("getStatus"), entity.getMethod("setStatus", result.load(FxTypes.DOC_STATUS))));
+            return new LoadedDocs(actions, graph, facade, entity.getConstructor(String.class).newInstance("d1"));
+        }
+
+        /** What the operation {@code operation} of the facade answers for the document. */
+        private Object call(MemberName operation) throws ReflectiveOperationException {
+            return facade.getClass().getMethod(operation.value(), doc.getClass()).invoke(facade, doc);
+        }
+
+        /** The name of the state the document is in. */
+        private String status() throws ReflectiveOperationException {
+            return doc.getClass().getMethod("getStatus").invoke(doc).toString();
+        }
+
+        /** What the host recorded of the methods that ran. */
+        private Object calls() throws ReflectiveOperationException {
+            return actions.getClass().getField("calls").get(actions);
+        }
+    }
+
+    /** The name of the entity a machine is over, and those the parameters of its condition's lambda must have. */
+    @RequiredArgsConstructor
+    private enum WatchedEntity {
+
+        PEERS(new SimpleName("Peers"), "peers, peers2, view"),
+        VIEW(new SimpleName("View"), "view, peers, view2");
+
+        private final SimpleName type;
+        private final String parameters;
+    }
 
     @Test
     void generatesTheCompanionWithGraphFacadeAndKey() {
@@ -166,13 +221,13 @@ class MachineGenerationTest {
         "fx.Docs | fx.Library",
         "fx.DocStatus | fx.Doc fx.DocActions fx.Docs",
         "fx.Pages | fx.Docs fx.Library"})
-    void deprecatedTypesTheGeneratedFilesNameKeepAStrictBuildGreen(String deprecated, String users) {
+    void deprecatedTypesTheGeneratedFilesNameKeepAStrictBuildGreen(TypeName deprecated, String users) {
         for (String deprecation : List.of("@Deprecated", "@Deprecated(since = \"2\", forRemoval = true)")) {
             Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                     Fixtures.DOCS_BODY, Fixtures.LIBRARY);
             sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("import static fx.DocStatus.*;\n", "")
                     .replaceAll("\\b(DRAFT|REVIEW|PUBLISHED|ARCHIVED)\\b", "DocStatus.$1"));
-            annotate(sources, new TypeName(deprecated), deprecation);
+            annotate(sources, deprecated, deprecation);
             for (String user : users.split(" ")) {
                 if (!user.isEmpty()) {
                     annotate(sources, new TypeName(user), "@SuppressWarnings({\"deprecation\", \"removal\"})");
@@ -221,16 +276,7 @@ class MachineGenerationTest {
         String source = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(source.contains("@Override\n    public Outcome<Doc, DocStatus, DocTransition> advance(Doc doc) {"
                 + " return stateMachine.advance(doc); }"), source);
-        Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
-        Class<?> companion = result.load(FxTypes.DOCS_RUNTIME);
-        @SuppressWarnings("unchecked")
-        GraphDefinition<Object, ?, ?> definition = (GraphDefinition<Object, ?, ?>) companion
-                .getMethod("graph", docActions).invoke(null, docActions.getConstructor().newInstance());
-        Class<?> docClass = result.load(FxTypes.DOC);
-        Object doc = docClass.getConstructor(String.class).newInstance("d1");
-        Object facade = companion.getConstructor(StateMachine.class).newInstance(machine(definition,
-                docClass.getMethod("getStatus"), docClass.getMethod("setStatus", result.load(FxTypes.DOC_STATUS))));
-        Outcome<?, ?, ?> outcome = (Outcome<?, ?, ?>) companion.getMethod("advance", docClass).invoke(facade, doc);
+        Outcome<?, ?, ?> outcome = (Outcome<?, ?, ?>) LoadedDocs.of(result).call(new MemberName("advance"));
         assertEquals(OutcomeCode.NO_AUTOMATIC_TRANSITION, outcome.code());
         assertEquals("DRAFT", outcome.recordedState().toString());
     }
@@ -245,26 +291,12 @@ class MachineGenerationTest {
         Compilation.Result result = Compilation.compileTyped(
                 Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY + Fixtures.AUTO_PUBLISH));
         assertTrue(result.success(), result.describe());
-        Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
-        Object actions = docActions.getConstructor().newInstance();
-        Class<?> companion = result.load(FxTypes.DOCS_RUNTIME);
-        Method graph = companion.getMethod("graph", docActions);
-        @SuppressWarnings("unchecked")
-        GraphDefinition<Object, ?, ?> definition = (GraphDefinition<Object, ?, ?>) graph.invoke(null, actions);
+        LoadedDocs docs = LoadedDocs.of(result);
+        assertInstanceOf(Outcome.Applied.class, docs.call(SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, docs.call(AUTO_PUBLISH));
 
-        Class<?> docClass = result.load(FxTypes.DOC);
-        Object doc = docClass.getConstructor(String.class).newInstance("d1");
-        Method getStatus = docClass.getMethod("getStatus");
-        Method setStatus = docClass.getMethod("setStatus", result.load(FxTypes.DOC_STATUS));
-        Object facade = companion.getConstructor(StateMachine.class)
-                .newInstance(machine(definition, getStatus, setStatus));
-        assertInstanceOf(Outcome.Applied.class, companion.getMethod("submit", docClass).invoke(facade, doc));
-        assertInstanceOf(Outcome.Applied.class, companion.getMethod("autoPublish", docClass).invoke(facade, doc));
-
-        assertEquals("PUBLISHED", getStatus.invoke(doc).toString());
-        @SuppressWarnings("unchecked")
-        List<String> calls = (List<String>) docActions.getField("calls").get(actions);
-        assertEquals(List.of("autoPublish"), calls);
+        assertEquals("PUBLISHED", docs.status());
+        assertEquals(List.of("autoPublish"), docs.calls());
     }
 
     @Test
@@ -343,30 +375,21 @@ class MachineGenerationTest {
 
     @Test
     void namesTheParametersOfAConditionLambdaApartFromEachOther() {
-        for (String entity : List.of("Peers", "View")) {
-            Compilation.Result result = Compilation.compileTyped(watched(entity));
+        for (WatchedEntity entity : WatchedEntity.values()) {
+            Compilation.Result result = Compilation.compileTyped(watched(entity.type));
 
             assertTrue(result.success(), result.describe());
             String source = result.generated(new TypeName("fx.MainsRuntime"));
-            assertTrue(source.contains(".when(\"ready\", (" + parameters(entity) + ") -> rules.ready("
-                    + parameters(entity) + ")).execute(MainTransition.CLOSE)"), source);
+            assertTrue(source.contains(".when(\"ready\", (" + entity.parameters + ") -> rules.ready("
+                    + entity.parameters + ")).execute(MainTransition.CLOSE)"), source);
         }
-    }
-
-    /** The three names the condition lambda must declare when the entity is named {@code entity}. */
-    private static String parameters(String entity) {
-        return switch (entity) {
-            case "Peers" -> "peers, peers2, view";
-            case "View" -> "view, peers, view2";
-            default -> throw new IllegalArgumentException(entity);
-        };
     }
 
     /**
      * A watching machine whose entity type is named {@code entity}, so the entity's own lambda parameter takes
      * the name one of the other two parameters of a condition would otherwise claim.
      */
-    private static Map<TypeName, String> watched(String entity) {
+    private static Map<TypeName, String> watched(SimpleName entity) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         putWatchedStates(sources);
         putWatchedEntities(sources, entity);
@@ -432,7 +455,7 @@ class MachineGenerationTest {
     }
 
     /** The entity named {@code entity}, its peer and the host of the condition that reads them both. */
-    private static void putWatchedEntities(Map<TypeName, String> sources, String entity) {
+    private static void putWatchedEntities(Map<TypeName, String> sources, SimpleName entity) {
         sources.put(new TypeName("fx." + entity), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -478,32 +501,16 @@ class MachineGenerationTest {
     void generatedGraphBuildsAndTheFacadeRuns() throws Exception {
         Compilation.Result result = Compilation.compileTyped(Fixtures.validDocs());
         assertTrue(result.success(), result.describe());
-        Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
-        Object actions = docActions.getConstructor().newInstance();
-        Class<?> companion = result.load(FxTypes.DOCS_RUNTIME);
-        Method graph = companion.getMethod("graph", docActions);
-        @SuppressWarnings("unchecked")
-        GraphDefinition<Object, ?, ?> definition = (GraphDefinition<Object, ?, ?>) graph.invoke(null, actions);
-        assertGeneratedTransitions(definition);
+        LoadedDocs docs = LoadedDocs.of(result);
+        assertGeneratedTransitions(docs.graph());
 
-        Class<?> docClass = result.load(FxTypes.DOC);
-        Object doc = docClass.getConstructor(String.class).newInstance("d1");
-        Method getStatus = docClass.getMethod("getStatus");
-        Method setStatus = docClass.getMethod("setStatus", result.load(FxTypes.DOC_STATUS));
-        StateMachine<Object, ?, ?> machine = machine(definition, getStatus, setStatus);
-        Object facade = companion.getConstructor(StateMachine.class).newInstance(machine);
-        assertInstanceOf(Machine.class, facade);
-        Object submitted = companion.getMethod("submit", docClass).invoke(facade, doc);
-        assertInstanceOf(Outcome.Applied.class, submitted);
-        assertEquals("REVIEW", getStatus.invoke(doc).toString());
-        Object published = companion.getMethod("publish", docClass).invoke(facade, doc);
-        assertInstanceOf(Outcome.Applied.class, published);
-        @SuppressWarnings("unchecked")
-        List<String> calls = (List<String>) docActions.getField("calls").get(actions);
-        assertEquals(List.of("publish", "notify:d1"), calls);
-        Object archived = companion.getMethod("archive", docClass).invoke(facade, doc);
-        assertInstanceOf(Outcome.Applied.class, archived);
-        assertEquals("ARCHIVED", getStatus.invoke(doc).toString());
+        assertInstanceOf(Machine.class, docs.facade());
+        assertInstanceOf(Outcome.Applied.class, docs.call(SUBMIT));
+        assertEquals("REVIEW", docs.status());
+        assertInstanceOf(Outcome.Applied.class, docs.call(new MemberName("publish")));
+        assertEquals(List.of("publish", "notify:d1"), docs.calls());
+        assertInstanceOf(Outcome.Applied.class, docs.call(new MemberName("archive")));
+        assertEquals("ARCHIVED", docs.status());
     }
 
     /** Narrows the generated enums through their declared types, without consulting a diagram. */
@@ -511,11 +518,11 @@ class MachineGenerationTest {
             GraphDefinition<Object, S, T> definition) {
         Class<S> states = definition.key().states();
         Class<T> catalog = definition.key().transitions();
-        S review = Enum.valueOf(states, "REVIEW");
-        S published = Enum.valueOf(states, "PUBLISHED");
-        T publish = Enum.valueOf(catalog, "PUBLISH");
-        T returned = Enum.valueOf(catalog, "RETURN");
-        T archive = Enum.valueOf(catalog, "ARCHIVE");
+        S review = Enum.valueOf(states, new StateName("REVIEW").value());
+        S published = Enum.valueOf(states, new StateName("PUBLISHED").value());
+        T publish = Enum.valueOf(catalog, new TransitionName("PUBLISH").value());
+        T returned = Enum.valueOf(catalog, new TransitionName("RETURN").value());
+        T archive = Enum.valueOf(catalog, new TransitionName("ARCHIVE").value());
         TransitionSpec<Object, S, T> publishing = definition.findTransition(review, publish).orElseThrow();
         assertEquals(TransitionKind.ACTION, publishing.kind());
         assertEquals(new ActionName("publish"), publishing.action().orElseThrow().name());
