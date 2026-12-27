@@ -97,7 +97,7 @@ final class Outlines {
     private static List<PolicyOutline> policies(MachineModel model) {
         Map<StateName, String> reasons = new LinkedHashMap<>();
         for (StatePolicyModel policy : model.policies()) {
-            reasons.put(policy.state(), policy.reason());
+            reasons.put(policy.state(), policy.otherwise());
         }
         Map<StateName, Map<TransitionName, String>> rejections = new LinkedHashMap<>();
         for (RejectionModel rejection : model.rejections()) {

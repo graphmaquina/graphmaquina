@@ -245,7 +245,7 @@ final class GraphStatements {
         }
         for (StatePolicyModel policy : model.policies()) {
             statements.add(List.of(".statePolicy(" + names.constantExpression(types, policy.state()) + ", "
-                    + MachineGenerator.quote(policy.reason()) + ")"));
+                    + MachineGenerator.quote(policy.otherwise()) + ")"));
         }
         for (RejectionModel rejection : model.rejections()) {
             statements.add(List.of(".reject(" + names.constantExpression(types, rejection.from()) + ", "
