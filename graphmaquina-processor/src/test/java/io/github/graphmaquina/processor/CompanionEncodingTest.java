@@ -102,7 +102,8 @@ class CompanionEncodingTest {
     @SuppressWarnings("unchecked")
     private static GraphDefinition<Object, ?, ?> graph(Compilation.Result result) throws Exception {
         Class<?> actions = result.load(FxTypes.DOC_ACTIONS);
-        return (GraphDefinition<Object, ?, ?>) result.load(FxTypes.DOCS_RUNTIME).getMethod("graph", actions)
+        return (GraphDefinition<Object, ?, ?>) result.load(FxTypes.DOCS_RUNTIME)
+                .getMethod(CompanionMembers.GRAPH.value(), actions)
                 .invoke(null, actions.getConstructor().newInstance());
     }
 }

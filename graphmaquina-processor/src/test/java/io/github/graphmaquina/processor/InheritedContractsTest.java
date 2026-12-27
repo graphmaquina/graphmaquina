@@ -81,9 +81,9 @@ class InheritedContractsTest {
         sources.put(new TypeName("fx.Guarding"), GUARDING);
         sources.put(new TypeName("fx.MiddleActions"), MIDDLE_ACTIONS);
         sources.put(FxTypes.DOC_ACTIONS, DOC_ACTIONS);
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
-                "action = DocActionsRefs.Publish.class,\n        guards = DocActionsRefs.Approved.class,"
-                + " afterCommit = DocActionsRefs.Notified.class)"));
+        sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
+                ",\n        guards = DocActionsRefs.Approved.class,"
+                + " afterCommit = DocActionsRefs.Notified.class"));
 
         PinnedCompanions.assertGenerated("contracts", Compilation.compileTyped(sources));
     }
@@ -129,9 +129,9 @@ class InheritedContractsTest {
     /** The hosts of {@link #reportsTheContractsAnOverrideContradictsNearestSupertypeFirst}, and their domain. */
     private static Map<TypeName, String> contradictingHooks() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
-        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH }\n");
-        sources.put(FxTypes.DOC, "package fx;\npublic final class Doc { }\n");
+        sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
+        sources.put(FxTypes.DOC, Fixtures.BARE_DOC);
         sources.put(new TypeName("fx.RootHooks"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;

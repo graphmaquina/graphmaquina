@@ -22,6 +22,7 @@ class InheritedMembersTest {
     private static final TypeName DOC_OPERATIONS = new TypeName("fx.DocOperations");
     private static final TypeName REEVALUABLE = new TypeName("fx.Reevaluable");
     private static final TypeName ASYNC_CAPABLE = new TypeName("fx.AsyncCapable");
+    private static final TypeName HAS_PAGES = new TypeName("fx.HasPages");
 
     private static final String EXTENDS = "public interface Docs extends Machine<Doc, DocStatus, DocTransition> {";
 
@@ -168,9 +169,11 @@ class InheritedMembersTest {
 
         assertTrue(result.success(), result.describe());
         Class<?> docActions = result.load(FxTypes.DOC_ACTIONS);
-        Object builder = result.load(FxTypes.LIBRARY_RUNTIME).getMethod("builder", java.time.Duration.class, docActions)
+        Object builder = result.load(FxTypes.LIBRARY_RUNTIME)
+                .getMethod(CompanionMembers.BUILDER.value(), java.time.Duration.class, docActions)
                 .invoke(null, java.time.Duration.ofSeconds(5), docActions.getConstructor().newInstance());
-        try (AutoCloseable library = (AutoCloseable) builder.getClass().getMethod("build").invoke(builder)) {
+        try (AutoCloseable library = (AutoCloseable) builder.getClass()
+                .getMethod(CompanionMembers.BUILD.value()).invoke(builder)) {
             Object docs = library.getClass().getMethod("docs").invoke(library);
             Class<?> docClass = result.load(FxTypes.DOC);
             Object doc = docClass.getConstructor(String.class).newInstance("d1");
@@ -264,7 +267,7 @@ class InheritedMembersTest {
     void sg510AnAccessorTheSetInheritsFromAnotherInterface() {
         Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY);
-        sources.put(new TypeName("fx.HasPages"), """
+        sources.put(HAS_PAGES, """
                 package fx;
                 public interface HasPages {
                     Pages pages();
@@ -277,7 +280,7 @@ class InheritedMembersTest {
 
         assertEquals(1, inheritedAndDeclared.countError(DiagnosticCode.SG510), inheritedAndDeclared.describe());
         assertTrue(inheritedAndDeclared.errors().get(0).contains("pages")
-                && inheritedAndDeclared.errors().get(0).contains("fx.HasPages"), inheritedAndDeclared.describe());
+                && inheritedAndDeclared.errors().get(0).contains(HAS_PAGES.value()), inheritedAndDeclared.describe());
         assertFalse(inheritedAndDeclared.hasGenerated(FxTypes.LIBRARY_RUNTIME), inheritedAndDeclared.describe());
 
         sources.put(FxTypes.LIBRARY, sources.get(FxTypes.LIBRARY).replace("    Docs docs();\n", ""));
@@ -285,7 +288,7 @@ class InheritedMembersTest {
         Compilation.Result inheritedOnly = Compilation.compileTyped(sources);
 
         assertEquals(1, inheritedOnly.countError(DiagnosticCode.SG510), inheritedOnly.describe());
-        assertTrue(inheritedOnly.errors().get(0).contains("fx.HasPages"), inheritedOnly.describe());
+        assertTrue(inheritedOnly.errors().get(0).contains(HAS_PAGES.value()), inheritedOnly.describe());
         assertFalse(inheritedOnly.errors().get(0).contains("declares no machine"), inheritedOnly.describe());
     }
 }

@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.GenerationFiles;
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -43,8 +45,8 @@ class AwaitedTypesTest {
     private static final String LIBRARY = "package fx;\n@io.github.graphmaquina.annotation.StateGraphs\n"
             + "public interface Library extends io.github.graphmaquina.api.Machines { Docs docs(); }\n";
 
-    private static final List<String> BOTH_PROCESSORS = List.of("-processor",
-            StateGraphProcessor.class.getName() + "," + AnotherProcessor.class.getName());
+    private static final List<String> BOTH_PROCESSORS =
+            Compilation.processors(StateGraphProcessor.class, AnotherProcessor.class);
 
     /** What a host that extends it inherits: an overload closer to what the companion passes to the condition. */
     private static final String OVERLOADS = """
@@ -84,13 +86,13 @@ class AwaitedTypesTest {
         "model | import model.Notice; | java.util.List<? extends Notice>",
         "model | import model.Notice; | java.util.List<? super Notice>",
         "model | import model.Notice; | Notice.Part", "fx | '' | Notice", "model | '' | model.Notice"})
-    void anOperationTakesAGeneratedType(String home, String imported, String input) {
+    void anOperationTakesAGeneratedType(PackageName home, String imported, RenderedType input) {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("publish(Doc doc)", "publish(Doc doc, " + input + " value)")
                 .replaceFirst("import static", imported + "\nimport static"));
 
-        assertCompiles(compile(sources, Map.of(new TypeName(home + ".Notice"), "package " + home
+        assertCompiles(compile(sources, Map.of(home.type(FxTypes.NOTICE.simpleName()), "package " + home
                 + ";\npublic class Notice { public static final class Part { } }\n")));
     }
 
@@ -105,8 +107,7 @@ class AwaitedTypesTest {
     /** The overload is the one of a class the host extends, which hides the marked method just the same. */
     @Test
     void anUnmarkedOverloadOfASupertypeTakesAGeneratedType() {
-        Map<TypeName, String> sources = host(TypedFixtures.minimal().get(FxTypes.DOC_ACTIONS)
-                .replace("class DocActions", "class DocActions extends Notices"));
+        Map<TypeName, String> sources = host(hostDeclaredWith("extends Notices"));
         sources.put(new TypeName("fx.Notices"), "package fx;\npublic class Notices {\n" + OVERLOAD + "}\n");
 
         assertCompiles(compile(sources, NOTICE));
@@ -152,7 +153,7 @@ class AwaitedTypesTest {
         Compilation.Result result = compile(sources, generated ? Map.of(OVERLOADS_NAME, OVERLOADS) : Map.of());
 
         assertCompiles(result);
-        assertEquals("the condition", result.load(FxTypes.SCENARIO).getMethod("run").invoke(null));
+        assertEquals("the condition", result.run(FxTypes.SCENARIO));
     }
 
     /** The marked method itself takes the generated type, which is refused as one written by hand is. */
@@ -168,8 +169,7 @@ class AwaitedTypesTest {
     /** Waiting for the companion of the machine, or for a type that names it, would keep it from being written. */
     @Test
     void aHostMayNameTheCompanionOfItsMachine() {
-        String host = TypedFixtures.minimal().get(FxTypes.DOC_ACTIONS).replace("class DocActions",
-                "class DocActions implements java.util.function.Consumer<DocsRuntime>");
+        String host = hostDeclaredWith("implements java.util.function.Consumer<DocsRuntime>");
 
         assertCompiles(compile(host(ended(host, """
                     private DocsRuntime docs;
@@ -182,7 +182,7 @@ class AwaitedTypesTest {
     /** The marked method is gone since the generator ran, which only the round that resolves the overload can tell. */
     @ParameterizedTest
     @ValueSource(strings = {"java.lang.Object", "fx.DocsRuntime"})
-    void sg604AMarkedMethodAnOverloadCouldHide(String awaited) {
+    void sg604AMarkedMethodAnOverloadCouldHide(TypeName awaited) {
         Map<TypeName, String> sources = host(TypedFixtures.minimal().get(FxTypes.DOC_ACTIONS)
                 .replace(ACTION, OVERLOAD + ACTION));
         Compilation.Prepared prepared = Compilation.prepare(sources);
@@ -190,7 +190,7 @@ class AwaitedTypesTest {
                 (String host) -> host.replace(ACTION, ACTION.replace("publish", "print")));
 
         AnotherProcessor.generates(Map.of());
-        AnotherProcessor.generatesAfter(new TypeName(awaited), FxTypes.NOTICE, NOTICE.get(FxTypes.NOTICE));
+        AnotherProcessor.generatesAfter(awaited, FxTypes.NOTICE, NOTICE.get(FxTypes.NOTICE));
 
         Compilation.Result result = compile(prepared);
 
@@ -237,8 +237,7 @@ class AwaitedTypesTest {
     /** The generated type names another one, which its processor generates only once it sees the first. */
     @Test
     void aGeneratedTypeComesAfterAnother() {
-        Map<TypeName, String> sources = host(TypedFixtures.minimal().get(FxTypes.DOC_ACTIONS)
-                .replace("class DocActions", "class DocActions extends Second"));
+        Map<TypeName, String> sources = host(hostDeclaredWith("extends Second"));
         sources.put(USES, "package app;\nfinal class Uses {\n    fx.DocsRuntime docs;\n}\n");
         Compilation.Prepared prepared = Compilation.prepare(sources);
         AnotherProcessor.generates(Map.of(FIRST, "package fx;\npublic class First { }\n"));
@@ -262,9 +261,9 @@ class AwaitedTypesTest {
         "1 | fx.DocActions | @GraphAction | public void publish(Notice notice) { } @GraphAction",
         "1 | fx.DocActions | @GraphAction public ActionOutcome | @GraphAction public Notice",
         "2 | fx.Docs | publish(Doc doc) | publish(Doc doc, Notice notice)"})
-    void aTypeNobodyGeneratesIsAllThatJavacRefuses(int errors, String declaration, String declared, String naming) {
+    void aTypeNobodyGeneratesIsAllThatJavacRefuses(int errors, TypeName declaration, String declared, String naming) {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.compute(new TypeName(declaration), (TypeName name, String source) -> source.replace(declared, naming));
+        sources.compute(declaration, (TypeName name, String source) -> source.replace(declared, naming));
         sources.put(FxTypes.LIBRARY, LIBRARY);
         sources.put(USES, """
                 package app;
@@ -280,8 +279,8 @@ class AwaitedTypesTest {
                 }
                 """);
 
-        Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(sources), List.of(
-                "-processor", StateGraphProcessor.class.getName(), "--should-stop=ifError=FLOW"));
+        Compilation.Result result = Compilation.compileWithoutLifecycle(Compilation.prepare(sources),
+                List.of("--should-stop=ifError=FLOW"));
 
         assertEquals(errors, result.errors().size(), result.describe());
         for (String error : result.errors()) {
@@ -301,8 +300,7 @@ class AwaitedTypesTest {
     /** A file stands where the folder of the one that asks for a round goes: the last round writes the companions. */
     @Test
     void aRoundThatCannotBeAskedForLeavesTheCompanionsToTheLastOne() throws IOException {
-        Map<TypeName, String> sources = host(TypedFixtures.minimal().get(FxTypes.DOC_ACTIONS)
-                .replace("class DocActions", "class DocActions extends Notice"));
+        Map<TypeName, String> sources = host(hostDeclaredWith("extends Notice"));
         sources.put(FxTypes.LIBRARY, LIBRARY);
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Path folder = prepared.request().processorSourcesOutput()
@@ -321,8 +319,7 @@ class AwaitedTypesTest {
     /** Nothing is left of what makes javac start another round, neither the file nor its folders. */
     @Test
     void waitingLeavesNothingBehind() throws IOException {
-        Map<TypeName, String> sources = host(TypedFixtures.minimal().get(FxTypes.DOC_ACTIONS)
-                .replace("class DocActions", "class DocActions extends Notice"));
+        Map<TypeName, String> sources = host(hostDeclaredWith("extends Notice"));
 
         Compilation.Result result = compile(sources, Map.of(FxTypes.NOTICE, NOTICE_CLASS));
 
@@ -341,9 +338,9 @@ class AwaitedTypesTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {"fx.Doc | class Doc { | class Doc extends Notice {",
         "fx.DocActions | class DocActions { | class DocActions extends Notice {"})
-    void aTypeMayWaitForTheCompanion(String declaration, String declared, String naming) {
+    void aTypeMayWaitForTheCompanion(TypeName declaration, String declared, String naming) {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.compute(new TypeName(declaration), (TypeName name, String source) -> source.replace(declared, naming));
+        sources.compute(declaration, (TypeName name, String source) -> source.replace(declared, naming));
         sources.put(FxTypes.LIBRARY, LIBRARY);
         Path project = Compilation.temporaryDirectory();
         for (int build = 0; build < 2; build++) {
@@ -377,6 +374,12 @@ class AwaitedTypesTest {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOC_ACTIONS, source);
         return sources;
+    }
+
+    /** The source of the host of the minimal machine, whose class is declared with {@code clause}. */
+    private static String hostDeclaredWith(String clause) {
+        return TypedFixtures.minimal().get(FxTypes.DOC_ACTIONS)
+                .replace("class DocActions", "class DocActions " + clause);
     }
 
     /** {@code source} with {@code members} as the last ones of its type. */

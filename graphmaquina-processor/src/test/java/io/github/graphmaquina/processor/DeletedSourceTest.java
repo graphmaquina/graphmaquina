@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,9 +31,9 @@ class DeletedSourceTest {
             PageTransition | over the transition enum fx.PageTransition, which
             Pages          | whose peer this compilation does not declare
             """)
-    void sg602AManifestThatNamesATypeDeletedAfterItWasGenerated(String deleted, String claim) throws IOException {
+    void sg602AManifestThatNamesATypeDeletedAfterItWasGenerated(SimpleName deleted, String claim) throws IOException {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.watching());
-        Files.delete(prepared.request().sources().get(0).resolve("fx").resolve(deleted + ".java"));
+        Files.delete(Compilation.sourceFile(prepared.request().sources().get(0), new PackageName("fx").type(deleted)));
 
         Compilation.Result result = assertDoesNotThrow(() -> Compilation.compilePrepared(prepared));
 

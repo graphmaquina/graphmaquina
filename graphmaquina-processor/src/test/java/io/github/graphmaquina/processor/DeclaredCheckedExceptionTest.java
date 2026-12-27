@@ -5,8 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -80,20 +83,38 @@ class DeclaredCheckedExceptionTest {
             }
             """;
 
-    /** The set every scenario builds its machines from. */
-    private static final String LIBRARY = """
-            package fx;
-            import io.github.graphmaquina.annotation.StateGraphs;
-            import io.github.graphmaquina.api.Machines;
-            @StateGraphs public interface Library extends Machines { Docs docs(); }
-            """;
+    /** What the edge of an operation binds, by the elements it declares after its identifier and its states. */
+    @RequiredArgsConstructor
+    private enum Bound {
+
+        NOTHING(""),
+        SUBMIT(", action = DocActionsRefs.Submit.class"),
+        PUBLISH(", action = DocActionsRefs.Publish.class"),
+
+        /** The action {@code publish}, whose {@code failsOn} lists the IOException it declares. */
+        PUBLISH_WITH_A_ROUTE(", action = DocActionsRefs.Publish.class, failsOn = java.io.IOException.class,"
+                + " onFailure = RETURN"),
+
+        /** The asynchronous action {@code archive}, whose {@code failsOn} lists the IOException it declares. */
+        ARCHIVE_WITH_A_ROUTE(", action = DocActionsRefs.Archive.class, failsOn = java.io.IOException.class,"
+                + " onFailure = RETURN"),
+
+        /** The action {@code publish} of a host named {@code Failure}. */
+        PUBLISH_OF_FAILURE(", action = FailureRefs.Publish.class"),
+        APPROVED(", guards = DocActionsRefs.Approved.class"),
+        REVIEWED(", guards = DocActionsRefs.Reviewed.class"),
+        NOTIFIED(", afterCommit = DocActionsRefs.Notified.class"),
+        RECORDED(", afterCommit = DocActionsRefs.Recorded.class");
+
+        private final String elements;
+    }
 
     /**
      * DRAFT -SUBMIT-> REVIEW -PUBLISH-> PUBLISHED, and REVIEW -RETURN-> DRAFT for a failure route, over
-     * {@link #THROWING_ACTIONS} and held by {@link #LIBRARY}: {@code submit} and {@code publish} are what the two
-     * operations' edges bind.
+     * {@link #THROWING_ACTIONS} and held by {@link Fixtures#DOCS_LIBRARY}: {@code submit} and {@code publish} are what
+     * the two operations' edges bind.
      */
-    private static Map<TypeName, String> docs(String submit, String publish) {
+    private static Map<TypeName, String> docs(Bound submit, Bound publish) {
         Map<TypeName, String> sources = TypedFixtures.graph("""
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
@@ -105,22 +126,23 @@ class DeclaredCheckedExceptionTest {
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
                     @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED%s)
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
-                """.formatted(submit, publish));
+                """.formatted(submit.elements, publish.elements));
         sources.put(FxTypes.DOC_ACTIONS, THROWING_ACTIONS);
-        sources.put(FxTypes.LIBRARY, LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         return sources;
+    }
+
+    /** Has the state writer of the {@code Doc} of {@code sources} declare that it throws {@code thrown}. */
+    private static void declareOnTheStateWriter(Map<TypeName, String> sources, Class<? extends Exception> thrown) {
+        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("public void status(DocStatus value) {",
+                "public void status(DocStatus value) throws " + thrown.getName() + " {"));
     }
 
     /**
      * Compiles {@code sources} with {@code fx.Scenario}, as {@link #compile} does, runs it and answers what it returns.
      */
     private static Object run(Map<TypeName, String> sources, String body) throws Exception {
-        return run(compile(sources, body));
-    }
-
-    /** What {@code fx.Scenario.run()} of {@code result} returns. */
-    private static Object run(Compilation.Result result) throws Exception {
-        return result.load(FxTypes.SCENARIO).getMethod("run").invoke(null);
+        return compile(sources, body).run(FxTypes.SCENARIO);
     }
 
     /**
@@ -166,9 +188,7 @@ class DeclaredCheckedExceptionTest {
 
     @Test
     void anActionThatDeclaresACheckedExceptionTakesTheFailureRouteWhenFailsOnListsIt() throws Exception {
-        Map<TypeName, String> sources = docs("",
-                ", action = DocActionsRefs.Publish.class, failsOn = java.io.IOException.class,"
-                + " onFailure = RETURN");
+        Map<TypeName, String> sources = docs(Bound.NOTHING, Bound.PUBLISH_WITH_A_ROUTE);
 
         assertEquals("failed by it, DRAFT", run(sources, """
                 DocActions actions = new DocActions();
@@ -185,7 +205,7 @@ class DeclaredCheckedExceptionTest {
 
     @Test
     void anActionThatDeclaresACheckedExceptionIsATechnicalAbortCarryingItWhenFailsOnDoesNotListIt() throws Exception {
-        Map<TypeName, String> sources = docs("", ", action = DocActionsRefs.Publish.class");
+        Map<TypeName, String> sources = docs(Bound.NOTHING, Bound.PUBLISH);
 
         assertEquals("aborted by it, REVIEW", run(sources, """
                 DocActions actions = new DocActions();
@@ -204,9 +224,7 @@ class DeclaredCheckedExceptionTest {
     /** Thrown by the method itself, before any stage exists, it is classified like a stage that failed with it. */
     @Test
     void anAsynchronousActionThatDeclaresACheckedExceptionTakesTheFailureRouteWhenFailsOnListsIt() throws Exception {
-        Map<TypeName, String> sources = docs("",
-                ", action = DocActionsRefs.Archive.class, failsOn = java.io.IOException.class,"
-                + " onFailure = RETURN");
+        Map<TypeName, String> sources = docs(Bound.NOTHING, Bound.ARCHIVE_WITH_A_ROUTE);
 
         assertEquals("failed by it, DRAFT", run(sources, """
                 DocActions actions = new DocActions();
@@ -224,8 +242,7 @@ class DeclaredCheckedExceptionTest {
     /** The synchronous guard guards SUBMIT, the asynchronous one PUBLISH. */
     @Test
     void aGuardThatDeclaresACheckedExceptionIsATechnicalAbortCarryingIt() throws Exception {
-        Map<TypeName, String> sources = docs(", guards = DocActionsRefs.Approved.class",
-                ", guards = DocActionsRefs.Reviewed.class");
+        Map<TypeName, String> sources = docs(Bound.APPROVED, Bound.REVIEWED);
 
         assertEquals(List.of("aborted by it, DRAFT", "aborted by it, REVIEW"), run(sources, """
                 List<String> ends = new ArrayList<>();
@@ -254,8 +271,7 @@ class DeclaredCheckedExceptionTest {
      */
     @Test
     void aHookThatDeclaresACheckedExceptionIsAnAfterCommitExceptionCarryingIt() throws Exception {
-        Map<TypeName, String> sources = docs(", afterCommit = DocActionsRefs.Notified.class",
-                ", afterCommit = DocActionsRefs.Recorded.class");
+        Map<TypeName, String> sources = docs(Bound.NOTIFIED, Bound.RECORDED);
 
         Compilation.Result result = compile(sources, """
                 List<String> ends = new ArrayList<>();
@@ -275,7 +291,8 @@ class DeclaredCheckedExceptionTest {
                 return ends;
                 """);
 
-        assertEquals(List.of("notified threw it, REVIEW", "recorded threw it, PUBLISHED"), run(result));
+        assertEquals(List.of("notified threw it, REVIEW", "recorded threw it, PUBLISHED"),
+                result.run(FxTypes.SCENARIO));
         String docs = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(docs.contains(".afterCommit(\"notified\", (doc) -> { try { docActions.notified(doc); }"
                 + " catch (Exception failure) { throw rethrow(failure); } })"), docs);
@@ -385,7 +402,7 @@ class DeclaredCheckedExceptionTest {
                     }
                 }
                 """);
-        sources.put(FxTypes.LIBRARY, LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
 
         List<String> expected = List.of("read: aborted by it", "write: commit failed by it", "identity: aborted by it");
         assertEquals(expected, run(sources, """
@@ -423,9 +440,8 @@ class DeclaredCheckedExceptionTest {
                 .replace("TransitionContext<Doc, DocStatus, DocTransition> context) {",
                         "TransitionContext<Doc, DocStatus, DocTransition> context) throws IllegalStateException,"
                         + " AssertionError, X {"));
-        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("public void status(DocStatus value) {",
-                "public void status(DocStatus value) throws java.io.UncheckedIOException {"));
-        sources.put(FxTypes.LIBRARY, LIBRARY);
+        declareOnTheStateWriter(sources, UncheckedIOException.class);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -445,9 +461,7 @@ class DeclaredCheckedExceptionTest {
      */
     @Test
     void aThrownTypeVariableBoundedByACheckedExceptionIsThrownOnLikeTheBound() throws Exception {
-        Map<TypeName, String> sources = docs("",
-                ", action = DocActionsRefs.Publish.class, failsOn = java.io.IOException.class,"
-                + " onFailure = RETURN");
+        Map<TypeName, String> sources = docs(Bound.NOTHING, Bound.PUBLISH_WITH_A_ROUTE);
         sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -475,7 +489,7 @@ class DeclaredCheckedExceptionTest {
                 }
                 """);
 
-        assertEquals("failed by it, DRAFT", run(result));
+        assertEquals("failed by it, DRAFT", result.run(FxTypes.SCENARIO));
         String docs = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(docs.contains("catch (Exception failure) { throw rethrow(failure); }"), docs);
     }
@@ -487,9 +501,7 @@ class DeclaredCheckedExceptionTest {
      */
     @Test
     void aThrownTypeVariableBoundedByAnIntersectionCountsAsTheClassAmongItsBounds() throws Exception {
-        Map<TypeName, String> sources = docs(", action = DocActionsRefs.Submit.class",
-                ", action = DocActionsRefs.Publish.class,"
-                + " failsOn = java.io.IOException.class, onFailure = RETURN");
+        Map<TypeName, String> sources = docs(Bound.SUBMIT, Bound.PUBLISH_WITH_A_ROUTE);
         sources.put(FxTypes.DOC_ACTIONS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -528,7 +540,7 @@ class DeclaredCheckedExceptionTest {
                 }
                 """);
 
-        assertEquals("failed by it, DRAFT", run(result));
+        assertEquals("failed by it, DRAFT", result.run(FxTypes.SCENARIO));
         String docs = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(docs.contains(".action(\"submit\", (context) -> DocActions.submit(context))"), docs);
         assertTrue(docs.contains(".action(\"publish\", (context) -> { try { return DocActions.publish(context); }"
@@ -542,12 +554,11 @@ class DeclaredCheckedExceptionTest {
      */
     @Test
     void theCatchParameterTakesANameNoOtherVariableInScopeHas() {
-        Map<TypeName, String> sources = docs("", ", action = FailureRefs.Publish.class");
+        Map<TypeName, String> sources = docs(Bound.NOTHING, Bound.PUBLISH_OF_FAILURE);
         sources.remove(FxTypes.DOC_ACTIONS);
-        sources.put(new TypeName("fx.Failure"), THROWING_ACTIONS.replace("public final class DocActions {",
+        sources.put(new TypeName("fx.Failure"), THROWING_ACTIONS.replace(Fixtures.HOST_DECLARATION,
                 "public final class Failure {"));
-        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("public void status(DocStatus value) {",
-                "public void status(DocStatus value) throws java.io.IOException {"));
+        declareOnTheStateWriter(sources, IOException.class);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -563,16 +574,13 @@ class DeclaredCheckedExceptionTest {
      */
     @Test
     void theMethodThatThrowsOnTakesANameTheFacadeOrTheSetLeavesFree() throws Exception {
-        Map<TypeName, String> sources = docs("",
-                ", action = DocActionsRefs.Publish.class, failsOn = java.io.IOException.class,"
-                + " onFailure = RETURN");
+        Map<TypeName, String> sources = docs(Bound.NOTHING, Bound.PUBLISH_WITH_A_ROUTE);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(
                 "    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n",
                 "    Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);\n"
                 + "    default String rethrow(Exception failure) { return \"facade\"; }\n"));
-        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("public void status(DocStatus value) {",
-                "public void status(DocStatus value) throws java.io.IOException {"));
-        sources.put(FxTypes.LIBRARY, LIBRARY.replace("Docs docs(); }", "Docs docs();\n"
+        declareOnTheStateWriter(sources, IOException.class);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY.replace("Docs docs(); }", "Docs docs();\n"
                 + "    @SuppressWarnings(\"unchecked\")\n"
                 + "    default <X extends Throwable> X rethrow(Throwable failure) throws X { throw (X) failure; }\n}"));
 

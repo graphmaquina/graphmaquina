@@ -54,12 +54,7 @@ class EdgeKindProcessorTest {
                 package fx;
                 public enum DocTransition { SUBMIT, PUBLISH, RETURN, PEEK, RETIRE }
                 """);
-        sources.put(FxTypes.LIBRARY, """
-                package fx;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                @StateGraphs public interface Library extends Machines { Docs docs(); }
-                """);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.CONSUMER, """
                 package fx;
                 import java.util.List;
@@ -90,7 +85,7 @@ class EdgeKindProcessorTest {
                 + "    @DocsGraph.Check(id = PEEK)\n    " + ELIGIBILITY + " canPeek(Doc doc, String reader);\n"));
 
         assertTrue(result.success(), result.describe());
-        assertEquals(List.of(true, true, false), result.load(FxTypes.CONSUMER).getMethod("run").invoke(null));
+        assertEquals(List.of(true, true, false), result.run(FxTypes.CONSUMER));
     }
 
     @Test
