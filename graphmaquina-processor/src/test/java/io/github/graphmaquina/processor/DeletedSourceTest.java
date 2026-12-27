@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -32,7 +31,7 @@ class DeletedSourceTest {
             """)
     void sg602AManifestThatNamesATypeDeletedAfterItWasGenerated(SimpleName deleted, String claim) throws IOException {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.watching());
-        Files.delete(Compilation.sourceFile(prepared.request().sources().get(0), new PackageName("fx").type(deleted)));
+        Files.delete(Compilation.sourceFile(prepared.request().sources().get(0), Fixtures.FX.type(deleted)));
 
         Compilation.Result result = assertDoesNotThrow(() -> Compilation.compilePrepared(prepared));
 

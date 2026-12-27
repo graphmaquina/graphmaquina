@@ -24,7 +24,6 @@ class RefusedMembersTest {
             @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, external = true)
             """);
 
-    private static final TransitionName SUBMIT = new TransitionName("SUBMIT");
     private static final TransitionName PEEK = new TransitionName("PEEK");
 
     /** What every message about the shape of a check opens with, up to the parameters it should have. */
@@ -34,14 +33,15 @@ class RefusedMembersTest {
     @Test
     void aSecondCheckOfOneOperationIsNotToldOfItsShape() {
         assertErrors(HEADER.with(FacadeTexts.PEEK_GATE),
-                check(SUBMIT, "canSubmit(Doc doc)").with(check(SUBMIT, "maySubmit(String text)").source()),
+                check(TypedFixtures.SUBMIT, "canSubmit(Doc doc)")
+                        .with(check(TypedFixtures.SUBMIT, "maySubmit(String text)").source()),
                 "[" + DiagnosticCode.SG514 + "] maySubmit checks SUBMIT, which canSubmit checks already: an operation"
                         + " or a gate has one Check at most");
     }
 
     @Test
     void aCheckOfAnOperationTakesTheEntity() {
-        assertErrors(HEADER.with(FacadeTexts.PEEK_GATE), check(SUBMIT, "canSubmit()"),
+        assertErrors(HEADER.with(FacadeTexts.PEEK_GATE), check(TypedFixtures.SUBMIT, "canSubmit()"),
                 CHECK_SHAPE.formatted("canSubmit") + "), the parameters of submit");
     }
 

@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.RenderedType;
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
@@ -24,6 +26,24 @@ class SetWriterAccessTest {
 
     private static final TypeName LIBRARY_RUNTIME = new TypeName("app.LibraryRuntime");
 
+    /** The type of the parameter of the state writer. */
+    record ParameterType(RenderedType type) {
+
+        /** The one a column of a test spells. */
+        static ParameterType of(String spelledText) {
+            return new ParameterType(new RenderedType(spelledText));
+        }
+    }
+
+    /** The supertype of the state enum. */
+    record Supertype(RenderedType type) {
+
+        /** The one a column of a test spells. */
+        static Supertype of(String spelledText) {
+            return new Supertype(new RenderedType(spelledText));
+        }
+    }
+
     /**
      * Each type of the writer's parameter hides one package-private type of {@code model} in another place. The
      * second column is the state enum's supertype, the same type without wildcards and annotations.
@@ -41,7 +61,8 @@ class SetWriterAccessTest {
             Tagged<@Mark(types = {String.class, Hidden.class}) String> | Tagged<String>            | Hidden
             Tagged<@Mark(nested = @Mark.Nested(Hidden.class)) String> | Tagged<String>             | Hidden
             """)
-    void sg510ASetThatCannotAccessATypeTheWritersParameterNames(String parameter, String supertype, String hidden) {
+    void sg510ASetThatCannotAccessATypeTheWritersParameterNames(ParameterType parameter, Supertype supertype,
+            SimpleName hidden) {
         Compilation.Result result = Compilation.compileTyped(library(parameter, supertype));
 
         assertEquals(List.of("[" + DiagnosticCode.SG510 + "] pages holds model.Pages, which the companion of Library"
@@ -54,8 +75,10 @@ class SetWriterAccessTest {
     /** The same writer over types the set's package can access is written with them, and compiles. */
     @Test
     void aSetThatCanAccessEveryTypeTheWritersParameterNamesWritesThem() {
-        Compilation.Result result = Compilation.compileTyped(library("Tagged<Outer<? extends String[]>.Inner>",
-                "Tagged<Outer<? extends String[]>.Inner>"));
+        RenderedType accessible = new RenderedType("Tagged<Outer<? extends String[]>.Inner>");
+
+        Compilation.Result result = Compilation.compileTyped(library(new ParameterType(accessible),
+                new Supertype(accessible)));
 
         assertTrue(result.success(), result.describe());
         assertTrue(result.generated(LIBRARY_RUNTIME).contains(
@@ -68,11 +91,11 @@ class SetWriterAccessTest {
      * writer that takes {@code parameter} beside one that takes any object, and the set {@code app.Library}, which
      * holds it.
      */
-    private static Map<TypeName, String> library(String parameter, String supertype) {
+    private static Map<TypeName, String> library(ParameterType parameter, Supertype supertype) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         putTypes(sources);
         sources.put(new TypeName("model.PageStatus"),
-                "package model;\npublic enum PageStatus implements " + supertype + " { OPEN, DONE }\n");
+                "package model;\npublic enum PageStatus implements " + supertype.type() + " { OPEN, DONE }\n");
         sources.put(new TypeName("model.PageTransition"), "package model;\npublic enum PageTransition { FINISH }\n");
         sources.put(new TypeName("model.Page"), """
                 package model;
@@ -84,7 +107,7 @@ class SetWriterAccessTest {
                     public void status(Object value) { throw new AssertionError(value); }
                     public void status(%s value) { status = (PageStatus) value; }
                 }
-                """.formatted(parameter));
+                """.formatted(parameter.type()));
         sources.put(new TypeName("model.Pages"), """
                 package model;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;

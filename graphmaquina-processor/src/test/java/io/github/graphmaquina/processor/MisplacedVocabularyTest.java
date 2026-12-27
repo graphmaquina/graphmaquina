@@ -122,8 +122,8 @@ class MisplacedVocabularyTest {
     /** Orders, which declares no operation, and Refunds, whose body is {@code refundsBody}. */
     private static Map<TypeName, String> crossed(String refundsBody) {
         Map<TypeName, String> sources = new java.util.LinkedHashMap<>();
-        sources.put(ShopTypes.ORDER_STATUS, "package shop;\npublic enum OrderStatus { NEW, PAID }\n");
-        sources.put(ShopTypes.ORDER_TRANSITION, "package shop;\npublic enum OrderTransition { PAY }\n");
+        sources.put(ShopTypes.ORDER_STATUS, Fixtures.TWO_ORDER_STATES);
+        sources.put(ShopTypes.ORDER_TRANSITION, Fixtures.ONE_ORDER_TRANSITION);
         sources.put(new TypeName("shop.RefundStatus"), "package shop;\npublic enum RefundStatus { OPEN, DONE }\n");
         sources.put(new TypeName("shop.RefundTransition"), "package shop;\npublic enum RefundTransition { CLOSE }\n");
         sources.put(ShopTypes.ORDER, Fixtures.SHOP_ORDER);

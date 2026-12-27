@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.ActionName;
@@ -23,6 +25,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import javax.tools.Diagnostic;
 import javax.tools.JavaFileObject;
 import org.junit.jupiter.api.Test;
@@ -48,13 +51,27 @@ class GeneratedScopeTest {
     private static final TypeName BILLING = new TypeName("shop.billing");
     private static final TypeName SHOP_NAME = new TypeName("shop.Shop");
     private static final TypeName SHOP_RUNTIME = new TypeName("shop.ShopRuntime");
-    private static final PackageName A = new PackageName("a");
-    private static final PackageName B = new PackageName("b");
     private static final TypeName FX_B = new TypeName("fx.b");
     private static final TypeName REASON = new TypeName("ShopRuntime.Reason");
 
     /** The class of the facade's package named like the package {@link #BILLING_PACKAGE}. */
     private static final String BILLING_CLASS = "package shop;\npublic final class billing { }\n";
+
+    /** The class of the set's package named like the package {@link TwinPackages#B}. */
+    private static final String FX_B_CLASS = "package fx;\npublic final class b { }\n";
+
+    /** The type of the package named like the companion of {@link #SHOP}. */
+    private static final String REASON_RECORD = "package ShopRuntime;\npublic record Reason(String text) { }\n";
+
+    /** The operation of the shop domain that takes an order alone, as its facade ends it. */
+    private static final String PAY_OPERATION = "pay(Order order);";
+
+    private static final Path SHOP_DIRECTORY = Path.of("shop");
+    private static final Path ORDERS_FILE = Path.of("Orders.java");
+
+    /** The two files of the package {@code shop} that a build leaves out: one of macOS and one it excludes. */
+    private static final Path APPLE_DOUBLE_FILE = Path.of("._Orders.java");
+    private static final Path EXCLUDED_FILE = Path.of("Excluded.java");
 
     /** The first line of the body of the shop domain's facade, after which a test adds members. */
     private static final String FACADE =
@@ -129,21 +146,22 @@ class GeneratedScopeTest {
      */
     @Test
     void theTypesOfTheSetsPackageAndItsOwnBuilderCaptureNothing() throws Exception {
-        Map<TypeName, String> sources = Fixtures.shop("app.BuilderRefs.Charge.class");
+        Map<TypeName, String> sources = Fixtures.shop(new SpelledName("app.BuilderRefs.Charge"));
         putAppTypes(sources);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
         Class<?> host = result.load(BUILDER);
-        Object builder = result.load(new TypeName("app.ShopRuntime")).getMethod(CompanionMembers.BUILDER.value(),
+        Object builder = result.load(ShopTypes.APP_SHOP_RUNTIME).getMethod(CompanionMembers.BUILDER.value(),
                 Duration.class, host)
                 .invoke(null, Duration.ofSeconds(1), host.getConstructor().newInstance());
         InvocationTargetException refused = assertThrows(InvocationTargetException.class, () -> builder.getClass()
-                .getMethod("asyncTimeout", Class.class, Duration.class)
+                .getMethod(CompanionMembers.ASYNC_TIMEOUT.value(), Class.class, Duration.class)
                 .invoke(builder, Machine.class, Duration.ofSeconds(1)));
         assertEquals(java.lang.IllegalArgumentException.class, refused.getCause().getClass());
-        assertEquals(builder, builder.getClass().getMethod("clock", java.time.InstantSource.class)
+        assertEquals(builder, builder.getClass()
+                .getMethod(CompanionMembers.CLOCK.value(), java.time.InstantSource.class)
                 .invoke(builder, java.time.InstantSource.system()));
     }
 
@@ -183,16 +201,7 @@ class GeneratedScopeTest {
                 /** The application's own InstantSource, whose simple name clashes with java.time.InstantSource. */
                 public record InstantSource(String zone) { }
                 """);
-        sources.put(new TypeName("app.Shop"), """
-                package app;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                import shop.Orders;
-                @StateGraphs
-                public interface Shop extends Machines {
-                    Orders orders();
-                }
-                """);
+        sources.put(ShopTypes.APP_SHOP, Fixtures.APP_SHOP);
     }
 
     /**
@@ -202,8 +211,8 @@ class GeneratedScopeTest {
     @Test
     void noVariableObscuresAPackageTheCompanionNamesQualified() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        twin(sources, A, "");
-        twin(sources, B, ", afterCommit = BRefs.Touched.class");
+        TwinPackages.put(sources, TwinPackages.A);
+        TwinPackages.put(sources, TwinPackages.B, ", afterCommit = BRefs.Touched.class");
         sources.put(new TypeName("b.B"), """
                 package b;
                 import io.github.graphmaquina.annotation.GraphHook;
@@ -211,16 +220,7 @@ class GeneratedScopeTest {
                     @GraphHook public void touched(Thing thing) { }
                 }
                 """);
-        sources.put(FxTypes.BOTH, """
-                package fx;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                @StateGraphs
-                public interface Both extends Machines {
-                    a.Things first();
-                    b.Things second();
-                }
-                """);
+        sources.put(FxTypes.BOTH, TwinPackages.BOTH);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -257,9 +257,9 @@ class GeneratedScopeTest {
         Map<TypeName, String> sources = Fixtures.shop();
         sources.put(SHOP_NAME, SHOP);
         Compilation.Prepared prepared = Compilation.prepare(sources);
-        Path shop = prepared.request().sources().get(0).resolve("shop");
-        Files.write(shop.resolve("._Orders.java"), APPLE_DOUBLE);
-        Files.writeString(shop.resolve("Excluded.java"), "package shop;\npublic final class Excluded {\n",
+        Path shop = prepared.request().sources().get(0).resolve(SHOP_DIRECTORY);
+        Files.write(shop.resolve(APPLE_DOUBLE_FILE), APPLE_DOUBLE);
+        Files.writeString(shop.resolve(EXCLUDED_FILE), "package shop;\npublic final class Excluded {\n",
                 StandardCharsets.UTF_8);
 
         Compilation.Result result = Compilation.compileWithSourcePath(prepared, List.copyOf(sources.keySet()));
@@ -267,14 +267,14 @@ class GeneratedScopeTest {
         assertTrue(result.success(), result.describe());
         assertTrue(result.hasGenerated(ShopTypes.ORDERS_RUNTIME) && result.hasGenerated(SHOP_RUNTIME),
                 result.describe());
-        List<String> files = new ArrayList<>();
+        List<Path> files = new ArrayList<>();
         for (Diagnostic<? extends JavaFileObject> diagnostic : result.diagnostics()) {
             if (diagnostic.getSource() != null) {
-                files.add(Path.of(diagnostic.getSource().getName()).getFileName().toString());
+                files.add(Path.of(diagnostic.getSource().getName()).getFileName());
             }
         }
-        assertFalse(files.contains("._Orders.java") || files.contains("Excluded.java"), result.describe());
-        Path classes = prepared.request().classesOutput().resolve("shop");
+        assertFalse(files.contains(APPLE_DOUBLE_FILE) || files.contains(EXCLUDED_FILE), result.describe());
+        Path classes = prepared.request().classesOutput().resolve(SHOP_DIRECTORY);
         assertFalse(Files.exists(classes.resolve("_Orders.class")), result.describe());
         assertFalse(Files.exists(classes.resolve("Excluded.class")), result.describe());
     }
@@ -300,7 +300,8 @@ class GeneratedScopeTest {
                 + " scope billing names the type shop.billing, not a package: rename that type or the package"
                 + " billing"), listed.errors(), listed.describe());
         assertEquals(listed.errors(), unlisted.errors(), unlisted.describe());
-        assertEquals("Orders.java", source(unlisted, DiagnosticCode.SG603), unlisted.describe());
+        assertEquals(Optional.of(ORDERS_FILE),
+                unlisted.locationOf(DiagnosticCode.SG603).map(Compilation.Location::file), unlisted.describe());
         assertFalse(unlisted.hasGenerated(ShopTypes.ORDERS_RUNTIME), unlisted.describe());
     }
 
@@ -394,7 +395,7 @@ class GeneratedScopeTest {
     @Test
     void sg603ATypeOfTheSetsPackageNamedLikeAPackageItsCompanionWrites() {
         Map<TypeName, String> sources = both();
-        sources.put(FX_B, "package fx;\npublic final class b { }\n");
+        sources.put(FX_B, FX_B_CLASS);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -402,7 +403,7 @@ class GeneratedScopeTest {
         assertTrue(result.errors().get(0).contains("fx.b") && result.errors().get(0).contains("Both"),
                 result.describe());
         assertFalse(result.hasGenerated(FxTypes.BOTH_RUNTIME), result.describe());
-        assertTrue(result.hasGenerated(new TypeName("b.ThingsRuntime")), result.describe());
+        assertTrue(result.hasGenerated(TwinPackages.B_RUNTIME), result.describe());
     }
 
     /**
@@ -423,7 +424,7 @@ class GeneratedScopeTest {
                 """);
 
         Compilation.Result memberTypes = Compilation.compileTyped(sources);
-        sources.put(FX_B, "package fx;\npublic final class b { }\n");
+        sources.put(FX_B, FX_B_CLASS);
         Compilation.Result topLevelType = Compilation.compileTyped(sources);
 
         assertTrue(memberTypes.success(), memberTypes.describe());
@@ -464,8 +465,8 @@ class GeneratedScopeTest {
     /** The packages {@code a} and {@code b} of twin machines, and the set {@code fx.Both} holding one of each. */
     private static Map<TypeName, String> both() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        twin(sources, A, "");
-        twin(sources, B, "");
+        TwinPackages.put(sources, TwinPackages.A);
+        TwinPackages.put(sources, TwinPackages.B);
         sources.put(FxTypes.BOTH, """
                 package fx;
                 import b.Things;
@@ -514,10 +515,10 @@ class GeneratedScopeTest {
     /** The shop domain whose operation {@code pay} takes a {@code <root>.Payment}, which the companion writes. */
     private static Map<TypeName, String> paidWith(PackageName root) {
         Map<TypeName, String> sources = Fixtures.shop();
-        TypeName payment = new TypeName(root + ".Payment");
+        TypeName payment = root.type(new SimpleName("Payment"));
         sources.put(payment, "package %s;\npublic record Payment(long cents) { }\n".formatted(root));
         sources.put(ShopTypes.ORDERS, importing(sources.get(ShopTypes.ORDERS), payment)
-                .replace("pay(Order order);", "pay(Order order, Payment payment);"));
+                .replace(PAY_OPERATION, "pay(Order order, Payment payment);"));
         return sources;
     }
 
@@ -541,7 +542,7 @@ class GeneratedScopeTest {
     @Test
     void sg603APackageNamedLikeACompanionOfTheFacadesPackage() {
         Map<TypeName, String> sources = paidWith(new PackageName("OrdersRuntime"));
-        sources.put(REASON, "package ShopRuntime;\npublic record Reason(String text) { }\n");
+        sources.put(REASON, REASON_RECORD);
         sources.put(ShopTypes.ORDERS, importing(sources.get(ShopTypes.ORDERS), REASON)
                 .replace("cancel(Order order);", "cancel(Order order, Reason reason);"));
         sources.put(SHOP_NAME, SHOP);
@@ -567,7 +568,7 @@ class GeneratedScopeTest {
      */
     @Test
     void sg603APackageNamedLikeTheCompanionOfAMachineOfTheSet() {
-        Map<TypeName, String> sources = Fixtures.shop("ExecutorRefs.Charge.class");
+        Map<TypeName, String> sources = Fixtures.shop(new SpelledName("ExecutorRefs.Charge"));
         sources.put(new TypeName("OrdersRuntime.Executor"), """
                 package OrdersRuntime;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -608,9 +609,9 @@ class GeneratedScopeTest {
     @Test
     void sg603ASetOfALaterRoundWhoseCompanionWouldTakeANameAWrittenCompanionWrites() {
         Map<TypeName, String> sources = Fixtures.shop();
-        sources.put(REASON, "package ShopRuntime;\npublic record Reason(String text) { }\n");
+        sources.put(REASON, REASON_RECORD);
         sources.put(ShopTypes.ORDERS, importing(sources.get(ShopTypes.ORDERS), REASON)
-                .replace("pay(Order order);", "pay(Order order, Reason reason);"));
+                .replace(PAY_OPERATION, "pay(Order order, Reason reason);"));
 
         Compilation.Result result = withAnotherProcessor(sources, Map.of(SHOP_NAME, SHOP));
 
@@ -619,7 +620,8 @@ class GeneratedScopeTest {
                 + " round, writes ShopRuntime.Reason, but in its scope ShopRuntime would name the companion"
                 + " shop.ShopRuntime of shop.Shop, which this round reserves, not a package: rename shop.Shop or the"
                 + " package ShopRuntime"), result.describe());
-        assertEquals("Shop.java", source(result, DiagnosticCode.SG603), result.describe());
+        assertEquals(Optional.of(Path.of("Shop.java")),
+                result.locationOf(DiagnosticCode.SG603).map(Compilation.Location::file), result.describe());
         assertTrue(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(SHOP_RUNTIME), result.describe());
     }
@@ -647,7 +649,8 @@ class GeneratedScopeTest {
                 + " shop.Orders, written in an earlier round, writes the type java.lang.Override as Override, but in"
                 + " its scope Override now names the type shop.Override, new in a later round: rename that type")),
                 result.describe());
-        assertEquals("Orders.java", source(result, DiagnosticCode.SG603), result.describe());
+        assertEquals(Optional.of(ORDERS_FILE),
+                result.locationOf(DiagnosticCode.SG603).map(Compilation.Location::file), result.describe());
     }
 
     /**
@@ -680,21 +683,15 @@ class GeneratedScopeTest {
                 Compilation.processors(StateGraphProcessor.class, AnotherProcessor.class));
     }
 
-    /** The file name of the source the first error carrying {@code code} is reported in. */
-    private static String source(Compilation.Result result, DiagnosticCode code) {
-        List<Diagnostic<? extends JavaFileObject>> errors = result.diagnostics(code);
-        return errors.isEmpty() ? "" : Path.of(errors.get(0).getSource().getName()).getFileName().toString();
-    }
-
     /**
      * The shop domain whose payment is guarded by {@code <root>.Checks.ok}, a static guard of a class that the
      * facade's member type {@code Checks} makes the companion write qualified; {@code members} are added to the
      * facade.
      */
     private static Map<TypeName, String> guardedBy(PackageName root, String members) {
-        Map<TypeName, String> sources = Fixtures.shop(Fixtures.SHOP_CHARGE
-                + ", guards = " + root + ".ChecksRefs.Ok.class");
-        sources.put(new TypeName(root + ".Checks"), """
+        Map<TypeName, String> sources = Fixtures.shop(Fixtures.SHOP_CHARGE,
+                ", guards = " + root + ".ChecksRefs.Ok.class");
+        sources.put(root.type(new SimpleName("Checks")), """
                 package %s;
                 import io.github.graphmaquina.annotation.GraphGuard;
                 import io.github.graphmaquina.api.GuardContext;
@@ -739,14 +736,19 @@ class GeneratedScopeTest {
     }
 
     /** What an interface of {@link #members} has beyond its own: members, or one more interface it extends. */
-    private record Added(String members, String supertypes) {
+    private record Added(String membersText, Optional<TypeName> supertype) {
 
-        private static Added members(String members) {
-            return new Added(members, "");
+        private static Added members(String membersText) {
+            return new Added(membersText, Optional.empty());
         }
 
         private static Added supertype(TypeName type) {
-            return new Added("", ", " + type.simpleName());
+            return new Added("", Optional.of(type));
+        }
+
+        /** What the declaration of the interface says after the interface it extends already. */
+        private String supertypeText() {
+            return supertype.map((TypeName type) -> ", " + type.simpleName()).orElse("");
         }
     }
 
@@ -785,7 +787,7 @@ class GeneratedScopeTest {
                     @DocsGraph.Transition(id = Step.PUBLISH, from = DRAFT, to = LIVE)
                     Outcome<Doc, fx.Status, Step> publish(Doc doc);
                 }
-                """.formatted(facade.supertypes(), facade.members()));
+                """.formatted(facade.supertypeText(), facade.membersText()));
         sources.put(FxTypes.LIBRARY, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
@@ -795,43 +797,7 @@ class GeneratedScopeTest {
                 %s
                     Docs docs();
                 }
-                """.formatted(set.supertypes(), set.members()));
+                """.formatted(set.supertypeText(), set.membersText()));
         return sources;
-    }
-
-    /**
-     * A package holding Status, Step, Thing and a Things machine over them, every simple name shared with its twin;
-     * {@code definition} is added to the machine's Definition.
-     */
-    private static void twin(Map<TypeName, String> sources, PackageName name, String definition) {
-        sources.put(new TypeName(name + ".Status"), "package %s;\npublic enum Status { OPEN, DONE }\n".formatted(name));
-        sources.put(new TypeName(name + ".Step"), "package %s;\npublic enum Step { FINISH }\n".formatted(name));
-        sources.put(new TypeName(name + ".Thing"), """
-                package %s;
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Thing {
-                    @GraphProperty private Status status = Status.OPEN;
-                    @GraphProperty public String getId() { return "thing"; }
-                    public Status getStatus() { return status; }
-                    public void setStatus(Status status) { this.status = status; }
-                }
-                """.formatted(name));
-        sources.put(new TypeName(name + ".Things"), """
-                package %1$s;
-                import io.github.graphmaquina.annotation.GenerateGraphApi;
-                import io.github.graphmaquina.api.Machine;
-                import io.github.graphmaquina.api.Outcome;
-                import static %1$s.Status.DONE;
-                import static %1$s.Status.OPEN;
-                import static %1$s.Step.FINISH;
-                @GenerateGraphApi
-                @ThingsGraph.Definition(initial = OPEN, terminals = DONE, state = ThingRefs.Status.class, \
-                id = ThingRefs.Id.class%2$s)
-                @ThingsGraph.StatePolicy(state = OPEN, otherwise = "a thing is finished")
-                public interface Things extends Machine<Thing, Status, Step> {
-                    @ThingsGraph.Transition(id = FINISH, from = OPEN, to = DONE)
-                    Outcome<Thing, Status, Step> finish(Thing thing);
-                }
-                """.formatted(name, definition));
     }
 }

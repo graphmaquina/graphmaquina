@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
@@ -19,11 +20,12 @@ import org.junit.jupiter.api.Test;
 class AccessibilityTest {
 
     private static final TypeName CHARGES = new TypeName("billing.Charges");
+    private static final SpelledName CHARGE = new SpelledName("billing.ChargesRefs.Charge");
 
     /** A package-private host in another package: its member is public, the class is not. */
     @Test
     void sg505AHostTheCompanionsPackageCannotAccess() {
-        Map<TypeName, String> sources = Fixtures.shop("billing.ChargesRefs.Charge.class");
+        Map<TypeName, String> sources = Fixtures.shop(CHARGE);
         sources.put(CHARGES, """
                 package billing;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -51,7 +53,7 @@ class AccessibilityTest {
     /** A public host nested in a package-private class of another package is just as unreachable. */
     @Test
     void sg505AHostWhoseEnclosingClassTheCompanionsPackageCannotAccess() {
-        Map<TypeName, String> sources = Fixtures.shop("billing.OuterInnerRefs.Charge.class");
+        Map<TypeName, String> sources = Fixtures.shop(new SpelledName("billing.OuterInnerRefs.Charge"));
         sources.put(new TypeName("billing.Outer"), """
                 package billing;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -88,23 +90,14 @@ class AccessibilityTest {
                 .replace("public final class Order", "final class Order"));
         sources.put(ShopTypes.PAYMENTS,
                 sources.get(ShopTypes.PAYMENTS).replace("public final class Payments", "final class Payments"));
-        sources.put(new TypeName("app.Shop"), """
-                package app;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                import shop.Orders;
-                @StateGraphs
-                public interface Shop extends Machines {
-                    Orders orders();
-                }
-                """);
+        sources.put(ShopTypes.APP_SHOP, Fixtures.APP_SHOP);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG510), result.describe());
         assertTrue(result.errors().get(0).contains("shop.Order") && result.errors().get(0).contains("shop.Payments"),
                 result.describe());
-        assertFalse(result.hasGenerated(new TypeName("app.ShopRuntime")), result.describe());
+        assertFalse(result.hasGenerated(ShopTypes.APP_SHOP_RUNTIME), result.describe());
         assertTrue(result.hasGenerated(ShopTypes.ORDERS_RUNTIME), result.describe());
     }
 
@@ -185,7 +178,7 @@ class AccessibilityTest {
      */
     @Test
     void sg505AnInaccessibleHostIsTheOnlyProblemOfAnEdgeWithATimeout() {
-        Map<TypeName, String> sources = Fixtures.shop("billing.ChargesRefs.Charge.class,\n"
+        Map<TypeName, String> sources = Fixtures.shop(CHARGE, ",\n"
                 + "        timeout = @io.github.graphmaquina.annotation.Timeout(seconds = 5)");
         sources.put(CHARGES, """
                 package billing;

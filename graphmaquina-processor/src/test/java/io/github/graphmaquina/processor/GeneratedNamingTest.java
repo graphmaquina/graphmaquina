@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.StateName;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -336,7 +337,7 @@ class GeneratedNamingTest {
             Object orders = shop.getClass().getMethod("orders").invoke(shop);
             Object order = result.load(UnnamedTypes.ORDER).getConstructor().newInstance();
             orders.getClass().getMethod("pay", result.load(UnnamedTypes.ORDER)).invoke(orders, order);
-            assertTrue(order.getClass().getMethod("status").invoke(order).toString().equals("PAID"));
+            assertEquals(new StateName("PAID"), Fixtures.state(order, Fixtures.STATUS));
         }
     }
 

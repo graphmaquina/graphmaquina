@@ -171,7 +171,8 @@ class InheritedMembersTest {
             Object docs = library.getClass().getMethod(CompanionMembers.DOCS.value()).invoke(library);
             Class<?> docClass = result.load(FxTypes.DOC);
             Object doc = docClass.getConstructor(String.class).newInstance("d1");
-            Object outcome = result.load(REEVALUABLE).getMethod("reevaluate", Object.class).invoke(docs, doc);
+            Object outcome = result.load(REEVALUABLE)
+                    .getMethod(CompanionMembers.REEVALUATE.value(), Object.class).invoke(docs, doc);
             assertTrue(outcome instanceof io.github.graphmaquina.api.Outcome.Ignored, String.valueOf(outcome));
             Object answer = result.load(ASYNC_CAPABLE).getMethod("async", java.util.function.Supplier.class)
                     .invoke(docs, (java.util.function.Supplier<String>) () -> "answered");

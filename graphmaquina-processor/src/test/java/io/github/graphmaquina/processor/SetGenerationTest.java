@@ -15,11 +15,12 @@ import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.Machines;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.codegen.name.MemberName;
-import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.TransitionName;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.time.Duration;
@@ -83,6 +84,21 @@ class SetGenerationTest {
             + " that records its trail reads its trail on this clock too. A test can pass a clock it controls, such as"
             + " a java.time.Clock.";
 
+    /** Which of the two observers that record told an event. */
+    private enum Recorder { FIRST, SECOND }
+
+    /** What an observer is told of a call. */
+    private enum Phase { STARTED, COMPLETED }
+
+    /** What {@code recorder} was told of a call of the machine over {@code entity}. */
+    private record Event(Recorder recorder, Phase phase, TypeName entity) { }
+
+    /** A completed call of the machine over {@code entity}. */
+    private record Completed(TypeName entity, OutcomeStatus status) { }
+
+    /** One hop of a trail. */
+    private record Hop(TransitionName transition, Instant at) { }
+
     @Test
     void builderSignatureFollowsTheDependenciesAndAsyncness() {
         Compilation.Result async = Compilation.compileTyped(Fixtures.withLibrary(
@@ -137,15 +153,15 @@ class SetGenerationTest {
         Object actions = docActions.getConstructor().newInstance();
         Class<?> companion = result.load(FxTypes.LIBRARY_RUNTIME);
         Object builder = libraryBuilder(result, actions);
-        List<String> seen = new ArrayList<>();
-        List<String> events = new ArrayList<>();
+        List<Completed> seen = new ArrayList<>();
+        List<Event> events = new ArrayList<>();
         registerObservers(builder, seen, events);
         Object library = built(builder);
         assertInstanceOf(Machines.class, library);
         try {
             assertFinishingAPagePublishesItsDocument(result, companion, library);
             @SuppressWarnings("unchecked")
-            List<String> calls = (List<String>) docActions.getField("calls").get(actions);
+            List<String> calls = (List<String>) docActions.getField(Fixtures.CALLS.value()).get(actions);
             assertEquals(List.of("publish", "notify:d1"), calls);
             assertEachObserverSawEachCall(seen, events);
         } finally {
@@ -154,17 +170,17 @@ class SetGenerationTest {
     }
 
     /** Registers on {@code builder} an observer that lists what it completed in {@code seen}, then two that record. */
-    private static void registerObservers(Object builder, List<String> seen, List<String> events) throws Exception {
+    private static void registerObservers(Object builder, List<Completed> seen, List<Event> events) throws Exception {
         MachineObserver observer = new MachineObserver() {
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                seen.add(call.key().entity().getSimpleName() + ":" + outcome.status().name());
+                seen.add(new Completed(TypeName.of(call.key().entity()), outcome.status()));
             }
         };
-        Method register = builder.getClass().getMethod("observer", MachineObserver.class);
+        Method register = builder.getClass().getMethod(CompanionMembers.OBSERVER.value(), MachineObserver.class);
         register.invoke(builder, observer);
-        register.invoke(builder, recording("first", events));
-        register.invoke(builder, recording("second", events));
+        register.invoke(builder, recording(Recorder.FIRST, events));
+        register.invoke(builder, recording(Recorder.SECOND, events));
     }
 
     /** Submits a doc, finishes its page, and asserts the page's watch reacted by publishing the doc. */
@@ -177,36 +193,40 @@ class SetGenerationTest {
         Class<?> pageClass = result.load(FxTypes.PAGE);
         Object doc = docClass.getConstructor(String.class).newInstance("d1");
         Object page = pageClass.getConstructor(String.class, docClass).newInstance("p1", doc);
-        assertInstanceOf(Outcome.Applied.class, docs.getClass().getMethod("submit", docClass).invoke(docs, doc));
+        assertInstanceOf(Outcome.Applied.class,
+                docs.getClass().getMethod(CompanionMembers.SUBMIT.value(), docClass).invoke(docs, doc));
         Object finished = finish(result, pages, page);
         Outcome.Applied<?, ?, ?> applied = assertInstanceOf(Outcome.Applied.class, finished);
         Reaction.Done reaction = assertInstanceOf(Reaction.Done.class, applied.reactions().get(0));
         assertInstanceOf(Outcome.Applied.class, reaction.outcome());
-        assertEquals("PUBLISHED", docClass.getMethod("getStatus").invoke(doc).toString());
+        assertEquals(DocStates.PUBLISHED, Fixtures.state(doc, Fixtures.GET_STATUS));
     }
 
     /** Asserts that every call was seen once, and that the two recorders saw the same events, one after the other. */
-    private static void assertEachObserverSawEachCall(List<String> seen, List<String> events) {
-        assertEquals(List.of("Doc:APPLIED", "Doc:APPLIED", "Page:APPLIED"), seen);
+    private static void assertEachObserverSawEachCall(List<Completed> seen, List<Event> events) {
+        Completed doc = new Completed(FxTypes.DOC, OutcomeStatus.APPLIED);
+        assertEquals(List.of(doc, doc, new Completed(FxTypes.PAGE, OutcomeStatus.APPLIED)), seen);
         assertEquals(12, events.size(), events.toString());
         for (int index = 0; index < events.size(); index += 2) {
-            assertTrue(events.get(index).startsWith("first "), events.toString());
-            assertEquals(events.get(index).replaceFirst("^first ", "second "), events.get(index + 1));
+            Event first = events.get(index);
+            assertEquals(Recorder.FIRST, first.recorder(), events.toString());
+            assertEquals(new Event(Recorder.SECOND, first.phase(), first.entity()), events.get(index + 1));
         }
-        assertEquals(3, events.stream().filter((String event) -> event.startsWith("first completed")).count());
+        assertEquals(3, events.stream().filter((Event event) ->
+                event.recorder() == Recorder.FIRST && event.phase() == Phase.COMPLETED).count());
     }
 
-    /** An observer that appends "name event" to the shared list for every start and completion it is told of. */
-    private static MachineObserver recording(String name, List<String> events) {
+    /** An observer that appends to the shared list, as {@code recorder}, every start and completion it is told of. */
+    private static MachineObserver recording(Recorder recorder, List<Event> events) {
         return new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {
-                events.add(name + " started " + call.key().entity().getSimpleName());
+                events.add(new Event(recorder, Phase.STARTED, TypeName.of(call.key().entity())));
             }
 
             @Override
             public void onCompleted(MachineCall call, Outcome<?, ?, ?> outcome, Duration elapsed) {
-                events.add(name + " completed " + call.key().entity().getSimpleName());
+                events.add(new Event(recorder, Phase.COMPLETED, TypeName.of(call.key().entity())));
             }
         };
     }
@@ -217,7 +237,8 @@ class SetGenerationTest {
                 Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
         Object builder = libraryBuilder(result);
-        Method override = builder.getClass().getMethod("asyncTimeout", Class.class, Duration.class);
+        Method override = builder.getClass()
+                .getMethod(CompanionMembers.ASYNC_TIMEOUT.value(), Class.class, Duration.class);
         override.invoke(builder, result.load(FxTypes.DOCS), Duration.ofSeconds(1));
         InvocationTargetException error = assertThrows(InvocationTargetException.class,
                 () -> override.invoke(builder, result.load(FxTypes.PAGES), Duration.ofSeconds(1)));
@@ -253,13 +274,14 @@ class SetGenerationTest {
                 Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
         Object builder = libraryBuilder(result);
-        Method observer = builder.getClass().getMethod("observer", MachineObserver.class);
+        Method observer = builder.getClass().getMethod(CompanionMembers.OBSERVER.value(), MachineObserver.class);
         Method depth = builder.getClass().getMethod("maxCascadeDepth", int.class);
         Method chain = builder.getClass().getMethod("maxWatchChain", int.class);
-        Method timeout = builder.getClass().getMethod("asyncTimeout", Class.class, Duration.class);
+        Method timeout = builder.getClass()
+                .getMethod(CompanionMembers.ASYNC_TIMEOUT.value(), Class.class, Duration.class);
         Method executor = builder.getClass().getMethod("asyncExecutor", Executor.class);
         Method trail = builder.getClass().getMethod(RECORD_TRAIL.value());
-        Method clock = builder.getClass().getMethod("clock", InstantSource.class);
+        Method clock = builder.getClass().getMethod(CompanionMembers.CLOCK.value(), InstantSource.class);
         Method build = builder.getClass().getMethod(CompanionMembers.BUILD.value());
         MachineObserver first = new MachineObserver() { };
         MachineObserver second = new MachineObserver() { };
@@ -302,17 +324,18 @@ class SetGenerationTest {
                 + body + "Objects.requireNonNull(clock, \"clock\");" + body + "docsBuilder.clock(clock);" + body
                 + "pagesBuilder.clock(clock);" + body + "return this;\n"), source);
         assertFalse(source.contains("recordTrail(InstantSource"), source);
-        assertEquals(RECORD_TRAIL_DOC + " @return this builder", doc(source, "public Builder recordTrail()"));
+        assertEquals(RECORD_TRAIL_DOC + " @return this builder", doc(result, "public Builder recordTrail()"));
         assertEquals(CLOCK_DOC + " @param clock the clock of every machine of the set @return this builder",
-                doc(source, "public Builder clock(InstantSource clock)"));
+                doc(result, "public Builder clock(InstantSource clock)"));
     }
 
     /**
-     * The text of the documentation comment the companion emits right above {@code signature}, its lines joined by a
-     * space; every line of it stays within 120 columns.
+     * The text of the documentation comment the companion of the set emits right above {@code signatureText}, its
+     * lines joined by a space; every line of it stays within 120 columns.
      */
-    private static String doc(String source, String signature) {
-        String before = source.substring(0, source.indexOf(signature));
+    private static String doc(Compilation.Result result, String signatureText) {
+        String source = result.generated(FxTypes.LIBRARY_RUNTIME);
+        String before = source.substring(0, source.indexOf(signatureText));
         String comment = before.substring(before.lastIndexOf("/**"), before.lastIndexOf("*/"));
         List<String> words = new ArrayList<>();
         for (String line : comment.split("\n")) {
@@ -335,10 +358,9 @@ class SetGenerationTest {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
                 Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY));
         assertTrue(result.success(), result.describe());
-        Instant noon = Instant.parse("2026-10-10T12:00:00Z");
         Object builder = libraryBuilder(result);
-        assertSame(builder, builder.getClass().getMethod("clock", InstantSource.class)
-                .invoke(builder, InstantSource.fixed(noon)));
+        assertSame(builder, builder.getClass().getMethod(CompanionMembers.CLOCK.value(), InstantSource.class)
+                .invoke(builder, InstantSource.fixed(Fixtures.NOON)));
         assertSame(builder, builder.getClass().getMethod(RECORD_TRAIL.value()).invoke(builder));
         try (Machines library = (Machines) built(builder)) {
             Outcome<?, ?, ?> submitted = submit(result, library);
@@ -348,10 +370,10 @@ class SetGenerationTest {
             Object pages = held(library, PAGES);
             Outcome<?, ?, ?> finished = (Outcome<?, ?, ?>) finish(result, pages, page);
 
-            assertEquals(List.of("SUBMIT@" + noon), hops(submitted.flow()));
-            assertEquals(List.of("FINISH@" + noon), hops(finished.flow()));
+            assertEquals(List.of(new Hop(TypedFixtures.SUBMIT, Fixtures.NOON)), hops(submitted.flow()));
+            assertEquals(List.of(new Hop(SmallMachine.FINISH, Fixtures.NOON)), hops(finished.flow()));
             Reaction.Done reaction = assertInstanceOf(Reaction.Done.class, finished.reactions().get(0));
-            assertEquals(List.of("PUBLISH@" + noon), hops(reaction.outcome().flow()));
+            assertEquals(List.of(new Hop(TypedFixtures.PUBLISH, Fixtures.NOON)), hops(reaction.outcome().flow()));
         }
     }
 
@@ -405,15 +427,16 @@ class SetGenerationTest {
         Object docs = held(library, DOCS);
         Class<?> docClass = result.load(FxTypes.DOC);
         Object doc = docClass.getConstructor(String.class).newInstance("d1");
-        return (Outcome<?, ?, ?>) docs.getClass().getMethod("submit", docClass).invoke(docs, doc);
+        return (Outcome<?, ?, ?>) docs.getClass().getMethod(CompanionMembers.SUBMIT.value(), docClass)
+                .invoke(docs, doc);
     }
 
-    /** Each entry of the trail of {@code flow}, every one a hop, as its transition and its instant. */
-    private static List<String> hops(FlowView flow) {
-        List<String> hops = new ArrayList<>();
+    /** The entries of the trail of {@code flow}, every one a hop. */
+    private static List<Hop> hops(FlowView flow) {
+        List<Hop> hops = new ArrayList<>();
         for (FlowEntry entry : flow.trail()) {
             FlowEntry.Hop hop = assertInstanceOf(FlowEntry.Hop.class, entry);
-            hops.add(hop.hop().transition() + "@" + hop.at());
+            hops.add(new Hop(TransitionName.of(hop.hop().transition()), hop.at()));
         }
         return hops;
     }
@@ -460,67 +483,20 @@ class SetGenerationTest {
             Class<?> pageClass = result.load(FxTypes.PAGE);
             Object page = pageClass.getConstructor(String.class, result.load(FxTypes.DOC)).newInstance("p1", null);
             assertInstanceOf(Outcome.Applied.class, finish(result, pages, page));
-            assertEquals("DONE", pageClass.getMethod("status").invoke(page).toString());
+            assertEquals(SmallMachine.DONE, Fixtures.state(page, Fixtures.STATUS));
         }
-    }
-
-    /**
-     * The package {@code name}, holding Status, Step, Thing and a minimal Things machine over them: four simple names
-     * shared with every twin.
-     */
-    private static void twin(Map<TypeName, String> sources, PackageName name) {
-        sources.put(new TypeName(name + ".Status"), Fixtures.declaring(name) + "public enum Status { OPEN, DONE }\n");
-        sources.put(new TypeName(name + ".Step"), Fixtures.declaring(name) + "public enum Step { FINISH }\n");
-        sources.put(new TypeName(name + ".Thing"), """
-                package %s;
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Thing {
-                    private final String id;
-                    @GraphProperty private Status status = Status.OPEN;
-                    public Thing(String id) { this.id = id; }
-                    @GraphProperty public String getId() { return id; }
-                    public Status getStatus() { return status; }
-                    public void setStatus(Status status) { this.status = status; }
-                }
-                """.formatted(name));
-        sources.put(new TypeName(name + ".Things"), """
-                package %1$s;
-                import io.github.graphmaquina.annotation.GenerateGraphApi;
-                import io.github.graphmaquina.api.Machine;
-                import io.github.graphmaquina.api.Outcome;
-                import static %1$s.Status.DONE;
-                import static %1$s.Status.OPEN;
-                import static %1$s.Step.FINISH;
-                @GenerateGraphApi
-                @ThingsGraph.Definition(initial = OPEN, terminals = DONE, state = ThingRefs.Status.class, \
-                id = ThingRefs.Id.class)
-                @ThingsGraph.StatePolicy(state = OPEN, otherwise = "a thing is finished")
-                public interface Things extends Machine<Thing, Status, Step> {
-                    @ThingsGraph.Transition(id = FINISH, from = OPEN, to = DONE)
-                    Outcome<Thing, Status, Step> finish(Thing thing);
-                }
-                """.formatted(name));
     }
 
     @Test
     void twoPackagesSharingEverySimpleNameStillCompile() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        twin(sources, new PackageName("a"));
-        twin(sources, new PackageName("b"));
-        sources.put(FxTypes.BOTH, """
-                package fx;
-                import io.github.graphmaquina.annotation.StateGraphs;
-                import io.github.graphmaquina.api.Machines;
-                @StateGraphs
-                public interface Both extends Machines {
-                    a.Things first();
-                    b.Things second();
-                }
-                """);
+        TwinPackages.put(sources, TwinPackages.A);
+        TwinPackages.put(sources, TwinPackages.B);
+        sources.put(FxTypes.BOTH, TwinPackages.BOTH);
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        assertTrue(result.hasGenerated(new TypeName("a.ThingsRuntime")), result.describe());
-        assertTrue(result.hasGenerated(new TypeName("b.ThingsRuntime")), result.describe());
+        assertTrue(result.hasGenerated(TwinPackages.A_RUNTIME), result.describe());
+        assertTrue(result.hasGenerated(TwinPackages.B_RUNTIME), result.describe());
         assertTrue(result.hasGenerated(FxTypes.BOTH_RUNTIME), result.describe());
     }
 
@@ -560,7 +536,7 @@ class SetGenerationTest {
         assertTrue(source.contains("Objects.requireNonNull(clock2, \"clock\");"), source);
         assertTrue(source.contains("clockBuilder.clock(clock2);"), source);
         assertEquals(CLOCK_DOC + " @param clock2 the clock of every machine of the set @return this builder",
-                doc(source, "public Builder clock(InstantSource clock2)"));
+                doc(result, "public Builder clock(InstantSource clock2)"));
     }
 
     @Test

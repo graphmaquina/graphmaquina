@@ -71,18 +71,7 @@ class GenericTypesTest {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
         sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
-        sources.put(new TypeName("fx.Store"), """
-                package fx;
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Store<T> {
-                    public final class Doc {
-                        @GraphProperty private DocStatus status = DocStatus.DRAFT;
-                        @GraphProperty public String id() { return "doc"; }
-                        public DocStatus status() { return status; }
-                        public void status(DocStatus value) { status = value; }
-                    }
-                }
-                """);
+        sources.put(FxTypes.STORE, Fixtures.STORE);
         sources.put(FxTypes.DOCS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -116,21 +105,9 @@ class GenericTypesTest {
     @Test
     void sg509AWatchOfAPeerOverAParameterizedEntity() {
         Map<TypeName, String> sources = TypedFixtures.watching();
+        TypedFixtures.makePagesGeneric(sources);
         sources.put(FxTypes.PAGE, sources.get(FxTypes.PAGE)
-                .replace("public final class Page {", "public final class Page<T> {")
                 .replace("public Page(String id, Doc doc)", "public Page(String id, Doc doc, T tag)"));
-        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("List<Page>", "List<Page<String>>")
-                .replace("Collection<Page>", "Collection<Page<String>>")
-                .replace("void attach(Page page)", "void attach(Page<String> page)"));
-        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace(FacadeTexts.PAGES_MACHINE,
-                "Machine<Page<String>, PageStatus, PageTransition>")
-                .replace("Outcome<Page, PageStatus, PageTransition> finish(Page page)",
-                        "Outcome<Page<String>, PageStatus, PageTransition> finish(Page<String> page)"));
-        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS)
-                .replace("Iterable<? extends Page>", "Iterable<? extends Page<String>>")
-                .replace("Collection<? extends Page>", "Collection<? extends Page<String>>")
-                .replace("PeerView<Page, PageStatus, PageTransition>",
-                        "PeerView<Page<String>, PageStatus, PageTransition>"));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -211,8 +188,8 @@ class GenericTypesTest {
     /** The shop domain paid through {@code Ledger<X>.post}, a member of {@code membership}. */
     private static Map<TypeName, String> ledger(Membership membership) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(ShopTypes.ORDER_STATUS, "package shop;\npublic enum OrderStatus { NEW, PAID }\n");
-        sources.put(ShopTypes.ORDER_TRANSITION, "package shop;\npublic enum OrderTransition { PAY }\n");
+        sources.put(ShopTypes.ORDER_STATUS, Fixtures.TWO_ORDER_STATES);
+        sources.put(ShopTypes.ORDER_TRANSITION, Fixtures.ONE_ORDER_TRANSITION);
         sources.put(ShopTypes.ORDER, Fixtures.SHOP_ORDER);
         sources.put(LEDGER, """
                 package shop;

@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.tools.Diagnostic;
@@ -63,6 +64,9 @@ final class Compilation {
 
     /** The directory of the class output, in that of a compilation. */
     static final Path CLASSES = Path.of("classes");
+
+    /** Where a diagnostic is anchored: the name of the file and the line in it. */
+    record Location(Path file, long line) { }
 
     /** One prepared fixture: the request the generator ran for and what it produced, manifest included. */
     record Prepared(GenerationRequest request, GenerationResult generation) { }
@@ -116,6 +120,14 @@ final class Compilation {
             return errors.isEmpty() ? -1 : errors.get(0).getLineNumber();
         }
 
+        /** Where the first error carrying the code is anchored; empty without such an error or without a source. */
+        Optional<Location> locationOf(DiagnosticCode code) {
+            return diagnostics(code).stream().findFirst()
+                    .filter((Diagnostic<? extends JavaFileObject> error) -> error.getSource() != null)
+                    .map((Diagnostic<? extends JavaFileObject> error) ->
+                            new Location(fileName(error.getSource()), error.getLineNumber()));
+        }
+
         /**
          * Every diagnostic, in the order javac reported it, as its kind, the name of the file it is anchored in, its
          * line and column, and its message: what a test pins when the order and the anchors matter.
@@ -123,8 +135,7 @@ final class Compilation {
         List<String> located() {
             List<String> located = new ArrayList<>();
             for (Diagnostic<? extends JavaFileObject> diagnostic : diagnostics) {
-                String file = diagnostic.getSource() == null ? "-"
-                        : Path.of(diagnostic.getSource().toUri()).getFileName().toString();
+                String file = diagnostic.getSource() == null ? "-" : fileName(diagnostic.getSource()).toString();
                 located.add(diagnostic.getKind() + " " + file + ":" + diagnostic.getLineNumber() + ":"
                         + diagnostic.getColumnNumber() + " " + diagnostic.getMessage(null));
             }
@@ -187,6 +198,10 @@ final class Compilation {
     }
 
     private Compilation() { }
+
+    private static Path fileName(JavaFileObject source) {
+        return Path.of(source.toUri()).getFileName();
+    }
 
     /** Whether {@code diagnostic} is an error that carries {@code code}. */
     static boolean isError(Diagnostic<? extends JavaFileObject> diagnostic, DiagnosticCode code) {

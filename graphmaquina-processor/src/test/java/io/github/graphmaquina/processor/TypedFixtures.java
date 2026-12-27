@@ -17,6 +17,7 @@ final class TypedFixtures {
     /** The one transition of {@link #minimal()}. */
     static final TransitionName PUBLISH = new TransitionName("PUBLISH");
     static final TransitionName ARCHIVE = new TransitionName("ARCHIVE");
+    static final TransitionName SUBMIT = new TransitionName("SUBMIT");
 
     /** The header of a machine that takes a draft to review and publishes it: three states, one of them terminal. */
     static final FacadeHeader REVIEW_HEADER = new FacadeHeader("""
@@ -362,6 +363,24 @@ final class TypedFixtures {
                     Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);
                 }
                 """;
+    }
+
+    /** Makes {@code Page} a generic class in the sources of {@link #watching()}, which then name its strings' one. */
+    static void makePagesGeneric(Map<TypeName, String> sources) {
+        sources.put(FxTypes.PAGE, sources.get(FxTypes.PAGE)
+                .replace("public final class Page {", "public final class Page<T> {"));
+        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("List<Page>", "List<Page<String>>")
+                .replace("Collection<Page>", "Collection<Page<String>>")
+                .replace("void attach(Page page)", "void attach(Page<String> page)"));
+        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES)
+                .replace(FacadeTexts.PAGES_MACHINE, "Machine<Page<String>, PageStatus, PageTransition>")
+                .replace("Outcome<Page, PageStatus, PageTransition> finish(Page page)",
+                        "Outcome<Page<String>, PageStatus, PageTransition> finish(Page<String> page)"));
+        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS)
+                .replace("Iterable<? extends Page>", "Iterable<? extends Page<String>>")
+                .replace("Collection<? extends Page>", "Collection<? extends Page<String>>")
+                .replace("PeerView<Page, PageStatus, PageTransition>",
+                        "PeerView<Page<String>, PageStatus, PageTransition>"));
     }
 
     /** The domain with a facade carrying {@code header} over its declaration and {@code members} inside it. */

@@ -27,6 +27,24 @@ final class CompanionMembers {
     /** The method of a machine's companion that gives what its annotations declare. */
     static final MemberName STRUCTURE = new MemberName("structure");
 
+    /** The operation of the companion of {@code Docs} that submits a document. */
+    static final MemberName SUBMIT = new MemberName("submit");
+
+    /** The operation of that companion that publishes a document. */
+    static final MemberName PUBLISH = new MemberName("publish");
+
+    /** The method of a machine that decides the watches of an entity again. */
+    static final MemberName REEVALUATE = new MemberName("reevaluate");
+
+    /** The method of a set's builder that adds an observer. */
+    static final MemberName OBSERVER = new MemberName("observer");
+
+    /** The method of a set's builder that gives one machine a timeout of its own. */
+    static final MemberName ASYNC_TIMEOUT = new MemberName("asyncTimeout");
+
+    /** The method of a set's builder that sets its clock. */
+    static final MemberName CLOCK = new MemberName("clock");
+
     private CompanionMembers() { }
 
     /** The definition that the {@code structure()} of {@code companion} returns. */
@@ -42,7 +60,7 @@ final class CompanionMembers {
 
     /** The method of the companion of {@code Docs} that publishes a document with an input of {@code input}. */
     static Method publishing(Compilation.Result result, Class<?> input) throws ReflectiveOperationException {
-        return result.load(FxTypes.DOCS_RUNTIME).getMethod("publish", result.load(FxTypes.DOC), input);
+        return result.load(FxTypes.DOCS_RUNTIME).getMethod(PUBLISH.value(), result.load(FxTypes.DOC), input);
     }
 
     /** How many times {@code partText} is written in {@code source}, that of a generated type. */

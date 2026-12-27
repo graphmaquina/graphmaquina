@@ -226,7 +226,7 @@ class TypedChoiceDiagnosticsTest {
     @Test
     void aChoiceOnARedeclarationOfAMachineMethodIsRefused() {
         Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
-                choice(new MemberName("reevaluate"), Parameters.ENTITY, TypedFixtures.PUBLISH)));
+                choice(CompanionMembers.REEVALUATE, Parameters.ENTITY, TypedFixtures.PUBLISH)));
 
         assertEquals(List.of("[" + DiagnosticCode.SG504
                 + "] reevaluate overrides Machine.reevaluate, which the generated companion"

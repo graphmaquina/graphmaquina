@@ -13,6 +13,7 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.codegen.name.MemberName;
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.name.ActionName;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,7 +44,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 class MachineGenerationTest {
 
     private static final MemberName AUTO_PUBLISH = new MemberName("autoPublish");
-    private static final MemberName SUBMIT = new MemberName("submit");
 
     /**
      * {@code Docs} of a compilation, loaded: an instance of its action host, the graph its companion binds to it, the
@@ -60,7 +61,8 @@ class MachineGenerationTest {
                             .invoke(null, actions);
             Class<?> entity = result.load(FxTypes.DOC);
             Object facade = companion.getConstructor(StateMachine.class).newInstance(machine(graph,
-                    entity.getMethod("getStatus"), entity.getMethod("setStatus", result.load(FxTypes.DOC_STATUS))));
+                    entity.getMethod(Fixtures.GET_STATUS.value()),
+                    entity.getMethod("setStatus", result.load(FxTypes.DOC_STATUS))));
             return new LoadedDocs(actions, graph, facade, entity.getConstructor(String.class).newInstance("d1"));
         }
 
@@ -69,14 +71,14 @@ class MachineGenerationTest {
             return facade.getClass().getMethod(operation.value(), doc.getClass()).invoke(facade, doc);
         }
 
-        /** The name of the state the document is in. */
-        private String status() throws ReflectiveOperationException {
-            return doc.getClass().getMethod("getStatus").invoke(doc).toString();
+        /** The state the document is in. */
+        private StateName status() throws ReflectiveOperationException {
+            return Fixtures.state(doc, Fixtures.GET_STATUS);
         }
 
         /** What the host recorded of the methods that ran. */
         private Object calls() throws ReflectiveOperationException {
-            return actions.getClass().getField("calls").get(actions);
+            return actions.getClass().getField(Fixtures.CALLS.value()).get(actions);
         }
     }
 
@@ -89,6 +91,16 @@ class MachineGenerationTest {
 
         private final SimpleName type;
         private final String parameters;
+    }
+
+    /** The types whose sources name a deprecated one. */
+    record Users(List<TypeName> types) {
+
+        /** Those a column of a test lists by their names, a space between two of them; an empty one lists none. */
+        static Users of(String namesText) {
+            return new Users(namesText.isEmpty() ? List.of()
+                    : Stream.of(namesText.split(" ")).map(TypeName::new).toList());
+        }
     }
 
     @Test
@@ -157,9 +169,10 @@ class MachineGenerationTest {
      */
     @Test
     void rawTypesTheAuthorSuppressesKeepAStrictBuildGreen() {
-        for (String input : List.of("java.util.List", "Class", "java.util.List<Comparable>")) {
+        for (RenderedType input : List.of(new RenderedType("java.util.List"), new RenderedType("Class"),
+                new RenderedType("java.util.List<Comparable>"))) {
             Map<TypeName, String> sources = TypedFixtures.minimal();
-            String declared = "Outcome<Doc, DocStatus, DocTransition> publish(Doc doc";
+            String declared = FacadeTexts.OUTCOME + " publish(Doc doc";
             sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(declared + ");",
                     "@SuppressWarnings(\"rawtypes\")\n    " + declared + ", " + input + " input);"));
 
@@ -170,18 +183,7 @@ class MachineGenerationTest {
         Map<TypeName, String> inner = new LinkedHashMap<>();
         inner.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
         inner.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH }\n");
-        inner.put(new TypeName("fx.Store"), """
-                package fx;
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Store<T> {
-                    public final class Doc {
-                        @GraphProperty private DocStatus status = DocStatus.DRAFT;
-                        @GraphProperty public String id() { return "doc"; }
-                        public DocStatus status() { return status; }
-                        public void status(DocStatus value) { status = value; }
-                    }
-                }
-                """);
+        inner.put(FxTypes.STORE, Fixtures.STORE);
         inner.put(FxTypes.DOCS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -223,17 +225,15 @@ class MachineGenerationTest {
         "fx.Docs | fx.Library",
         "fx.DocStatus | fx.Doc fx.DocActions fx.Docs",
         "fx.Pages | fx.Docs fx.Library"})
-    void deprecatedTypesTheGeneratedFilesNameKeepAStrictBuildGreen(TypeName deprecated, String users) {
+    void deprecatedTypesTheGeneratedFilesNameKeepAStrictBuildGreen(TypeName deprecated, Users users) {
         for (String deprecation : List.of("@Deprecated", "@Deprecated(since = \"2\", forRemoval = true)")) {
             Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                     Fixtures.DOCS_BODY, Fixtures.LIBRARY);
             sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("import static fx.DocStatus.*;\n", "")
                     .replaceAll("\\b(DRAFT|REVIEW|PUBLISHED|ARCHIVED)\\b", "DocStatus.$1"));
             annotate(sources, deprecated, deprecation);
-            for (String user : users.split(" ")) {
-                if (!user.isEmpty()) {
-                    annotate(sources, new TypeName(user), "@SuppressWarnings({\"deprecation\", \"removal\"})");
-                }
+            for (TypeName user : users.types()) {
+                annotate(sources, user, "@SuppressWarnings({\"deprecation\", \"removal\"})");
             }
 
             Compilation.Result result = Compilation.compileTyped(sources);
@@ -281,7 +281,7 @@ class MachineGenerationTest {
                 + " return stateMachine.advance(doc); }"), source);
         Outcome<?, ?, ?> outcome = (Outcome<?, ?, ?>) LoadedDocs.of(result).call(new MemberName("advance"));
         assertEquals(OutcomeCode.NO_AUTOMATIC_TRANSITION, outcome.code());
-        assertEquals("DRAFT", outcome.recordedState().toString());
+        assertEquals(DocStates.DRAFT, StateName.of(outcome.recordedState()));
     }
 
     /**
@@ -295,10 +295,10 @@ class MachineGenerationTest {
                 Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY.with(Fixtures.AUTO_PUBLISH)));
         assertTrue(result.success(), result.describe());
         LoadedDocs docs = LoadedDocs.of(result);
-        assertInstanceOf(Outcome.Applied.class, docs.call(SUBMIT));
+        assertInstanceOf(Outcome.Applied.class, docs.call(CompanionMembers.SUBMIT));
         assertInstanceOf(Outcome.Applied.class, docs.call(AUTO_PUBLISH));
 
-        assertEquals("PUBLISHED", docs.status());
+        assertEquals(DocStates.PUBLISHED, docs.status());
         assertEquals(List.of("autoPublish"), docs.calls());
     }
 
@@ -329,7 +329,7 @@ class MachineGenerationTest {
     @Test
     void anOperationTakesItsParametersUnderTheNamesTheFacadeDeclares() throws Exception {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.DOC_TRANSITION, "package fx; public enum DocTransition { PUBLISH, AUTO_PUBLISH }");
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.TWO_DOC_TRANSITIONS);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("publish(Doc doc);", """
                 publish(Doc theDocument, String theReason);
                     @DocsGraph.Transition(id = AUTO_PUBLISH, from = DRAFT, to = PUBLISHED)
@@ -459,7 +459,7 @@ class MachineGenerationTest {
 
     /** The entity named {@code entity}, its peer and the host of the condition that reads them both. */
     private static void putWatchedEntities(Map<TypeName, String> sources, SimpleName entity) {
-        sources.put(new TypeName("fx." + entity), """
+        sources.put(Fixtures.FX.type(entity), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.ArrayList;
@@ -508,12 +508,12 @@ class MachineGenerationTest {
         assertGeneratedTransitions(docs.graph());
 
         assertInstanceOf(Machine.class, docs.facade());
-        assertInstanceOf(Outcome.Applied.class, docs.call(SUBMIT));
-        assertEquals("REVIEW", docs.status());
-        assertInstanceOf(Outcome.Applied.class, docs.call(new MemberName("publish")));
+        assertInstanceOf(Outcome.Applied.class, docs.call(CompanionMembers.SUBMIT));
+        assertEquals(DocStates.REVIEW, docs.status());
+        assertInstanceOf(Outcome.Applied.class, docs.call(CompanionMembers.PUBLISH));
         assertEquals(List.of("publish", "notify:d1"), docs.calls());
         assertInstanceOf(Outcome.Applied.class, docs.call(new MemberName("archive")));
-        assertEquals("ARCHIVED", docs.status());
+        assertEquals(DocStates.ARCHIVED, docs.status());
     }
 
     /** The state {@code name} of the generated enum {@code states}. */
@@ -531,9 +531,9 @@ class MachineGenerationTest {
             GraphDefinition<Object, S, T> definition) {
         Class<S> states = definition.key().states();
         Class<T> catalog = definition.key().transitions();
-        S review = constant(states, new StateName("REVIEW"));
-        S published = constant(states, new StateName("PUBLISHED"));
-        T publish = constant(catalog, new TransitionName("PUBLISH"));
+        S review = constant(states, DocStates.REVIEW);
+        S published = constant(states, DocStates.PUBLISHED);
+        T publish = constant(catalog, TypedFixtures.PUBLISH);
         T returned = constant(catalog, new TransitionName("RETURN"));
         T archive = constant(catalog, TypedFixtures.ARCHIVE);
         TransitionSpec<Object, S, T> publishing = definition.findTransition(review, publish).orElseThrow();

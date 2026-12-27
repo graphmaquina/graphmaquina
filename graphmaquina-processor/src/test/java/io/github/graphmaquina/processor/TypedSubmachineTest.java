@@ -175,25 +175,8 @@ class TypedSubmachineTest {
     @Test
     void sg509AChildOverAParameterizedEntity() {
         Map<TypeName, String> sources = bound(BOUND);
-        sources.put(FxTypes.PAGE, sources.get(FxTypes.PAGE).replace("public final class Page {",
-                "/** The parameterized page entity fixture. */ public final class Page<T> {"));
-        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("List<Page>", "List<Page<String>>")
-                .replace("Collection<Page>", "Collection<Page<String>>")
-                .replace("Optional<Page>", "Optional<Page<String>>")
-                .replace("void attach(Page page)", "void attach(Page<String> page)"));
-        sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES)
-                .replace("@GenerateGraphApi", "/** The parameterized page machine fixture. */ @GenerateGraphApi")
-                .replace(FacadeTexts.PAGES_MACHINE,
-                        "Machine<Page<String>, PageStatus, PageTransition>")
-                .replace("Outcome<Page, PageStatus, PageTransition> finish(Page page)",
-                        "Outcome<Page<String>, PageStatus, PageTransition> finish(Page<String> page)"));
-        sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS)
-                .replace("public final class DocActions",
-                        "/** Actions of the parameterized page fixture. */ public final class DocActions")
-                .replace("Iterable<? extends Page>", "Iterable<? extends Page<String>>")
-                .replace("Collection<? extends Page>", "Collection<? extends Page<String>>")
-                .replace("PeerView<Page, PageStatus, PageTransition>",
-                        "PeerView<Page<String>, PageStatus, PageTransition>"));
+        TypedFixtures.makePagesGeneric(sources);
+        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("Optional<Page>", "Optional<Page<String>>"));
         sources.put(DOC_LOOKUPS, sources.get(DOC_LOOKUPS).replace("(Page page)", "(Page<String> page)"));
 
         Compilation.Result result = Compilation.compileTyped(sources);

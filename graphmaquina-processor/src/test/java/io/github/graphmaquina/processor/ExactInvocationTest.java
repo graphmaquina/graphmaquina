@@ -167,12 +167,12 @@ class ExactInvocationTest {
             Object doc = docClass.getConstructor(String.class).newInstance("d1");
             pageClass.getConstructor(String.class, docClass).newInstance("p1", doc);
             assertInstanceOf(Outcome.Applied.class,
-                    docs.getClass().getMethod("submit", docClass).invoke(docs, doc));
-            assertEquals("REVIEW", docClass.getMethod("status").invoke(doc).toString());
+                    docs.getClass().getMethod(CompanionMembers.SUBMIT.value(), docClass).invoke(docs, doc));
+            assertEquals(DocStates.REVIEW, Fixtures.state(doc, Fixtures.STATUS));
 
             assertInstanceOf(Outcome.Applied.class,
-                    docs.getClass().getMethod("reevaluate", docClass).invoke(docs, doc));
-            assertEquals("PUBLISHED", docClass.getMethod("status").invoke(doc).toString());
+                    docs.getClass().getMethod(CompanionMembers.REEVALUATE.value(), docClass).invoke(docs, doc));
+            assertEquals(DocStates.PUBLISHED, Fixtures.state(doc, Fixtures.STATUS));
             return (String) hostClass.getField("selected").get(host);
         } finally {
             ((Machines) library).close();

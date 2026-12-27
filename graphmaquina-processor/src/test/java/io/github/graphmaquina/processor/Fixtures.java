@@ -1,7 +1,11 @@
 package io.github.graphmaquina.processor;
 
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.name.StateName;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -27,6 +31,12 @@ final class Fixtures {
 
     /** The one transition between {@link #TWO_DOC_STATES}. */
     static final String ONE_DOC_TRANSITION = "package fx;\npublic enum DocTransition { PUBLISH }\n";
+
+    /** The transitions of a document that is published in two ways. */
+    static final String TWO_DOC_TRANSITIONS = "package fx;\npublic enum DocTransition { PUBLISH, AUTO_PUBLISH }\n";
+
+    /** The package of the documents. */
+    static final PackageName FX = new PackageName("fx");
 
     /** The first line of a source of the package {@code name}. */
     static String declaring(PackageName name) {
@@ -270,7 +280,51 @@ final class Fixtures {
             """;
 
     /** The action {@link #shop()} pays an order with, as its edge names it. */
-    static final String SHOP_CHARGE = "PaymentsRefs.Charge.class";
+    static final SpelledName SHOP_CHARGE = new SpelledName("PaymentsRefs.Charge");
+
+    /** The states of an order that is only paid. */
+    static final String TWO_ORDER_STATES = "package shop;\npublic enum OrderStatus { NEW, PAID }\n";
+
+    /** The one transition between {@link #TWO_ORDER_STATES}. */
+    static final String ONE_ORDER_TRANSITION = "package shop;\npublic enum OrderTransition { PAY }\n";
+
+    /** The set of the package {@code app} that holds the machine of {@link #shop()}. */
+    static final String APP_SHOP = """
+            package app;
+            import io.github.graphmaquina.annotation.StateGraphs;
+            import io.github.graphmaquina.api.Machines;
+            import shop.Orders;
+            @StateGraphs
+            public interface Shop extends Machines {
+                Orders orders();
+            }
+            """;
+
+    /** A generic class whose inner class is a document. */
+    static final String STORE = """
+            package fx;
+            import io.github.graphmaquina.annotation.GraphProperty;
+            public final class Store<T> {
+                public final class Doc {
+                    @GraphProperty private DocStatus status = DocStatus.DRAFT;
+                    @GraphProperty public String id() { return "doc"; }
+                    public DocStatus status() { return status; }
+                    public void status(DocStatus value) { status = value; }
+                }
+            }
+            """;
+
+    /** The instant the clocks of the tests stand at. */
+    static final Instant NOON = Instant.parse("2026-10-10T12:00:00Z");
+
+    /** The reader of the state of {@link #DOC}. */
+    static final MemberName GET_STATUS = new MemberName("getStatus");
+
+    /** The reader of the state of {@link #PAGE}, and of the entities of the other fixtures. */
+    static final MemberName STATUS = new MemberName("status");
+
+    /** The field of {@link #DOC_ACTIONS} that lists what ran. */
+    static final MemberName CALLS = new MemberName("calls");
 
     /** What another processor generates as {@link FxTypes#NOTICE}. */
     static final String NOTICE = "package fx;\npublic final class Notice { }\n";
@@ -328,6 +382,11 @@ final class Fixtures {
             """;
 
     private Fixtures() { }
+
+    /** The state that {@code reader}, a method of {@code entity}, answers. */
+    static StateName state(Object entity, MemberName reader) throws ReflectiveOperationException {
+        return StateName.of((Enum<?>) entity.getClass().getMethod(reader.value()).invoke(entity));
+    }
 
     /** The fx domain: entities, enums and DocActions. */
     static Map<TypeName, String> domain() {
@@ -388,8 +447,13 @@ final class Fixtures {
         return shop(SHOP_CHARGE);
     }
 
-    /** The shop domain: orders paid with {@code action}, and the facade over them. */
-    static Map<TypeName, String> shop(String action) {
+    /** The shop domain: orders paid with {@code action}, as the facade spells its symbol, and the facade over them. */
+    static Map<TypeName, String> shop(SpelledName action) {
+        return shop(action, "");
+    }
+
+    /** The same, with {@code elementsText}, which start with a comma, after the action of the edge that pays. */
+    static Map<TypeName, String> shop(SpelledName action, String elementsText) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(ShopTypes.ORDER_STATUS, "package shop;\npublic enum OrderStatus { NEW, PAID, CANCELLED }\n");
         sources.put(ShopTypes.ORDER_TRANSITION, "package shop;\npublic enum OrderTransition { PAY, CANCEL }\n");
@@ -418,13 +482,13 @@ final class Fixtures {
                     id = OrderRefs.Id.class)
                 @OrdersGraph.StatePolicy(state = NEW, otherwise = "a new order is paid or cancelled")
                 public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
-                    @OrdersGraph.Transition(id = PAY, from = NEW, to = PAID, action = %s)
+                    @OrdersGraph.Transition(id = PAY, from = NEW, to = PAID, action = %s.class%s)
                     Outcome<Order, OrderStatus, OrderTransition> pay(Order order);
 
                     @OrdersGraph.Transition(id = CANCEL, from = NEW, to = CANCELLED)
                     Outcome<Order, OrderStatus, OrderTransition> cancel(Order order);
                 }
-                """.formatted(action));
+                """.formatted(action, elementsText));
         return sources;
     }
 }
