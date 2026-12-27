@@ -240,6 +240,7 @@ class CallInvariantTest {
         scenarios.forEach((End expected, Scenario scenario) ->
                 ends.add(assertTheScenarioFailsItsCallAndDescribeIt(expected.scenarioLabel(), scenario)));
         assertEquals(List.copyOf(scenarios.keySet()), ends);
+        assertEquals(41, ends.size(), "a scenario is missing or repeated");
     }
 
     /** Every scenario, in the order they are declared, under the end that its call must have. */

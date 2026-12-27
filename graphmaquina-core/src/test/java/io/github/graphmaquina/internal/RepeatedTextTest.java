@@ -1,5 +1,7 @@
 package io.github.graphmaquina.internal;
 
+import static io.github.graphmaquina.fixtures.Repository.PRODUCTION;
+import static io.github.graphmaquina.fixtures.Repository.TESTS;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -9,6 +11,7 @@ import com.sun.source.tree.ExpressionTree;
 import com.sun.source.tree.LambdaExpressionTree;
 import com.sun.source.tree.LiteralTree;
 import com.sun.source.tree.MethodInvocationTree;
+import com.sun.source.tree.NewClassTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.TreeScanner;
@@ -40,9 +43,9 @@ import org.junit.jupiter.api.Test;
  * Keeps every text of the production code in one file of its module. A text that two files need is the constant of an
  * enum, or what a method of the type it is about answers, so that no two copies can part. The rule RepeatedString of
  * {@code config/checkstyle/main.xml} refuses the copies inside one file; this test, those between files. In the test
- * code it refuses a constant that two files of a module declare alike, a text of two words or more in a second file, and
- * the third copy of any text in one file, but for the texts of an assertion, which say what is expected and stay
- * written out. Reads the repository that the build names in {@code graphmaquina.repository}, and pins in its own tests
+ * code it refuses a constant or a typed name that two files of a module make alike, a text of two words or more in a
+ * second file, and the second copy of any text in one file, but for the texts of an assertion, which say what is
+ * expected and stay written out. Reads the repository that the build names in {@code graphmaquina.repository}, and pins in its own tests
  * what it finds.
  */
 class RepeatedTextTest {
@@ -75,11 +78,14 @@ class RepeatedTextTest {
     private static final Map<String, String> ADMITTED_PHRASES = new TreeMap<>(Map.of(
             "not ready", "the reason of a guard, and the identity of a doc"));
 
+    /**
+     * The frozen copy of a former validator, which must stay as it was published for the tests that compare the live one
+     * with it.
+     */
+    private static final Path FROZEN = Path.of("io/github/graphmaquina/dsl/BaselineOutlineValidator.java");
+
     /** Two words with anything between them: what two test files seldom write by chance, as they do {@code first}. */
     private static final Pattern PHRASE = Pattern.compile("[A-Za-z]{2,}[^A-Za-z]+[A-Za-z]{2,}");
-
-    private static final Path PRODUCTION = Path.of("src", "main", "java");
-    private static final Path TESTS = Path.of("src", "test", "java");
 
     /** The files of the texts that the tests of the rule give. */
     private static final Path ONE_FILE = Path.of("A.java");
@@ -87,9 +93,6 @@ class RepeatedTextTest {
 
     /** The start of the call of an assertion, or of a chain that one starts, maybe with the name of its class. */
     private static final Pattern ASSERTION = Pattern.compile("([A-Za-z]+\\.)*assert");
-
-    /** How often a test file may write one text outside its assertions. */
-    private static final int COPIES_IN_A_TEST = 2;
 
     @Test
     void noTextIsInTwoFilesOfAModule() throws IOException {
@@ -121,22 +124,24 @@ class RepeatedTextTest {
     }
 
     @Test
-    void noTestFileWritesATextThreeTimesOutsideItsAssertions() throws IOException {
+    void noTestFileWritesATextTwiceOutsideItsAssertions() throws IOException {
         List<String> found = new ArrayList<>();
         for (Path sources : modules(TESTS)) {
-            parse(sources).forEach((Path file, TextReader texts) ->
-                    texts.copied().forEach((String text) -> found.add("'" + text + "' in " + file)));
+            Map<Path, TextReader> read = parse(sources);
+            read.remove(FROZEN);
+            read.forEach((Path file, TextReader texts) -> texts.copied()
+                    .forEach((String text) -> found.add("'" + text + "' in " + file)));
         }
         assertEquals(List.of(), found, "write the text once, as a constant of an enum or as a typed name");
     }
 
     @Test
-    void theThirdCopyOutsideTheAssertionsIsFound() throws IOException {
+    void theSecondCopyOutsideTheAssertionsIsFound() throws IOException {
         assertEquals(Set.of("given"), read("""
                 class A {
                     void run(String text) {
-                        run("given"); run("given"); run("twice"); run("twice");
-                        assertEquals("expected", "expected"); assertEquals("expected", "twice");
+                        run("given"); run("once");
+                        assertEquals("expected", "expected"); assertEquals("expected", "once");
                         assertThrows(Error.class, () -> run("given"));
                         assertThat(run()).has("chained").has("chained").has("chained");
                     }
@@ -260,10 +265,10 @@ class RepeatedTextTest {
         private final Map<String, Integer> countsOutsideAssertions = new TreeMap<>();
         private boolean asserting;
 
-        /** The texts that the source writes more often outside its assertions than a test may. */
+        /** The texts that the source writes more than once outside its assertions. */
         private Set<String> copied() {
             return countsOutsideAssertions.entrySet().stream()
-                    .filter((Map.Entry<String, Integer> text) -> text.getValue() > COPIES_IN_A_TEST)
+                    .filter((Map.Entry<String, Integer> text) -> text.getValue() > 1)
                     .map(Map.Entry::getKey).filter((String text) -> !GLUE.matcher(text).matches())
                     .collect(Collectors.toCollection(TreeSet::new));
         }
@@ -281,6 +286,15 @@ class RepeatedTextTest {
                 constants.add(variable.getType() + " " + value);
             }
             return super.visitVariable(variable, unused);
+        }
+
+        @Override
+        public Void visitNewClass(NewClassTree made, Void unused) {
+            if (!asserting && made.getArguments().size() == 1 && made.getArguments().get(0) instanceof LiteralTree text
+                    && text.getValue() instanceof String) {
+                constants.add(made.getIdentifier() + " new " + made.getIdentifier() + "(" + text + ")");
+            }
+            return super.visitNewClass(made, unused);
         }
 
         @Override

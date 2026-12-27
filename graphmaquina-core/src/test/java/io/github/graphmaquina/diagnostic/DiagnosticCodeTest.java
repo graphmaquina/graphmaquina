@@ -52,7 +52,7 @@ class DiagnosticCodeTest {
     private static final String SPELLS = " spells a code: take it from its DiagnosticCode constant";
     /** Numbers once used and then removed, from the repository's history; they have no constant to name. */
     private static final Set<Integer> RETIRED = Set.of(101, 104, 107, 501, 506, 609);
-    private static final List<String> SOURCE_TREES = List.of("src/main/java", "src/test/java");
+    private static final List<Path> SOURCE_TREES = List.of(Repository.PRODUCTION, Repository.TESTS);
     private static final String ENUM_SOURCE =
             "graphmaquina-core/src/main/java/io/github/graphmaquina/diagnostic/DiagnosticCode.java";
     private static final Set<String> REGISTERED = registered();
