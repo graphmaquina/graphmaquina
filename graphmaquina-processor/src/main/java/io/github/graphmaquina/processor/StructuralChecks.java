@@ -180,17 +180,13 @@ final class StructuralChecks {
             TypeName from = ElementNames.type((TypeElement) method.getEnclosingElement());
             Optional<ExecutableElement> builtIn = signatures.redeclared(method, facade, BUILT_IN);
             if (builtIn.isPresent()) {
-                String owner = ((TypeElement) builtIn.get().getEnclosingElement()).getSimpleName() + "."
-                        + builtIn.get().getSimpleName();
-                diagnostics.error(DiagnosticCode.SG504,
-                        facade.getSimpleName() + " inherits " + method.getSimpleName() + " from "
-                        + from + ", which redeclares " + owner + " with a result the generated companion's "
-                        + method.getSimpleName() + " cannot return: declare it in " + from + " with the result " + owner
-                        + " has, or leave the redeclaration out", facade);
+                diagnostics.error(DiagnosticCode.SG504, describeWrongResult(
+                        facade.getSimpleName() + " inherits " + method.getSimpleName() + " from " + from + ", which",
+                        builtIn.get(), Optional.of(from)), facade);
                 continue;
             }
             diagnostics.error(DiagnosticCode.SG504,
-                    Refusals.describeUnimplementedByFacade(facade, method), facade);
+                    Refusals.describeUnimplemented(Refusals.Implemented.FACADE, facade, method), facade);
         }
     }
 
@@ -203,16 +199,30 @@ final class StructuralChecks {
      */
     void checkNotAnOperation(ExecutableElement method, ExecutableElement builtIn, TypeElement facade,
                              boolean declared) {
-        String owner = ((TypeElement) builtIn.getEnclosingElement()).getSimpleName() + "." + builtIn.getSimpleName();
         if (declared) {
-            diagnostics.error(DiagnosticCode.SG504, method.getSimpleName() + " overrides " + owner
+            diagnostics.error(DiagnosticCode.SG504, method.getSimpleName() + " overrides " + describeBuiltIn(builtIn)
                     + ", which the generated companion implements already: give the method another name", method);
         } else if (!signatures.implementedBy(method, builtIn, facade)) {
             diagnostics.error(DiagnosticCode.SG504,
-                    method.getSimpleName() + " redeclares " + owner + " with a result the generated"
-                    + " companion's " + builtIn.getSimpleName() + " cannot return: declare it with the result "
-                    + owner + " has, or leave the redeclaration out", method);
+                    describeWrongResult(method.getSimpleName().toString(), builtIn, Optional.empty()), method);
         }
+    }
+
+    /**
+     * Refuses the redeclaration of {@code builtIn} that {@code redeclaringText} names, whose result the companion's
+     * method cannot return; {@code from} is the type that declares it when that is not where the diagnostic points.
+     */
+    private static String describeWrongResult(String redeclaringText, ExecutableElement builtIn,
+                                              Optional<TypeName> from) {
+        return redeclaringText + " redeclares " + describeBuiltIn(builtIn)
+                + " with a result the generated companion's " + builtIn.getSimpleName() + " cannot return: declare it"
+                + from.map((TypeName type) -> " in " + type).orElse("") + " with the result "
+                + describeBuiltIn(builtIn) + " has, or leave the redeclaration out";
+    }
+
+    /** {@code <type>.<method>}, with the simple name of the type of the library or the JDK that declares it. */
+    private static String describeBuiltIn(ExecutableElement builtIn) {
+        return builtIn.getEnclosingElement().getSimpleName() + "." + builtIn.getSimpleName();
     }
 
     /**
@@ -255,10 +265,7 @@ final class StructuralChecks {
                 && signatures.same(method.getReturnType(), outcome)) {
             return true;
         }
-        diagnostics.error(DiagnosticCode.SG504, "an operation is declared as Outcome<" + types.entityName() + ", "
-                + types.statesName() + ", " + types.transitionsName() + "> " + method.getSimpleName() + "("
-                + types.entityName() + ") or " + method.getSimpleName() + "(" + types.entityName()
-                + ", I)" + Refusals.METHOD_SHAPE_RULE + " on input operations", method);
+        diagnostics.error(DiagnosticCode.SG504, Refusals.describeOperationShape(method, types), method);
         return false;
     }
 
@@ -428,18 +435,16 @@ final class StructuralChecks {
         for (TypeElement dependency : model.instanceDependencies()) {
             parameters.add(dependency.asType());
         }
-        String takes;
-        if (parameters.isEmpty()) {
-            takes = "no parameter for a machine without sub-machines and without instance dependencies";
-        } else if (model.children().isEmpty()) {
-            takes = "every class with instance members the machine binds";
-        } else if (model.instanceDependencies().isEmpty()) {
-            takes = "the definition of each machine it binds as a sub-machine";
-        } else {
-            takes = "the definition of each machine it binds as a sub-machine, then every class with instance members"
-                    + " the machine binds";
+        List<String> takenDescriptions = new ArrayList<>();
+        if (!model.children().isEmpty()) {
+            takenDescriptions.add("the definition of each machine it binds as a sub-machine");
         }
-        refuseClash(model, CompanionMethod.GRAPH, parameters, takes);
+        if (!model.instanceDependencies().isEmpty()) {
+            takenDescriptions.add("every class with instance members the machine binds");
+        }
+        refuseClash(model, CompanionMethod.GRAPH, parameters, takenDescriptions.isEmpty()
+                ? "no parameter for a machine without sub-machines and without instance dependencies"
+                : String.join(", then ", takenDescriptions));
         refuseClash(model, CompanionMethod.STRUCTURE, List.of(), "no parameter");
     }
 

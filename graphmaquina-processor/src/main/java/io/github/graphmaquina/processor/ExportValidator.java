@@ -80,8 +80,8 @@ final class ExportValidator {
             TypeElement host = CanonicalNames.type(signatures.members(), symbol.host(),
                     CanonicalNames.packageOfMemberType(symbol.qualifiedName()));
             if (host == null) {
-                diagnostics.error(DiagnosticCode.SG604, symbol.qualifiedName() + " exports members of " + symbol.host()
-                        + Refusals.UNDECLARED_SUFFIX);
+                diagnostics.error(DiagnosticCode.SG604, Refusals.describeUndeclared(
+                        symbol.qualifiedName() + " exports members of " + symbol.host()));
                 invalid.add(symbol.qualifiedName());
                 continue;
             }
@@ -105,18 +105,17 @@ final class ExportValidator {
         TypeElement declaring = CanonicalNames.declaring(signatures.members(), host, candidate.declaringType(),
                 candidate.name(), (Element member) -> marks(member, candidate)
                         && effective.marker((ExecutableElement) member).orElseThrow().role() == candidate.role());
+        String export = describeExport(symbol, OwnedMember.of(candidate));
         if (declaring == null) {
             diagnostics.error(DiagnosticCode.SG604,
-                    symbol.qualifiedName() + " exports " + candidate.declaringType() + '.'
-                    + candidate.name() + ", whose declaring type this compilation does not declare");
+                    export + ", whose declaring type this compilation does not declare");
             return false;
         }
         List<ExecutableElement> marked = marked(declaring, candidate);
         if (marked.isEmpty()) {
-            diagnostics.error(DiagnosticCode.SG604,
-                    symbol.qualifiedName() + " exports " + candidate.declaringType() + '.'
-                    + candidate.name() + " with " + candidate.parameterTypes().size()
-                    + " parameters" + Refusals.LOST_MEMBER_SUFFIX + " as a graph member", declaring);
+            diagnostics.error(DiagnosticCode.SG604, Refusals.describeLostMember(
+                    export + " with " + candidate.parameterTypes().size() + " parameters") + " as a graph member",
+                    declaring);
             return false;
         }
         boolean declared = false;
@@ -127,8 +126,8 @@ final class ExportValidator {
             Optional<String> uninherited = notInherited(method, declaring, host);
             if (uninherited.isPresent()) {
                 DiagnosticAnchor.of(method, effective.marker(method).orElseThrow().mirror()).report(diagnostics,
-                        DiagnosticCode.SG604, symbol.qualifiedName() + " exports " + declaring.getQualifiedName() + '.'
-                        + method.getSimpleName() + " through " + host.getQualifiedName()
+                        DiagnosticCode.SG604, describeExport(symbol, OwnedMember.of(method)) + " through "
+                        + host.getQualifiedName()
                         + ", which does not inherit it: " + uninherited.get());
                 holds = false;
             }
@@ -139,12 +138,14 @@ final class ExportValidator {
         }
         if (!declared) {
             diagnostics.error(DiagnosticCode.SG604,
-                    symbol.qualifiedName() + " exports " + candidate.declaringType() + '.'
-                    + candidate.name() + " as " + describe(candidate.role()) + ", which it no longer declares",
-                    declaring);
+                    export + " as " + describe(candidate.role()) + ", which it no longer declares", declaring);
             return false;
         }
         return holds;
+    }
+
+    private static String describeExport(SymbolDescriptor symbol, OwnedMember member) {
+        return symbol.qualifiedName() + " exports " + member;
     }
 
     /**
@@ -164,8 +165,7 @@ final class ExportValidator {
         List<ExecutableElement> named = ElementFilter.methodsIn(signatures.members().all(host, method.getSimpleName()));
         for (ExecutableElement other : named) {
             if (signatures.elements().hides(other, method)) {
-                return Optional.of(((TypeElement) other.getEnclosingElement()).getQualifiedName() + "."
-                        + other.getSimpleName() + " hides it");
+                return Optional.of(OwnedMember.of(other) + " hides it");
             }
         }
         return Optional.empty();
@@ -175,9 +175,10 @@ final class ExportValidator {
     private boolean member(ExecutableElement method, TypeElement declaring, SymbolKind role) {
         int before = diagnostics.errors();
         DiagnosticAnchor anchor = DiagnosticAnchor.of(method, effective.marker(method).orElseThrow().mirror());
-        String name = declaring.getQualifiedName() + "." + method.getSimpleName();
+        OwnedMember name = OwnedMember.of(method);
+        String exported = name + " is exported as " + describe(role);
         if (!method.getModifiers().contains(Modifier.PUBLIC)) {
-            anchor.report(diagnostics, DiagnosticCode.SG604, name + " is exported as " + describe(role)
+            anchor.report(diagnostics, DiagnosticCode.SG604, exported
                     + ", so it must be public: generated code calls it from another package");
         }
         if (!structure(method, role)) {
@@ -188,9 +189,8 @@ final class ExportValidator {
             SymbolKind inherited = effective.marker(contract).orElseThrow().role();
             if (inherited != role) {
                 anchor.report(diagnostics, DiagnosticCode.SG604,
-                        name + " is exported as " + describe(role) + ", but it overrides "
-                        + ((TypeElement) contract.getEnclosingElement()).getQualifiedName() + '.'
-                        + contract.getSimpleName() + ", whose contract is " + describe(inherited));
+                        exported + ", but it overrides " + OwnedMember.of(contract) + ", whose contract is "
+                        + describe(inherited));
             }
         }
         return diagnostics.errors() == before;
@@ -201,24 +201,26 @@ final class ExportValidator {
         TypeElement declaring = CanonicalNames.declaring(signatures.members(), host, property.declaringType(),
                 property.declarationName(), (Element member) -> reads(member, property)
                         && annotations.find(member, GraphProperty.class).isPresent());
+        String export = describeExport(symbol.qualifiedName().value(), property) + " of " + property.declaringType();
         if (declaring == null) {
-            diagnostics.error(DiagnosticCode.SG604,
-                    symbol.qualifiedName() + " exports the property " + property.logicalName()
-                    + " of " + property.declaringType() + Refusals.UNDECLARED_SUFFIX, host);
+            diagnostics.error(DiagnosticCode.SG604, Refusals.describeUndeclared(export), host);
             return;
         }
         for (Element member : signatures.members().declared(declaring, property.declarationName())) {
             if (reads(member, property)) {
                 if (property.directGetter()) {
-                    reader((ExecutableElement) member, declaring, property);
+                    reader((ExecutableElement) member, property);
                 }
                 return;
             }
         }
-        diagnostics.error(DiagnosticCode.SG604,
-                symbol.qualifiedName() + " exports the property " + property.logicalName()
-                + " of " + property.declaringType() + ", which no longer declares "
+        diagnostics.error(DiagnosticCode.SG604, export + ", which no longer declares "
                 + (property.directGetter() ? "a getter " : "a field ") + property.declarationName(), declaring);
+    }
+
+    /** What the symbol or the getter that {@code exporterText} names exports {@code property} as. */
+    private static String describeExport(String exporterText, PropertyDescriptor property) {
+        return exporterText + " exports the property " + property.logicalName();
     }
 
     /**
@@ -226,15 +228,14 @@ final class ExportValidator {
      * One that is not public, or that is static and so is not called on an entity at all, is refused where it
      * is declared: no other accessor stands in for a getter a marker named.
      */
-    private void reader(ExecutableElement getter, TypeElement declaring, PropertyDescriptor property) {
+    private void reader(ExecutableElement getter, PropertyDescriptor property) {
         if (Accessors.isPublicInstance(getter)) {
             return;
         }
         DiagnosticAnchor anchor = annotations.find(getter, GraphProperty.class)
                 .map((AnnotationMirror marker) -> DiagnosticAnchor.of(getter, marker))
                 .orElseGet(() -> DiagnosticAnchor.of(getter));
-        anchor.report(diagnostics, DiagnosticCode.SG604, declaring.getQualifiedName() + "." + getter.getSimpleName()
-                + " exports the property " + property.logicalName()
+        anchor.report(diagnostics, DiagnosticCode.SG604, describeExport(OwnedMember.of(getter).toString(), property)
                 + ", so it must be a public instance method: generated code calls it on the entity");
     }
 

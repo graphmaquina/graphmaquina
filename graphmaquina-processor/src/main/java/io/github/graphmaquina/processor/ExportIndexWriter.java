@@ -112,8 +112,8 @@ final class ExportIndexWriter {
             }
             return true;
         } catch (IOException | CodegenException failure) {
-            diagnostics.error(DiagnosticCode.SG599, Refusals.WRITE_FAILED_PREFIX + GenerationFiles.PENDING_INDEX + ": "
-                    + failure.getMessage());
+            diagnostics.error(DiagnosticCode.SG599,
+                    Refusals.describeWriteFailure(GenerationFiles.PENDING_INDEX, failure));
             return false;
         }
     }
@@ -142,8 +142,7 @@ final class ExportIndexWriter {
             }
             ManifestCodec.writeProcessorInventory(inventory, List.copyOf(generatedQualifiedNames));
         } catch (IOException failure) {
-            diagnostics.error(DiagnosticCode.SG599, "could not write the processor inventory " + inventory + ": "
-                    + failure.getMessage());
+            diagnostics.error(DiagnosticCode.SG599, Refusals.describeWriteFailure(inventory, failure));
         }
     }
 }

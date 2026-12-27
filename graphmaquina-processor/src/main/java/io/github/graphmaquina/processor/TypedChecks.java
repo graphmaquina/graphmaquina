@@ -3,10 +3,10 @@ package io.github.graphmaquina.processor;
 import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
 import io.github.graphmaquina.api.Eligibility;
-import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Check;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Transition;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
+import io.github.graphmaquina.codegen.vocabulary.VocabularyAnnotation;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.CheckModel;
@@ -19,7 +19,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Predicate;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.Element;
@@ -92,13 +91,12 @@ final class TypedChecks {
             Optional<OperationModel> operation = operations.stream()
                     .filter((OperationModel candidate) -> candidate.transitionId().equals(identifier.get()))
                     .findFirst();
-            if (operation.isEmpty() && marked(edges, identifier.get(), TransitionModel::external)) {
+            if (operation.isEmpty() && EdgeMark.Misuse.CHECK_OF_EXTERNAL.refuses(edges, identifier.get())) {
                 DiagnosticAnchor.of(method, check.get(), id.get()).report(diagnostics, DiagnosticCode.SG517,
-                        method.getSimpleName() + " checks " + identifier.get() + Refusals.EXTERNAL_PREFIX
-                                + "Check asks it");
+                        describeCheck(method, identifier.get()) + EdgeMark.Misuse.CHECK_OF_EXTERNAL.describe());
                 continue;
             }
-            if (operation.isEmpty() && marked(edges, identifier.get(), TransitionModel::gate)) {
+            if (operation.isEmpty() && EdgeMark.GATE.marks(edges, identifier.get())) {
                 if (claims(method, check.get(), identifier.get(), checked) && gateShaped(method, types)) {
                     checks.add(model(method, identifier.get(), true));
                 }
@@ -108,7 +106,7 @@ final class TypedChecks {
                 // Silent when a method declares the identifier: its refusal as an operation was reported already.
                 if (!declaredOnAMethod(facade, identifier.get(), types)) {
                     DiagnosticAnchor.of(method, check.get(), id.get()).report(diagnostics, DiagnosticCode.SG512,
-                            method.getSimpleName() + " checks " + identifier.get() + ", which no operation of "
+                            describeCheck(method, identifier.get()) + ", which no operation of "
                                     + facade.getSimpleName() + " executes: a Check names the identifier of one of"
                                     + " the facade's operations, or a gate");
                 }
@@ -127,9 +125,13 @@ final class TypedChecks {
      */
     void checkNotOnOperation(ExecutableElement method, AnnotationMirror check) {
         DiagnosticAnchor.of(method, check).report(diagnostics, DiagnosticCode.SG514,
-                method.getSimpleName() + " carries a"
-                + " Transition and a Check: a Check" + Refusals.OWN_METHOD_RULE + ", apart from the operation it"
-                + " checks");
+                Refusals.describeSharedMethod(method, VocabularyAnnotation.TRANSITION, VocabularyAnnotation.CHECK,
+                        VocabularyAnnotation.CHECK) + ", apart from the operation it checks");
+    }
+
+    /** What {@code method}, a check, declares, before what is wrong with it. */
+    private static String describeCheck(ExecutableElement method, TransitionName identifier) {
+        return method.getSimpleName() + " checks " + identifier;
     }
 
     /**
@@ -165,16 +167,6 @@ final class TypedChecks {
         return own;
     }
 
-    /** Whether one of {@code edges} is of {@code identifier} and carries the mark {@code kind} reads. */
-    static boolean marked(List<TransitionModel> edges, TransitionName identifier, Predicate<TransitionModel> kind) {
-        for (TransitionModel edge : edges) {
-            if (edge.transitionId().equals(identifier) && kind.test(edge)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /**
      * SG514 at {@code check} unless {@code identifier} is still unchecked: an operation or a gate has one check at
      * most.
@@ -185,8 +177,8 @@ final class TypedChecks {
             checked.put(identifier, method);
             return true;
         }
-        DiagnosticAnchor.of(method, check).report(diagnostics, DiagnosticCode.SG514, method.getSimpleName() + " checks "
-                + identifier + ", which " + checked.get(identifier).getSimpleName() + " checks already: an operation"
+        DiagnosticAnchor.of(method, check).report(diagnostics, DiagnosticCode.SG514, describeCheck(method, identifier)
+                + ", which " + checked.get(identifier).getSimpleName() + " checks already: an operation"
                 + " or a gate has one Check at most");
         return false;
     }
@@ -208,12 +200,19 @@ final class TypedChecks {
                 && signatures.same(method.getReturnType(), eligibility)) {
             return true;
         }
-        MemberName name = ElementNames.member(method);
-        diagnostics.error(DiagnosticCode.SG513, name + " must be declared as Eligibility<" + types.entityName() + ", "
-                + types.statesName() + ", " + types.transitionsName() + "> " + name + "(" + types.entityName()
-                + operation.inputType().map((TypeMirror input) -> ", " + input).orElse("") + "), the parameters of "
-                + operation.name(), method);
+        refuseShape(method, types, operation.inputType().map((TypeMirror input) -> ", " + input).orElse("")
+                + "), the parameters of " + operation.name());
         return false;
+    }
+
+    /**
+     * SG513 at {@code method}, a check of the machine {@code types}: how it must be declared, up to the entity it
+     * takes, then {@code expectedDescription}, the rest of it.
+     */
+    private void refuseShape(ExecutableElement method, MachineTypes types, String expectedDescription) {
+        diagnostics.error(DiagnosticCode.SG513, method.getSimpleName() + " must be declared as Eligibility"
+                + Refusals.describeTypeArguments(types) + " " + method.getSimpleName() + "(" + types.entityName()
+                + expectedDescription, method);
     }
 
     /**
@@ -229,10 +228,7 @@ final class TypedChecks {
                 && signatures.same(method.getReturnType(), eligibility)) {
             return true;
         }
-        MemberName name = ElementNames.member(method);
-        diagnostics.error(DiagnosticCode.SG513, name + " must be declared as Eligibility<" + types.entityName() + ", "
-                + types.statesName() + ", " + types.transitionsName() + "> " + name + "(" + types.entityName()
-                + ") or with one input after the entity, which the gate's guards read", method);
+        refuseShape(method, types, ") or with one input after the entity, which the gate's guards read");
         return false;
     }
 

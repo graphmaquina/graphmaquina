@@ -8,11 +8,13 @@ import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.MachineHeaders;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.internal.EdgeTexts;
+import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.processor.gen.BoundInvocation;
 import io.github.graphmaquina.processor.gen.SetGenerator;
 import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineAccessor;
 import io.github.graphmaquina.processor.model.MachineModel;
+import io.github.graphmaquina.processor.model.MachineTypes;
 import io.github.graphmaquina.processor.model.SetModel;
 import io.github.graphmaquina.processor.model.SubmachineModel;
 import io.github.graphmaquina.processor.model.WatchModel;
@@ -210,7 +212,8 @@ final class SetModelBuilder {
         boolean any = false;
         for (ExecutableElement inherited : signatures.inheritedAbstract(type, BUILT_IN)) {
             any = true;
-            diagnostics.error(DiagnosticCode.SG510, Refusals.describeUnimplementedBySet(type, inherited), type, set);
+            diagnostics.error(DiagnosticCode.SG510,
+                    Refusals.describeUnimplemented(Refusals.Implemented.SET, type, inherited), type, set);
             if (inherited.getReturnType() instanceof DeclaredType returned && isMachine(returned.asElement())) {
                 // The machine it returns is named by the set all the same: a watch of it is not missing too.
                 seen.add(ElementNames.type((TypeElement) returned.asElement()));
@@ -227,26 +230,27 @@ final class SetModelBuilder {
     private void checkPeersInSet(TypeElement type, AnnotationMirror set, List<MachineAccessor> accessors,
                                  Set<TypeName> seen) {
         for (MachineAccessor accessor : accessors) {
+            MachineName machine = ElementNames.machine(accessor.machine().types().facade());
             for (WatchModel watch : accessor.machine().watches()) {
                 if (!seen.contains(ElementNames.type(watch.peer().facade()))) {
-                    diagnostics.error(DiagnosticCode.SG510,
-                            "the watch of "
-                            + EdgeTexts.describeState(ElementNames.machine(accessor.machine().types().facade()),
-                                    watch.state())
-                            + " points to " + watch.peer().facade().getSimpleName() + ", which is not in "
-                            + type.getSimpleName(), type, set);
+                    diagnostics.error(DiagnosticCode.SG510, describeMissing(
+                            Refusals.describeWatch(machine, watch.state()) + " points to", watch.peer(), type),
+                            type, set);
                 }
             }
             for (SubmachineModel submachine : accessor.machine().submachines()) {
                 if (!seen.contains(ElementNames.type(submachine.child().facade()))) {
-                    diagnostics.error(DiagnosticCode.SG806,
-                            "the sub-machine of "
-                            + EdgeTexts.describeState(ElementNames.machine(accessor.machine().types().facade()),
-                                    submachine.state()) + " is " + submachine.child().facade().getSimpleName()
-                            + ", which is not in " + type.getSimpleName(), type, set);
+                    diagnostics.error(DiagnosticCode.SG806, describeMissing(
+                            "the sub-machine of " + EdgeTexts.describeState(machine, submachine.state()) + " is",
+                            submachine.child(), type), type, set);
                 }
             }
         }
+    }
+
+    /** Ends {@code statement}, about {@code other}, a machine that the set {@code set} lacks. */
+    private static String describeMissing(String statement, MachineTypes other, TypeElement set) {
+        return statement + " " + other.facade().getSimpleName() + ", which is not in " + set.getSimpleName();
     }
 
     /**

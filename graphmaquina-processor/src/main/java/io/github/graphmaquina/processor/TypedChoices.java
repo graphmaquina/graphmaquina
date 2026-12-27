@@ -130,9 +130,9 @@ final class TypedChoices {
      * {@code other}, a {@code Transition} or a {@code Check}: a choice is declared on a method of its own.
      */
     void checkAlone(ExecutableElement method, AnnotationMirror choice, VocabularyAnnotation other) {
-        DiagnosticAnchor.of(method, choice).report(diagnostics, DiagnosticCode.SG516, method.getSimpleName()
-                + " carries a Choice and a " + other.simpleName() + ": a Choice" + Refusals.OWN_METHOD_RULE + ","
-                + " without a Transition or a Check");
+        DiagnosticAnchor.of(method, choice).report(diagnostics, DiagnosticCode.SG516,
+                Refusals.describeSharedMethod(method, VocabularyAnnotation.CHOICE, other, VocabularyAnnotation.CHOICE)
+                        + ", without a Transition or a Check");
     }
 
     /**
@@ -150,7 +150,7 @@ final class TypedChoices {
                 types.transitions()))) {
             return Role.CHECKS;
         }
-        String arguments = "<" + types.entityName() + ", " + types.statesName() + ", " + types.transitionsName() + ">";
+        String arguments = Refusals.describeTypeArguments(types);
         diagnostics.error(DiagnosticCode.SG516, method.getSimpleName() + " must return Outcome" + arguments
                 + ", to run the choice, or ChoiceEligibility" + arguments + ", to check it", method);
         return Role.REFUSED;
@@ -167,10 +167,7 @@ final class TypedChoices {
                 && signatures.same(parameters.get(0).asType(), types.entity())) {
             return true;
         }
-        MemberName name = ElementNames.member(method);
-        diagnostics.error(DiagnosticCode.SG516, name + " must be declared as " + name + "(" + types.entityName()
-                + ") or " + name + "(" + types.entityName() + ", I), the entity and at most one input"
-                + Refusals.METHOD_SHAPE_RULE, method);
+        diagnostics.error(DiagnosticCode.SG516, Refusals.describeChoiceShape(method, types), method);
         return false;
     }
 
@@ -199,10 +196,10 @@ final class TypedChoices {
                 admitted = false;
                 continue;
             }
-            Optional<String> misuse = first ? misuse(candidate, check, graph) : Optional.empty();
+            Optional<EdgeMark.Misuse> misuse = first ? misuse(candidate, check, graph) : Optional.empty();
             if (misuse.isPresent()) {
                 DiagnosticAnchor.of(method, choice, values.get(index)).report(diagnostics, DiagnosticCode.SG517,
-                        name + " names " + candidate + misuse.get());
+                        name + " names " + candidate + misuse.get().describe());
                 admitted = false;
                 continue;
             }
@@ -228,17 +225,14 @@ final class TypedChoices {
 
     /**
      * Why {@code candidate} cannot be a candidate of a choice that checks, when {@code check}, or runs: an external
-     * identifier never, a gate only of a choice that checks; said after the candidate's name, and empty when it can be.
+     * identifier never, a gate only of a choice that checks; empty when it can be.
      */
-    private static Optional<String> misuse(TransitionName candidate, boolean check, Graph graph) {
-        if (TypedChecks.marked(graph.edges(), candidate, TransitionModel::external)) {
-            return Optional.of(Refusals.EXTERNAL_PREFIX + "Choice names it");
+    private static Optional<EdgeMark.Misuse> misuse(TransitionName candidate, boolean check, Graph graph) {
+        if (EdgeMark.Misuse.CHOICE_OF_EXTERNAL.refuses(graph.edges(), candidate)) {
+            return Optional.of(EdgeMark.Misuse.CHOICE_OF_EXTERNAL);
         }
-        if (!check && TypedChecks.marked(graph.edges(), candidate, TransitionModel::gate)) {
-            return Optional.of(Refusals.GATE_PREFIX + "only a check asks a gate, so a Choice that runs names none;"
-                    + " return ChoiceEligibility to check it");
-        }
-        return Optional.empty();
+        return !check && EdgeMark.Misuse.CHOICE_OF_GATE.refuses(graph.edges(), candidate)
+                ? Optional.of(EdgeMark.Misuse.CHOICE_OF_GATE) : Optional.empty();
     }
 
     /**

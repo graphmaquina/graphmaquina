@@ -145,16 +145,13 @@ final class TypedOperations {
      * {@code SG517} at the method otherwise.
      */
     private boolean runsItsEdges(ExecutableElement method, TransitionName identifier, List<TransitionModel> edges) {
-        if (TypedChecks.marked(edges, identifier, TransitionModel::gate)) {
-            diagnostics.error(DiagnosticCode.SG517, method.getSimpleName() + " executes " + identifier
-                    + Refusals.GATE_PREFIX + "no operation runs a gate; declare it on the facade and ask it with a"
-                    + " Check", method);
-            return false;
-        }
-        if (TypedChecks.marked(edges, identifier, TransitionModel::external)) {
-            diagnostics.error(DiagnosticCode.SG517, method.getSimpleName() + " executes " + identifier
-                    + Refusals.EXTERNAL_PREFIX + "operation runs it; declare it on the facade", method);
-            return false;
+        for (EdgeMark.Misuse misuse
+                : List.of(EdgeMark.Misuse.OPERATION_OF_GATE, EdgeMark.Misuse.OPERATION_OF_EXTERNAL)) {
+            if (misuse.refuses(edges, identifier)) {
+                diagnostics.error(DiagnosticCode.SG517,
+                        method.getSimpleName() + " executes " + identifier + misuse.describe(), method);
+                return false;
+            }
         }
         return true;
     }
@@ -189,7 +186,7 @@ final class TypedOperations {
         if (previous == null) {
             return true;
         }
-        diagnostics.error(DiagnosticCode.SG703, "the transition " + identifier + " is already executed by "
+        diagnostics.error(DiagnosticCode.SG703, Refusals.describeTransition(identifier) + " is already executed by "
                 + previous.getSimpleName() + ": one identifier belongs to one operation", method);
         return false;
     }

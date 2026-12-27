@@ -43,7 +43,7 @@ final class WatchOwnerReader {
         Annotations.Values<Watch> declared = annotations.values(watch);
         boolean owner = declares(declared, Watch.OWNER);
         if (owner == declares(declared, Watch.OWNER_LOOKUP)) {
-            DiagnosticAnchor.of(facade, watch).report(diagnostics, DiagnosticCode.SG405, "the watch of " + state
+            DiagnosticAnchor.of(facade, watch).report(diagnostics, DiagnosticCode.SG405, Refusals.describeWatch(state)
                     + " declares " + (owner ? "both owner and ownerLookup" : "neither owner nor ownerLookup")
                     + ": it declares exactly one of them");
             return Optional.empty();

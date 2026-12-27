@@ -60,6 +60,15 @@ final class TypedPairs {
         private final String refusal;
     }
 
+    /** What a vocabulary annotation was generated for. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    enum Subject {
+        MACHINE("is the vocabulary of"),
+        PAIR("is the vocabulary of a pair of");
+
+        private final String statement;
+    }
+
     /** The peers {@code @GraphPeers} declares: where it was written, the ones it names and the usable ones. */
     record Peers(Optional<AnnotationMirror> mirror, Map<TypeName, TypeElement> declared, Set<TypeName> usable) {
 
@@ -116,8 +125,7 @@ final class TypedPairs {
         TypeElement declaration = (TypeElement) declared.getAnnotationType().asElement();
         if (!generatedFor(declared, facade)) {
             DiagnosticAnchor.of(facade, declared).report(diagnostics, DiagnosticCode.SG606,
-                    declaration.getQualifiedName()
-                    + " is the vocabulary of a pair of " + machine(declared) + ", not of " + facade.getQualifiedName());
+                    describeForeign(Subject.PAIR, declared, facade));
             return Optional.empty();
         }
         Optional<TypeElement> peer = peerOf(declared);
@@ -158,8 +166,8 @@ final class TypedPairs {
             PeerUse use) {
         Optional<MachineTypes> resolved = structure.machineTypes(peer);
         if (resolved.isEmpty()) {
-            DiagnosticAnchor.of(facade, declared).report(diagnostics, DiagnosticCode.SG509, peer.getQualifiedName()
-                    + Refusals.MACHINE_INTERFACE_RULE + " with" + Refusals.MACHINE_TYPES_RULE);
+            DiagnosticAnchor.of(facade, declared).report(diagnostics, DiagnosticCode.SG509,
+                    Refusals.describeNoPeer(peer));
             return Optional.empty();
         }
         if (StructuralChecks.hasParameterizedEntity(resolved.get())) {
@@ -174,6 +182,12 @@ final class TypedPairs {
     /** Whether {@code declared} is vocabulary generated for {@code machine}. Reports nothing. */
     boolean generatedFor(AnnotationMirror declared, TypeElement machine) {
         return machine(declared) instanceof DeclaredType owner && owner.asElement().equals(machine);
+    }
+
+    /** Refuses {@code declared} on {@code facade}: it was generated for another machine, as {@code subject} says. */
+    String describeForeign(Subject subject, AnnotationMirror declared, TypeElement facade) {
+        return ((TypeElement) declared.getAnnotationType().asElement()).getQualifiedName() + " " + subject.statement
+                + " " + machine(declared) + ", not of " + facade.getQualifiedName();
     }
 
     /** The one peer the pair of {@code declared} names, or empty when it names none or several. Reports nothing. */

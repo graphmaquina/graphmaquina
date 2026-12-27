@@ -41,6 +41,8 @@ import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Matches one manifest against the declarations javac actually has.
@@ -65,6 +67,22 @@ import javax.lang.model.util.Types;
 final class ManifestChecks {
 
     private ManifestChecks() { }
+
+    /** What a manifest claims of a type it names, which starts the reason not to trust the claim. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum Claim {
+        ANNOTATION_TYPE("lists the annotation type"),
+        VOCABULARY("lists"),
+        MACHINE("describes the machine"),
+        SYMBOL("describes the symbol"),
+        SYMBOL_DETAIL("describes");
+
+        private final String statement;
+
+        String describe(TypeName type) {
+            return statement + " " + type;
+        }
+    }
 
     /**
      * The first reason {@code manifest} cannot be trusted, phrased to follow the manifest's own path in a
@@ -94,24 +112,32 @@ final class ManifestChecks {
     private static Optional<String> versions(CompileManifest manifest) {
         ToolVersion tool = ToolVersion.current();
         if (manifest.schemaVersion() != GenerationFiles.SCHEMA_VERSION) {
-            return Optional.of("declares schema version " + manifest.schemaVersion()
-                + ", but this processor reads version " + GenerationFiles.SCHEMA_VERSION);
+            return Optional.of(describeSchema("declares", manifest.schemaVersion()));
         }
         if (!manifest.toolVersion().equals(tool)) {
-            return Optional.of("was written by StateGraph " + manifest.toolVersion()
-                + ", but this processor is StateGraph " + tool);
+            return Optional.of(describeTool("was", manifest.toolVersion(), tool));
         }
         for (ExportIndex index : manifest.indexes()) {
+            String statement = "carries the index of " + index.compilationId();
             if (index.schemaVersion() != GenerationFiles.SCHEMA_VERSION) {
-                return Optional.of("carries the index of " + index.compilationId() + " at schema version "
-                    + index.schemaVersion() + ", but this processor reads version " + GenerationFiles.SCHEMA_VERSION);
+                return Optional.of(describeSchema(statement + " at", index.schemaVersion()));
             }
             if (!index.toolVersion().equals(tool)) {
-                return Optional.of("carries the index of " + index.compilationId() + ", written by StateGraph "
-                    + index.toolVersion() + ", but this processor is StateGraph " + tool);
+                return Optional.of(describeTool(statement + ",", index.toolVersion(), tool));
             }
         }
         return Optional.empty();
+    }
+
+    /** Ends {@code statement}, about a file of the schema {@code version}, which this processor does not read. */
+    private static String describeSchema(String statement, int version) {
+        return statement + " schema version " + version + ", but this processor reads version "
+                + GenerationFiles.SCHEMA_VERSION;
+    }
+
+    /** Ends {@code statement}, about a file that {@code writer} wrote, which is not {@code tool}, this one. */
+    private static String describeTool(String statement, ToolVersion writer, ToolVersion tool) {
+        return statement + " written by StateGraph " + writer + ", but this processor is StateGraph " + tool;
     }
 
     /** One name may be claimed once. Two indexes claiming it would make the owner of a declaration ambiguous. */
@@ -122,21 +148,25 @@ final class ManifestChecks {
         for (ExportIndex index : manifest.indexes()) {
             for (TypeName type : index.annotationTypes()) {
                 if (!annotationTypes.add(type)) {
-                    return Optional.of("lists the annotation type " + type + " twice");
+                    return Optional.of(describeRepeated(Claim.ANNOTATION_TYPE, type));
                 }
             }
             for (GraphDescriptor graph : index.model().graphs()) {
                 if (!facades.add(graph.facade())) {
-                    return Optional.of("describes the machine " + graph.facade() + " twice");
+                    return Optional.of(describeRepeated(Claim.MACHINE, graph.facade()));
                 }
             }
             for (SymbolDescriptor symbol : index.model().symbols()) {
                 if (!symbols.add(symbol.qualifiedName())) {
-                    return Optional.of("describes the symbol " + symbol.qualifiedName() + " twice");
+                    return Optional.of(describeRepeated(Claim.SYMBOL, symbol.qualifiedName()));
                 }
             }
         }
         return Optional.empty();
+    }
+
+    private static String describeRepeated(Claim claim, TypeName type) {
+        return claim.describe(type) + " twice";
     }
 
     private static Optional<String> index(ExportIndex index, MemberIndex members, Annotations annotations,
@@ -188,17 +218,17 @@ final class ManifestChecks {
      */
     private static <N> Optional<String> constants(GraphDescriptor graph, MachineParameter parameter, TypeName type,
             List<N> claimed, Function<String, N> fromText, MemberIndex members, Types types) {
+        String claim = Claim.MACHINE.describe(graph.facade()) + " over the " + parameter + " enum " + type;
         Optional<TypeElement> found = Optional.ofNullable(CanonicalNames.type(members, type, graph.packageName()));
         if (found.isEmpty() && passesUnresolved(graph, parameter, type, members, types)) {
-            return Optional.of("describes the machine " + graph.facade() + " over the " + parameter + " enum " + type
+            return Optional.of(claim
                 + ", which that machine passes to Machine but this compilation's classpath does not declare"
                 + PublishedEntries.MISSING_TYPE_REMEDY);
         }
         Optional<TypeElement> declaration =
                 found.filter((TypeElement element) -> element.getKind() == ElementKind.ENUM);
         if (declaration.isEmpty()) {
-            return Optional.of("describes the machine " + graph.facade() + " over the " + parameter + " enum " + type
-                + Refusals.UNDECLARED_SUFFIX);
+            return Optional.of(Refusals.describeUndeclared(claim));
         }
         List<N> declared = new ArrayList<>();
         for (Element member : declaration.get().getEnclosedElements()) {
@@ -233,33 +263,32 @@ final class ManifestChecks {
                 .ofNullable(CanonicalNames.type(members, type, CanonicalNames.packageOfMemberType(type)))
                 .filter((TypeElement found) -> found.getKind() == ElementKind.ANNOTATION_TYPE);
         if (element.isEmpty()) {
-            return Optional.of("lists the annotation type " + type
-                + Refusals.UNDECLARED_SUFFIX + " as an annotation");
+            return Optional.of(Refusals.describeUndeclared(Claim.ANNOTATION_TYPE.describe(type)) + " as an annotation");
         }
+        String claim = Claim.VOCABULARY.describe(type);
         Optional<Annotations.Values<AnnotationElement.GeneratedVocabulary>> metadata =
                 annotations.vocabulary(element.get());
         if (metadata.isEmpty()) {
-            return Optional.of("lists " + type + " as generated vocabulary, but that type carries no"
+            return Optional.of(claim + " as generated vocabulary, but that type carries no"
                 + " @GeneratedVocabulary metadata");
         }
         Optional<TypeName> machine = typeName(metadata.get().value(
                 AnnotationElement.GeneratedVocabulary.MACHINE));
         if (machine.isEmpty()) {
-            return Optional.of("lists " + type + ", whose machine this compilation does not declare");
+            return Optional.of(claim + ", whose machine this compilation does not declare");
         }
         Optional<GraphDescriptor> graph = Optional.ofNullable(graphs.get(machine.get()));
         if (graph.isEmpty()) {
-            return Optional.of("lists " + type + ", whose machine " + machine.get() + " it does not describe");
+            return Optional.of(claim + ", whose machine " + machine.get() + " it does not describe");
         }
         for (AnnotationValue peer : metadata.get().array(
                 AnnotationElement.GeneratedVocabulary.PEER)) {
             Optional<TypeName> name = typeName(peer);
             if (name.isEmpty()) {
-                return Optional.of("lists " + type + ", whose peer this compilation does not declare");
+                return Optional.of(claim + ", whose peer this compilation does not declare");
             }
             if (!graph.get().peers().contains(name.get())) {
-                return Optional.of("lists " + type + ", whose peer " + name.get() + " is not a peer of "
-                    + machine.get());
+                return Optional.of(claim + ", whose peer " + name.get() + " is not a peer of " + machine.get());
             }
         }
         return Optional.empty();
@@ -280,26 +309,24 @@ final class ManifestChecks {
         Optional<TypeElement> element =
                 Optional.ofNullable(CanonicalNames.type(members, symbol.qualifiedName(), hostPackage));
         if (element.isEmpty()) {
-            return Optional.of("describes the symbol " + symbol.qualifiedName()
-                + Refusals.UNDECLARED_SUFFIX);
+            return Optional.of(Refusals.describeUndeclared(Claim.SYMBOL.describe(symbol.qualifiedName())));
         }
+        String claim = Claim.SYMBOL_DETAIL.describe(symbol.qualifiedName());
         Optional<Annotations.Values<AnnotationElement.GeneratedSymbol>> metadata = annotations.symbol(element.get());
         if (metadata.isEmpty()) {
-            return Optional.of("describes " + symbol.qualifiedName() + " as a generated symbol, but that type"
+            return Optional.of(claim + " as a generated symbol, but that type"
                 + " carries no @GeneratedSymbol metadata");
         }
         Optional<TypeName> host = typeName(metadata.get().value(AnnotationElement.GeneratedSymbol.HOST));
         Optional<TypeElement> hostType =
                 Optional.ofNullable(CanonicalNames.type(members, symbol.host(), hostPackage));
         if (host.isPresent() && !host.get().equals(symbol.host())) {
-            return Optional.of("describes " + symbol.qualifiedName() + " on the host " + symbol.host()
-                + ", but that type names " + host.get());
+            return Optional.of(describeNamed(claim + describeHost(symbol), host.get()));
         }
         MemberName member = new MemberName(
                 (String) metadata.get().value(AnnotationElement.GeneratedSymbol.MEMBER).getValue());
         if (!member.equals(symbol.member())) {
-            return Optional.of("describes " + symbol.qualifiedName() + " as the member " + symbol.member()
-                + ", but that type names " + member);
+            return Optional.of(describeNamed(claim + " as the member " + symbol.member(), member));
         }
         // By name: the type may have been generated against a version of the library with a role this one lacks.
         Set<MemberName> declared = new LinkedHashSet<>();
@@ -315,10 +342,19 @@ final class ManifestChecks {
                 + ", but that type declares " + declared);
         }
         if (host.isEmpty() || hostType.isEmpty()) {
-            return Optional.of("describes the symbol " + symbol.qualifiedName() + " on the host " + symbol.host()
-                + Refusals.UNDECLARED_SUFFIX);
+            return Optional.of(Refusals.describeUndeclared(
+                Claim.SYMBOL.describe(symbol.qualifiedName()) + describeHost(symbol)));
         }
         return originals(symbol, hostType.get(), members, new AwaitedTypes(members, types));
+    }
+
+    private static String describeHost(SymbolDescriptor symbol) {
+        return " on the host " + symbol.host();
+    }
+
+    /** Ends {@code statement}, about what a generated type names, with {@code named}, what it names instead. */
+    private static <N> String describeNamed(String statement, N named) {
+        return statement + ", but that type names " + named;
     }
 
     /**
@@ -328,22 +364,21 @@ final class ManifestChecks {
      */
     private static Optional<String> originals(SymbolDescriptor symbol, TypeElement host, MemberIndex members,
             AwaitedTypes awaited) {
+        String claim = Claim.SYMBOL_DETAIL.describe(symbol.qualifiedName()) + " over ";
         for (MemberDescriptor candidate : symbol.candidates()) {
             if (!declares(members, host, candidate.declaringType(), candidate.name(),
                     (Element member) -> matches(member, candidate))
                     && !awaited.hide(host, candidate)) {
-                return Optional.of("describes " + symbol.qualifiedName() + " over " + candidate.declaringType()
-                    + '.' + candidate.name() + candidate.parameterTypes() + " returning " + candidate.returnType()
-                    + Refusals.LOST_MEMBER_SUFFIX + " with the same signature");
+                return Optional.of(Refusals.describeLostMember(claim + OwnedMember.of(candidate)
+                    + candidate.parameterTypes() + " returning " + candidate.returnType())
+                    + " with the same signature");
             }
         }
         Optional<PropertyDescriptor> property = symbol.property();
         if (property.isPresent() && !declares(members, host, property.get().declaringType(),
                 property.get().declarationName(), (Element member) ->
                 member.getSimpleName().contentEquals(property.get().declarationName().value()))) {
-            return Optional.of("describes " + symbol.qualifiedName() + " over "
-                + property.get().declaringType() + '.' + property.get().declarationName()
-                + Refusals.LOST_MEMBER_SUFFIX);
+            return Optional.of(Refusals.describeLostMember(claim + OwnedMember.of(property.get())));
         }
         return Optional.empty();
     }

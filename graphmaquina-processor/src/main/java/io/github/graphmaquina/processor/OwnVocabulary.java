@@ -1,15 +1,12 @@
 package io.github.graphmaquina.processor;
 
-import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
-import io.github.graphmaquina.codegen.vocabulary.AnnotationElement;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
 import java.util.List;
 import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.TypeMirror;
 import lombok.RequiredArgsConstructor;
 
 /** Finds the declarations of a machine that belong to its own vocabulary, and refuses those of another one. */
@@ -18,7 +15,6 @@ final class OwnVocabulary {
 
     private final VocabularyRegistry vocabulary;
     private final TypedPairs pairs;
-    private final Annotations annotations;
     private final Diagnostics diagnostics;
 
     /** Every vocabulary of {@code kind} on {@code element} that was generated for {@code facade}. */
@@ -41,11 +37,8 @@ final class OwnVocabulary {
         if (pairs.generatedFor(mirror, facade)) {
             return true;
         }
-        TypeElement declaration = (TypeElement) mirror.getAnnotationType().asElement();
-        TypeMirror machine = TypedValues.classLiteral(annotations.vocabulary(declaration).orElseThrow()
-                .value(AnnotationElement.GeneratedVocabulary.MACHINE));
-        DiagnosticAnchor.of(element, mirror).report(diagnostics, DiagnosticCode.SG606, declaration.getQualifiedName()
-                + " is the vocabulary of " + machine + ", not of " + facade.getQualifiedName());
+        DiagnosticAnchor.of(element, mirror).report(diagnostics, DiagnosticCode.SG606,
+                pairs.describeForeign(TypedPairs.Subject.MACHINE, mirror, facade));
         return false;
     }
 }
