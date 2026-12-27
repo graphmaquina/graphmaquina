@@ -1,6 +1,7 @@
 package io.github.graphmaquina.processor;
 
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -10,6 +11,9 @@ import java.util.Map;
  * compiled exactly as a consumer build does.
  */
 final class TypedFixtures {
+
+    /** The one transition of {@link #minimal()}. */
+    static final TransitionName PUBLISH = new TransitionName("PUBLISH");
 
     private TypedFixtures() { }
 

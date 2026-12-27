@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
@@ -19,6 +20,9 @@ import org.junit.jupiter.api.Test;
  */
 class LaterRoundMembersTest {
 
+    private static final SimpleName DOC = new SimpleName("Doc");
+    private static final SimpleName PAGE = new SimpleName("Page");
+
     private static final String TEXTS = """
             package fx;
             public final class Texts {
@@ -30,7 +34,7 @@ class LaterRoundMembersTest {
     /** The accessors of the state of {@code Pages} are those of a generic base of the entity both machines share. */
     @Test
     void readsTheAccessorsOfAGenericBaseInTheRoundOfTheMachine() {
-        Map<TypeName, String> sources = machines("Doc", "", "");
+        Map<TypeName, String> sources = machines(DOC, "", "");
         sources.put(new TypeName("fx.Paged"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -61,7 +65,7 @@ class LaterRoundMembersTest {
     /** The hook of {@code Pages} has its role from a contract that an interface declares over its own variable. */
     @Test
     void findsTheContractOfAnInheritedHookInTheRoundOfTheMachine() {
-        Map<TypeName, String> sources = machines("Page", "", ", afterCommit = PageNoticesRefs.Notified.class");
+        Map<TypeName, String> sources = machines(PAGE, "", ", afterCommit = PageNoticesRefs.Notified.class");
         putEntities(sources);
         sources.put(new TypeName("fx.Notices"), """
                 package fx;
@@ -96,7 +100,7 @@ class LaterRoundMembersTest {
     @Test
     void judgesAHookByTheParameterTypeTheRoundOfTheMachineKnows() {
         String hook = ", afterCommit = HooksRefs.Notified.class";
-        Map<TypeName, String> sources = machines("Page", hook, hook);
+        Map<TypeName, String> sources = machines(PAGE, hook, hook);
         putEntities(sources);
         sources.put(FxTypes.DOC, sources.get(FxTypes.DOC)
                 .replace("class Doc ", "class Doc implements fx.gen.Noticed "));
@@ -122,7 +126,7 @@ class LaterRoundMembersTest {
      */
     @Test
     void readsWhatAHookThrowsInTheRoundOfTheMachine() {
-        Map<TypeName, String> sources = machines("Page", ", afterCommit = HooksRefs.Closed.class",
+        Map<TypeName, String> sources = machines(PAGE, ", afterCommit = HooksRefs.Closed.class",
                 ", afterCommit = HooksRefs.Notified.class");
         putEntities(sources);
         sources.put(FxTypes.HOOKS, """
@@ -212,15 +216,15 @@ class LaterRoundMembersTest {
      * {@code Docs} over {@code Doc} and {@code Pages} over {@code entity}, with the enums of both. The edge of each
      * ends with {@code docs} or {@code pages}, and only the policy of {@code Pages} names a text of a later round.
      */
-    private static Map<TypeName, String> machines(String entity, String docs, String pages) {
+    private static Map<TypeName, String> machines(SimpleName entity, String docs, String pages) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        putMachine(sources, "Doc", "Doc", docs, "\"a doc is finished\"");
-        putMachine(sources, "Page", entity, pages, "Texts.OPEN");
+        putMachine(sources, DOC, DOC, docs, "\"a doc is finished\"");
+        putMachine(sources, PAGE, entity, pages, "Texts.OPEN");
         return sources;
     }
 
-    private static void putMachine(Map<TypeName, String> sources, String name, String entity, String edge,
-            String policy) {
+    private static void putMachine(Map<TypeName, String> sources, SimpleName name, SimpleName entity,
+            String edge, String policy) {
         sources.put(new TypeName("fx." + name + "Status"),
                 "package fx;\npublic enum " + name + "Status { OPEN, DONE }\n");
         sources.put(new TypeName("fx." + name + "Id"), "package fx;\npublic enum " + name + "Id { FINISH }\n");
@@ -242,7 +246,7 @@ class LaterRoundMembersTest {
 
     /** The entities {@code Doc} and {@code Page}, each with the state of its own machine. */
     private static void putEntities(Map<TypeName, String> sources) {
-        for (String entity : List.of("Doc", "Page")) {
+        for (SimpleName entity : List.of(DOC, PAGE)) {
             sources.put(new TypeName("fx." + entity), """
                     package fx;
                     import io.github.graphmaquina.annotation.GraphProperty;
@@ -252,7 +256,7 @@ class LaterRoundMembersTest {
                         public %1$sStatus %2$sStatus() { return %2$sStatus; }
                         public void %2$sStatus(%1$sStatus value) { %2$sStatus = value; }
                     }
-                    """.formatted(entity, entity.toLowerCase(Locale.ROOT)));
+                    """.formatted(entity, entity.value().toLowerCase(Locale.ROOT)));
         }
     }
 

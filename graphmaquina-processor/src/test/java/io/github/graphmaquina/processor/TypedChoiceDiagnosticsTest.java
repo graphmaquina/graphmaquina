@@ -127,7 +127,7 @@ class TypedChoiceDiagnosticsTest {
     @Test
     void aChoiceWithoutTheInputOfACandidatesOperationIsRefused() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc, String reason",
-                choice("PUBLISH", "pick(Doc doc)")));
+                choice(TypedFixtures.PUBLISH.value(), "pick(Doc doc)")));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick names PUBLISH, which publish executes with an input"
                 + " of type java.lang.String, while pick takes no input" + SAME_INPUT), result.errors(),
@@ -137,7 +137,7 @@ class TypedChoiceDiagnosticsTest {
     @Test
     void aChoiceWithAnInputACandidatesOperationDoesNotTakeIsRefused() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc",
-                choice("PUBLISH", "pick(Doc doc, String reason)")));
+                choice(TypedFixtures.PUBLISH.value(), "pick(Doc doc, String reason)")));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick names PUBLISH, which publish executes with no input,"
                 + " while pick takes an input of type java.lang.String" + SAME_INPUT), result.errors(),
@@ -147,7 +147,7 @@ class TypedChoiceDiagnosticsTest {
     @Test
     void aChoiceWithAnotherInputTypeThanACandidatesOperationIsRefused() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc, String reason",
-                choice("PUBLISH", "pick(Doc doc, CharSequence reason)")));
+                choice(TypedFixtures.PUBLISH.value(), "pick(Doc doc, CharSequence reason)")));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] pick names PUBLISH, which publish executes with an input"
                 + " of type java.lang.String, while pick takes an input of type java.lang.CharSequence" + SAME_INPUT),
@@ -161,7 +161,7 @@ class TypedChoiceDiagnosticsTest {
     @Test
     void aChoiceOfAnOperationRefusedForItsSignatureReportsThatRefusalAlone() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc, String first, String second",
-                choice("PUBLISH", "pick(Doc doc)")));
+                choice(TypedFixtures.PUBLISH.value(), "pick(Doc doc)")));
 
         assertEquals(List.of("[" + DiagnosticCode.SG504
                 + "] an operation is declared as Outcome<Doc, DocStatus, DocTransition> publish(Doc)"
@@ -202,7 +202,7 @@ class TypedChoiceDiagnosticsTest {
     @Test
     void aChoiceOnARedeclarationOfAMachineMethodIsRefused() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc",
-                choice("PUBLISH", "reevaluate(Doc doc)")));
+                choice(TypedFixtures.PUBLISH.value(), "reevaluate(Doc doc)")));
 
         assertEquals(List.of("[" + DiagnosticCode.SG504
                 + "] reevaluate overrides Machine.reevaluate, which the generated companion"

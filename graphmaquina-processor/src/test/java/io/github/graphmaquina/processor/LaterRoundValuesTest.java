@@ -511,7 +511,7 @@ class LaterRoundValuesTest {
 
     /** {@code sources} with {@link #MARKER}. */
     private static Map<TypeName, String> marked(Map<TypeName, String> sources) {
-        sources.put(new TypeName("fx.OtherMarker"), MARKER);
+        sources.put(FxTypes.OTHER_MARKER, MARKER);
         return sources;
     }
 

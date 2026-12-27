@@ -163,7 +163,7 @@ class CrossModuleCompositionTest {
         Path consumer = compiled(CrossModuleSources.consumer(), List.of(compiledAgainst));
 
         try (URLClassLoader loader = loader(consumer, List.of(rebuilt))) {
-            assertEquals(4, loader.loadClass("pay.PaymentStatus").getEnumConstants().length);
+            assertEquals(4, loader.loadClass(PAYMENT_STATUS.value()).getEnumConstants().length);
             InvocationTargetException failure =
                     assertThrows(InvocationTargetException.class, () -> invoke(loader, SCENARIO));
             InvalidGraphException refused = assertInstanceOf(InvalidGraphException.class, failure.getCause());

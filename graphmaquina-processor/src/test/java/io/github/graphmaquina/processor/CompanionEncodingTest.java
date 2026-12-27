@@ -43,7 +43,8 @@ class CompanionEncodingTest {
     void keepsAnIdentifierTheSourceEncodingCannotRepresent() throws Exception {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         for (Map.Entry<TypeName, String> source : TypedFixtures.minimal().entrySet()) {
-            sources.put(source.getKey(), source.getValue().replace("PUBLISH", "PUBLISH_\\u03a9"));
+            sources.put(source.getKey(),
+                    source.getValue().replace(TypedFixtures.PUBLISH.value(), "PUBLISH_\\u03a9"));
         }
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources, LATIN_1));

@@ -94,7 +94,7 @@ class EffectiveMethodsTest {
     }
 
     private static DeclaredType host(ProcessingEnvironment environment) {
-        return (DeclaredType) environment.getElementUtils().getTypeElement("fx.Host").asType();
+        return (DeclaredType) environment.getElementUtils().getTypeElement(FxTypes.HOST.value()).asType();
     }
 
     private static void generate(ProcessingEnvironment environment, TypeName type, String source) {

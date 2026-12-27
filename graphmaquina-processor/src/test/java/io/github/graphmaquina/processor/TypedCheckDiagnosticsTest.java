@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,7 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkOfARecoveryRouteIsNotExecutedByAnyOperation() {
-        Map<TypeName, String> sources = minimal("Doc doc", check("FAIL", "canFail(Doc doc)"));
+        Map<TypeName, String> sources = minimal("Doc doc", check(new TransitionName("FAIL"), "canFail(Doc doc)"));
         sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, FAILED }\n");
         sources.put(FxTypes.UNAVAILABLE, "package fx;\n"
                 + "public record Unavailable() implements io.github.graphmaquina.api.FailureKind { }\n");
@@ -56,7 +57,7 @@ class TypedCheckDiagnosticsTest {
     void checkOfAnExitIsNotExecutedByAnyOperation() {
         Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace(PUBLISH, PUBLISH + check("COMPLETE", "canComplete(Doc doc)")));
+                .replace(PUBLISH, PUBLISH + check(new TransitionName("COMPLETE"), "canComplete(Doc doc)")));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -69,7 +70,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void checkOfAnUndeclaredIdentifierIsNotExecutedByAnyOperation() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc",
-                check("ARCHIVE", "canArchive(Doc doc)")));
+                check(new TransitionName("ARCHIVE"), "canArchive(Doc doc)")));
 
         assertTrue(result.hasError(DiagnosticCode.SG512), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG512 + "] canArchive checks ARCHIVE" + NO_OPERATION),
@@ -80,7 +81,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void checkOfAnOperationRefusedForItsSignatureReportsThatRefusalAlone() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc, String first, String second",
-                check("PUBLISH", "canPublish(Doc doc)")));
+                check(TypedFixtures.PUBLISH, "canPublish(Doc doc)")));
 
         assertEquals(List.of("[" + DiagnosticCode.SG504
                 + "] an operation is declared as Outcome<Doc, DocStatus, DocTransition> publish(Doc)"
@@ -91,7 +92,7 @@ class TypedCheckDiagnosticsTest {
     /** The operation is refused for an error of its edge, and only that error is reported: its check adds no SG512. */
     @Test
     void checkOfAnOperationRefusedForItsEdgeReportsThatErrorAlone() {
-        Map<TypeName, String> sources = minimal("Doc doc", check("PUBLISH", "canPublish(Doc doc)"));
+        Map<TypeName, String> sources = minimal("Doc doc", check(TypedFixtures.PUBLISH, "canPublish(Doc doc)"));
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("action = DocActionsRefs.Publish.class)",
                 "action = DocActionsRefs.Publish.class, failsOn = Exception.class)"));
 
@@ -104,7 +105,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void checkWithoutTheOperationsInputMismatchesItsOperation() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc, String reason",
-                check("PUBLISH", "canPublish(Doc doc)")));
+                check(TypedFixtures.PUBLISH, "canPublish(Doc doc)")));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG513
@@ -115,7 +116,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void checkWithAnExtraInputMismatchesItsOperation() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc",
-                check("PUBLISH", "canPublish(Doc doc, String reason)")));
+                check(TypedFixtures.PUBLISH, "canPublish(Doc doc, String reason)")));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG513
@@ -126,7 +127,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void checkWithAnotherEntityMismatchesItsOperation() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc",
-                check("PUBLISH", "canPublish(Object doc)")));
+                check(TypedFixtures.PUBLISH, "canPublish(Object doc)")));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
     }
@@ -134,7 +135,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void checkWithAnotherInputTypeMismatchesItsOperation() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc, String reason",
-                check("PUBLISH", "canPublish(Doc doc, CharSequence reason)")));
+                check(TypedFixtures.PUBLISH, "canPublish(Doc doc, CharSequence reason)")));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
     }
@@ -153,7 +154,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void varargsCheckMismatchesItsOperation() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc, String[] reasons",
-                check("PUBLISH", "canPublish(Doc doc, String... reasons)")));
+                check(TypedFixtures.PUBLISH, "canPublish(Doc doc, String... reasons)")));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG513
@@ -173,7 +174,8 @@ class TypedCheckDiagnosticsTest {
     @Test
     void twoChecksOfOneOperationAreRefused() {
         Compilation.Result result = Compilation.compileTyped(minimal("Doc doc",
-                check("PUBLISH", "canPublish(Doc doc)") + check("PUBLISH", "mayPublish(Doc doc)")));
+                check(TypedFixtures.PUBLISH, "canPublish(Doc doc)")
+                        + check(TypedFixtures.PUBLISH, "mayPublish(Doc doc)")));
 
         assertTrue(result.hasError(DiagnosticCode.SG514), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG514
@@ -253,7 +255,7 @@ class TypedCheckDiagnosticsTest {
     }
 
     /** A check of {@code id}, declared as {@code declaration} under the result of the minimal machine. */
-    private static String check(String id, String declaration) {
+    private static String check(TransitionName id, String declaration) {
         return "    @DocsGraph.Check(id = " + id + ")\n    " + ELIGIBILITY + " " + declaration + ";\n";
     }
 }

@@ -131,7 +131,7 @@ class ManifestDiscoveryTest {
     @Test
     void leavesTheAnnotationOfAnotherProcessorToThatProcessor() {
         Map<TypeName, String> sources = new LinkedHashMap<>(TypedFixtures.minimal());
-        sources.put(new TypeName("fx.OtherMarker"), """
+        sources.put(FxTypes.OTHER_MARKER, """
                 package fx;
                 public @interface OtherMarker { }
                 """);

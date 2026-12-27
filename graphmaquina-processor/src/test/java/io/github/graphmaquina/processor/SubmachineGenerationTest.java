@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
@@ -27,7 +28,11 @@ class SubmachineGenerationTest {
     private static final TypeName BILLING_NAME = new TypeName("fx.Billing");
     private static final TypeName FLOWS = new TypeName("fx.Flows");
     private static final TypeName ACTIONS = new TypeName("fx.Actions");
-    private static final TypeName LEAF = new TypeName("fx.Leaf");
+    private static final TypeName LEAF_FACADE = new TypeName("fx.Leaf");
+    private static final SimpleName ROOT = new SimpleName("Root");
+    private static final SimpleName MID = new SimpleName("Mid");
+    private static final SimpleName LEAF = new SimpleName("Leaf");
+    private static final SimpleName STARTER = new SimpleName("Starter");
 
     /** The entity {@code Payment} of the billing fixture. */
     private static final String PAYMENT = """
@@ -635,7 +640,7 @@ class SubmachineGenerationTest {
     /** Runs the generated root or starter through a finite root timeout, with a bounded outer wait. */
     private static Object runInitialDescendants(boolean implicit, boolean terminal) throws Exception {
         Map<TypeName, String> sources = initialDescendants(terminal);
-        String caller = implicit ? "Starter" : "Root";
+        SimpleName caller = implicit ? STARTER : ROOT;
         String accessor = implicit ? "starter" : "root";
         String operation = implicit ? "finish" : "enter";
         sources.put(FxTypes.SCENARIO, descendantScenario("""
@@ -714,10 +719,10 @@ class SubmachineGenerationTest {
 
     /** The states and the identifiers of the four machines of {@link #initialDescendants}. */
     private static void putDescendantEnums(Map<TypeName, String> sources) {
-        for (String machine : List.of("Root", "Mid", "Leaf", "Starter")) {
-            String states = machine.equals("Root") ? "OPEN, BOUND, DONE"
-                    : machine.equals("Mid") ? "WAIT, DONE" : "OPEN, DONE";
-            String ids = machine.equals("Root") ? "ENTER, ACCEPT, FINISH" : "FINISH";
+        for (SimpleName machine : List.of(ROOT, MID, LEAF, STARTER)) {
+            String states = machine.equals(ROOT) ? "OPEN, BOUND, DONE"
+                    : machine.equals(MID) ? "WAIT, DONE" : "OPEN, DONE";
+            String ids = machine.equals(ROOT) ? "ENTER, ACCEPT, FINISH" : "FINISH";
             sources.put(new TypeName("fx." + machine + "State"),
                     "package fx;\n/** States of the descendant fixture. */\n"
                     + "public enum " + machine + "State { " + states + " }\n");
@@ -815,8 +820,8 @@ class SubmachineGenerationTest {
 
     /** The leaf and the starter, children that finish at once; with {@code terminal} the leaf begins finished. */
     private static void putFiniteDescendants(Map<TypeName, String> sources, boolean terminal) {
-        for (String machine : List.of("Leaf", "Starter")) {
-            String initial = machine.equals("Leaf") && terminal ? "DONE" : "OPEN";
+        for (SimpleName machine : List.of(LEAF, STARTER)) {
+            String initial = machine.equals(LEAF) && terminal ? "DONE" : "OPEN";
             sources.put(new TypeName("fx." + machine), """
                     package fx;
                     import io.github.graphmaquina.annotation.*;
@@ -838,7 +843,7 @@ class SubmachineGenerationTest {
             sources.put(new TypeName("fx.LeafState"), "package fx;\n/** Terminal-initial leaf state. */\n"
                     + "public enum LeafState { DONE }\n");
             sources.put(FxTypes.FLOW, sources.get(FxTypes.FLOW).replace("LeafState.OPEN", "LeafState.DONE"));
-            sources.put(LEAF, sources.get(LEAF)
+            sources.put(LEAF_FACADE, sources.get(LEAF_FACADE)
                     .replace("@LeafGraph.StatePolicy(state = OPEN, otherwise = \"finish\")\n", "")
                     .replace("    @LeafGraph.Transition(id = FINISH, from = OPEN, to = DONE)\n"
                             + "    Outcome<Flow, LeafState, LeafId> finish(Flow entity);\n", ""));

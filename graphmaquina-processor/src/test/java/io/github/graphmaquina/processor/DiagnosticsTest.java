@@ -62,6 +62,6 @@ class DiagnosticsTest {
     }
 
     private static TypeElement marked(ProcessingEnvironment environment) {
-        return environment.getElementUtils().getTypeElement("fx.Marked");
+        return environment.getElementUtils().getTypeElement(MARKED_NAME.value());
     }
 }

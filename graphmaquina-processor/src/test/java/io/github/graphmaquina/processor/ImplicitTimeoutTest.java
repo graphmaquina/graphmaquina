@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -92,7 +93,7 @@ class ImplicitTimeoutTest {
 
     private static Map<TypeName, String> sources(Follows follows) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        putMachine(sources, "Child", "OPEN, DONE", "FINISH", """
+        putMachine(sources, new SimpleName("Child"), "OPEN, DONE", "FINISH", """
                 @ChildGraph.Definition(initial = OPEN, terminals = DONE, state = FlowRefs.Child.class,
                     id = FlowRefs.Id.class)
                 @ChildGraph.StatePolicy(state = OPEN, otherwise = "finish")
@@ -100,13 +101,13 @@ class ImplicitTimeoutTest {
                     @ChildGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                     Outcome<Flow, ChildState, ChildId> finish(Flow flow);
                 """);
-        putMachine(sources, "Parent", follows.parentStates, follows.parentIds, """
+        putMachine(sources, new SimpleName("Parent"), follows.parentStates, follows.parentIds, """
                 @ParentGraph.StatePolicy(state = BOUND, otherwise = "the child decides")
                 @ParentChild.Submachine(state = BOUND,
                     exits = @ParentChild.Exit(on = ChildState.DONE, transition = EXIT))
                 """ + follows.parent, "");
         if (!follows.other.isEmpty()) {
-            putMachine(sources, "Other", "OPEN, DONE", "FINISH", """
+            putMachine(sources, new SimpleName("Other"), "OPEN, DONE", "FINISH", """
                     @OtherGraph.Definition(initial = OPEN, terminals = DONE, state = FlowRefs.Other.class,
                         id = FlowRefs.Id.class)
                     @OtherGraph.StatePolicy(state = OPEN, otherwise = "it is finished")
@@ -121,8 +122,8 @@ class ImplicitTimeoutTest {
     }
 
     /** The machine {@code name} over the shared entity, with its enums, its {@code graph} and its operations. */
-    private static void putMachine(Map<TypeName, String> sources, String name, String states, String ids, String graph,
-            String operations) {
+    private static void putMachine(Map<TypeName, String> sources, SimpleName name, String states, String ids,
+            String graph, String operations) {
         sources.put(new TypeName("fx." + name + "State"),
                 "package fx;\npublic enum " + name + "State { " + states + " }\n");
         sources.put(new TypeName("fx." + name + "Id"), "package fx;\npublic enum " + name + "Id { " + ids + " }\n");

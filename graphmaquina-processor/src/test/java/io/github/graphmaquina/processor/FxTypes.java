@@ -49,6 +49,7 @@ final class FxTypes {
     static final TypeName RECORDER = new TypeName("fx.Recorder");
     static final TypeName NOTICE = new TypeName("fx.Notice");
 
+    static final TypeName OTHER_MARKER = new TypeName("fx.OtherMarker");
     static final TypeName BROKEN = new TypeName("fx.Broken");
     static final TypeName UNAVAILABLE = new TypeName("fx.Unavailable");
     static final TypeName CONSUMER = new TypeName("fx.Consumer");
