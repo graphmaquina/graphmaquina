@@ -22,8 +22,12 @@ import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocNames;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -162,20 +166,24 @@ class EdgeKindValidationTest {
                         .allowsCycle(DRAFT))));
     }
 
+    private static final StateName DONE = new StateName("DONE");
+    private static final TransitionName FINISH = new TransitionName("FINISH");
+
     /**
      * DRAFT submits, REVIEW is gated by RETOUCH and finishes, DONE is terminal; {@code watches} and
      * {@code submachines} are the rules under test.
      */
     private static List<DiagnosticCode> outlineCodes(List<WatchOutline> watches, List<SubmachineOutline> submachines) {
-        TransitionOutline gate = NamedOutlines.edge("REVIEW", "RETOUCH", "REVIEW", TransitionKind.MOVE,
-                Optional.empty(), List.of(), false, false, false, List.of(), true, false, false);
-        MachineOutline outline = NamedOutlines.machine("docs", List.of("DRAFT", "REVIEW", "DONE"),
-                List.of("SUBMIT", "RETOUCH", "FINISH"), "DRAFT", Set.of("DONE"), Set.of(),
-                List.of(NamedOutlines.edge("DRAFT", "SUBMIT", "REVIEW", TransitionKind.MOVE, Optional.empty()), gate,
-                        NamedOutlines.edge("REVIEW", "FINISH", "DONE", TransitionKind.MOVE, Optional.empty())),
-                List.of(NamedOutlines.policy("DRAFT", "a draft is submitted", Map.of()),
-                        NamedOutlines.policy("REVIEW", "a review finishes", Map.of()),
-                        NamedOutlines.policy("DONE", "a finished doc stays", Map.of())),
+        TransitionOutline gate = new TransitionOutline(DocNames.REVIEW, DocNames.RETOUCH, DocNames.REVIEW,
+                TransitionKind.MOVE, Optional.empty(), List.of(), false, false, false, List.of(), true, false, false);
+        MachineOutline outline = new MachineOutline(new MachineName("docs"),
+                List.of(DocNames.DRAFT, DocNames.REVIEW, DONE), List.of(DocNames.SUBMIT, DocNames.RETOUCH, FINISH),
+                DocNames.DRAFT, Set.of(DONE), Set.of(),
+                List.of(OutlineParts.move(DocNames.DRAFT, DocNames.SUBMIT, DocNames.REVIEW), gate,
+                        OutlineParts.move(DocNames.REVIEW, FINISH, DONE)),
+                List.of(new PolicyOutline(DocNames.DRAFT, "a draft is submitted", Map.of()),
+                        new PolicyOutline(DocNames.REVIEW, "a review finishes", Map.of()),
+                        new PolicyOutline(DONE, "a finished doc stays", Map.of())),
                 watches, submachines, List.of(), AutomaticChain.AFTER_COMMIT);
         return MachineOutlineValidator.validate(outline).stream().map(InvalidGraphException.Problem::code).toList();
     }
@@ -184,13 +192,15 @@ class EdgeKindValidationTest {
 
     @Test
     void sg114AWatchRuleThatExecutesAGate() {
-        assertEquals(UNTAKEABLE, outlineCodes(List.of(NamedOutlines.watch("REVIEW", List.of("RETOUCH"))), List.of()));
+        assertEquals(UNTAKEABLE,
+                outlineCodes(List.of(new WatchOutline(DocNames.REVIEW, List.of(DocNames.RETOUCH))), List.of()));
     }
 
     @Test
     void sg114AnExitThatNamesAGate() {
-        assertEquals(UNTAKEABLE, outlineCodes(List.of(), List.of(NamedOutlines.submachine("REVIEW", "checks",
-                List.of("PASSED"), List.of(NamedOutlines.exit("PASSED", "RETOUCH"))))));
+        StateName passed = new StateName("PASSED");
+        assertEquals(UNTAKEABLE, outlineCodes(List.of(), List.of(new SubmachineOutline(DocNames.REVIEW,
+                new MachineName("checks"), List.of(passed), List.of(new ExitOutline(passed, DocNames.RETOUCH))))));
     }
 
     @Test
