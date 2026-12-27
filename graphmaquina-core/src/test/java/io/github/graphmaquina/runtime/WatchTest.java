@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -15,7 +16,6 @@ import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
 import static io.github.graphmaquina.runtime.DocParts.RULE;
 import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
 import static io.github.graphmaquina.runtime.Role.CHILD;
 import static io.github.graphmaquina.runtime.Role.OBSERVER;

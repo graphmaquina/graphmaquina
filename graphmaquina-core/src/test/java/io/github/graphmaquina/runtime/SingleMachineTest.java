@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -14,7 +15,6 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.DocParts.DISCARD_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.BOOM;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_CONTENT;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;

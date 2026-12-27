@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocReasons.REVIEW_PUBLISHED;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -10,8 +12,6 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.REVIEW_POLICY;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -94,7 +94,7 @@ class GateEdgeTest {
                 machine().execute(doc, RETOUCH).asRejected().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, rejected.kind());
-        assertEquals(REVIEW_POLICY, rejected.reason());
+        assertEquals(REVIEW_PUBLISHED, rejected.reason());
         assertEquals(REVIEW, doc.status());
     }
 

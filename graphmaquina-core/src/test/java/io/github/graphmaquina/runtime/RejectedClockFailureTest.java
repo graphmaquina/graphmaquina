@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -11,7 +12,6 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.runtime.DocParts.ALWAYS;
 import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.CLOCK_STOPPED;
 import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static org.junit.jupiter.api.Assertions.assertEquals;

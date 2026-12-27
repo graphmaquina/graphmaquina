@@ -2,6 +2,7 @@ package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -17,7 +18,6 @@ import static io.github.graphmaquina.runtime.DocParts.CLEANUP_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.NOTIFY_HOOK;
 import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.UNPRINTABLE;
 import static io.github.graphmaquina.runtime.ThrownNames.withCause;

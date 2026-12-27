@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -14,7 +15,6 @@ import static io.github.graphmaquina.runtime.DocParts.CAN_SUBMIT_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.NOTIFY_HOOK;
 import static io.github.graphmaquina.runtime.DocParts.RULE;
 import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.Role.OWNER;
 import static io.github.graphmaquina.runtime.Role.PEER;
 import static io.github.graphmaquina.runtime.Role.WATCHED;

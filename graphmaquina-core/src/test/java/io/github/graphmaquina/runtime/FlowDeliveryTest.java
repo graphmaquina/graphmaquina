@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocMachines.registry;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
@@ -22,7 +23,6 @@ import static io.github.graphmaquina.runtime.DocParts.PUBLISH_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.REVIEW_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.SECOND_HOOK;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.FlowKeys.BATCH;
 import static io.github.graphmaquina.runtime.FlowKeys.CHILD;
 import static io.github.graphmaquina.runtime.FlowKeys.COUNT;

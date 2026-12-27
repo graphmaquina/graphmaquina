@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocGraphs.plain;
 import static io.github.graphmaquina.fixtures.DocMachines.registry;
@@ -24,7 +25,6 @@ import static io.github.graphmaquina.runtime.DocParts.NOTIFY_HOOK;
 import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.REVIEW_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static io.github.graphmaquina.runtime.Role.OWNER;

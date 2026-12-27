@@ -3,15 +3,15 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocGraphs.plain;
 import static io.github.graphmaquina.fixtures.DocMachines.registry;
+import static io.github.graphmaquina.fixtures.DocReasons.DRAFT_SUBMITTED_OR_DISCARDED;
+import static io.github.graphmaquina.fixtures.DocReasons.REVIEW_PUBLISHED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.DRAFT_POLICY;
 import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.REVIEW_POLICY;
 import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
 import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,7 +59,7 @@ class ChoiceEligibilityTest {
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(NOT_READY))))
                 .of(DOCS).chooseEligibility(doc, List.of(PUBLISH, SUBMIT, DISCARD));
         assertEquals(new ChoiceEligibility.Chosen<>(doc, DRAFT, DISCARD, List.of(
-                noEdge(doc, DRAFT, PUBLISH, DRAFT_POLICY),
+                noEdge(doc, DRAFT, PUBLISH, DRAFT_SUBMITTED_OR_DISCARDED),
                 new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, "not ready", RejectionKind.GUARD,
                         Optional.of(READY_GUARD)))), answer);
         assertEquals(List.of(doc, DRAFT, Optional.of(DISCARD)), List.of(answer.entity(), answer.from(),
@@ -76,8 +76,8 @@ class ChoiceEligibilityTest {
         ChoiceEligibility<Doc, DocStatus, DocTransition> answer =
                 registry(plain()).of(DOCS).chooseEligibility(doc, List.of(SUBMIT, DISCARD), "note");
         assertEquals(new ChoiceEligibility.NoneAdmitted<>(doc, REVIEW, List.of(
-                noEdge(doc, REVIEW, SUBMIT, REVIEW_POLICY),
-                noEdge(doc, REVIEW, DISCARD, REVIEW_POLICY))), answer);
+                noEdge(doc, REVIEW, SUBMIT, REVIEW_PUBLISHED),
+                noEdge(doc, REVIEW, DISCARD, REVIEW_PUBLISHED))), answer);
         assertEquals(List.of(doc, REVIEW, Optional.empty()), List.of(answer.entity(), answer.from(),
                 answer.chosen()));
         assertEquals(List.of(Optional.empty(), Optional.of(answer)),
@@ -112,12 +112,12 @@ class ChoiceEligibilityTest {
     void theRecordsRefuseNullsAndCopyTheirLists() {
         Doc doc = new Doc("1", REVIEW);
         List<Eligibility.Ineligible<Doc, DocStatus, DocTransition>> refusals =
-                new ArrayList<>(List.of(noEdge(doc, REVIEW, SUBMIT, REVIEW_POLICY)));
+                new ArrayList<>(List.of(noEdge(doc, REVIEW, SUBMIT, REVIEW_PUBLISHED)));
         ChoiceEligibility.Chosen<Doc, DocStatus, DocTransition> chosen =
                 new ChoiceEligibility.Chosen<>(doc, REVIEW, PUBLISH, refusals);
         ChoiceEligibility.NoneAdmitted<Doc, DocStatus, DocTransition> none =
                 new ChoiceEligibility.NoneAdmitted<>(doc, REVIEW, refusals);
-        refusals.add(noEdge(doc, REVIEW, DISCARD, REVIEW_POLICY));
+        refusals.add(noEdge(doc, REVIEW, DISCARD, REVIEW_PUBLISHED));
         assertEquals(List.of(1, 1), List.of(chosen.rejected().size(), none.rejections().size()));
         assertThrows(UnsupportedOperationException.class, () -> chosen.rejected().clear());
         assertThrows(UnsupportedOperationException.class, () -> none.rejections().clear());

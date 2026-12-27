@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocReasons.REVIEW_PUBLISHED;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -8,8 +10,6 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.REVIEW_POLICY;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -312,7 +312,7 @@ class CallLogTest {
         Backend backend = new Backend(Level.DEBUG);
         Doc doc = new Doc("1", REVIEW);
         CallLog rejected = CallLog.open(backend, Optional.empty());
-        rejected.end(new Outcome.Rejected<>(doc, REVIEW, SUBMIT, REVIEW_POLICY, RejectionKind.NO_TRANSITION,
+        rejected.end(new Outcome.Rejected<>(doc, REVIEW, SUBMIT, REVIEW_PUBLISHED, RejectionKind.NO_TRANSITION,
                 Optional.empty()));
         CallLog applied = CallLog.open(backend, Optional.empty());
         applied.entity(ref(doc));

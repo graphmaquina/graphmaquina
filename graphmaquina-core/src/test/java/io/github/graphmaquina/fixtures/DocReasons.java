@@ -1,4 +1,4 @@
-package io.github.graphmaquina.dsl;
+package io.github.graphmaquina.fixtures;
 
 /** The reasons that several test classes give when a state of the doc machine rejects a transition. */
 public final class DocReasons {

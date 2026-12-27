@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
+import static io.github.graphmaquina.fixtures.DocReasons.PUBLICATION_ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -8,8 +10,6 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.DocParts.PUBLISHED_POLICY;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,7 +55,7 @@ class ExternalEdgeTest {
                 machine.execute(doc, ARCHIVE).asRejected().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, rejected.kind());
-        assertEquals(PUBLISHED_POLICY, rejected.reason());
+        assertEquals(PUBLICATION_ARCHIVED, rejected.reason());
         assertEquals(PUBLISHED, doc.status());
     }
 
@@ -67,7 +67,7 @@ class ExternalEdgeTest {
                 machine.eligibility(new Doc("1", PUBLISHED), ARCHIVE).asIneligible().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, refused.kind());
-        assertEquals(PUBLISHED_POLICY, refused.reason());
+        assertEquals(PUBLICATION_ARCHIVED, refused.reason());
     }
 
     @Test

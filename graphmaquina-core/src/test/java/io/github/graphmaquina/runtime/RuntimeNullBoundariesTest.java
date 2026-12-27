@@ -1,6 +1,6 @@
 package io.github.graphmaquina.runtime;
 
-import static io.github.graphmaquina.runtime.DocParts.docStates;
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;

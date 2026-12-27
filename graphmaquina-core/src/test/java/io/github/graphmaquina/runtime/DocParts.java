@@ -1,12 +1,5 @@
 package io.github.graphmaquina.runtime;
 
-import static io.github.graphmaquina.fixtures.Keys.DOCS;
-
-import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
-import io.github.graphmaquina.fixtures.Doc;
-import io.github.graphmaquina.fixtures.DocStatus;
-import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
 import io.github.graphmaquina.name.GuardName;
@@ -14,7 +7,7 @@ import io.github.graphmaquina.name.HookName;
 
 /**
  * What the tests of this package share when they write a graph of docs: the names of its callbacks, one typed constant
- * each, so that a guard's name given for an action's does not compile, and its states with their policies.
+ * each, so that a guard's name given for an action's does not compile.
  */
 final class DocParts {
 
@@ -53,18 +46,5 @@ final class DocParts {
     static final ConditionName RULE = new ConditionName("rule");
     static final ConditionName BROKEN = new ConditionName("broken");
 
-    /** The policies of {@link #docStates()}, which are also those of the graphs of the doc fixture. */
-    static final String DRAFT_POLICY = "a draft is submitted or discarded";
-    static final String REVIEW_POLICY = "a review is published";
-    static final String PUBLISHED_POLICY = "a publication is archived";
-
     private DocParts() { }
-
-    /** The states of the doc machine, from DRAFT to ARCHIVED, each with its policy, and no edge yet. */
-    static GraphBuilder<Doc, DocStatus, DocTransition> docStates() {
-        return StateGraph.define(DOCS).initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
-                .statePolicy(DocStatus.DRAFT, DRAFT_POLICY)
-                .statePolicy(DocStatus.REVIEW, REVIEW_POLICY)
-                .statePolicy(DocStatus.PUBLISHED, PUBLISHED_POLICY);
-    }
 }

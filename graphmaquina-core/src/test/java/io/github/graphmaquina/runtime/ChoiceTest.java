@@ -1,8 +1,10 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocGraphs.plain;
 import static io.github.graphmaquina.fixtures.DocMachines.registry;
+import static io.github.graphmaquina.fixtures.DocReasons.REVIEW_PUBLISHED;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -16,9 +18,7 @@ import static io.github.graphmaquina.fixtures.LogLines.lines;
 import static io.github.graphmaquina.runtime.DocParts.ASKS_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.DISCARD_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
-import static io.github.graphmaquina.runtime.DocParts.REVIEW_POLICY;
 import static io.github.graphmaquina.runtime.DocParts.SUBMIT_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -156,9 +156,9 @@ class ChoiceTest {
         Outcome.Ignored<Doc, DocStatus, DocTransition> ignored =
                 machine.choose(review, List.of(SUBMIT, DISCARD)).asIgnored().orElseThrow();
         assertEquals(List.of(
-                new Eligibility.Ineligible<>(review, REVIEW, SUBMIT, REVIEW_POLICY,
+                new Eligibility.Ineligible<>(review, REVIEW, SUBMIT, REVIEW_PUBLISHED,
                         RejectionKind.NO_TRANSITION, Optional.empty()),
-                new Eligibility.Ineligible<>(review, REVIEW, DISCARD, REVIEW_POLICY,
+                new Eligibility.Ineligible<>(review, REVIEW, DISCARD, REVIEW_PUBLISHED,
                         RejectionKind.NO_TRANSITION, Optional.empty())), ignored.rejections());
         Doc draft = new Doc("2", DRAFT);
         assertEquals(Optional.of(SUBMIT), machine.choose(draft, List.of(PUBLISH, SUBMIT)).requestedTransition());

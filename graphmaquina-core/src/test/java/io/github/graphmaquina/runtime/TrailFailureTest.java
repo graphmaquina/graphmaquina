@@ -1,6 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
+import static io.github.graphmaquina.fixtures.DocGraphs.docStates;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -18,7 +19,6 @@ import static io.github.graphmaquina.runtime.DocParts.COLLECT_ACTION;
 import static io.github.graphmaquina.runtime.DocParts.PERSIST_HOOK;
 import static io.github.graphmaquina.runtime.DocParts.READY_GUARD;
 import static io.github.graphmaquina.runtime.DocParts.REVIEW_ACTION;
-import static io.github.graphmaquina.runtime.DocParts.docStates;
 import static io.github.graphmaquina.runtime.GivenReasons.CLOCK_STOPPED;
 import static io.github.graphmaquina.runtime.GivenReasons.NOTHING_TO_REVIEW;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;

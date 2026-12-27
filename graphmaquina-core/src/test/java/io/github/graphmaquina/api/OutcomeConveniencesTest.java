@@ -32,7 +32,7 @@ class OutcomeConveniencesTest {
     private static final String HELD = "held";
 
     private static StateMachine<Doc, DocStatus, DocTransition> machine() {
-        GraphDefinition<Doc, DocStatus, DocTransition> graph = DocGraphs.states()
+        GraphDefinition<Doc, DocStatus, DocTransition> graph = DocGraphs.docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                 .guard("ready", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         HELD.equals(ctx.entity().id()) ? GuardResult.reject("the doc is held") : GuardResult.pass())

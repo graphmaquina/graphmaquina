@@ -32,7 +32,7 @@ class GraphViewAutomaticTest {
 
     /** DRAFT holds two automatic edges, SUBMIT before DISCARD, and a manual one; REVIEW publishes. */
     private static GraphDefinition<Doc, DocStatus, DocTransition> docs() {
-        return DocGraphs.states()
+        return DocGraphs.docStates()
                 .transition(DocTransition.DISCARD, DocStatus.DRAFT, DocStatus.ARCHIVED).automatic().endTransition()
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).automatic()
                     .guard("open", OPEN).endTransition()
