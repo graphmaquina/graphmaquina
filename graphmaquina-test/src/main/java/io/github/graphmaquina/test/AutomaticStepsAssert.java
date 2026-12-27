@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.RootView;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -62,10 +63,10 @@ public final class AutomaticStepsAssert {
      */
     public AutomaticStepsAssert hasNoAborted() {
         List<AutomaticStep> steps = Checks.subject(
-                context, FixedProperty.ABORTED_AUTOMATIC_STEP, Checks.NONE_TEXT, actual);
+                context, FixedProperty.ABORTED_AUTOMATIC_STEP, Wanted.NONE, actual);
         for (int index = 0; index < steps.size(); index++) {
             if (steps.get(index) instanceof AutomaticStep.Aborted aborted) {
-                Checks.fail(context.at(index), FixedProperty.ABORTED_AUTOMATIC_STEP, Checks.NONE_TEXT, aborted.cause());
+                Checks.fail(context.at(index), FixedProperty.ABORTED_AUTOMATIC_STEP, Wanted.NONE, aborted.cause());
             }
         }
         return this;
@@ -80,7 +81,7 @@ public final class AutomaticStepsAssert {
      */
     public AutomaticStepsAssert hasNoAbortedRecursively() {
         List<AutomaticStep> steps = Checks.subject(
-                context, FixedProperty.ABORTED_AUTOMATIC_STEP, Checks.NONE_TEXT, actual);
+                context, FixedProperty.ABORTED_AUTOMATIC_STEP, Wanted.NONE, actual);
         Set<Outcome<?, ?, ?>> visited =
                 Collections.newSetFromMap(new IdentityHashMap<Outcome<?, ?, ?>, Boolean>());
         Deque<Level> pending = new ArrayDeque<>();
@@ -92,7 +93,7 @@ public final class AutomaticStepsAssert {
                 switch (level.steps().get(index)) {
                     case null -> { }
                     case AutomaticStep.Aborted aborted ->
-                            Checks.fail(path, FixedProperty.ABORTED_AUTOMATIC_STEP, Checks.NONE_TEXT, aborted.cause());
+                            Checks.fail(path, FixedProperty.ABORTED_AUTOMATIC_STEP, Wanted.NONE, aborted.cause());
                     case AutomaticStep.Done done -> {
                         if (visited.add(done.outcome())) {
                             pending.addLast(new Level(done.outcome().automaticSteps(),

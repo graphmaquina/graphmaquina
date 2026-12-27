@@ -8,6 +8,8 @@ import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.RootView;
+import io.github.graphmaquina.test.internal.Wording.Found;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import lombok.NonNull;
 
 /**
@@ -19,9 +21,6 @@ import lombok.NonNull;
  * the wrong kind — or no subject at all — fails there, so a narrowed view always has one.
  */
 public final class TransitionFailureAssert extends BaseFailureAssert<TransitionFailureAssert> {
-
-    /** What an operation or a stage that has to fail is expected to end with. */
-    static final String EXCEPTION_TEXT = "an exception";
 
     private TransitionFailureAssert(Throwable actual) {
         super(RootView.FAILURE.context(), actual);
@@ -48,8 +47,8 @@ public final class TransitionFailureAssert extends BaseFailureAssert<TransitionF
             }
             return failure;
         }
-        throw new GraphAssertionError(
-                RootView.OPERATION.context(), FixedProperty.FAILURE, EXCEPTION_TEXT, "completed normally");
+        throw Checks.unmet(RootView.OPERATION.context(), FixedProperty.FAILURE,
+                Wanted.AN_EXCEPTION, Found.COMPLETED_NORMALLY);
     }
 
     @Override

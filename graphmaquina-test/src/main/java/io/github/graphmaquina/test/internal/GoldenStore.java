@@ -48,9 +48,6 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public final class GoldenStore {
 
-    /** What a comparison with a golden expects, the expected value of its failures. */
-    public static final String MATCHING_TEXT = "matching golden";
-    private static final String EXISTING_TEXT = "an existing golden resource";
     private static final char BYTE_ORDER_MARK = '\uFEFF';
     /** The provider of the files a URL names by path, whose scheme is always {@code file}. */
     private static final FileSystemProvider FILE_SYSTEM = FileSystems.getDefault().provider();
@@ -86,16 +83,17 @@ public final class GoldenStore {
         if (expected.equals(produced)) {
             return;
         }
-        throw new GraphAssertionError(resource.context(), FixedProperty.CONTENT, MATCHING_TEXT,
-                diff.render(expected, produced), updateHint("regenerate it"));
+        throw new GraphAssertionError(resource.context(), FixedProperty.CONTENT, Wording.Wanted.MATCHING_GOLDEN.text(),
+                diff.render(expected, produced), describeUpdate(UpdatePurpose.REGENERATE_IT));
     }
 
     private static String read(GoldenResource resource, GoldenOptions options) {
         requireNotADirectory(resource, options.loader());
         try (InputStream stream = options.loader().getResourceAsStream(resource.value())) {
             if (stream == null) {
-                throw new GraphAssertionError(resource.context(), FixedProperty.CONTENT, EXISTING_TEXT,
-                        "missing; " + updateHint("write it"));
+                throw Checks.mismatch(resource.context(), FixedProperty.CONTENT,
+                        Wording.Wanted.AN_EXISTING_GOLDEN_RESOURCE,
+                        "missing; " + describeUpdate(UpdatePurpose.WRITE_IT));
             }
             return decode(resource, stream.readAllBytes());
         } catch (IOException failure) {
@@ -115,8 +113,8 @@ public final class GoldenStore {
         }
         try {
             if (Files.isDirectory(Path.of(location.toURI()))) {
-                throw new GraphAssertionError(
-                        resource.context(), FixedProperty.CONTENT, EXISTING_TEXT, "a directory");
+                throw Checks.unmet(resource.context(), FixedProperty.CONTENT,
+                        Wording.Wanted.AN_EXISTING_GOLDEN_RESOURCE, Wording.Found.A_DIRECTORY);
             }
         } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException unlocatable) {
             // not a path this class can inspect: leave it to the read, which reports what it finds
@@ -127,16 +125,16 @@ public final class GoldenStore {
      * How to turn update mode on, named by both read failures so a consumer never has to look it up. A
      * mismatch carries it in the message alone, so {@code actual()} stays the difference and nothing else.
      */
-    private static String updateHint(String purposeText) {
+    private static String describeUpdate(UpdatePurpose purpose) {
         return "run with -D" + GoldenOptions.UPDATE_PROPERTY + "=true -D" + GoldenOptions.ROOT_PROPERTY
-                + "=<source root> to " + purposeText;
+                + "=<source root> to " + LabelStyle.WORDS.label(purpose);
     }
 
     private static String decode(GoldenResource resource, byte[] bytes) {
         try {
             return decodeStrictly(bytes);
         } catch (CharacterCodingException failure) {
-            throw new IllegalStateException("the golden <" + resource + "> is not valid UTF-8", failure);
+            throw new IllegalStateException(resource.describeGolden() + " is not valid UTF-8", failure);
         }
     }
 
@@ -175,10 +173,10 @@ public final class GoldenStore {
 
     private static void update(GoldenResource resource, String actualText, GoldenOptions options) {
         Path root = options.sourceRoot().orElseThrow(() -> new IllegalStateException("update mode requires a"
-                + " source root; the golden <" + resource + "> has nowhere to be written"));
+                + " source root; " + resource.describeGolden() + " has nowhere to be written"));
         Path target = root.resolve(resource.value()).normalize();
         if (!target.startsWith(root)) {
-            throw new IllegalArgumentException("the resource <" + resource + "> escapes the source root <"
+            throw new IllegalArgumentException(resource.describeName() + " escapes the source root <"
                     + root + ">");
         }
         try {
@@ -191,7 +189,7 @@ public final class GoldenStore {
             }
             write(destination, actualText);
         } catch (IOException failure) {
-            throw new IllegalStateException("the golden <" + resource + "> could not be written to <"
+            throw new IllegalStateException(resource.describeGolden() + " could not be written to <"
                     + target + ">", failure);
         }
         options.reporter().accept(target);
@@ -210,7 +208,7 @@ public final class GoldenStore {
         for (Path existing = target; existing != null && existing.startsWith(root);
                 existing = existing.getParent()) {
             if (Files.exists(existing, LinkOption.NOFOLLOW_LINKS) && !reach(existing).startsWith(real)) {
-                throw new IllegalArgumentException("the resource <" + resource + "> resolves through <" + existing
+                throw new IllegalArgumentException(resource.describeName() + " resolves through <" + existing
                         + "> outside the source root <" + real + ">");
             }
         }
@@ -257,6 +255,9 @@ public final class GoldenStore {
             Files.deleteIfExists(temporary);
         }
     }
+
+    /** What a run in update mode does to the golden a read failed on, by the constant's name in words. */
+    private enum UpdatePurpose { REGENERATE_IT, WRITE_IT }
 
     /** Renders the difference between two texts of a golden for a failure message. */
     @FunctionalInterface

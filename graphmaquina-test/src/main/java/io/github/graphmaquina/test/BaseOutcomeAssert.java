@@ -8,6 +8,8 @@ import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.test.internal.AutomaticSteps;
 import io.github.graphmaquina.test.internal.CheckedTypes;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.Wording;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import java.util.Optional;
 import java.util.function.Function;
 import lombok.AccessLevel;
@@ -33,10 +35,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
         SELF extends BaseOutcomeAssert<E, S, T, SELF>> {
-
-    private static final String FAILED_ATTEMPT_TEXT = "a failed automatic attempt";
-    private static final String ABORTED_STEP_TEXT = "an aborted automatic step";
-    private static final String BLOCKED_ATTEMPT_TEXT = "a blocked automatic attempt";
 
     /** Prefix of every failure message raised by this view. */
     final ViewContext context;
@@ -172,9 +170,9 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
      */
     public FailedOutcomeAssert<E, S, T> automaticFailure() {
         Outcome<E, S, T> outcome = Checks.subject(
-                context, FixedProperty.AUTOMATIC_FAILURE, FAILED_ATTEMPT_TEXT, actual);
-        Outcome.Failed<?, ?, ?> found = Checks.present(context, FixedProperty.AUTOMATIC_FAILURE, FAILED_ATTEMPT_TEXT,
-                outcome.automaticFailure());
+                context, FixedProperty.AUTOMATIC_FAILURE, Wanted.A_FAILED_AUTOMATIC_ATTEMPT, actual);
+        Outcome.Failed<?, ?, ?> found = Checks.present(context, FixedProperty.AUTOMATIC_FAILURE,
+                Wanted.A_FAILED_AUTOMATIC_ATTEMPT, outcome.automaticFailure());
         try {
             return new FailedOutcomeAssert<>(automaticFailureContext(), CheckedTypes.failedOf(outcome, found));
         } catch (IllegalArgumentException mismatch) {
@@ -190,10 +188,10 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
      */
     public <E2, S2 extends Enum<S2>, T2 extends Enum<T2>> FailedOutcomeAssert<E2, S2, T2> automaticFailure(
             @NonNull MachineKey<E2, S2, T2> key) {
-        Outcome<E, S, T> outcome = Checks.subject(
-                context, FixedProperty.AUTOMATIC_FAILURE, FAILED_ATTEMPT_TEXT + " of " + name(key), actual);
+        Wording wanted = Wanted.A_FAILED_AUTOMATIC_ATTEMPT.of(key);
+        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.AUTOMATIC_FAILURE, wanted, actual);
         Outcome.Failed<?, ?, ?> found = Checks.present(context, FixedProperty.AUTOMATIC_FAILURE,
-                FAILED_ATTEMPT_TEXT + " of " + name(key), AutomaticSteps.failure(outcome, key));
+                wanted, AutomaticSteps.failure(outcome, key));
         return new FailedOutcomeAssert<>(automaticFailureContext(),
                 CheckedTypes.outcome(key, found).asFailed().orElseThrow());
     }
@@ -203,9 +201,10 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
      * fails when no step aborted.
      */
     public AbortedAutomaticStepAssert<E, S, T> automaticAbort() {
-        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.AUTOMATIC_ABORT, ABORTED_STEP_TEXT, actual);
+        Outcome<E, S, T> outcome = Checks.subject(
+                context, FixedProperty.AUTOMATIC_ABORT, Wanted.AN_ABORTED_AUTOMATIC_STEP, actual);
         AutomaticStep.Aborted found = Checks.present(
-                context, FixedProperty.AUTOMATIC_ABORT, ABORTED_STEP_TEXT, outcome.automaticAbort());
+                context, FixedProperty.AUTOMATIC_ABORT, Wanted.AN_ABORTED_AUTOMATIC_STEP, outcome.automaticAbort());
         return new AbortedAutomaticStepAssert<>(context.part(ViewPart.AUTOMATIC_ABORT), found);
     }
 
@@ -216,10 +215,10 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
      */
     public <E2, S2 extends Enum<S2>, T2 extends Enum<T2>> AbortedAutomaticStepAssert<E2, S2, T2> automaticAbort(
             @NonNull MachineKey<E2, S2, T2> key) {
-        Outcome<E, S, T> outcome = Checks.subject(
-                context, FixedProperty.AUTOMATIC_ABORT, ABORTED_STEP_TEXT + " of " + name(key), actual);
+        Wording wanted = Wanted.AN_ABORTED_AUTOMATIC_STEP.of(key);
+        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.AUTOMATIC_ABORT, wanted, actual);
         AutomaticStep.Aborted found = Checks.present(context, FixedProperty.AUTOMATIC_ABORT,
-                ABORTED_STEP_TEXT + " of " + name(key), AutomaticSteps.abort(outcome, key));
+                wanted, AutomaticSteps.abort(outcome, key));
         return new AbortedAutomaticStepAssert<>(context.part(ViewPart.AUTOMATIC_ABORT), found);
     }
 
@@ -230,9 +229,10 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
      * {@link IllegalArgumentException} for another's, as {@link #automaticFailure()} does.
      */
     public IgnoredOutcomeAssert<E, S, T> automaticBlock() {
-        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.AUTOMATIC_BLOCK, BLOCKED_ATTEMPT_TEXT, actual);
-        Outcome.Ignored<?, ?, ?> found = Checks.present(context, FixedProperty.AUTOMATIC_BLOCK, BLOCKED_ATTEMPT_TEXT,
-                outcome.automaticBlock());
+        Outcome<E, S, T> outcome = Checks.subject(
+                context, FixedProperty.AUTOMATIC_BLOCK, Wanted.A_BLOCKED_AUTOMATIC_ATTEMPT, actual);
+        Outcome.Ignored<?, ?, ?> found = Checks.present(
+                context, FixedProperty.AUTOMATIC_BLOCK, Wanted.A_BLOCKED_AUTOMATIC_ATTEMPT, outcome.automaticBlock());
         try {
             return new IgnoredOutcomeAssert<>(automaticBlockContext(), CheckedTypes.ignoredOf(outcome, found));
         } catch (IllegalArgumentException mismatch) {
@@ -247,35 +247,35 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
      */
     public <E2, S2 extends Enum<S2>, T2 extends Enum<T2>> IgnoredOutcomeAssert<E2, S2, T2> automaticBlock(
             @NonNull MachineKey<E2, S2, T2> key) {
-        Outcome<E, S, T> outcome = Checks.subject(
-                context, FixedProperty.AUTOMATIC_BLOCK, BLOCKED_ATTEMPT_TEXT + " of " + name(key), actual);
+        Wording wanted = Wanted.A_BLOCKED_AUTOMATIC_ATTEMPT.of(key);
+        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.AUTOMATIC_BLOCK, wanted, actual);
         Outcome.Ignored<?, ?, ?> found = Checks.present(context, FixedProperty.AUTOMATIC_BLOCK,
-                BLOCKED_ATTEMPT_TEXT + " of " + name(key), AutomaticSteps.block(outcome, key));
+                wanted, AutomaticSteps.block(outcome, key));
         return new IgnoredOutcomeAssert<>(automaticBlockContext(),
                 CheckedTypes.outcome(key, found).asIgnored().orElseThrow());
     }
 
     /** No automatic attempt of the call failed; the failure names the outcome of the first one that did. */
     public SELF hasNoAutomaticFailure() {
-        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.AUTOMATIC_FAILURE, Checks.NONE_TEXT, actual);
+        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.AUTOMATIC_FAILURE, Wanted.NONE, actual);
         outcome.automaticFailure().ifPresent((Outcome.Failed<?, ?, ?> failed) ->
-                Checks.fail(context, FixedProperty.AUTOMATIC_FAILURE, Checks.NONE_TEXT, failed));
+                Checks.fail(context, FixedProperty.AUTOMATIC_FAILURE, Wanted.NONE, failed));
         return self();
     }
 
     /** No automatic step of the call aborted; the failure carries the cause of the first one that did. */
     public SELF hasNoAutomaticAbort() {
-        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.AUTOMATIC_ABORT, Checks.NONE_TEXT, actual);
+        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.AUTOMATIC_ABORT, Wanted.NONE, actual);
         outcome.automaticAbort().ifPresent((AutomaticStep.Aborted aborted) ->
-                Checks.fail(context, FixedProperty.AUTOMATIC_ABORT, Checks.NONE_TEXT, aborted.cause()));
+                Checks.fail(context, FixedProperty.AUTOMATIC_ABORT, Wanted.NONE, aborted.cause()));
         return self();
     }
 
     /** No automatic attempt of the call was blocked; the failure carries the outcome of the first one that was. */
     public SELF hasNoAutomaticBlock() {
-        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.AUTOMATIC_BLOCK, Checks.NONE_TEXT, actual);
+        Outcome<E, S, T> outcome = Checks.subject(context, FixedProperty.AUTOMATIC_BLOCK, Wanted.NONE, actual);
         outcome.automaticBlock().ifPresent((Outcome.Ignored<?, ?, ?> blocked) ->
-                Checks.fail(context, FixedProperty.AUTOMATIC_BLOCK, Checks.NONE_TEXT, blocked));
+                Checks.fail(context, FixedProperty.AUTOMATIC_BLOCK, Wanted.NONE, blocked));
         return self();
     }
 
@@ -307,18 +307,14 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
         return context.part(ViewPart.AUTOMATIC_BLOCK).narrowed(OutcomeStatus.IGNORED);
     }
 
-    /** The key by its three classes in full, which the short form of {@code toString} does not give. */
-    private static String name(MachineKey<?, ?, ?> key) {
-        return key.entity().getName() + "/" + key.states().getName() + "/" + key.transitions().getName();
-    }
-
     /**
      * The error of a search that found an attempt of a machine other than this outcome's: it keeps the mismatch, names
      * the machine of the step that holds the attempt and says which keyed form selects a machine's own.
      */
     private static IllegalArgumentException ofAnotherMachine(Outcome<?, ?, ?> outcome, Outcome<?, ?, ?> found,
             IllegalArgumentException mismatch, ViewPart search) {
-        String machine = AutomaticSteps.keyOf(outcome, found).map(BaseOutcomeAssert::name).orElse("another machine");
+        String machine = AutomaticSteps.keyOf(outcome, found)
+                .map(AutomaticSteps::describeMachine).orElse("another machine");
         return new IllegalArgumentException(mismatch.getMessage() + "; the first attempt the call searched belongs to "
                 + machine + ", so select the attempts of one machine with " + search + "(MachineKey)", mismatch);
     }

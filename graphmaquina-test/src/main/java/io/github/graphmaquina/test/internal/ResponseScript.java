@@ -56,8 +56,8 @@ public final class ResponseScript<R> {
             if (fallback != null) {
                 return fallback;
             }
-            throw new GraphAssertionError(Probes.contextOf(probeName), new CheckedProperty.ScriptedResponse(ordinal),
-                    "a scripted response or a default", "no response left");
+            throw Checks.unmet(Probes.contextOf(probeName), new CheckedProperty.ScriptedResponse(ordinal),
+                    Wording.Wanted.A_SCRIPTED_RESPONSE_OR_A_DEFAULT, Wording.Found.NO_RESPONSE_LEFT);
         }
     }
 }

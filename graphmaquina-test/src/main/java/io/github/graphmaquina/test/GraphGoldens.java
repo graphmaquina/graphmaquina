@@ -7,6 +7,7 @@ import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.GoldenResource;
 import io.github.graphmaquina.test.internal.GoldenStore;
 import io.github.graphmaquina.test.internal.LineDiff;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import io.github.graphmaquina.test.snapshot.GoldenOptions;
 import java.util.Objects;
 
@@ -60,7 +61,7 @@ public final class GraphGoldens {
             GoldenOptions options) {
         Objects.requireNonNull(options, "options");
         GraphDefinition<?, ?, ?> graph = Checks.subject(
-                resource.context(), FixedProperty.CONTENT, GoldenStore.MATCHING_TEXT, definition);
+                resource.context(), FixedProperty.CONTENT, Wanted.MATCHING_GOLDEN, definition);
         GoldenStore.assertMatches(resource, render(graph), options, LineDiff::render);
     }
 

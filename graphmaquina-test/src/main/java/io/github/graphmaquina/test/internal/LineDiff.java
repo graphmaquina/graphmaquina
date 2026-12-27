@@ -23,7 +23,6 @@ public final class LineDiff {
     private static final int CONTEXT = 3;
     private static final int MAX_LINES = 200;
     private static final long MAX_CELLS = 1_000_000L;
-    private static final String NO_NEWLINE_TEXT = "\\ No newline at end of file";
     /** A line in both texts; also the index of its marker in {@link #MARKERS}. */
     private static final byte KEEP = 0;
     /** A line only in the expected text. */
@@ -69,7 +68,7 @@ public final class LineDiff {
             }
             if (missingFeed) {
                 lines[feeds] = text.substring(begin);
-                lines[feeds + 1] = NO_NEWLINE_TEXT;
+                lines[feeds + 1] = "\\ No newline at end of file";
             }
             return new Text(lines, missingFeed);
         }

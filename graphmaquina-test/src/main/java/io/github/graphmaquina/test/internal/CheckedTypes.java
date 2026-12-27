@@ -124,7 +124,7 @@ public final class CheckedTypes {
     private static void require(Subject subject, boolean held, Field field, Object expected, Object actual) {
         if (!held) {
             throw new IllegalArgumentException(subject + " does not belong to the machine: " + field
-                    + " expected " + expected + " but was " + actual);
+                    + " " + Checks.describeMismatch(expected, actual));
         }
     }
 

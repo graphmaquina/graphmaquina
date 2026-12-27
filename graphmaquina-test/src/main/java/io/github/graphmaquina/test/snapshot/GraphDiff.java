@@ -1,5 +1,6 @@
 package io.github.graphmaquina.test.snapshot;
 
+import io.github.graphmaquina.test.internal.Checks;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -54,8 +55,8 @@ public final class GraphDiff {
         StringBuilder text = new StringBuilder();
         for (Change change : changes) {
             text.append(SnapshotCodec.escape(change.path().value()))
-                    .append(": expected ").append(render(change.expectedText()))
-                    .append(" but was ").append(render(change.actualText()))
+                    .append(": ")
+                    .append(Checks.describeMismatch(render(change.expectedText()), render(change.actualText())))
                     .append('\n');
         }
         return text.toString();

@@ -3,6 +3,7 @@ package io.github.graphmaquina.test;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.InputTypes;
 import io.github.graphmaquina.test.internal.RootView;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import io.github.graphmaquina.test.probe.ActionCall;
 import io.github.graphmaquina.test.probe.GuardCall;
 import java.util.Objects;
@@ -28,9 +29,9 @@ public final class CallInputAssert {
 
     /** Expects no argument (including a null argument) to have reached this callback. */
     public CallInputAssert hasNoInput() {
-        Optional<?> recorded = Checks.subject(context, FixedProperty.INPUT, "empty", input);
+        Optional<?> recorded = Checks.subject(context, FixedProperty.INPUT, Wanted.EMPTY, input);
         if (recorded.isPresent()) {
-            Checks.fail(context, FixedProperty.INPUT, "empty", recorded.get());
+            Checks.fail(context, FixedProperty.INPUT, Wanted.EMPTY, recorded.get());
         }
         return this;
     }

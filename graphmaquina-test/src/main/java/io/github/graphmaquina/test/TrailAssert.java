@@ -6,6 +6,8 @@ import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.RootView;
+import io.github.graphmaquina.test.internal.Wording.Found;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -107,7 +109,7 @@ public final class TrailAssert {
      * The first entry out of order is reported by its position, with the instant it should not precede.
      */
     public TrailAssert isInTimeOrder() {
-        List<FlowEntry> trail = Checks.present(context, FixedProperty.AT, "never decreasing", actual);
+        List<FlowEntry> trail = Checks.present(context, FixedProperty.AT, Wanted.NEVER_DECREASING, actual);
         for (int index = 1; index < trail.size(); index++) {
             Instant previous = trail.get(index - 1).at();
             Instant at = trail.get(index).at();
@@ -137,7 +139,7 @@ public final class TrailAssert {
     /** The last entry, once it is known to be of {@code type}; an empty trail reports {@code none}. */
     private <T extends FlowEntry> T last(List<FlowEntry> trail, Class<T> type) {
         if (trail.isEmpty()) {
-            Checks.fail(context, FixedProperty.LAST_ENTRY, type, Checks.NONE_TEXT);
+            Checks.fail(context, FixedProperty.LAST_ENTRY, type, Found.NONE);
         }
         FlowEntry entry = trail.get(trail.size() - 1);
         if (!type.isInstance(entry)) {

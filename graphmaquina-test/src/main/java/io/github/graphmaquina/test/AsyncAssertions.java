@@ -4,6 +4,8 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.RootView;
 import io.github.graphmaquina.test.internal.Waits;
+import io.github.graphmaquina.test.internal.Wording.Found;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import java.time.Duration;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -42,42 +44,49 @@ public final class AsyncAssertions {
             CompletionStage<? extends Outcome<E, S, T>> stage, Duration budget) {
         long nanos = Waits.budgetNanos(budget);
         CompletionStage<? extends Outcome<E, S, T>> awaited =
-                Checks.subject(CONTEXT, FixedProperty.COMPLETION, "a stage to await", stage);
+                Checks.subject(CONTEXT, FixedProperty.COMPLETION, Wanted.A_STAGE_TO_AWAIT, stage);
         try {
             return OutcomeAssert.assertThat(join(awaited, nanos));
         } catch (TimeoutException timeout) {
-            throw new GraphAssertionError(
-                    CONTEXT, FixedProperty.COMPLETION, Waits.describeBudget(budget), "test wait expired");
+            throw expired(budget);
         } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new GraphAssertionError(CONTEXT, FixedProperty.COMPLETION, "completed", Waits.INTERRUPTED_TEXT);
+            throw interrupted();
         } catch (CancellationException cancelled) {
-            throw new GraphAssertionError(CONTEXT, FixedProperty.OUTCOME, "normal result", cancelled);
+            throw Checks.mismatch(CONTEXT, FixedProperty.OUTCOME, Wanted.NORMAL_RESULT, cancelled);
         } catch (ExecutionException execution) {
-            throw new GraphAssertionError(CONTEXT, FixedProperty.OUTCOME, "normal result", execution.getCause());
+            throw Checks.mismatch(CONTEXT, FixedProperty.OUTCOME, Wanted.NORMAL_RESULT, execution.getCause());
         }
     }
 
     /** Waits for the throwable the stage ended with, and hands it to the view that knows the phases apart. */
     public static TransitionFailureAssert awaitFailure(CompletionStage<?> stage, Duration budget) {
         long nanos = Waits.budgetNanos(budget);
-        CompletionStage<?> awaited = Checks.subject(CONTEXT, FixedProperty.FAILURE, "a stage to await", stage);
+        CompletionStage<?> awaited = Checks.subject(CONTEXT, FixedProperty.FAILURE, Wanted.A_STAGE_TO_AWAIT, stage);
         Object completed;
         try {
             completed = join(awaited, nanos);
         } catch (TimeoutException timeout) {
-            throw new GraphAssertionError(
-                    CONTEXT, FixedProperty.COMPLETION, Waits.describeBudget(budget), "test wait expired");
+            throw expired(budget);
         } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new GraphAssertionError(CONTEXT, FixedProperty.COMPLETION, "completed", Waits.INTERRUPTED_TEXT);
+            throw interrupted();
         } catch (CancellationException cancelled) {
             return TransitionFailureAssert.assertThat(cancelled);
         } catch (ExecutionException execution) {
             return TransitionFailureAssert.assertThat(execution.getCause());
         }
-        throw new GraphAssertionError(
-                CONTEXT, FixedProperty.FAILURE, TransitionFailureAssert.EXCEPTION_TEXT, completed);
+        throw Checks.mismatch(CONTEXT, FixedProperty.FAILURE, Wanted.AN_EXCEPTION, completed);
+    }
+
+    /** The failure of a wait whose budget expired before the stage ended. */
+    private static GraphAssertionError expired(Duration budget) {
+        return Checks.mismatch(
+                CONTEXT, FixedProperty.COMPLETION, Waits.describeBudget(budget), Found.TEST_WAIT_EXPIRED);
+    }
+
+    /** The failure of a wait whose thread was interrupted, which this interrupts again. */
+    private static GraphAssertionError interrupted() {
+        Thread.currentThread().interrupt();
+        return Checks.unmet(CONTEXT, FixedProperty.COMPLETION, Wanted.COMPLETED, Found.TEST_THREAD_INTERRUPTED);
     }
 
     /**

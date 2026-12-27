@@ -3,6 +3,7 @@ package io.github.graphmaquina.test;
 import io.github.graphmaquina.api.ChoiceEligibility;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.RootView;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NonNull;
@@ -67,7 +68,7 @@ public final class ChoiceEligibilityAssert<E, S extends Enum<S>, T extends Enum<
      */
     public RejectionsAssert<E, S, T> rejections() {
         ChoiceEligibility<E, S, T> answer = Checks.subject(
-                CONTEXT, FixedProperty.REJECTIONS, "an answer to read", actual);
+                CONTEXT, FixedProperty.REJECTIONS, Wanted.AN_ANSWER_TO_READ, actual);
         Optional<ChoiceEligibility.Chosen<E, S, T>> chosen = answer.asChosen();
         return chosen.isPresent()
                 ? new RejectionsAssert<>(CONTEXT.part(ViewPart.REJECTED), chosen.get().rejected())
