@@ -318,9 +318,8 @@ class CodegenMainTest {
     @Test
     void describesACyclicCauseChainWithoutRepeatingIt() throws IOException, InterruptedException {
         Path output = directory.resolve("cyclic-cause.log");
-        Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-Xmx32m", "-cp", SourceFiles.classpathText(), CyclicCause.class.getName())
-                .redirectErrorStream(true).redirectOutput(output.toFile()).start();
+        Process process = java(List.of("-Xmx32m"), CyclicCause.class.getName(), List.of())
+                .redirectOutput(output.toFile()).start();
         try {
             assertTrue(process.waitFor(5, TimeUnit.SECONDS), "describing a cyclic cause must terminate");
             assertEquals(0, process.exitValue(), Files.readString(output));
@@ -374,15 +373,23 @@ class CodegenMainTest {
         return launch(List.of(), arguments);
     }
 
-    /** Runs the tool with {@code jvmOptions} given to the JVM that runs it, ahead of its own arguments. */
-    private Invocation launch(List<String> jvmOptions, List<String> arguments) {
+    /**
+     * A new JVM, of the same runtime and with the same class path as the one the test itself runs on, that runs the
+     * class {@code main} and writes its errors where it writes its output.
+     */
+    private static ProcessBuilder java(List<String> jvmOptions, String main, List<String> arguments) {
         List<String> command = new ArrayList<>();
         command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
         command.addAll(jvmOptions);
-        command.addAll(List.of("-cp", SourceFiles.classpathText(), MAIN));
+        command.addAll(List.of("-cp", SourceFiles.classpathText(), main));
         command.addAll(arguments);
+        return new ProcessBuilder(command).redirectErrorStream(true);
+    }
+
+    /** Runs the tool with {@code jvmOptions} given to the JVM that runs it, ahead of its own arguments. */
+    private Invocation launch(List<String> jvmOptions, List<String> arguments) {
         try {
-            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
+            Process process = java(jvmOptions, MAIN, arguments).start();
             String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             return new Invocation(process.waitFor(), output);
         } catch (IOException failure) {
