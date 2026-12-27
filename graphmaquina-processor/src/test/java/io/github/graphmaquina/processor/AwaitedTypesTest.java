@@ -30,23 +30,23 @@ import org.junit.jupiter.params.provider.ValueSource;
 class AwaitedTypesTest {
 
     /** A piece of the source of a fixture. */
-    record Written(String piece) {
+    record Written(String pieceSource) {
 
         /** {@code source} with {@code other} wherever it writes this piece. */
         private String replacedIn(String source, Replacement other) {
-            return source.replace(piece, other.piece);
+            return source.replace(pieceSource, other.pieceSource);
         }
     }
 
     /** What a test writes in place of a piece of a fixture. */
-    record Replacement(String piece) { }
+    record Replacement(String pieceSource) { }
 
     /** The declarations of some members. */
-    private record Members(String declarations) {
+    private record Members(String membersSource) {
 
         /** {@code source} with these members as the last ones of its type. */
         private String atTheEndOf(String source) {
-            return source.substring(0, source.lastIndexOf('}')) + declarations + "}\n";
+            return source.substring(0, source.lastIndexOf('}')) + membersSource + "}\n";
         }
     }
 
