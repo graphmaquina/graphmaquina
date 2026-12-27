@@ -59,7 +59,7 @@ public final class SharedTexts {
     /** The message of a null flow. */
     public static final String NULL_FLOW = "flow is marked non-null but is null";
 
-    /** The message of a null failure kind or rejection kind. */
+    /** The message of a null kind. */
     public static final String NULL_KIND = "kind is marked non-null but is null";
 
     /** The message of a null list of expected failures. */

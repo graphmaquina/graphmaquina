@@ -18,7 +18,7 @@ import lombok.RequiredArgsConstructor;
  * @param <T> what the stage completes with
  */
 @RequiredArgsConstructor
-final class OpaqueStage<T> implements CompletionStage<T> {
+class OpaqueStage<T> implements CompletionStage<T> {
 
     private final CompletableFuture<T> delegate;
 

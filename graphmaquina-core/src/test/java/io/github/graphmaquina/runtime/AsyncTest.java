@@ -582,6 +582,16 @@ class AsyncTest {
         }
     }
 
+    /** An opaque stage that refuses the conversion with the exception the interface allows. */
+    private static final class UnconvertibleStage<T> extends OpaqueStage<T> {
+        private UnconvertibleStage(T value) { super(CompletableFuture.completedFuture(value)); }
+
+        @Override
+        public CompletableFuture<T> toCompletableFuture() {
+            throw new UnsupportedOperationException("conversion is unsupported");
+        }
+    }
+
     /** A doc machine with an async guard and action, so both callback boundaries are exercised end to end. */
     private static StateMachine<Doc, DocStatus, DocTransition> completedMachine(
             Function<GuardContext<Doc, DocStatus, DocTransition>, CompletionStage<GuardResult>> guard,
@@ -645,10 +655,8 @@ class AsyncTest {
 
     @Test
     void minimalAndOpaqueStagesPreserveHandleWithoutConversion() {
-        OpaqueStage<GuardResult> opaqueGuard = new OpaqueStage<>(
-                CompletableFuture.completedFuture(GuardResult.pass()));
-        OpaqueStage<ActionOutcome> opaqueAction = new OpaqueStage<>(
-                CompletableFuture.completedFuture(ActionOutcome.ok()));
+        UnconvertibleStage<GuardResult> opaqueGuard = new UnconvertibleStage<>(GuardResult.pass());
+        UnconvertibleStage<ActionOutcome> opaqueAction = new UnconvertibleStage<>(ActionOutcome.ok());
         for (boolean opaque : List.of(false, true)) {
             CompletionStage<GuardResult> guard = opaque
                     ? opaqueGuard
