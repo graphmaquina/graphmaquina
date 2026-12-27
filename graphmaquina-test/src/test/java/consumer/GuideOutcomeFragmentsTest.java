@@ -270,6 +270,7 @@ class GuideOutcomeFragmentsTest {
 
                 /** Payment facade stand-in. */
                 interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {
+                    String AUTHORIZING_REASON = "an authorization is captured, declined or voided";
                     Outcome<Payment, PaymentStatus, PaymentTransition> capture(Payment payment);
                 }
                 /** The port the asynchronous exit asks for a room. */

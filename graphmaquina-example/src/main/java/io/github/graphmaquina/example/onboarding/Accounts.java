@@ -33,12 +33,12 @@ import io.github.graphmaquina.api.Outcome;
 @GenerateGraphApi
 @AccountsGraph.Definition(initial = NEW, terminals = {ACTIVE, PREMIUM, CLOSED}, allowsCycle = PASSWORD_SET,
         state = AccountRefs.Status.class, id = AccountRefs.Id.class)
-@AccountsGraph.StatePolicy(state = NEW, otherwise = "a new account sets its password")
-@AccountsGraph.StatePolicy(state = PASSWORD_SET, otherwise = "an account completes its personal info")
-@AccountsGraph.StatePolicy(state = INFO_SET, otherwise = "an account completes its address")
-@AccountsGraph.StatePolicy(state = ADDRESS_SET, otherwise = "an account is activated")
-@AccountsGraph.StatePolicy(state = FLAGGED, otherwise = "a flagged account is reviewed")
-@AccountsGraph.StatePolicy(state = REVIEW, otherwise = "a reviewed account is closed")
+@AccountsGraph.StatePolicy(state = NEW, otherwise = Accounts.NEW_REASON)
+@AccountsGraph.StatePolicy(state = PASSWORD_SET, otherwise = Accounts.PASSWORD_SET_REASON)
+@AccountsGraph.StatePolicy(state = INFO_SET, otherwise = Accounts.INFO_SET_REASON)
+@AccountsGraph.StatePolicy(state = ADDRESS_SET, otherwise = Accounts.ADDRESS_SET_REASON)
+@AccountsGraph.StatePolicy(state = FLAGGED, otherwise = Accounts.FLAGGED_REASON)
+@AccountsGraph.StatePolicy(state = REVIEW, otherwise = Accounts.REVIEW_REASON)
 @AccountsGraph.Transition(id = COMPLETE_INFO, from = PASSWORD_SET, to = INFO_SET, automatic = true,
         guards = AccountActionsRefs.InfoComplete.class)
 @AccountsGraph.Transition(id = COMPLETE_ADDRESS, from = INFO_SET, to = ADDRESS_SET, automatic = true,
@@ -62,4 +62,11 @@ public interface Accounts extends Machine<Account, AccountStatus, AccountTransit
 
     @AccountsGraph.Transition(id = CLOSE, from = REVIEW, to = CLOSED)
     Outcome<Account, AccountStatus, AccountTransition> close(Account account);
+
+    String NEW_REASON = "a new account sets its password";
+    String PASSWORD_SET_REASON = "an account completes its personal info";
+    String INFO_SET_REASON = "an account completes its address";
+    String ADDRESS_SET_REASON = "an account is activated";
+    String FLAGGED_REASON = "a flagged account is reviewed";
+    String REVIEW_REASON = "a reviewed account is closed";
 }

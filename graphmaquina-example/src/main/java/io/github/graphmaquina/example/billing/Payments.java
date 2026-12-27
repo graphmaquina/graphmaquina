@@ -17,7 +17,7 @@ import io.github.graphmaquina.api.Outcome;
 @GenerateGraphApi
 @PaymentsGraph.Definition(initial = AUTHORIZING, terminals = {CAPTURED, DECLINED, VOIDED},
         state = PaymentRefs.Status.class, id = PaymentRefs.Id.class)
-@PaymentsGraph.StatePolicy(state = AUTHORIZING, otherwise = "an authorization is captured, declined or voided")
+@PaymentsGraph.StatePolicy(state = AUTHORIZING, otherwise = Payments.AUTHORIZING_REASON)
 public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {
 
     @PaymentsGraph.Transition(id = PaymentTransition.CAPTURE, from = AUTHORIZING, to = CAPTURED)
@@ -31,4 +31,6 @@ public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransit
 
     @PaymentsGraph.Transition(id = PaymentTransition.VOID, from = AUTHORIZING, to = VOIDED)
     Outcome<Payment, PaymentStatus, PaymentTransition> voidPayment(Payment payment);
+
+    String AUTHORIZING_REASON = "an authorization is captured, declined or voided";
 }

@@ -29,10 +29,13 @@ class SameEntitySubmachineTest {
     /** Identifiers of a stay's transitions. {@code CONFIRM} and {@code CANCEL} are the exits of {@code PAYING}. */
     enum StayTransition { BOOK, CONFIRM, CANCEL }
 
+    /** The identifier of a stay. */
+    record StayId(String value) { }
+
     /** A stay, which is its own payment. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Stay {
-        final String id;
+        final StayId id;
         StayStatus status = StayStatus.REQUESTED;
         PaymentStatus paymentStatus = PaymentStatus.AUTHORIZING;
     }
@@ -50,7 +53,7 @@ class SameEntitySubmachineTest {
             .terminal(PaymentStatus.CAPTURED)
             .terminal(PaymentStatus.DECLINED)
             .terminal(PaymentStatus.VOIDED)
-            .statePolicy(PaymentStatus.AUTHORIZING, "an authorization is captured, declined or voided")
+            .statePolicy(PaymentStatus.AUTHORIZING, Payments.AUTHORIZING_REASON)
             .transition(PaymentTransition.CAPTURE, PaymentStatus.AUTHORIZING, PaymentStatus.CAPTURED)
                 .endTransition()
             .transition(PaymentTransition.DECLINE, PaymentStatus.AUTHORIZING, PaymentStatus.DECLINED)
@@ -80,7 +83,7 @@ class SameEntitySubmachineTest {
 
     @Test
     void aStayPaysThroughASecondStateOfItsOwn() {
-        Stay stay = new Stay("s1");
+        Stay stay = new Stay(new StayId("s1"));
         try (MachineRegistry registry = registry()) {
             assertThat(registry.of(STAYS).execute(stay, StayTransition.BOOK)).isApplied().movedTo(StayStatus.PAYING)
                     .starts().forChild(STAY_PAYMENTS, stay).single()
