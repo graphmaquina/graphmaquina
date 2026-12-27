@@ -80,6 +80,10 @@ class RepeatedTextTest {
     private static final Path PRODUCTION = Path.of("src", "main", "java");
     private static final Path TESTS = Path.of("src", "test", "java");
 
+    /** The files of the texts that the tests of the rule give. */
+    private static final Path ONE_FILE = Path.of("A.java");
+    private static final Path OTHER_FILE = Path.of("B.java");
+
     /** How many test files of a module may write one phrase outside their assertions. */
     private static final int FILES_OF_A_PHRASE = 2;
 
@@ -106,9 +110,9 @@ class RepeatedTextTest {
             Function<TextReader, Set<String>> texts) throws IOException {
         Set<String> found = new TreeSet<>();
         for (Path sources : modules(folder)) {
-            Map<String, Set<String>> read = new TreeMap<>();
-            parse(sources).forEach((String file, TextReader reader) -> read.put(file, texts.apply(reader)));
-            repeated(read, most).forEach((String text, Set<String> files) ->
+            Map<Path, Set<String>> read = new TreeMap<>();
+            parse(sources).forEach((Path file, TextReader reader) -> read.put(file, texts.apply(reader)));
+            repeated(read, most).forEach((String text, Set<Path> files) ->
                     found.add(admitted.containsKey(text) ? text : "'" + text + "' is in " + files));
         }
         assertEquals(admitted.keySet(), found, "write it once, or, if the files mean different things by it, admit it"
@@ -119,7 +123,7 @@ class RepeatedTextTest {
     void noTestFileWritesATextThreeTimesOutsideItsAssertions() throws IOException {
         List<String> found = new ArrayList<>();
         for (Path sources : modules(TESTS)) {
-            parse(sources).forEach((String file, TextReader texts) ->
+            parse(sources).forEach((Path file, TextReader texts) ->
                     texts.copied().forEach((String text) -> found.add("'" + text + "' in " + file)));
         }
         assertEquals(List.of(), found, "write the text once, as a constant of an enum or as a typed name");
@@ -140,17 +144,17 @@ class RepeatedTextTest {
 
     @Test
     void aTextInTwoFilesIsFoundAndOneInASingleFileIsNot() {
-        assertEquals(Map.of("the machine ", Set.of("A.java", "B.java")), repeated(Map.of(
-                "A.java", Set.of("the machine ", "the guard "), "B.java", Set.of("the machine ", "the action ")), 1));
+        assertEquals(Map.of("the machine ", Set.of(ONE_FILE, OTHER_FILE)), repeated(Map.of(
+                ONE_FILE, Set.of("the machine ", "the guard "), OTHER_FILE, Set.of("the machine ", "the action ")), 1));
     }
 
     @Test
     void whatOnlyJoinsTwoValuesIsNoText() {
         Set<String> glue = Set.of("", ": ", "\n", "->", " in ", " twice", ", and ", "the ",
                 "' is '", "a");
-        assertEquals(Map.of(), repeated(Map.of("A.java", glue, "B.java", glue), 1));
+        assertEquals(Map.of(), repeated(Map.of(ONE_FILE, glue, OTHER_FILE, glue), 1));
         Set<String> texts = Set.of("the machine ", "New", " is not ", "key");
-        assertEquals(texts, repeated(Map.of("A.java", texts, "B.java", texts), 1).keySet());
+        assertEquals(texts, repeated(Map.of(ONE_FILE, texts, OTHER_FILE, texts), 1).keySet());
     }
 
     @Test
@@ -199,25 +203,25 @@ class RepeatedTextTest {
     }
 
     /** The texts that more than {@code most} files of {@code textsByFile} hold, each with those files. */
-    private static Map<String, Set<String>> repeated(Map<String, Set<String>> textsByFile, int most) {
-        Map<String, Set<String>> filesByText = new TreeMap<>();
-        textsByFile.forEach((String file, Set<String> texts) -> texts.stream()
+    private static Map<String, Set<Path>> repeated(Map<Path, Set<String>> textsByFile, int most) {
+        Map<String, Set<Path>> filesByText = new TreeMap<>();
+        textsByFile.forEach((Path file, Set<String> texts) -> texts.stream()
                 .filter((String text) -> !GLUE.matcher(text).matches())
                 .forEach((String text) -> filesByText.computeIfAbsent(text, (String key) -> new TreeSet<>())
                         .add(file)));
-        filesByText.values().removeIf((Set<String> files) -> files.size() <= most);
+        filesByText.values().removeIf((Set<Path> files) -> files.size() <= most);
         return filesByText;
     }
 
-    /** The texts of every source below {@code sources}, by the name of its file. */
-    private static Map<String, TextReader> parse(Path sources) throws IOException {
+    /** The texts of every source below {@code sources}, by its file there. */
+    private static Map<Path, TextReader> parse(Path sources) throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         try (Stream<Path> files = Files.walk(sources);
              StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, UTF_8)) {
             List<Path> java = files.filter((Path file) -> file.toString().endsWith(".java")).toList();
             return read(compiler, manager.getJavaFileObjectsFromPaths(java)).entrySet().stream()
                     .collect(Collectors.toMap((Map.Entry<URI, TextReader> file) ->
-                            sources.relativize(Path.of(file.getKey())).toString(), Map.Entry::getValue,
+                            sources.relativize(Path.of(file.getKey())), Map.Entry::getValue,
                             (TextReader first, TextReader second) -> first, TreeMap::new));
         }
     }
