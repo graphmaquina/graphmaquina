@@ -212,16 +212,16 @@ class LargeMachineTest {
         Class transitions = result.load(ITEM_TRANSITION);
         MachineKey key = (MachineKey) result.load(ITEMS_RUNTIME).getField(KEY.value()).get(null);
         GraphBuilder graph = StateGraph.define(key);
-        graph = graph.initial(constant(states, STATE, 0));
-        graph = graph.terminal(constant(states, STATE, STATES - 1));
+        graph = graph.initial(state(states, 0));
+        graph = graph.terminal(state(states, STATES - 1));
         for (int s = 0; s < STATES - 1; s++) {
-            graph = graph.statePolicy(constant(states, STATE, s), "no " + s);
+            graph = graph.statePolicy(state(states, s), "no " + s);
         }
-        graph = graph.reject(constant(states, STATE, 5), constant(transitions, TRANSITION, 0), "T0 leaves S0 only");
+        graph = graph.reject(state(states, 5), transition(transitions, 0), "T0 leaves S0 only");
         for (int t = 0; t < edges; t++) {
             int from = t % (STATES - 1);
-            TransitionBuilder edge = graph.transition(constant(transitions, TRANSITION, t),
-                    constant(states, STATE, from), constant(states, STATE, from + 1));
+            TransitionBuilder edge = graph.transition(transition(transitions, t),
+                    state(states, from), state(states, from + 1));
             edge = edge.action("advance", (TransitionAction) (context) -> ActionOutcome.ok());
             if (t % 10 == 0) {
                 edge = edge.guard("allowed", (TransitionGuard) (context) -> GuardResult.pass());
@@ -231,9 +231,15 @@ class LargeMachineTest {
         return graph.build();
     }
 
-    /** The constant of {@code type} that {@code prefix} and {@code index} name. */
+    /** The state of number {@code index}. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static Enum constant(Class type, char prefix, int index) {
-        return Enum.valueOf(type, String.valueOf(prefix) + index);
+    private static Enum state(Class states, int index) {
+        return Enum.valueOf(states, String.valueOf(STATE) + index);
+    }
+
+    /** The identifier of number {@code index}. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Enum transition(Class transitions, int index) {
+        return Enum.valueOf(transitions, String.valueOf(TRANSITION) + index);
     }
 }
