@@ -17,6 +17,7 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.CascadePolicy;
+import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
@@ -611,8 +612,8 @@ class SubmachineExitTest {
         Payment balance = new Payment("d2", PaymentStatus.AUTHORIZING);
         Booking booking = new Booking("b1", BookingStatus.DEPOSIT).attachDeposit(deposit).attachBalance(balance);
         IllegalStateException down = new IllegalStateException(AUDIT_DOWN);
-        billing.afterHook = (String hop) -> {
-            if (hop.startsWith("Booking#b1")) {
+        billing.afterHook = (Object entity, CommitContext<?, ?> context) -> {
+            if (entity == booking) {
                 throw down;
             }
         };

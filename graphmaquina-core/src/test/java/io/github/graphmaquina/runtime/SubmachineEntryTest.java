@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CallPhase;
+import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.Reaction;
@@ -301,7 +302,7 @@ class SubmachineEntryTest {
         Payment deposit = new Payment("d1", PaymentStatus.CAPTURED);
         Booking booking = new Booking("b1", BookingStatus.REQUESTED).attachDeposit(deposit);
         IllegalStateException down = new IllegalStateException(AUDIT_DOWN);
-        billing.afterHook = (String hop) -> {
+        billing.afterHook = (Object entity, CommitContext<?, ?> context) -> {
             throw down;
         };
         try (MachineRegistry registry = billing.registry()) {

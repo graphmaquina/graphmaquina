@@ -159,8 +159,8 @@ public final class Billing {
     public final GuardProbe<Booking, BookingStatus, BookingTransition> settled = new GuardProbe<>();
     /** Every hop whose hook ran, as {@code entity:from-identifier>to}, in order. */
     public final List<String> hooks = new ArrayList<>();
-    /** Runs after the hook recorded its hop; a test replaces it to make the hook throw. */
-    public Consumer<String> afterHook = (String hop) -> { };
+    /** Runs after the hook recorded its hop, with what the hook got; a test replaces it to make the hook throw. */
+    public BiConsumer<Object, CommitContext<?, ?>> afterHook = (Object entity, CommitContext<?, ?> context) -> { };
     /** Receives the context of each hop whose hook ran, once {@link #afterHook} returned; a test reads it. */
     public Consumer<CommitContext<?, ?>> onCommit = (CommitContext<?, ?> context) -> { };
 
@@ -212,7 +212,7 @@ public final class Billing {
         return (E entity, CommitContext<S, T> context) -> {
             String hop = entity + ":" + context.from() + "-" + context.transition() + ">" + context.to();
             hooks.add(hop);
-            afterHook.accept(hop);
+            afterHook.accept(entity, context);
             onCommit.accept(context);
         };
     }

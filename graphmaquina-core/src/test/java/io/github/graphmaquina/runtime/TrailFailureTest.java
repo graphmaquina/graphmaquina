@@ -241,7 +241,7 @@ class TrailFailureTest {
     @Test
     void aHookFailureTrailWrapsTheRecordsAndStartsItsFailureLists() {
         Billing billing = new Billing();
-        billing.afterHook = (String hop) -> {
+        billing.afterHook = (Object entity, CommitContext<?, ?> context) -> {
             throw new IllegalStateException("audit unreachable");
         };
         Booking booking = new Booking("b1", BookingStatus.REQUESTED)
