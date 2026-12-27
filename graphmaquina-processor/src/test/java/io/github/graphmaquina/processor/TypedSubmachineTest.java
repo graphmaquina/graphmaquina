@@ -256,19 +256,7 @@ class TypedSubmachineTest {
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("import io.github.graphmaquina.annotation.GraphPeers;\n",
                 "import io.github.graphmaquina.annotation.GraphPeers;\nimport fx.pages.Pages;\n"));
-        sources.put(FxTypes.DOC_ACTIONS, """
-                package fx;
-                import io.github.graphmaquina.annotation.GraphAction;
-                import io.github.graphmaquina.api.ActionOutcome;
-                import io.github.graphmaquina.api.TransitionContext;
-                /** Actions of the accessibility fixture. */
-                public final class DocActions {
-                    @GraphAction
-                    public ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> context) {
-                        return ActionOutcome.ok();
-                    }
-                }
-                """);
+        sources.put(FxTypes.DOC_ACTIONS, TypedFixtures.PUBLISHING_HOST);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -294,7 +282,7 @@ class TypedSubmachineTest {
     void sg608ASubmachineOfAPeerTheFacadeDoesNotDeclare() {
         Map<TypeName, String> sources = bound(BOUND);
         Compilation.Prepared prepared = Compilation.prepare(sources);
-        rewrite(prepared, FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@GraphPeers(Pages.class)\n", ""));
+        rewrite(prepared, FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(TypedFixtures.Peers.PAGES.line(), ""));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
@@ -327,7 +315,7 @@ class TypedSubmachineTest {
      * {@code DocLookups} exports two lookups from a page, of its document and of a title.
      */
     static Map<TypeName, String> bound(String header) {
-        Map<TypeName, String> sources = TypedFixtures.watching(TypedFixtures.PEERS, header + COMPLETE);
+        Map<TypeName, String> sources = TypedFixtures.watching(TypedFixtures.Peers.PAGES, header + COMPLETE);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@GenerateGraphApi",
                 "/** The parent document machine fixture. */ @GenerateGraphApi"));
         sources.put(FxTypes.DOC_TRANSITION, """
@@ -337,10 +325,9 @@ class TypedSubmachineTest {
                 """);
         sources.put(FxTypes.DOC, sources.get(FxTypes.DOC)
                 .replace("public final class Doc", "/** The document entity fixture. */ public final class Doc")
-                .replace("import java.util.List;\n", "import java.util.List;\nimport java.util.Optional;\n")
-                .replace("    void attach(Page page)",
-                        "    @GraphProperty public Optional<Page> current() { return pages.stream().findFirst(); }\n"
-                        + "    void attach(Page page)"));
+                .replace("import java.util.List;\n", "import java.util.List;\nimport java.util.Optional;\n"));
+        TypedFixtures.addDocMembers(sources,
+                "    @GraphProperty public Optional<Page> current() { return pages.stream().findFirst(); }\n");
         sources.put(DOC_LOOKUPS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphLookup;
@@ -361,7 +348,7 @@ class TypedSubmachineTest {
     private static Map<TypeName, String> reviewed(String header) {
         Map<TypeName, String> sources = bound(header);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace("@GraphPeers(Pages.class)", "@GraphPeers(Reviews.class)"));
+                .replace(TypedFixtures.Peers.PAGES.line(), TypedFixtures.Peers.REVIEWS.line()));
         sources.put(FxTypes.REVIEW_STATUS, """
                 package fx;
                 /** States of the review fixture. */
@@ -372,11 +359,11 @@ class TypedSubmachineTest {
                 /** Identifiers of the review fixture. */
                 public enum ReviewTransition { APPROVE }
                 """);
-        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("    void attach(Page page)",
-                "    @GraphProperty private ReviewStatus review = ReviewStatus.PENDING;\n"
-                        + "    public ReviewStatus review() { return review; }\n"
-                        + "    public void review(ReviewStatus value) { review = value; }\n"
-                        + "    void attach(Page page)"));
+        TypedFixtures.addDocMembers(sources, """
+                    @GraphProperty private ReviewStatus review = ReviewStatus.PENDING;
+                    public ReviewStatus review() { return review; }
+                    public void review(ReviewStatus value) { review = value; }
+                """);
         sources.put(FxTypes.REVIEWS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;

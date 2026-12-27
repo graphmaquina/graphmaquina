@@ -4,6 +4,8 @@ import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Source fixtures, one entry per compilation unit. Everything lives in package {@code fx}, and no entry names a
@@ -47,6 +49,20 @@ final class TypedFixtures {
     static final FacadeHeader STRAIGHT_HEADER =
             RETURNING_HEADER.replace(" " + FacadeTexts.REVIEW_CYCLE + ",", "");
 
+    /** The host of {@link #minimal()}, whose one member is the action that publishes. */
+    static final String PUBLISHING_HOST = """
+            package fx;
+            import io.github.graphmaquina.annotation.GraphAction;
+            import io.github.graphmaquina.api.ActionOutcome;
+            import io.github.graphmaquina.api.TransitionContext;
+            public final class DocActions {
+                @GraphAction public ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> \
+            context) {
+                    return ActionOutcome.ok();
+                }
+            }
+            """;
+
     private TypedFixtures() { }
 
     /**
@@ -56,18 +72,7 @@ final class TypedFixtures {
     static Map<TypeName, String> minimal() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         putMinimalDomain(sources);
-        sources.put(FxTypes.DOC_ACTIONS, """
-                package fx;
-                import io.github.graphmaquina.annotation.GraphAction;
-                import io.github.graphmaquina.api.ActionOutcome;
-                import io.github.graphmaquina.api.TransitionContext;
-                public final class DocActions {
-                    @GraphAction public ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> \
-                context) {
-                        return ActionOutcome.ok();
-                    }
-                }
-                """);
+        sources.put(FxTypes.DOC_ACTIONS, PUBLISHING_HOST);
         sources.put(FxTypes.DOCS, """
                 package fx;
                 import io.github.graphmaquina.api.Machine;
@@ -173,19 +178,19 @@ final class TypedFixtures {
      * {@code selected}, so a test can tell which method really ran instead of reading the generated source.</p>
      */
     static Map<TypeName, String> watching() {
-        return watching(PEERS, WATCH);
+        return watching(Peers.PAGES, WATCH);
     }
 
     /**
-     * The same fixture with {@code peers} in place of its {@code @GraphPeers} declaration and {@code watch} in
+     * The same fixture with {@code peers} in place of its {@code @GraphPeers} declaration and {@code watchSource} in
      * place of its watch, so a test varies exactly the pair and the watch it is about.
      */
-    static Map<TypeName, String> watching(String peers, String watch) {
+    static Map<TypeName, String> watching(Peers peers, String watchSource) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         putWatchingEnums(sources);
         putWatchingEntities(sources);
         sources.put(FxTypes.DOC_ACTIONS, DOC_ACTIONS.formatted(Fixtures.HOST_DECLARATION));
-        putWatchingMachines(sources, peers, watch);
+        putWatchingMachines(sources, peers, watchSource);
         return sources;
     }
 
@@ -244,7 +249,7 @@ final class TypedFixtures {
     }
 
     /** The machine of the pages, the watching facade and the set that holds both. */
-    private static void putWatchingMachines(Map<TypeName, String> sources, String peers, String watch) {
+    private static void putWatchingMachines(Map<TypeName, String> sources, Peers peers, String watchSource) {
         sources.put(FxTypes.PAGES, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -261,7 +266,7 @@ final class TypedFixtures {
                     Outcome<Page, PageStatus, PageTransition> finish(Page page);
                 }
                 """);
-        sources.put(FxTypes.DOCS, watchingDocs(peers, watch));
+        sources.put(FxTypes.DOCS, watchingDocs(peers, watchSource));
         sources.put(FxTypes.LIBRARY, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
@@ -274,8 +279,18 @@ final class TypedFixtures {
                 """);
     }
 
-    /** The pair {@link #watching()} declares: the one peer its watch follows. */
-    static final String PEERS = "@GraphPeers(Pages.class)\n";
+    /** The peers a facade {@code Docs} declares. {@link #watching()} declares the one its watch follows. */
+    @Getter
+    @RequiredArgsConstructor
+    enum Peers {
+        PAGES("@GraphPeers(Pages.class)\n"),
+        PAGES_TWICE("@GraphPeers({Pages.class, Pages.class})\n"),
+        PAGES_AND_NOTES("@GraphPeers({Pages.class, Notes.class})\n"),
+        REVIEWS("@GraphPeers(Reviews.class)\n");
+
+        /** The line that declares them, over the interface of the facade. */
+        private final String line;
+    }
 
     /** The watch of {@link #watching()}: a condition first, then a filter over the peers' states. */
     static final String WATCH = """
@@ -284,6 +299,11 @@ final class TypedFixtures {
                     @DocsPages.When(condition = DocActionsRefs.Ready.class, transition = PUBLISH),
                     @DocsPages.When(allIn = PageStatus.DONE, transition = PUBLISH)
                 })
+            """;
+
+    /** A watch of the same pages that declares no rule. */
+    static final String WATCH_WITHOUT_RULES = """
+            @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class, rules = {})
             """;
 
     /**
@@ -317,8 +337,8 @@ final class TypedFixtures {
             }
             """;
 
-    /** The watching facade, with {@code peers} declaring its pairs and {@code watch} the watches it uses them for. */
-    private static String watchingDocs(String peers, String watch) {
+    /** The watching facade, with {@code peers} as its pairs and {@code watchSource} the watches it uses them for. */
+    private static String watchingDocs(Peers peers, String watchSource) {
         return """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -328,12 +348,12 @@ final class TypedFixtures {
                 import static fx.DocStatus.*;
                 import static fx.DocTransition.*;
                 @GenerateGraphApi
-                """ + peers + """
+                """ + peers.line() + """
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
                 @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
                 @DocsGraph.StatePolicy(state = REVIEW, otherwise = "the pages decide when a review is published")
-                """ + watch + """
+                """ + watchSource + """
                 public interface Docs extends Machine<Doc, DocStatus, DocTransition> {
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
@@ -383,5 +403,11 @@ final class TypedFixtures {
     /** The same operations, publishing with the asynchronous action. */
     static FacadeMembers archive(EdgeElements elements) {
         return operations(elements).replace(FacadeTexts.PUBLISH_ACTION, "action = DocActionsRefs.Archive.class");
+    }
+
+    /** Declares {@code membersSource} in the {@code Doc} of {@code sources}, those of {@link #watching()}. */
+    static void addDocMembers(Map<TypeName, String> sources, String membersSource) {
+        String attach = "    void attach(Page page)";
+        sources.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace(attach, membersSource + attach));
     }
 }

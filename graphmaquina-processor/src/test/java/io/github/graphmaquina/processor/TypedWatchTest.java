@@ -102,7 +102,7 @@ class TypedWatchTest {
 
     @Test
     void leavesTheStatesOfTheOtherMachineToJavac() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = PageStatus.OPEN, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = DocStatus.PUBLISHED, transition = PUBLISH))
                 """));
@@ -115,7 +115,7 @@ class TypedWatchTest {
 
     @Test
     void reportsAPropertyOfAnotherEntity() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = REVIEW, peers = PageRefs.Doc.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = PageStatus.DONE, transition = PUBLISH))
                 """));
@@ -127,7 +127,7 @@ class TypedWatchTest {
 
     @Test
     void reportsAConditionThatDoesNotFitTheMachineAndItsPeer() {
-        Map<TypeName, String> sources = TypedFixtures.watching(TypedFixtures.PEERS, """
+        Map<TypeName, String> sources = TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(condition = DocConditionsRefs.Stale.class, transition = PUBLISH))
                 """);
@@ -155,14 +155,14 @@ class TypedWatchTest {
 
     @Test
     void reportsARuleWithNoAlternativeAndOneWithTwo() {
-        Compilation.Result none = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
+        Compilation.Result none = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(transition = PUBLISH))
                 """));
         assertFalse(none.success(), none.describe());
         assertEquals(1, none.countError(DiagnosticCode.SG508), none::describe);
 
-        Compilation.Result two = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
+        Compilation.Result two = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = PageStatus.DONE, noneIn = PageStatus.OPEN, transition = PUBLISH))
                 """));
@@ -172,7 +172,7 @@ class TypedWatchTest {
 
     @Test
     void reportsAnAlternativeDeclaredWithMoreThanOneValue() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = {PageStatus.DONE, PageStatus.OPEN}, transition = PUBLISH))
                 """));
@@ -183,10 +183,8 @@ class TypedWatchTest {
 
     @Test
     void reportsAWatchWithoutRules() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
-                @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
-                    rules = {})
-                """));
+        Compilation.Result result = Compilation.compileTyped(
+                TypedFixtures.watching(TypedFixtures.Peers.PAGES, TypedFixtures.WATCH_WITHOUT_RULES));
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG404), result::describe);
@@ -194,7 +192,7 @@ class TypedWatchTest {
 
     @Test
     void reportsTwoWatchesOfOneStateEvenInDifferentPairs() {
-        Map<TypeName, String> sources = notes(TypedFixtures.watching("@GraphPeers({Pages.class, Notes.class})\n",
+        Map<TypeName, String> sources = notes(TypedFixtures.watching(TypedFixtures.Peers.PAGES_AND_NOTES,
                 TypedFixtures.WATCH + """
                 @DocsNotes.Watch(state = REVIEW, peers = DocRefs.Notes.class, owner = NoteRefs.Doc.class,
                     rules = @DocsNotes.When(allIn = NoteStatus.FILED, transition = PUBLISH))
@@ -208,7 +206,7 @@ class TypedWatchTest {
 
     @Test
     void reportsAPeerNoWatchUses() {
-        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, ""));
+        Compilation.Result result = Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, ""));
 
         assertFalse(result.success(), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG608), result::describe);
@@ -222,7 +220,7 @@ class TypedWatchTest {
      */
     @Test
     void refusesAPeerDeclaredTwiceBeforeJavacRuns() {
-        Map<TypeName, String> sources = TypedFixtures.watching("@GraphPeers({Pages.class, Pages.class})\n",
+        Map<TypeName, String> sources = TypedFixtures.watching(TypedFixtures.Peers.PAGES_TWICE,
                 TypedFixtures.WATCH);
 
         CodegenException failure = assertThrows(CodegenException.class, () -> Compilation.prepare(sources));
@@ -239,8 +237,8 @@ class TypedWatchTest {
     @Test
     void reportsAPeerDeclaredTwice() {
         Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.watching());
-        rewrite(prepared, FxTypes.DOCS, TypedFixtures.watching()
-                .get(FxTypes.DOCS).replace("@GraphPeers(Pages.class)", "@GraphPeers({Pages.class, Pages.class})"));
+        rewrite(prepared, FxTypes.DOCS, TypedFixtures.watching().get(FxTypes.DOCS)
+                .replace(TypedFixtures.Peers.PAGES.line(), TypedFixtures.Peers.PAGES_TWICE.line()));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
@@ -295,10 +293,10 @@ class TypedWatchTest {
                     Outcome<Note, NoteStatus, NoteTransition> file(Note note);
                 }
                 """);
-        extended.put(FxTypes.DOC, sources.get(FxTypes.DOC).replace("    void attach(Page page)",
-                "    private final List<Note> notes = new ArrayList<>();\n"
-                        + "    @GraphProperty public Collection<Note> notes() { return notes; }\n"
-                        + "    void attach(Page page)"));
+        TypedFixtures.addDocMembers(extended, """
+                    private final List<Note> notes = new ArrayList<>();
+                    @GraphProperty public Collection<Note> notes() { return notes; }
+                """);
         return extended;
     }
 

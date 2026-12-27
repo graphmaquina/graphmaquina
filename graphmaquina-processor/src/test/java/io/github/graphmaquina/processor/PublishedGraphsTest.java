@@ -141,10 +141,8 @@ class PublishedGraphsTest {
 
     @Test
     void publishesNothingWhenADeclarationFailed() throws IOException {
-        Compilation.Prepared prepared = Compilation.prepare(TypedFixtures.watching(TypedFixtures.PEERS, """
-                @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
-                    rules = {})
-                """));
+        Compilation.Prepared prepared = Compilation.prepare(
+                TypedFixtures.watching(TypedFixtures.Peers.PAGES, TypedFixtures.WATCH_WITHOUT_RULES));
         Compilation.Result result = Compilation.compilePrepared(prepared);
 
         assertFalse(result.success(), result.describe());

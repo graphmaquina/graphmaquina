@@ -25,15 +25,11 @@ class RefusedPairsTest {
                 parent = PageRefs.Doc.class, exits = @DocsPages.Exit(on = PageStatus.DONE, transition = COMPLETE))
             """;
 
-    /** A watch without rules, which is an error of its own where they are read. */
-    private static final String NO_RULES = """
-            @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class, rules = {})
-            """;
-
     @Test
     void sg509AWatchedPeerWithSeveralTypesTheCompanionCannotAccess() {
         assertErrors(Compilation.compileTyped(fromAnotherPackage(
-                TypedFixtures.watching(TypedFixtures.PEERS, NO_RULES), FxTypes.PAGE, FxTypes.PAGE_TRANSITION)),
+                TypedFixtures.watching(TypedFixtures.Peers.PAGES, TypedFixtures.WATCH_WITHOUT_RULES), FxTypes.PAGE,
+                FxTypes.PAGE_TRANSITION)),
                 "[" + DiagnosticCode.SG509 + "] fx.Pages is watched with fx.Page and fx.PageTransition, which package"
                         + " app, where the companion of Docs is generated, cannot access: make them public");
     }
@@ -41,7 +37,8 @@ class RefusedPairsTest {
     @Test
     void sg509AWatchedPeerWithOneTypeTheCompanionCannotAccess() {
         assertErrors(Compilation.compileTyped(fromAnotherPackage(
-                TypedFixtures.watching(TypedFixtures.PEERS, NO_RULES), FxTypes.PAGE_TRANSITION)),
+                TypedFixtures.watching(TypedFixtures.Peers.PAGES, TypedFixtures.WATCH_WITHOUT_RULES),
+                FxTypes.PAGE_TRANSITION)),
                 "[" + DiagnosticCode.SG509 + "] fx.Pages is watched with fx.PageTransition, which package app, where"
                         + " the companion of Docs is generated, cannot access: make it public");
     }
@@ -70,7 +67,7 @@ class RefusedPairsTest {
     void sg508ARuleNamesTheAlternativesItDeclares() {
         String rule = "] a rule declares exactly one of condition, allIn, anyIn or noneIn; this one declares ";
 
-        assertErrors(Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.PEERS, """
+        assertErrors(Compilation.compileTyped(TypedFixtures.watching(TypedFixtures.Peers.PAGES, """
                 @DocsPages.Watch(state = REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = {
                         @DocsPages.When(transition = PUBLISH),
