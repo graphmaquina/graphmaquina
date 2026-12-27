@@ -4,12 +4,20 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import org.gradle.api.GradleException;
+import org.gradle.api.file.Directory;
+import org.gradle.jvm.toolchain.JavaInstallationMetadata;
+import org.gradle.jvm.toolchain.JavaLanguageVersion;
+import org.gradle.jvm.toolchain.JavaLauncher;
+import org.gradle.testfixtures.ProjectBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.lang.reflect.RecordComponent;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -24,6 +32,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -32,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * as a number and the encoding as a string after them when the build knows them, and the escaping of a request
  * whose paths and identity carry spaces, backslashes, quotes, control characters and non-ASCII text, which must
  * come back out of a JSON reader exactly as it went in, and out of the generator's own codec from the UTF-8 file
- * {@code write} produces.
+ * {@code write} produces. One more pins the lowest Java the generator is started on.
  */
 class CodegenProcessTest {
 
@@ -152,6 +161,36 @@ class CodegenProcessTest {
         JsonArray sources = decoded.getAsJsonArray("sources");
         assertEquals(AWKWARD + "/src/main/java", sources.get(0).getAsString());
         assertEquals("tab\there\nand a newline", sources.get(1).getAsString());
+    }
+
+    /**
+     * The generator is started on Java 21 or later alone, the release {@code graphmaquina-codegen} is compiled for. An
+     * installation of that very release passes that check and is refused for the {@code javac} it lacks instead.
+     */
+    @Test
+    void startsTheGeneratorOnNoJavaBelow21() {
+        String below = assertThrows(GradleException.class,
+                () -> CodegenProcess.of(launcher(20), List.of(), null)).getMessage();
+        assertTrue(below.startsWith("the StateGraph generator needs a Java 21 toolchain or later, but"), below);
+
+        String lowest = assertThrows(GradleException.class,
+                () -> CodegenProcess.of(launcher(21), List.of(), null)).getMessage();
+        assertTrue(lowest.startsWith("the StateGraph generator needs the jdk.compiler module, but"), lowest);
+    }
+
+    /** The launcher of an installation of Java {@code release} in the empty directory of this test. */
+    private JavaLauncher launcher(int release) {
+        Directory home = ProjectBuilder.builder().withProjectDir(tempDirectory.toFile()).build().getLayout()
+                .getProjectDirectory();
+        JavaInstallationMetadata metadata = answering(JavaInstallationMetadata.class, Map.of(
+                "getLanguageVersion", JavaLanguageVersion.of(release), "getInstallationPath", home));
+        return answering(JavaLauncher.class, Map.of("getMetadata", metadata));
+    }
+
+    /** An instance of {@code type} whose methods give the answers {@code answers} holds under their names. */
+    private static <T> T answering(Class<T> type, Map<String, Object> answers) {
+        return type.cast(Proxy.newProxyInstance(CodegenProcessTest.class.getClassLoader(), new Class<?>[] {type},
+                (Object proxy, Method method, Object[] arguments) -> answers.get(method.getName())));
     }
 
     /**
