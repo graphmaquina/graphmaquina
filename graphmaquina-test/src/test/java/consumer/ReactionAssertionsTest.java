@@ -1,9 +1,10 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
-import static io.github.graphmaquina.api.WatchCondition.allIn;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.AUDIT_HOOK;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.SEND_SHIPMENT_ACTION;
+import static io.github.graphmaquina.test.fixtures.Shipments.PARCELS;
+import static io.github.graphmaquina.test.fixtures.Shipments.SHIPMENTS;
 import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -11,10 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
-import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CallOrigin;
 import io.github.graphmaquina.api.CallRequest;
-import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.IgnoreReason;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineKey;
@@ -25,12 +24,10 @@ import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UninitializedStateException;
 import io.github.graphmaquina.runtime.MachineRegistry;
-import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.AbortedReactionAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.OutcomeAssert;
@@ -38,7 +35,13 @@ import io.github.graphmaquina.test.ReactionAssert;
 import io.github.graphmaquina.test.ReactionsAssert;
 import io.github.graphmaquina.test.TypedReactionsAssert;
 import io.github.graphmaquina.test.fixtures.EntityId;
-import io.github.graphmaquina.test.fixtures.Policy;
+import io.github.graphmaquina.test.fixtures.Shipments;
+import io.github.graphmaquina.test.fixtures.Shipments.Loading;
+import io.github.graphmaquina.test.fixtures.Shipments.Parcel;
+import io.github.graphmaquina.test.fixtures.Shipments.ParcelStatus;
+import io.github.graphmaquina.test.fixtures.Shipments.Sending;
+import io.github.graphmaquina.test.fixtures.Shipments.Shipment;
+import io.github.graphmaquina.test.fixtures.Shipments.ShipmentStatus;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -49,9 +52,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -707,11 +707,12 @@ class ReactionAssertionsTest {
     void aReactionThatAbortsIsReportedOnTheCommitThatTriggeredIt() {
         Shipment shipment = new Shipment(EntityId.SHIPMENT, ShipmentStatus.OPEN);
         Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
-        sendShipment = (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> {
-            throw new IllegalStateException("the carrier is down");
-        };
+        TransitionAction<Shipment, ShipmentStatus, Sending> failing =
+                (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> {
+                    throw new IllegalStateException("the carrier is down");
+                };
 
-        try (MachineRegistry registry = registry()) {
+        try (MachineRegistry registry = Shipments.registry(failing)) {
             Outcome<Parcel, ParcelStatus, Loading> outcome =
                     registry.of(PARCELS).execute(parcel, Loading.LOAD);
             ReactionsAssert reactions = OutcomeAssert.assertThat(outcome).isApplied()
@@ -731,7 +732,7 @@ class ReactionAssertionsTest {
         Shipment shipment = new Shipment(EntityId.SHIPMENT, null);
         Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
 
-        try (MachineRegistry registry = registry()) {
+        try (MachineRegistry registry = Shipments.registry()) {
             Outcome<Parcel, ParcelStatus, Loading> outcome =
                     registry.of(PARCELS).execute(parcel, Loading.LOAD);
             ReactionsAssert reactions = OutcomeAssert.assertThat(outcome).isApplied().reactions();
@@ -751,7 +752,7 @@ class ReactionAssertionsTest {
         // Building a parcel registers it with its shipment, and this second one stays loading, so no rule holds.
         assertEquals(List.of(first, second), shipment.parcels());
 
-        try (MachineRegistry registry = registry()) {
+        try (MachineRegistry registry = Shipments.registry()) {
             Outcome<Parcel, ParcelStatus, Loading> outcome =
                     registry.of(PARCELS).execute(first, Loading.LOAD);
             ReactionsAssert reactions = OutcomeAssert.assertThat(outcome).isApplied().reactions();
@@ -768,7 +769,7 @@ class ReactionAssertionsTest {
         Shipment shipment = new Shipment(EntityId.SHIPMENT, ShipmentStatus.OPEN);
         Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
 
-        try (MachineRegistry registry = registry()) {
+        try (MachineRegistry registry = Shipments.registry()) {
             Outcome<Parcel, ParcelStatus, Loading> outcome =
                     registry.of(PARCELS).execute(parcel, Loading.LOAD);
             ReactionsAssert reactions = OutcomeAssert.assertThat(outcome).isApplied().reactions();
@@ -787,10 +788,6 @@ class ReactionAssertionsTest {
             MachineKey.of(Other.class, Flag.class, Switch.class);
     private static final MachineKey<Entity, Shelf, Stow> SHELVES =
             MachineKey.of(Entity.class, Shelf.class, Stow.class);
-    private static final MachineKey<Shipment, ShipmentStatus, Sending> SHIPMENTS =
-            MachineKey.of(Shipment.class, ShipmentStatus.class, Sending.class);
-    private static final MachineKey<Parcel, ParcelStatus, Loading> PARCELS =
-            MachineKey.of(Parcel.class, ParcelStatus.class, Loading.class);
 
     /**
      * States of the machine over {@link Other}, whose key is not {@code TestDomain.KEY}: a selection by
@@ -812,76 +809,6 @@ class ReactionAssertionsTest {
 
     /** Transition identifiers of the machine over {@link Shelf}. */
     enum Stow { PUT_AWAY }
-
-    /** States of {@link Shipment}: the machine that watches. */
-    enum ShipmentStatus { OPEN, SENT }
-
-    /** Transition identifiers of the shipment machine. */
-    enum Sending { SEND }
-
-    /** States of {@link Parcel}: the machine that is watched. */
-    enum ParcelStatus { LOADING, LOADED }
-
-    /** Transition identifiers of the parcel machine. */
-    enum Loading { LOAD }
-
-    /** Owner entity of the engine cases; its parcels register themselves as they are built. */
-    @Getter(AccessLevel.PACKAGE)
-    @AllArgsConstructor(access = AccessLevel.PACKAGE)
-    static final class Shipment {
-
-        private final EntityId id;
-        private final List<Parcel> parcels = new ArrayList<>();
-        private ShipmentStatus status;
-
-        void setStatus(ShipmentStatus status) { this.status = status; }
-    }
-
-    /** Peer entity of the engine cases: moving one re-evaluates its shipment. */
-    @Getter(AccessLevel.PACKAGE)
-    static final class Parcel {
-
-        private final EntityId id;
-        private final Optional<Shipment> shipment;
-        private ParcelStatus status;
-
-        Parcel(EntityId id, ParcelStatus status, Optional<Shipment> shipment) {
-            this.id = id;
-            this.status = status;
-            this.shipment = shipment;
-            shipment.ifPresent((Shipment owner) -> owner.parcels().add(this));
-        }
-
-        void setStatus(ParcelStatus status) { this.status = status; }
-    }
-
-    private TransitionAction<Shipment, ShipmentStatus, Sending> sendShipment =
-            (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> ActionOutcome.ok();
-
-    private MachineRegistry registry() {
-        GraphDefinition<Shipment, ShipmentStatus, Sending> shipments = StateGraph.define(SHIPMENTS)
-                .initial(ShipmentStatus.OPEN).terminal(ShipmentStatus.SENT)
-                .statePolicy(ShipmentStatus.OPEN, Policy.UNREAD.text())
-                .transition(Sending.SEND, ShipmentStatus.OPEN, ShipmentStatus.SENT)
-                    .action(SEND_SHIPMENT_ACTION,
-                            (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> sendShipment.process(ctx))
-                    .endTransition()
-                .watch(ShipmentStatus.OPEN, PARCELS, Shipment::parcels, Parcel::shipment)
-                    .when(allIn(ParcelStatus.LOADED)).execute(Sending.SEND)
-                    .endWatch()
-                .build();
-        GraphDefinition<Parcel, ParcelStatus, Loading> parcels = StateGraph.define(PARCELS)
-                .initial(ParcelStatus.LOADING).terminal(ParcelStatus.LOADED)
-                .statePolicy(ParcelStatus.LOADING, Policy.UNREAD.text())
-                .transition(Loading.LOAD, ParcelStatus.LOADING, ParcelStatus.LOADED).endTransition()
-                .build();
-        return MachineRegistry.builder()
-                .add(StateMachines.from(shipments)
-                        .state(Shipment::status, Shipment::setStatus).identity(Shipment::id))
-                .add(StateMachines.from(parcels)
-                        .state(Parcel::status, Parcel::setStatus).identity(Parcel::id))
-                .build();
-    }
 
     /** A cause whose every instance calls itself equal, so {@code equals} and {@code ==} disagree on it. */
     static final class EqualCause extends RuntimeException {

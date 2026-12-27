@@ -1,9 +1,9 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
-import static io.github.graphmaquina.api.WatchCondition.allIn;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
-import static io.github.graphmaquina.test.fixtures.CallbackNames.SEND_SHIPMENT_ACTION;
+import static io.github.graphmaquina.test.fixtures.Shipments.PARCELS;
+import static io.github.graphmaquina.test.fixtures.Shipments.SHIPMENTS;
 import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -26,7 +26,6 @@ import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -35,7 +34,12 @@ import io.github.graphmaquina.test.RecordedTransition;
 import io.github.graphmaquina.test.RecordedTransitionsAssert;
 import io.github.graphmaquina.test.TransitionRecorder;
 import io.github.graphmaquina.test.fixtures.EntityId;
-import io.github.graphmaquina.test.fixtures.Policy;
+import io.github.graphmaquina.test.fixtures.Shipments;
+import io.github.graphmaquina.test.fixtures.Shipments.Loading;
+import io.github.graphmaquina.test.fixtures.Shipments.Parcel;
+import io.github.graphmaquina.test.fixtures.Shipments.ParcelStatus;
+import io.github.graphmaquina.test.fixtures.Shipments.Shipment;
+import io.github.graphmaquina.test.fixtures.Shipments.ShipmentStatus;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -433,7 +437,7 @@ class TransitionRecorderTest {
         TransitionRecorder recorder = TransitionRecorder.create();
         Shipment shipment = new Shipment(EntityId.SHIPMENT, ShipmentStatus.OPEN);
         Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
-        try (MachineRegistry registry = registry(recorder)) {
+        try (MachineRegistry registry = Shipments.registry(recorder)) {
             registry.of(PARCELS).execute(parcel, Loading.LOAD);
         }
         RecordedTransitionsAssert recorded = recorder.assertRecorded();
@@ -451,7 +455,7 @@ class TransitionRecorderTest {
                 (MachineKey<?, ?, ?> key, Outcome<?, ?, ?> outcome) -> outcome.recordedState());
         Shipment shipment = new Shipment(EntityId.SHIPMENT, ShipmentStatus.OPEN);
         Parcel parcel = new Parcel(EntityId.PARCEL, ParcelStatus.LOADING, Optional.of(shipment));
-        try (MachineRegistry registry = registry(recorder)) {
+        try (MachineRegistry registry = Shipments.registry(recorder)) {
             registry.of(PARCELS).execute(parcel, Loading.LOAD);
         }
         shipment.setStatus(ShipmentStatus.OPEN);
@@ -547,7 +551,7 @@ class TransitionRecorderTest {
         boolean useParentHandlers = library.getUseParentHandlers();
         library.addHandler(capture);
         library.setUseParentHandlers(false);
-        try (MachineRegistry registry = registry(failing, recorder)) {
+        try (MachineRegistry registry = Shipments.registry(failing, recorder)) {
             assertEquals(OutcomeStatus.APPLIED, registry.of(PARCELS).execute(parcel, Loading.LOAD).status());
         } finally {
             library.removeHandler(capture);
@@ -568,10 +572,6 @@ class TransitionRecorderTest {
             MachineKey.of(Twin.class, State.class, TwinId.class);
     private static final MachineKey<Twin, Flag, TwinId> TWIN_FLAGS =
             MachineKey.of(Twin.class, Flag.class, TwinId.class);
-    private static final MachineKey<Shipment, ShipmentStatus, Sending> SHIPMENTS =
-            MachineKey.of(Shipment.class, ShipmentStatus.class, Sending.class);
-    private static final MachineKey<Parcel, ParcelStatus, Loading> PARCELS =
-            MachineKey.of(Parcel.class, ParcelStatus.class, Loading.class);
 
     /**
      * A second state enum of {@link Twin}, which makes it the entity of a second machine: a registry holds at most
@@ -581,18 +581,6 @@ class TransitionRecorderTest {
 
     /** Transition identifiers of the twin machines. */
     enum TwinId { ADVANCE }
-
-    /** States of {@link Shipment}: the machine that watches. */
-    enum ShipmentStatus { OPEN, SENT }
-
-    /** Transition identifiers of the shipment machine. */
-    enum Sending { SEND }
-
-    /** States of {@link Parcel}: the machine that is watched. */
-    enum ParcelStatus { LOADING, LOADED }
-
-    /** Transition identifiers of the parcel machine. */
-    enum Loading { LOAD }
 
     /** Entity that compares equal to any other twin carrying the same id, so identity and equality differ. */
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
@@ -615,69 +603,11 @@ class TransitionRecorderTest {
         }
     }
 
-    /** Owner entity of the engine cases; its parcels register themselves as they are built. */
-    @Getter(AccessLevel.PACKAGE)
-    @AllArgsConstructor(access = AccessLevel.PACKAGE)
-    static final class Shipment {
-
-        private final EntityId id;
-        private final List<Parcel> parcels = new ArrayList<>();
-        private ShipmentStatus status;
-
-        void setStatus(ShipmentStatus status) { this.status = status; }
-    }
-
-    /** Peer entity of the engine cases: moving one re-evaluates its shipment. */
-    @Getter(AccessLevel.PACKAGE)
-    static final class Parcel {
-
-        private final EntityId id;
-        private final Optional<Shipment> shipment;
-        private ParcelStatus status;
-
-        Parcel(EntityId id, ParcelStatus status, Optional<Shipment> shipment) {
-            this.id = id;
-            this.status = status;
-            this.shipment = shipment;
-            shipment.ifPresent((Shipment owner) -> owner.parcels().add(this));
-        }
-
-        void setStatus(ParcelStatus status) { this.status = status; }
-    }
-
     private static Outcome<Entity, State, Id> applied(Entity entity) {
         return new Outcome.Applied<>(entity, State.NEW, Id.PREPARE, State.READY, List.of(), List.of());
     }
 
     private static Outcome<Entity, State, Id> ignored(Entity entity) {
         return new Outcome.Ignored<>(entity, State.NEW, IgnoreReason.NO_WATCH);
-    }
-
-    private static MachineRegistry registry(MachineObserver... observers) {
-        GraphDefinition<Shipment, ShipmentStatus, Sending> shipments = StateGraph.define(SHIPMENTS)
-                .initial(ShipmentStatus.OPEN).terminal(ShipmentStatus.SENT)
-                .statePolicy(ShipmentStatus.OPEN, Policy.UNREAD.text())
-                .transition(Sending.SEND, ShipmentStatus.OPEN, ShipmentStatus.SENT)
-                    .action(SEND_SHIPMENT_ACTION,
-                            (TransitionContext<Shipment, ShipmentStatus, Sending> ctx) -> ActionOutcome.ok())
-                    .endTransition()
-                .watch(ShipmentStatus.OPEN, PARCELS, Shipment::parcels, Parcel::shipment)
-                    .when(allIn(ParcelStatus.LOADED)).execute(Sending.SEND)
-                    .endWatch()
-                .build();
-        GraphDefinition<Parcel, ParcelStatus, Loading> parcels = StateGraph.define(PARCELS)
-                .initial(ParcelStatus.LOADING).terminal(ParcelStatus.LOADED)
-                .statePolicy(ParcelStatus.LOADING, Policy.UNREAD.text())
-                .transition(Loading.LOAD, ParcelStatus.LOADING, ParcelStatus.LOADED).endTransition()
-                .build();
-        MachineRegistry.Builder builder = MachineRegistry.builder()
-                .add(StateMachines.from(shipments)
-                        .state(Shipment::status, Shipment::setStatus).identity(Shipment::id))
-                .add(StateMachines.from(parcels)
-                        .state(Parcel::status, Parcel::setStatus).identity(Parcel::id));
-        for (MachineObserver observer : observers) {
-            builder.observer(observer);
-        }
-        return builder.build();
     }
 }
