@@ -21,14 +21,32 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import static io.github.graphmaquina.gradle.FixtureSourceSet.MAIN;
+import static io.github.graphmaquina.gradle.FixtureTask.CLASSES;
+import static io.github.graphmaquina.gradle.FixtureTask.COMPILE_JAVA;
+import static io.github.graphmaquina.gradle.FixtureTask.GENERATE;
+import static io.github.graphmaquina.gradle.FixtureTask.JAR;
+import static io.github.graphmaquina.gradle.FixtureTask.PRINT_GENERATOR_LAUNCHER;
+import static io.github.graphmaquina.gradle.GradleOption.CONFIGURATION_CACHE;
+import static io.github.graphmaquina.gradle.GradleOption.INFO;
+import static io.github.graphmaquina.gradle.OrderNames.ACCENTED_CLASS;
+import static io.github.graphmaquina.gradle.OrderNames.ORDERS_GRAPH;
 import static io.github.graphmaquina.gradle.PluginFixture.EXPORTS;
 import static io.github.graphmaquina.gradle.PluginFixture.FIXTURE_REPOSITORY;
 import static io.github.graphmaquina.gradle.PluginFixture.MAIN_EXPORTS;
 import static io.github.graphmaquina.gradle.PluginFixture.MAIN_PENDING_INVENTORY;
+import static io.github.graphmaquina.gradle.PluginFixture.PREPARATION_NEVER_RAN;
 import static io.github.graphmaquina.gradle.PluginFixture.testDomain;
+import static io.github.graphmaquina.gradle.PrintedMark.DAEMON_JAVA_HOME;
+import static io.github.graphmaquina.gradle.PrintedMark.GENERATOR_LANGUAGE_VERSION;
+import static io.github.graphmaquina.gradle.PrintedMark.GENERATOR_LAUNCHER;
+import static io.github.graphmaquina.gradle.RequestField.ENCODING;
+import static io.github.graphmaquina.gradle.RequestField.RELEASE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -90,6 +108,9 @@ class CompilationSettingsFunctionalTest {
             }
             """;
 
+    /** Why a test that needs a toolchain above the fixture's is skipped. */
+    private static final String NO_LATER_JDK = "Gradle detects no JDK above Java 21";
+
     @TempDir
     Path tempDirectory;
 
@@ -102,30 +123,32 @@ class CompilationSettingsFunctionalTest {
     @Test
     void movingEitherOutputOfTheCompilationRewritesTheRequest() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.run("classes");
-        assertEquals(TaskOutcome.UP_TO_DATE, fixture.run("classes").task(":generateStateGraphApi").getOutcome());
+        fixture.run(CLASSES);
+        assertEquals(TaskOutcome.UP_TO_DATE, fixture.run(CLASSES).task(GENERATE.path()).getOutcome());
         fixture.appendToBuildScript("""
                 tasks.named<JavaCompile>("compileJava") {
                     options.generatedSourceOutputDirectory = layout.buildDirectory.dir("elsewhere/annotations")
                 }
                 """);
 
-        BuildResult movedSources = fixture.run("classes", "--stacktrace");
+        BuildResult movedSources = fixture.run(CLASSES, GradleOption.STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, movedSources.task(":generateStateGraphApi").getOutcome());
-        String processorSourcesOutput = fixture.request("main").get("processorSourcesOutput").getAsString();
+        assertEquals(TaskOutcome.SUCCESS, movedSources.task(GENERATE.path()).getOutcome());
+        String processorSourcesOutput = fixture.request(MAIN).get(RequestField.PROCESSOR_SOURCES_OUTPUT.key())
+                .getAsString();
         assertTrue(processorSourcesOutput.endsWith("/build/elsewhere/annotations"), processorSourcesOutput);
-        assertTrue(fixture.exists("build/elsewhere/annotations/fx/OrdersRuntime.java"), processorSourcesOutput);
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.exists(Path.of("build/elsewhere/annotations/fx/OrdersRuntime.java")),
+                processorSourcesOutput);
+        assertTrue(fixture.inventoryIsSealed(MAIN));
 
         fixture.relocateClassOutput("elsewhere/classes");
 
-        BuildResult movedClasses = fixture.run("classes", "--stacktrace");
+        BuildResult movedClasses = fixture.run(CLASSES, GradleOption.STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, movedClasses.task(":generateStateGraphApi").getOutcome());
-        String classesOutput = fixture.request("main").get("classesOutput").getAsString();
+        assertEquals(TaskOutcome.SUCCESS, movedClasses.task(GENERATE.path()).getOutcome());
+        String classesOutput = fixture.request(MAIN).get(RequestField.CLASSES_OUTPUT.key()).getAsString();
         assertTrue(classesOutput.endsWith("/build/elsewhere/classes"), classesOutput);
-        assertTrue(fixture.exists("build/elsewhere/classes/" + EXPORTS), classesOutput);
+        assertTrue(fixture.exists(Path.of("build/elsewhere/classes/" + EXPORTS)), classesOutput);
     }
 
     /**
@@ -138,17 +161,18 @@ class CompilationSettingsFunctionalTest {
     @Test
     void launchesTheLauncherOfTheSelectedToolchain() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        BuildResult generation = fixture.run("generateStateGraphApi", "--info");
-        Map<String, String> reported = report(fixture.run("printGeneratorLauncher"));
+        BuildResult generation = fixture.run(GENERATE, INFO);
+        Map<PrintedMark, String> reported = PrintedMark.valuesIn(fixture.run(PRINT_GENERATOR_LAUNCHER));
 
-        String launcher = reported.get("GENERATOR_LAUNCHER");
-        assertEquals(reported.get("TOOLCHAIN_LAUNCHER"), launcher);
-        assertEquals("21", reported.get("GENERATOR_LANGUAGE_VERSION"));
+        String launcher = reported.get(GENERATOR_LAUNCHER);
+        assertEquals(reported.get(PrintedMark.TOOLCHAIN_LAUNCHER), launcher);
+        assertEquals("21", reported.get(GENERATOR_LANGUAGE_VERSION));
         assertTrue(generation.getOutput().contains("Starting process 'command '" + launcher + "''"),
                 "the generator did not run under the toolchain launcher " + launcher
-                        + "; the daemon runs on " + reported.get("DAEMON_JAVA_HOME"));
-        assertEquals("fx.build:fixture:main", fixture.request("main").get("compilationId").getAsString());
-        assertTrue(fixture.exists("build/graphmaquina/main/annotation-manifest.json"));
+                        + "; the daemon runs on " + reported.get(DAEMON_JAVA_HOME));
+        assertEquals("fx.build:fixture:main",
+                fixture.request(MAIN).get(RequestField.COMPILATION_ID.key()).getAsString());
+        assertTrue(fixture.exists(Path.of("build/graphmaquina/main/annotation-manifest.json")));
     }
 
     /**
@@ -170,16 +194,16 @@ class CompilationSettingsFunctionalTest {
         fixture.replaceInBuildScript("languageVersion = JavaLanguageVersion.of(21)",
                 "languageVersion = JavaLanguageVersion.of(" + other.get() + ")");
 
-        BuildResult generation = fixture.run("generateStateGraphApi", "--info");
-        Map<String, String> reported = report(fixture.run("printGeneratorLauncher"));
+        BuildResult generation = fixture.run(GENERATE, INFO);
+        Map<PrintedMark, String> reported = PrintedMark.valuesIn(fixture.run(PRINT_GENERATOR_LAUNCHER));
 
-        String launcher = reported.get("GENERATOR_LAUNCHER");
-        assertEquals(reported.get("TOOLCHAIN_LAUNCHER"), launcher);
-        assertEquals(String.valueOf(other.get()), reported.get("GENERATOR_LANGUAGE_VERSION"));
-        assertFalse(Path.of(launcher).startsWith(Path.of(reported.get("DAEMON_JAVA_HOME"))), reported::toString);
+        String launcher = reported.get(GENERATOR_LAUNCHER);
+        assertEquals(reported.get(PrintedMark.TOOLCHAIN_LAUNCHER), launcher);
+        assertEquals(String.valueOf(other.get()), reported.get(GENERATOR_LANGUAGE_VERSION));
+        assertFalse(Path.of(launcher).startsWith(Path.of(reported.get(DAEMON_JAVA_HOME))), reported::toString);
         assertTrue(generation.getOutput().contains("Starting process 'command '" + launcher + "''"),
                 "the generator did not run under the toolchain launcher " + launcher
-                        + "; the daemon runs on " + reported.get("DAEMON_JAVA_HOME"));
+                        + "; the daemon runs on " + reported.get(DAEMON_JAVA_HOME));
     }
 
     /**
@@ -209,25 +233,26 @@ class CompilationSettingsFunctionalTest {
                 Files.createDirectories(tempDirectory.resolve("detection")), FIXTURE_REPOSITORY)).detected().stream()
                 .filter((Integer version) -> version > 21)
                 .findFirst();
-        assumeTrue(later.isPresent(), "Gradle detects no JDK above Java 21");
+        assumeTrue(later.isPresent(), NO_LATER_JDK);
         for (Map.Entry<String, String> shape : shapes.entrySet()) {
             PluginFixture fixture = PluginFixture.basic(
                     Files.createDirectories(tempDirectory.resolve(shape.getKey())), FIXTURE_REPOSITORY);
-            fixture.replaceInBuildScript("options.release = 21\n", "");
+            fixture.nameNoRelease();
             fixture.appendToBuildScript(shape.getValue().formatted(later.get()));
 
-            BuildResult result = fixture.run("jar", "--info", "--configuration-cache");
-            Map<String, String> reported = report(fixture.run("printGeneratorLauncher"));
+            BuildResult result = fixture.run(JAR, INFO, CONFIGURATION_CACHE);
+            Map<PrintedMark, String> reported = PrintedMark.valuesIn(fixture.run(PRINT_GENERATOR_LAUNCHER));
 
-            assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome(), shape.getKey());
+            assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome(), shape.getKey());
             assertTrue(result.getOutput().contains("Configuration cache entry stored."), result::getOutput);
-            assertEquals(later.get().intValue(), fixture.request("main").get("release").getAsInt(), shape.getKey());
-            String launcher = reported.get("GENERATOR_LAUNCHER");
-            assertEquals(String.valueOf(later.get()), reported.get("GENERATOR_LANGUAGE_VERSION"), shape.getKey());
-            assertTrue(Path.of(launcher).startsWith(Path.of(reported.get("COMPILER_HOME"))), reported::toString);
+            assertEquals(later.get().intValue(), fixture.request(MAIN).get(RELEASE.key()).getAsInt(), shape.getKey());
+            String launcher = reported.get(GENERATOR_LAUNCHER);
+            assertEquals(String.valueOf(later.get()), reported.get(GENERATOR_LANGUAGE_VERSION), shape.getKey());
+            assertTrue(Path.of(launcher).startsWith(Path.of(reported.get(PrintedMark.COMPILER_HOME))),
+                    reported::toString);
             assertTrue(result.getOutput().contains("Starting process 'command '" + launcher + "''"),
                     shape.getKey() + ": the generator did not run under " + launcher);
-            assertTrue(fixture.jarContains("fx/OrdersGraph.class"), shape.getKey());
+            assertTrue(fixture.jarContains(ORDERS_GRAPH), shape.getKey());
         }
     }
 
@@ -243,8 +268,8 @@ class CompilationSettingsFunctionalTest {
         Optional<Integer> later = toolchains(fixture).detected().stream()
                 .filter((Integer version) -> version > 21)
                 .findFirst();
-        assumeTrue(later.isPresent(), "Gradle detects no JDK above Java 21");
-        fixture.replaceInBuildScript("options.release = 21\n", "");
+        assumeTrue(later.isPresent(), NO_LATER_JDK);
+        fixture.nameNoRelease();
         fixture.appendToBuildScript("""
                 tasks.named<JavaCompile>("compileJava") {
                     javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(%d) }
@@ -254,16 +279,16 @@ class CompilationSettingsFunctionalTest {
                 }
                 """.formatted(later.get()));
 
-        BuildResult refused = fixture.runFailing("jar");
+        BuildResult refused = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, refused.task(":generateStateGraphApi").getOutcome());
+        assertEquals(TaskOutcome.FAILED, refused.task(GENERATE.path()).getOutcome());
         assertTrue(refused.getOutput().contains("the StateGraph generator cannot parse the sources of task"
                 + " ':generateStateGraphApi' at release " + later.get() + " under its javaLauncher, Java 21 at "),
                 refused::getOutput);
         assertTrue(refused.getOutput().contains("Give javaLauncher a JDK " + later.get() + " or later"),
                 refused::getOutput);
         assertFalse(refused.getOutput().contains("not supported"), refused::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
     }
 
     /**
@@ -274,8 +299,8 @@ class CompilationSettingsFunctionalTest {
     @Test
     void honorsLocationsABuildSetsBeforeTheSourceSetExists() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        for (Map.Entry<String, String> source : testDomain().entrySet()) {
-            fixture.writeFile("src/extra/java/" + source.getKey().replace('.', '/') + ".java", source.getValue());
+        for (Map.Entry<TypeName, String> source : testDomain().entrySet()) {
+            fixture.writeFile(Path.of("src/extra/java").resolve(source.getKey().sourceFile()), source.getValue());
         }
         fixture.appendToBuildScript("""
                 tasks.withType<GenerateGraphApi>().configureEach {
@@ -289,15 +314,15 @@ class CompilationSettingsFunctionalTest {
                 }
                 """.formatted(PluginFixture.version()));
 
-        BuildResult result = fixture.run("extraClasses");
+        BuildResult result = fixture.run(FixtureTask.EXTRA_CLASSES);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileExtraJava").getOutcome());
-        assertTrue(fixture.exists("build/custom/generated/generateExtraStateGraphApi/fxt/TicketsGraph.java"));
-        assertTrue(fixture.exists("build/custom/work/generateExtraStateGraphApi/annotation-manifest.json"));
-        assertTrue(fixture.exists("build/custom/work/generateExtraStateGraphApi/request.json"));
-        assertTrue(fixture.exists("build/custom/work/generateExtraStateGraphApi/owned-outputs.json"));
-        assertFalse(fixture.exists("build/graphmaquina/extra"));
-        assertFalse(fixture.exists("build/generated/sources/graphmaquina/extra"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(FixtureTask.COMPILE_EXTRA_JAVA.path()).getOutcome());
+        assertTrue(fixture.exists(Path.of("build/custom/generated/generateExtraStateGraphApi/fxt/TicketsGraph.java")));
+        assertTrue(fixture.exists(Path.of("build/custom/work/generateExtraStateGraphApi/annotation-manifest.json")));
+        assertTrue(fixture.exists(Path.of("build/custom/work/generateExtraStateGraphApi/request.json")));
+        assertTrue(fixture.exists(Path.of("build/custom/work/generateExtraStateGraphApi/owned-outputs.json")));
+        assertFalse(fixture.exists(Path.of("build/graphmaquina/extra")));
+        assertFalse(fixture.exists(Path.of("build/generated/sources/graphmaquina/extra")));
     }
 
     /**
@@ -307,12 +332,9 @@ class CompilationSettingsFunctionalTest {
      */
     @Test
     void refusesADerivedLocationSetBeforeTheSourceSetExists() throws IOException {
-        for (String property : List.of("annotationManifest", "classesOutput", "processorSourcesOutput")) {
+        for (DerivedLocation derived : DerivedLocation.values()) {
             PluginFixture fixture = PluginFixture.basic(
-                    Files.createDirectories(tempDirectory.resolve(property)), FIXTURE_REPOSITORY);
-            String location = property.equals("annotationManifest")
-                    ? "layout.buildDirectory.file(\"custom/annotation-manifest.json\")"
-                    : "layout.buildDirectory.dir(\"custom/" + property + "\")";
+                    Files.createDirectories(tempDirectory.resolve(derived.property())), FIXTURE_REPOSITORY);
             fixture.appendToBuildScript("""
                     tasks.withType<GenerateGraphApi>()
                             .matching { it.name == "generateExtraStateGraphApi" }
@@ -320,12 +342,12 @@ class CompilationSettingsFunctionalTest {
                                 %s = %s
                             }
                     sourceSets.create("extra")
-                    """.formatted(property, location));
+                    """.formatted(derived.property(), derived.location()));
 
-            BuildResult result = fixture.runFailing("generateExtraStateGraphApi");
+            BuildResult result = fixture.runFailing(FixtureTask.GENERATE_EXTRA);
 
             assertTrue(result.getOutput().contains(
-                    "task ':generateExtraStateGraphApi' property '" + property + "' cannot be changed"),
+                    "task ':generateExtraStateGraphApi' property '" + derived.property() + "' cannot be changed"),
                     result::getOutput);
         }
     }
@@ -345,17 +367,17 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        assertTrue(fixture.exists("build/custom/generated/fx/OrdersGraph.java"));
-        assertTrue(fixture.exists("build/custom/work/annotation-manifest.json"));
-        assertTrue(fixture.exists("build/custom/work/owned-outputs.json"));
-        assertFalse(fixture.exists("build/custom/work/owned-outputs.pending.json"));
-        assertFalse(fixture.exists("build/generated/sources/graphmaquina/main"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.exists(Path.of("build/custom/generated/fx/OrdersGraph.java")));
+        assertTrue(fixture.exists(Path.of("build/custom/work/annotation-manifest.json")));
+        assertTrue(fixture.exists(Path.of("build/custom/work/owned-outputs.json")));
+        assertFalse(fixture.exists(Path.of("build/custom/work/owned-outputs.pending.json")));
+        assertFalse(fixture.exists(Path.of("build/generated/sources/graphmaquina/main")));
         assertTrue(fixture.mainSourceRoots().stream()
                 .anyMatch((String root) -> root.endsWith("/build/custom/generated")));
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
         assertTrue(fixture.jarContains(EXPORTS));
     }
 
@@ -367,21 +389,18 @@ class CompilationSettingsFunctionalTest {
      */
     @Test
     void refusesToMoveWhatTheGenerationOnlyNames() throws IOException {
-        for (String property : List.of("annotationManifest", "classesOutput", "processorSourcesOutput")) {
+        for (DerivedLocation derived : DerivedLocation.values()) {
             PluginFixture fixture = PluginFixture.basic(
-                    Files.createDirectories(tempDirectory.resolve(property)), FIXTURE_REPOSITORY);
-            String location = property.equals("annotationManifest")
-                    ? "layout.buildDirectory.file(\"custom/annotation-manifest.json\")"
-                    : "layout.buildDirectory.dir(\"custom/" + property + "\")";
+                    Files.createDirectories(tempDirectory.resolve(derived.property())), FIXTURE_REPOSITORY);
             fixture.appendToBuildScript("""
                     tasks.named<GenerateGraphApi>("generateStateGraphApi") {
                         %s = %s
                     }
-                    """.formatted(property, location));
+                    """.formatted(derived.property(), derived.location()));
 
-            BuildResult result = fixture.runFailing("jar");
+            BuildResult result = fixture.runFailing(JAR);
 
-            assertTrue(result.getOutput().contains("property '" + property + "' cannot be changed"),
+            assertTrue(result.getOutput().contains("property '" + derived.property() + "' cannot be changed"),
                     result::getOutput);
         }
     }
@@ -396,31 +415,21 @@ class CompilationSettingsFunctionalTest {
     void refusesACompilationThatCanEndWithoutItsClasses() throws IOException {
         PluginFixture lenient = PluginFixture.basic(
                 Files.createDirectories(tempDirectory.resolve("lenient")), FIXTURE_REPOSITORY);
-        Map<String, String> broken = PluginFixture.domainSources();
-        broken.put("fx.Broken", """
-                package fx;
-
-                /** A declaration javac refuses, so the compilation of this fixture fails. */
-                public final class Broken {
-
-                    private final int count = "not a number";
-                }
-                """);
-        lenient.writeSources(broken);
+        lenient.writeSources(PluginFixture.brokenDomainSources());
         lenient.appendToBuildScript("""
                 tasks.named<JavaCompile>("compileJava") {
                     options.isFailOnError = false
                 }
                 """);
 
-        BuildResult refusedLenient = lenient.runFailing("jar");
+        BuildResult refusedLenient = lenient.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, refusedLenient.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, refusedLenient.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(refusedLenient.getOutput().contains("cannot run with options.failOnError = false"),
                 refusedLenient::getOutput);
         assertFalse(refusedLenient.getOutput().contains("-g:none"), refusedLenient::getOutput);
         assertFalse(refusedLenient.getOutput().contains("incompatible types"), "javac never ran");
-        assertFalse(lenient.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(lenient.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         PluginFixture processorsOnly = PluginFixture.basic(
                 Files.createDirectories(tempDirectory.resolve("processors-only")), FIXTURE_REPOSITORY);
@@ -430,13 +439,13 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        BuildResult refusedProcessorsOnly = processorsOnly.runFailing("jar");
+        BuildResult refusedProcessorsOnly = processorsOnly.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, refusedProcessorsOnly.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, refusedProcessorsOnly.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(refusedProcessorsOnly.getOutput().contains("cannot run with -proc:only"),
                 refusedProcessorsOnly::getOutput);
         assertFalse(refusedProcessorsOnly.getOutput().contains("-g:none"), refusedProcessorsOnly::getOutput);
-        assertFalse(processorsOnly.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(processorsOnly.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
     }
 
     /**
@@ -448,7 +457,7 @@ class CompilationSettingsFunctionalTest {
     @Test
     void refusesACompilationThatRunsWithoutTheStateGraphProcessor() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.run("jar");
+        fixture.run(JAR);
         List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
         fixture.appendToBuildScript("""
                 tasks.named<JavaCompile>("compileJava") {
@@ -456,30 +465,30 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        BuildResult off = fixture.runFailing("jar");
+        BuildResult off = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, off.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, off.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(off.getOutput().contains("cannot run with -proc:none"), off::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
         assertFalse(off.getOutput().contains("complete-compile"), off::getOutput);
 
         String lombokOnly = LOMBOK_PROCESSORS.replace("$", "\\$");
-        fixture.replaceInBuildScript("listOf(\"-proc:none\")", "listOf(\"-processor\", \"" + lombokOnly + "\")");
+        fixture.replaceInBuildScript("listOf(\"-proc:none\")", processorOptions(lombokOnly));
 
-        BuildResult unlisted = fixture.runFailing("jar");
+        BuildResult unlisted = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, unlisted.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, unlisted.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(unlisted.getOutput().contains("cannot run with -processor '" + LOMBOK_PROCESSORS
                 + "', which leaves out " + STATEGRAPH_PROCESSOR), unlisted::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
         assertFalse(unlisted.getOutput().contains("No processor claimed"), "javac never ran");
 
         fixture.replaceInBuildScript(lombokOnly, lombokOnly + "," + STATEGRAPH_PROCESSOR);
 
-        BuildResult listed = fixture.run("jar");
+        BuildResult listed = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, listed.task(":compileJava").getOutcome());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertEquals(TaskOutcome.SUCCESS, listed.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.inventoryIsSealed(MAIN));
         assertEquals(published, fixture.localExportsOf(MAIN_EXPORTS));
     }
 
@@ -500,23 +509,23 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        BuildResult refused = fixture.runFailing("jar");
+        BuildResult refused = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, refused.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, refused.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(refused.getOutput().contains("cannot run with an options.annotationProcessorPath that is empty or"
                 + " null: Gradle then gives javac -proc:none"), refused::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         fixture.replaceInBuildScript("options.annotationProcessorPath = files()",
                 "options.annotationProcessorPath = files()\n    options.compilerArgs.add(\"-proc:full\")");
 
-        BuildResult inProcess = fixture.runFailing("jar");
+        BuildResult inProcess = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, inProcess.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, inProcess.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(inProcess.getOutput().contains("cannot run with an options.annotationProcessorPath that is empty or"
                 + " null: Gradle's Java compiler, in process or in its compiler daemon, runs only the annotation"
                 + " processors of options.annotationProcessorPath"), inProcess::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         fixture.replaceInBuildScript("options.compilerArgs.add(\"-proc:full\")", """
                 options.compilerArgs.add("-proc:full")
@@ -524,11 +533,11 @@ class CompilationSettingsFunctionalTest {
                     options.isFork = true
                     options.forkOptions.javaHome = javaCompiler.get().metadata.installationPath.asFile""");
 
-        BuildResult commandLine = fixture.run("jar");
+        BuildResult commandLine = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, commandLine.task(":compileJava").getOutcome());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertEquals(TaskOutcome.SUCCESS, commandLine.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.inventoryIsSealed(MAIN));
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
     }
 
     /**
@@ -549,51 +558,50 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        BuildResult full = fixture.run("jar");
+        BuildResult full = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, full.task(":compileJava").getOutcome());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertEquals(TaskOutcome.SUCCESS, full.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.inventoryIsSealed(MAIN));
 
         fixture.replaceInBuildScript("listOf(\"-proc:none\", \"-proc:full\")",
                 "listOf(\"-proc:full\", \"-proc:none\")");
 
-        BuildResult none = fixture.runFailing("jar");
+        BuildResult none = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, none.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, none.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(none.getOutput().contains("cannot run with -proc:none"), none::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
-        fixture.replaceInBuildScript("listOf(\"-proc:full\", \"-proc:none\")", "listOf(\"-processor\", \""
-                + lombokOnly + "," + STATEGRAPH_PROCESSOR + "\", \"-processor\", \"" + lombokOnly + "\")");
+        fixture.replaceInBuildScript("listOf(\"-proc:full\", \"-proc:none\")",
+                processorOptions(lombokOnly + "," + STATEGRAPH_PROCESSOR, lombokOnly));
 
-        BuildResult lists = fixture.runFailing("jar");
+        BuildResult lists = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, lists.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, lists.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(lists.getOutput().contains("cannot run with -processor '" + LOMBOK_PROCESSORS
                 + "', which leaves out " + STATEGRAPH_PROCESSOR), lists::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         String spaced = LOMBOK_PROCESSORS.substring(0, LOMBOK_PROCESSORS.indexOf(',')) + ", " + STATEGRAPH_PROCESSOR;
-        fixture.replaceInBuildScript("listOf(\"-processor\", \"" + lombokOnly + "," + STATEGRAPH_PROCESSOR
-                + "\", \"-processor\", \"" + lombokOnly + "\")",
-                "listOf(\"-processor\", \"" + spaced.replace("$", "\\$") + "\")");
+        fixture.replaceInBuildScript(processorOptions(lombokOnly + "," + STATEGRAPH_PROCESSOR, lombokOnly),
+                processorOptions(spaced.replace("$", "\\$")));
 
-        BuildResult spaces = fixture.runFailing("jar");
+        BuildResult spaces = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, spaces.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, spaces.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(spaces.getOutput().contains("cannot run with -processor '" + spaced + "', whose name ' "
                 + STATEGRAPH_PROCESSOR + "' is not a valid qualified class name"), spaces::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         fixture.replaceInBuildScript(spaced.replace("$", "\\$"), lombokOnly + "," + STATEGRAPH_PROCESSOR + ",");
 
-        BuildResult trailing = fixture.runFailing("jar");
+        BuildResult trailing = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, trailing.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, trailing.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(trailing.getOutput().contains("cannot run with -processor '" + LOMBOK_PROCESSORS + ","
                 + STATEGRAPH_PROCESSOR + ",', whose name '' is not a valid qualified class name"),
                 trailing::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
     }
 
     /**
@@ -615,41 +623,41 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        BuildResult noDebug = fixture.runFailing("jar");
+        BuildResult noDebug = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, noDebug.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, noDebug.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(noDebug.getOutput().contains("cannot run with options.debug = false: javac then leaves the"
                 + " SourceFile attribute out of every class file"), noDebug::getOutput);
         assertFalse(noDebug.getOutput().contains("[" + DiagnosticCode.SG602 + "]"), noDebug::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         fixture.replaceInBuildScript("options.isDebug = false",
                 "options.debugOptions.debugLevel = \"lines,vars\"");
 
-        BuildResult level = fixture.runFailing("jar");
+        BuildResult level = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, level.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, level.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(level.getOutput().contains(
                 "cannot run with options.debugOptions.debugLevel = \"lines,vars\": javac then leaves"),
                 level::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         fixture.replaceInBuildScript("options.debugOptions.debugLevel = \"lines,vars\"",
                 "options.compilerArgs.add(\"-g:lines,vars\")");
 
-        BuildResult argument = fixture.runFailing("jar");
+        BuildResult argument = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, argument.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, argument.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(argument.getOutput().contains(
                 "cannot run with the compiler argument -g:lines,vars: javac then leaves"), argument::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         fixture.replaceInBuildScript("options.compilerArgs.add(\"-g:lines,vars\")",
                 "options.compilerArgs.add(\"-g:foo\")");
 
-        BuildResult rejected = fixture.runFailing("jar");
+        BuildResult rejected = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, rejected.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, rejected.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(rejected.getOutput().contains("invalid flag: -g:foo"), rejected::getOutput);
         assertFalse(rejected.getOutput().contains("SourceFile attribute"), rejected::getOutput);
 
@@ -657,11 +665,11 @@ class CompilationSettingsFunctionalTest {
                 "options.debugOptions.debugLevel = \"source\"\n"
                         + "    options.compilerArgs.addAll(listOf(\"-g:none\", \"-g:lines,vars\"))");
 
-        BuildResult kept = fixture.run("jar");
+        BuildResult kept = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, kept.task(":compileJava").getOutcome());
-        assertTrue(fixture.inventoryIsSealed("main"));
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertEquals(TaskOutcome.SUCCESS, kept.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.inventoryIsSealed(MAIN));
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
     }
 
     /**
@@ -675,14 +683,14 @@ class CompilationSettingsFunctionalTest {
         fixture.replaceInBuildScript("options.encoding = \"UTF-8\"", "options.encoding = \"ISO-8859-1\"");
         fixture.writeSources(accentedDomain(), StandardCharsets.ISO_8859_1);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        JsonObject request = fixture.request("main");
-        assertEquals(21, request.get("release").getAsInt(), request::toString);
-        assertEquals("ISO-8859-1", request.get("encoding").getAsString(), request::toString);
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        JsonObject request = fixture.request(MAIN);
+        assertEquals(21, request.get(RELEASE.key()).getAsInt(), request::toString);
+        assertEquals("ISO-8859-1", request.get(ENCODING.key()).getAsString(), request::toString);
         assertTrue(fixture.localExports().contains("fx.ActionsRefs.ApproveRésumé"), fixture.localExports()::toString);
-        assertTrue(fixture.jarContains("fx/ActionsRefs$ApproveRésumé.class"));
+        assertTrue(fixture.jarContains(ACCENTED_CLASS));
     }
 
     /**
@@ -694,18 +702,18 @@ class CompilationSettingsFunctionalTest {
     @Test
     void passesNoEncodingWhenTheCompilationNamesNone() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.replaceInBuildScript("options.encoding = \"UTF-8\"\n", "");
-        fixture.replaceInBuildScript("options.release = 21\n", "");
+        fixture.nameNoEncoding();
+        fixture.nameNoRelease();
         fixture.writeSources(accentedDomain());
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        JsonObject request = fixture.request("main");
-        assertEquals(21, request.get("release").getAsInt(), request::toString);
-        assertFalse(request.has("encoding"), request::toString);
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        JsonObject request = fixture.request(MAIN);
+        assertEquals(21, request.get(RELEASE.key()).getAsInt(), request::toString);
+        assertFalse(request.has(ENCODING.key()), request::toString);
         assertTrue(fixture.localExports().contains("fx.ActionsRefs.ApproveRésumé"), fixture.localExports()::toString);
-        assertTrue(fixture.jarContains("fx/ActionsRefs$ApproveRésumé.class"));
+        assertTrue(fixture.jarContains(ACCENTED_CLASS));
     }
 
     /**
@@ -719,17 +727,17 @@ class CompilationSettingsFunctionalTest {
         Optional<Integer> later = toolchains(fixture).detected().stream()
                 .filter((Integer version) -> version > 21)
                 .findFirst();
-        assumeTrue(later.isPresent(), "Gradle detects no JDK above Java 21");
+        assumeTrue(later.isPresent(), NO_LATER_JDK);
         fixture.replaceInBuildScript("languageVersion = JavaLanguageVersion.of(21)",
                 "languageVersion = JavaLanguageVersion.of(" + later.get() + ")");
-        fixture.replaceInBuildScript("options.release = 21\n", "");
+        fixture.nameNoRelease();
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        JsonObject request = fixture.request("main");
-        assertEquals(later.get().intValue(), request.get("release").getAsInt(), request::toString);
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        JsonObject request = fixture.request(MAIN);
+        assertEquals(later.get().intValue(), request.get(RELEASE.key()).getAsInt(), request::toString);
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
     }
 
     /**
@@ -748,7 +756,7 @@ class CompilationSettingsFunctionalTest {
     @Test
     void passesTheEncodingJavacReadsTheSourcesIn() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.replaceInBuildScript("options.encoding = \"UTF-8\"\n", "");
+        fixture.nameNoEncoding();
         fixture.writeSources(accentedDomain(), StandardCharsets.ISO_8859_1);
         String arguments = """
                 tasks.named<JavaCompile>("compileJava") {
@@ -757,7 +765,7 @@ class CompilationSettingsFunctionalTest {
                 """;
         fixture.appendToBuildScript(arguments);
 
-        BuildResult lastArgument = fixture.run("jar");
+        BuildResult lastArgument = fixture.run(JAR);
 
         assertAccentedSourcesBuilt(fixture, lastArgument);
 
@@ -769,16 +777,16 @@ class CompilationSettingsFunctionalTest {
                 """;
         fixture.replaceInBuildScript(arguments, alias);
 
-        BuildResult sameCharset = fixture.run("jar");
+        BuildResult sameCharset = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, sameCharset.task(":compileJava").getOutcome());
-        assertEquals("ISO-8859-1", fixture.request("main").get("encoding").getAsString());
-        assertTrue(fixture.jarContains("fx/ActionsRefs$ApproveRésumé.class"));
+        assertEquals(TaskOutcome.SUCCESS, sameCharset.task(COMPILE_JAVA.path()).getOutcome());
+        assertEquals("ISO-8859-1", fixture.request(MAIN).get(ENCODING.key()).getAsString());
+        assertTrue(fixture.jarContains(ACCENTED_CLASS));
 
         String contradicting = alias.replace("\"latin1\"", "\"UTF-8\"");
         fixture.replaceInBuildScript(alias, contradicting);
 
-        BuildResult refused = fixture.runFailing("jar");
+        BuildResult refused = fixture.runFailing(JAR);
 
         assertEncodingContradictionRefused(fixture, refused);
 
@@ -786,7 +794,7 @@ class CompilationSettingsFunctionalTest {
                 "options.encoding = \"ISO-8859-1\"\n    options.isFork = true");
         fixture.replaceInBuildScript(contradicting, daemon);
 
-        BuildResult refusedInDaemon = fixture.runFailing("jar");
+        BuildResult refusedInDaemon = fixture.runFailing(JAR);
 
         assertEncodingContradictionRefused(fixture, refusedInDaemon);
 
@@ -799,7 +807,7 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        BuildResult commandLine = fixture.run("jar");
+        BuildResult commandLine = fixture.run(JAR);
 
         assertAccentedSourcesBuilt(fixture, commandLine);
     }
@@ -814,9 +822,9 @@ class CompilationSettingsFunctionalTest {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
         fixture.appendToBuildScript(FILE_ARGUMENTS);
 
-        BuildResult result = fixture.run("generateStateGraphApi");
+        BuildResult result = fixture.run(GENERATE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
         assertFalse(result.getOutput().contains("FILE_ARGUMENTS_READ"), result::getOutput);
     }
 
@@ -829,12 +837,12 @@ class CompilationSettingsFunctionalTest {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
         fixture.appendToBuildScript(FILE_ARGUMENTS);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(result.getOutput().contains("FILE_ARGUMENTS_READ"), result::getOutput);
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(MAIN));
     }
 
     /**
@@ -847,16 +855,16 @@ class CompilationSettingsFunctionalTest {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
         fixture.appendToBuildScript(FILE_ARGUMENTS);
 
-        BuildResult result = fixture.run("jar", "--configuration-cache");
+        BuildResult result = fixture.run(JAR, CONFIGURATION_CACHE);
 
         assertTrue(result.getOutput().contains("Configuration cache entry stored."), result::getOutput);
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.inventoryIsSealed(MAIN));
 
-        BuildResult reused = fixture.run("jar", "--configuration-cache");
+        BuildResult reused = fixture.run(JAR, CONFIGURATION_CACHE);
 
         assertTrue(reused.getOutput().contains("Reusing configuration cache."), reused::getOutput);
-        assertEquals(TaskOutcome.UP_TO_DATE, reused.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, reused.task(COMPILE_JAVA.path()).getOutcome());
     }
 
     /**
@@ -872,37 +880,37 @@ class CompilationSettingsFunctionalTest {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
         fixture.appendToBuildScript(FIXED_ARGUMENTS);
 
-        BuildResult release = fixture.runFailing("jar");
+        BuildResult release = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, release.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, release.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(release.getOutput().contains("cannot run with the compiler arguments its argument providers give:"
                 + " they make javac compile at release 17 instead of release 21, the one options.release gives and"
                 + " the generation reads"), release::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         fixture.replaceInBuildScript("listOf(\"--release=17\")", "listOf(\"--release=21\")");
 
-        BuildResult sameRelease = fixture.run("jar");
+        BuildResult sameRelease = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, sameRelease.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, sameRelease.task(COMPILE_JAVA.path()).getOutcome());
 
-        fixture.replaceInBuildScript("options.encoding = \"UTF-8\"\n", "");
+        fixture.nameNoEncoding();
         fixture.replaceInBuildScript("listOf(\"--release=21\")", "listOf(\"-encoding\", \"ISO-8859-1\")");
 
-        BuildResult encoding = fixture.runFailing("jar");
+        BuildResult encoding = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, encoding.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, encoding.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(encoding.getOutput().contains("cannot run with the compiler arguments its argument providers give:"
                 + " they make javac read the sources in ISO-8859-1 instead of UTF-8, which the generator reads when"
                 + " options.encoding and options.compilerArgs name no encoding"), encoding::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
 
         fixture.replaceInBuildScript("listOf(\"-encoding\", \"ISO-8859-1\")", "listOf(\"-encoding\", \"UTF-8\")");
 
-        BuildResult sameEncoding = fixture.run("jar");
+        BuildResult sameEncoding = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, sameEncoding.task(":compileJava").getOutcome());
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertEquals(TaskOutcome.SUCCESS, sameEncoding.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.inventoryIsSealed(MAIN));
 
         fixture.replaceInBuildScript("listOf(\"-encoding\", \"UTF-8\")", "listOf(\"--release=1.8\")");
         fixture.appendToBuildScript("""
@@ -911,9 +919,9 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        BuildResult refusedRelease = fixture.runFailing("jar");
+        BuildResult refusedRelease = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, refusedRelease.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, refusedRelease.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(refusedRelease.getOutput().contains("release version 1.8 not supported"),
                 refusedRelease::getOutput);
         assertFalse(refusedRelease.getOutput().contains("its argument providers give"), refusedRelease::getOutput);
@@ -927,12 +935,12 @@ class CompilationSettingsFunctionalTest {
     @Test
     void aReleaseRefusalNamesWhereTheGenerationsReleaseComesFrom() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.replaceInBuildScript("options.release = 21\n", "");
+        fixture.nameNoRelease();
         fixture.appendToBuildScript(FIXED_ARGUMENTS);
 
-        BuildResult toolchain = fixture.runFailing("jar");
+        BuildResult toolchain = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, toolchain.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, toolchain.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(toolchain.getOutput().contains("they make javac compile at release 17 instead of release 21, the"
                 + " language version of the compilation's toolchain, which the generation reads when options.release"
                 + " and options.compilerArgs give none"), toolchain::getOutput);
@@ -943,12 +951,12 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        BuildResult arguments = fixture.runFailing("jar");
+        BuildResult arguments = fixture.runFailing(JAR);
 
-        assertEquals(TaskOutcome.FAILED, arguments.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, arguments.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(arguments.getOutput().contains("they make javac compile at release 17 instead of release 21, the"
                 + " one options.compilerArgs give and the generation reads"), arguments::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
     }
 
     /**
@@ -968,27 +976,27 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        fixture.run("generateStateGraphApi");
+        fixture.run(GENERATE);
 
-        JsonObject overriding = fixture.request("main");
-        assertEquals(17, overriding.get("release").getAsInt(), overriding::toString);
+        JsonObject overriding = fixture.request(MAIN);
+        assertEquals(17, overriding.get(RELEASE.key()).getAsInt(), overriding::toString);
 
-        fixture.replaceInBuildScript("options.release = 21\n", "");
+        fixture.nameNoRelease();
         fixture.replaceInBuildScript("listOf(\"--release=17\")",
                 "listOf(\"--release\", \"21\", \"--release\", \"17\")");
 
-        fixture.run("generateStateGraphApi");
+        fixture.run(GENERATE);
 
-        JsonObject last = fixture.request("main");
-        assertEquals(17, last.get("release").getAsInt(), last::toString);
+        JsonObject last = fixture.request(MAIN);
+        assertEquals(17, last.get(RELEASE.key()).getAsInt(), last::toString);
 
         fixture.replaceInBuildScript("listOf(\"--release\", \"21\", \"--release\", \"17\")",
                 "listOf(\"--release\", \"21\", \"--release\", \"1.8\")");
 
-        fixture.run("generateStateGraphApi");
+        fixture.run(GENERATE);
 
-        JsonObject refused = fixture.request("main");
-        assertEquals(21, refused.get("release").getAsInt(), refused::toString);
+        JsonObject refused = fixture.request(MAIN);
+        assertEquals(21, refused.get(RELEASE.key()).getAsInt(), refused::toString);
     }
 
     /**
@@ -998,8 +1006,8 @@ class CompilationSettingsFunctionalTest {
     @Test
     void honorsARequestFileABuildSetsBeforeTheSourceSetExists() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        for (Map.Entry<String, String> source : testDomain().entrySet()) {
-            fixture.writeFile("src/extra/java/" + source.getKey().replace('.', '/') + ".java", source.getValue());
+        for (Map.Entry<TypeName, String> source : testDomain().entrySet()) {
+            fixture.writeFile(Path.of("src/extra/java").resolve(source.getKey().sourceFile()), source.getValue());
         }
         fixture.appendToBuildScript("""
                 tasks.withType<GenerateGraphApi>().configureEach {
@@ -1012,13 +1020,13 @@ class CompilationSettingsFunctionalTest {
                 }
                 """.formatted(PluginFixture.version()));
 
-        BuildResult result = fixture.run("extraClasses");
+        BuildResult result = fixture.run(FixtureTask.EXTRA_CLASSES);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileExtraJava").getOutcome());
-        assertTrue(fixture.exists("build/custom/requests/generateExtraStateGraphApi.json"));
-        assertFalse(fixture.exists("build/graphmaquina/extra/request.json"));
-        assertTrue(fixture.exists("build/graphmaquina/extra/owned-outputs.json"));
-        assertFalse(fixture.exists("build/graphmaquina/extra/owned-outputs.pending.json"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(FixtureTask.COMPILE_EXTRA_JAVA.path()).getOutcome());
+        assertTrue(fixture.exists(Path.of("build/custom/requests/generateExtraStateGraphApi.json")));
+        assertFalse(fixture.exists(Path.of("build/graphmaquina/extra/request.json")));
+        assertTrue(fixture.exists(Path.of("build/graphmaquina/extra/owned-outputs.json")));
+        assertFalse(fixture.exists(Path.of("build/graphmaquina/extra/owned-outputs.pending.json")));
     }
 
     /**
@@ -1033,7 +1041,8 @@ class CompilationSettingsFunctionalTest {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
         Path log = fixture.projectDirectory().resolve("launcher.log");
         Path java = Path.of(System.getProperty("java.home"), "bin", "java");
-        fixture.writeFile("logging-java", "#!/bin/sh\necho \"$*\" >> '" + log + "'\nexec '" + java + "' \"$@\"\n");
+        fixture.writeFile(Path.of("logging-java"),
+                "#!/bin/sh\necho \"$*\" >> '" + log + "'\nexec '" + java + "' \"$@\"\n");
         if (!fixture.projectDirectory().resolve("logging-java").toFile().setExecutable(true)) {
             throw new IllegalStateException("cannot make the logging launcher executable");
         }
@@ -1050,13 +1059,14 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
         List<String> launched = Files.readAllLines(log, StandardCharsets.UTF_8);
-        for (String operation : List.of("generate", "prepare-compile", "complete-compile")) {
-            assertTrue(launched.stream().anyMatch((String line) -> line.contains(" " + operation + " --request ")),
-                    operation + " did not run under the launcher of the generation task: " + launched);
+        for (LifecycleStep step : LifecycleStep.values()) {
+            assertTrue(launched.stream()
+                    .anyMatch((String line) -> line.contains(" " + step.operation() + " --request ")),
+                    step.operation() + " did not run under the launcher of the generation task: " + launched);
         }
     }
 
@@ -1078,16 +1088,16 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar", "--info");
+        BuildResult result = fixture.run(JAR, INFO);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        for (String operation : List.of("generate", "prepare-compile", "complete-compile")) {
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        for (LifecycleStep step : LifecycleStep.values()) {
             List<String> launches = result.getOutput().lines()
-                    .filter((String line) -> line.contains("CodegenMain " + operation + " --request"))
+                    .filter((String line) -> line.contains("CodegenMain " + step.operation() + " --request"))
                     .toList();
-            assertFalse(launches.isEmpty(), "no launch of " + operation + " was logged");
+            assertFalse(launches.isEmpty(), "no launch of " + step.operation() + " was logged");
             assertTrue(launches.stream().allMatch((String line) -> line.contains("marker.jar")),
-                    operation + " did not run over the generator classpath of the generation task: " + launches);
+                    step.operation() + " did not run over the generator classpath of the generation task: " + launches);
         }
     }
 
@@ -1121,10 +1131,10 @@ class CompilationSettingsFunctionalTest {
                 }
                 """.formatted(PluginFixture.version()));
 
-        Map<String, String> reported = report(fixture.run("printExtraGeneration"));
+        Map<PrintedMark, String> reported = PrintedMark.valuesIn(fixture.run(FixtureTask.PRINT_EXTRA_GENERATION));
 
-        assertEquals("false", reported.get("EXTRA_PARTICIPATES"), reported::toString);
-        assertEquals("set by the build", reported.get("EXTRA_LOCATIONS"), reported::toString);
+        assertEquals("false", reported.get(PrintedMark.EXTRA_PARTICIPATES), reported::toString);
+        assertEquals("set by the build", reported.get(PrintedMark.EXTRA_LOCATIONS), reported::toString);
     }
 
     /**
@@ -1152,17 +1162,23 @@ class CompilationSettingsFunctionalTest {
                 }
                 """);
 
-        Map<String, String> reported = report(fixture.run("printGeneratorClasspaths"));
+        Map<PrintedMark, String> reported = PrintedMark.valuesIn(fixture.run(FixtureTask.PRINT_GENERATOR_CLASSPATHS));
 
-        assertEquals("[set-by-the-build.jar]", reported.get("EXTRA_CLASSPATH"), reported::toString);
-        assertTrue(reported.get("MAIN_CLASSPATH").contains("graphmaquina-codegen-" + PluginFixture.version() + ".jar"),
-                reported::toString);
+        assertEquals("[set-by-the-build.jar]", reported.get(PrintedMark.EXTRA_CLASSPATH), reported::toString);
+        assertTrue(reported.get(PrintedMark.MAIN_CLASSPATH)
+                .contains("graphmaquina-codegen-" + PluginFixture.version() + ".jar"), reported::toString);
+    }
+
+    /** The Kotlin DSL that lists one {@code -processor} option for each of {@code processors}, in that order. */
+    private static String processorOptions(String... processors) {
+        return Stream.of(processors).map((String names) -> "\"-processor\", \"" + names + "\"")
+                .collect(Collectors.joining(", ", "listOf(", ")"));
     }
 
     /** The domain with its action spelled with an accent, as a project kept in ISO-8859-1 may spell it. */
-    private static Map<String, String> accentedDomain() {
-        Map<String, String> sources = PluginFixture.domainSources();
-        sources.put("fx.Actions", """
+    private static Map<TypeName, String> accentedDomain() {
+        Map<TypeName, String> sources = PluginFixture.domainSources();
+        sources.put(OrderNames.ACTIONS, """
                 package fx;
 
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -1178,16 +1194,16 @@ class CompilationSettingsFunctionalTest {
                     }
                 }
                 """);
-        sources.put("fx.Orders", PluginFixture.orders("Orders", "ApproveRésumé", "approveRésumé"));
+        sources.put(OrderNames.ORDERS, PluginFixture.orders(OrderNames.ORDERS, BoundAction.APPROVE_ACCENTED));
         return sources;
     }
 
     /** Asserts that {@code result} compiled the {@link #accentedDomain()} the generator read in ISO-8859-1. */
     private static void assertAccentedSourcesBuilt(PluginFixture fixture, BuildResult result) {
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        assertEquals("ISO-8859-1", fixture.request("main").get("encoding").getAsString());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        assertEquals("ISO-8859-1", fixture.request(MAIN).get(ENCODING.key()).getAsString());
         assertTrue(fixture.localExports().contains("fx.ActionsRefs.ApproveRésumé"), fixture.localExports()::toString);
-        assertTrue(fixture.jarContains("fx/ActionsRefs$ApproveRésumé.class"));
+        assertTrue(fixture.jarContains(ACCENTED_CLASS));
     }
 
     /**
@@ -1195,10 +1211,10 @@ class CompilationSettingsFunctionalTest {
      * {@code options.encoding} names ISO-8859-1, which the preparation gave before it retired anything.
      */
     private static void assertEncodingContradictionRefused(PluginFixture fixture, BuildResult refused) {
-        assertEquals(TaskOutcome.FAILED, refused.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, refused.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(refused.getOutput().contains("cannot run with options.encoding = \"ISO-8859-1\" and the compiler"
                 + " argument -encoding UTF-8:"), refused::getOutput);
-        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), "the preparation never ran");
+        assertFalse(fixture.exists(MAIN_PENDING_INVENTORY), PREPARATION_NEVER_RAN);
     }
 
     /**
@@ -1207,9 +1223,9 @@ class CompilationSettingsFunctionalTest {
      * JDK when its {@code bin} directory holds {@code javac}; a runtime without one is left out.
      */
     private static Toolchains toolchains(PluginFixture fixture) {
-        BuildResult result = fixture.run("javaToolchains", "printGeneratorLauncher");
+        BuildResult result = fixture.run(FixtureTask.JAVA_TOOLCHAINS, PRINT_GENERATOR_LAUNCHER);
         Set<Integer> detected = detectedJdkVersions(result);
-        return new Toolchains(Integer.parseInt(report(result).get("DAEMON_LANGUAGE_VERSION")),
+        return new Toolchains(Integer.parseInt(PrintedMark.valuesIn(result).get(PrintedMark.DAEMON_LANGUAGE_VERSION)),
                 List.copyOf(detected));
     }
 
@@ -1248,17 +1264,5 @@ class CompilationSettingsFunctionalTest {
      *     directory holds {@code javac}, in ascending order
      */
     private record Toolchains(int daemon, List<Integer> detected) {
-    }
-
-    /** The {@code KEY=value} lines a reporting task of the fixture printed. */
-    private static Map<String, String> report(BuildResult result) {
-        Map<String, String> reported = new LinkedHashMap<>();
-        for (String line : result.getOutput().lines().toList()) {
-            int separator = line.indexOf('=');
-            if (separator > 0 && line.substring(0, separator).matches("[A-Z_]+")) {
-                reported.put(line.substring(0, separator), line.substring(separator + 1));
-            }
-        }
-        return reported;
     }
 }

@@ -16,9 +16,25 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static io.github.graphmaquina.gradle.FixtureSourceSet.MAIN;
+import static io.github.graphmaquina.gradle.FixtureTask.CLASSES;
+import static io.github.graphmaquina.gradle.FixtureTask.COMPILE_JAVA;
+import static io.github.graphmaquina.gradle.FixtureTask.COMPILE_TEST_JAVA;
+import static io.github.graphmaquina.gradle.FixtureTask.GENERATE;
+import static io.github.graphmaquina.gradle.FixtureTask.GENERATE_TEST;
+import static io.github.graphmaquina.gradle.FixtureTask.JAR;
+import static io.github.graphmaquina.gradle.GradleOption.CONFIGURATION_CACHE;
+import static io.github.graphmaquina.gradle.GradleOption.REFRESH_DEPENDENCIES;
+import static io.github.graphmaquina.gradle.GradleOption.STACKTRACE;
+import static io.github.graphmaquina.gradle.OrderNames.APPROVE_CLASS;
+import static io.github.graphmaquina.gradle.OrderNames.ORDERS;
+import static io.github.graphmaquina.gradle.OrderNames.ORDERS_GRAPH;
+import static io.github.graphmaquina.gradle.OrderNames.ORDERS_RUNTIME;
+import static io.github.graphmaquina.gradle.OrderNames.UNRELATED_CLASS;
 import static io.github.graphmaquina.gradle.PluginFixture.FIXTURE_REPOSITORY;
 import static io.github.graphmaquina.gradle.PluginFixture.MAIN_EXPORTS;
 import static io.github.graphmaquina.gradle.PluginFixture.testDomain;
+import static io.github.graphmaquina.gradle.RequestField.PROCESSOR_SOURCES_OUTPUT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -31,10 +47,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class StateGraphPluginFunctionalTest {
 
     /** The published index of the test compilation, beside its own classes. */
-    private static final String TEST_EXPORTS = "build/classes/java/test/META-INF/graphmaquina/exports.json";
+    private static final Path TEST_EXPORTS = Path.of("build/classes/java/test/META-INF/graphmaquina/exports.json");
 
     /** The package the generator emits the carrier of every compilation into, as an archive path. */
     private static final String CARRIER_PACKAGE = "io/github/graphmaquina/generated/bootstrap/";
+
+    /** What a test says when a compilation that takes no part has a generation in its task graph. */
+    private static final String NO_GENERATION_WIRED = "no generation is wired into that compilation";
 
     @TempDir
     Path tempDirectory;
@@ -42,7 +61,7 @@ class StateGraphPluginFunctionalTest {
     @Test
     void appliesWithoutPublishingTheRootBuild() throws IOException {
         PluginFixture fixture = PluginFixture.applicationOnly(tempDirectory);
-        BuildResult result = fixture.run("tasks", "--all", "--stacktrace");
+        BuildResult result = fixture.run(FixtureTask.TASKS, GradleOption.ALL, STACKTRACE);
         assertTrue(result.getOutput().contains("generateStateGraphApi"));
         assertTrue(result.getOutput().contains("generateTestStateGraphApi"));
     }
@@ -57,21 +76,20 @@ class StateGraphPluginFunctionalTest {
     void compilesGeneratedVocabularyAndPublishesOnlyLocalExports() throws IOException {
         PluginFixture producer = PluginFixture.basic(
                 Files.createDirectories(tempDirectory.resolve("producer")), FIXTURE_REPOSITORY);
-        producer.run("jar");
+        producer.run(JAR);
         PluginFixture fixture = PluginFixture.basic(
                 Files.createDirectories(tempDirectory.resolve("consumer")), FIXTURE_REPOSITORY);
         fixture.replaceInBuildScript("group = \"fx.build\"", "group = \"cx.build\"");
         fixture.writeSources(testDomain());
-        fixture.writeFile("lib/producer.jar",
-                Files.readAllBytes(producer.projectDirectory().resolve("build/libs/fixture-1.0.0.jar")));
+        fixture.writeFile(Path.of("lib/producer.jar"), Files.readAllBytes(producer.jar()));
 
-        BuildResult result = fixture.run("clean", "jar", "--stacktrace");
+        BuildResult result = fixture.run(FixtureTask.CLEAN, JAR, STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        assertEquals(List.of("fx.build:fixture:main"), fixture.manifestDependencies("main"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        assertEquals(List.of("fx.build:fixture:main"), fixture.manifestDependencies(MAIN));
         assertEquals(List.of("fxt.Tickets", "fxt.TicketActionsRefs.Resolve", "fxt.TicketRefs.Id",
                 "fxt.TicketRefs.Status"), fixture.localExports());
-        assertTrue(fixture.jarContains("fxt/TicketsGraph.class"));
+        assertTrue(fixture.jarContains(new ArchiveEntry("fxt/TicketsGraph.class")));
         assertFalse(fixture.jarContainsGraphCompilationCarrier());
         assertFalse(fixture.runtimeClasspathContains("graphmaquina-codegen"));
         assertFalse(fixture.runtimeClasspathContains("graphmaquina-processor"));
@@ -89,15 +107,15 @@ class StateGraphPluginFunctionalTest {
     void publishedPluginMarkerResolves() throws IOException {
         PluginFixture fixture = PluginFixture.publishedPlugin(tempDirectory, FIXTURE_REPOSITORY);
 
-        BuildResult result = fixture.run("jar", "--refresh-dependencies", "--stacktrace");
+        BuildResult result = fixture.run(JAR, REFRESH_DEPENDENCIES, STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertTrue(fixture.jarContains("fx/OrderRefs$Status.class"));
-        assertTrue(fixture.jarContains("fx/ActionsRefs$Approve.class"));
-        assertTrue(fixture.jarContains("fx/OrdersRuntime.class"));
-        assertTrue(fixture.jarContains("fx/OrdersGraph$Transition.class"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
+        assertTrue(fixture.jarContains(OrderNames.STATUS_CLASS));
+        assertTrue(fixture.jarContains(APPROVE_CLASS));
+        assertTrue(fixture.jarContains(ORDERS_RUNTIME));
+        assertTrue(fixture.jarContains(new ArchiveEntry("fx/OrdersGraph$Transition.class")));
         assertEquals(List.of("fx.Orders", "fx.ActionsRefs.Approve", "fx.OrderRefs.Id", "fx.OrderRefs.Status"),
                 fixture.localExports());
         assertFalse(fixture.jarContainsGraphCompilationCarrier());
@@ -118,16 +136,16 @@ class StateGraphPluginFunctionalTest {
         assertTrue(roots.stream().anyMatch(root ->
                 root.endsWith("/build/generated/sources/graphmaquina/main")), roots.toString());
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
         List<String> requested = new ArrayList<>();
-        for (JsonElement source : fixture.request("main").getAsJsonArray("sources")) {
+        for (JsonElement source : fixture.request(MAIN).getAsJsonArray(RequestField.SOURCES.key())) {
             requested.add(source.getAsString());
         }
         assertEquals(1, requested.size(), requested.toString());
         assertTrue(requested.get(0).endsWith("/src/main/java"), requested.toString());
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
     }
 
     /**
@@ -138,15 +156,15 @@ class StateGraphPluginFunctionalTest {
     @Test
     void noOpBuildDoesNotInvalidateExports() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.run("jar");
+        fixture.run(JAR);
         List<String> published = fixture.localExports();
 
-        BuildResult second = fixture.run("jar");
+        BuildResult second = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(fixture.exists(MAIN_EXPORTS));
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(MAIN));
         assertEquals(published, fixture.localExports());
         assertTrue(published.contains("fx.Orders"));
     }
@@ -163,7 +181,7 @@ class StateGraphPluginFunctionalTest {
         fixture.appendToBuildScript("""
                 sourceSets { main { java.srcDir("src/extra/java") } }
                 """);
-        fixture.writeFile("src/extra/java/fx/Extra.java", """
+        fixture.writeFile(Path.of("src/extra/java/fx/Extra.java"), """
                 package fx;
 
                 /** A plain class that keeps the second source directory populated. */
@@ -173,31 +191,31 @@ class StateGraphPluginFunctionalTest {
                     }
                 }
                 """);
-        fixture.run("jar");
-        assertEquals("src/main/java/fx/Orders.java", fixture.publishedOrigin("fx.Orders"));
+        fixture.run(JAR);
+        assertEquals("src/main/java/fx/Orders.java", fixture.publishedOrigin(ORDERS));
         Path project = fixture.projectDirectory();
         Files.move(project.resolve("src/main/java/fx/Orders.java"), project.resolve("src/extra/java/fx/Orders.java"));
 
-        BuildResult moved = fixture.run("jar");
-        BuildResult again = fixture.run("jar");
+        BuildResult moved = fixture.run(JAR);
+        BuildResult again = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, moved.task(":generateStateGraphApi").getOutcome());
-        assertEquals("src/extra/java/fx/Orders.java", fixture.publishedOrigin("fx.Orders"));
-        assertEquals(TaskOutcome.UP_TO_DATE, again.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.UP_TO_DATE, again.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, moved.task(GENERATE.path()).getOutcome());
+        assertEquals("src/extra/java/fx/Orders.java", fixture.publishedOrigin(ORDERS));
+        assertEquals(TaskOutcome.UP_TO_DATE, again.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, again.task(COMPILE_JAVA.path()).getOutcome());
     }
 
     @Test
     void deletingLastExportPublishesEmptyIndex() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.run("jar");
+        fixture.run(JAR);
         fixture.removeAllStateGraphDeclarations();
-        fixture.run("jar");
+        fixture.run(JAR);
         assertTrue(fixture.localExports().isEmpty());
-        assertFalse(fixture.jarContains("fx/OrdersGraph.class"));
-        assertFalse(fixture.jarContains("fx/ActionsRefs$Approve.class"));
-        assertFalse(fixture.jarContains("fx/OrdersRuntime.class"));
-        assertTrue(fixture.jarContains("fx/Unrelated.class"));
+        assertFalse(fixture.jarContains(ORDERS_GRAPH));
+        assertFalse(fixture.jarContains(APPROVE_CLASS));
+        assertFalse(fixture.jarContains(ORDERS_RUNTIME));
+        assertTrue(fixture.jarContains(UNRELATED_CLASS));
     }
 
     /**
@@ -207,21 +225,21 @@ class StateGraphPluginFunctionalTest {
     @Test
     void renameRetiresNestedSymbolsAndFacades() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.run("jar");
-        assertTrue(fixture.jarContains("fx/ActionsRefs$Approve.class"));
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
-        assertTrue(fixture.jarContains("fx/OrdersRuntime.class"));
+        fixture.run(JAR);
+        assertTrue(fixture.jarContains(APPROVE_CLASS));
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
+        assertTrue(fixture.jarContains(ORDERS_RUNTIME));
 
         fixture.writeSources(renamed());
-        fixture.run("jar");
+        fixture.run(JAR);
 
-        assertFalse(fixture.jarContains("fx/ActionsRefs$Approve.class"));
-        assertFalse(fixture.jarContains("fx/OrdersGraph.class"));
-        assertFalse(fixture.jarContains("fx/OrdersRuntime.class"));
-        assertTrue(fixture.jarContains("fx/ActionsRefs$Accept.class"));
-        assertTrue(fixture.jarContains("fx/RequestsGraph.class"));
-        assertTrue(fixture.jarContains("fx/RequestsRuntime.class"));
-        assertTrue(fixture.jarContains("fx/Unrelated.class"));
+        assertFalse(fixture.jarContains(APPROVE_CLASS));
+        assertFalse(fixture.jarContains(ORDERS_GRAPH));
+        assertFalse(fixture.jarContains(ORDERS_RUNTIME));
+        assertTrue(fixture.jarContains(new ArchiveEntry("fx/ActionsRefs$Accept.class")));
+        assertTrue(fixture.jarContains(new ArchiveEntry("fx/RequestsGraph.class")));
+        assertTrue(fixture.jarContains(new ArchiveEntry("fx/RequestsRuntime.class")));
+        assertTrue(fixture.jarContains(UNRELATED_CLASS));
         assertEquals(List.of("fx.Requests", "fx.ActionsRefs.Accept", "fx.OrderRefs.Id", "fx.OrderRefs.Status"),
                 fixture.localExports());
     }
@@ -233,25 +251,15 @@ class StateGraphPluginFunctionalTest {
     @Test
     void failedCompileDoesNotSealInventory() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.run("jar");
-        assertTrue(fixture.inventoryIsSealed("main"));
+        fixture.run(JAR);
+        assertTrue(fixture.inventoryIsSealed(MAIN));
 
-        Map<String, String> broken = PluginFixture.domainSources();
-        broken.put("fx.Broken", """
-                package fx;
+        fixture.writeSources(PluginFixture.brokenDomainSources());
+        BuildResult result = fixture.runFailing(JAR);
 
-                /** A declaration javac refuses, so the compilation of this fixture fails. */
-                public final class Broken {
-
-                    private final int count = "not a number";
-                }
-                """);
-        fixture.writeSources(broken);
-        BuildResult result = fixture.runFailing("jar");
-
-        assertEquals(TaskOutcome.FAILED, result.task(":compileJava").getOutcome());
-        assertTrue(fixture.exists("build/graphmaquina/main/owned-outputs.pending.json"));
-        assertFalse(fixture.inventoryIsSealed("main"));
+        assertEquals(TaskOutcome.FAILED, result.task(COMPILE_JAVA.path()).getOutcome());
+        assertTrue(fixture.exists(Path.of("build/graphmaquina/main/owned-outputs.pending.json")));
+        assertFalse(fixture.inventoryIsSealed(MAIN));
         assertFalse(fixture.exists(MAIN_EXPORTS));
     }
 
@@ -262,14 +270,14 @@ class StateGraphPluginFunctionalTest {
     @Test
     void compilesAgainWhenTheSealedInventoryIsGone() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.run("compileJava");
-        assertEquals(TaskOutcome.UP_TO_DATE, fixture.run("compileJava").task(":compileJava").getOutcome());
+        fixture.run(COMPILE_JAVA);
+        assertEquals(TaskOutcome.UP_TO_DATE, fixture.run(COMPILE_JAVA).task(COMPILE_JAVA.path()).getOutcome());
         Files.delete(fixture.projectDirectory().resolve("build/graphmaquina/main/owned-outputs.json"));
 
-        BuildResult result = fixture.run("compileJava");
+        BuildResult result = fixture.run(COMPILE_JAVA);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome(), result::getOutput);
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome(), result::getOutput);
+        assertTrue(fixture.inventoryIsSealed(MAIN));
     }
 
     /**
@@ -279,17 +287,17 @@ class StateGraphPluginFunctionalTest {
     @Test
     void testSourceSetDoesNotOverwriteMainExports() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.run("classes");
+        fixture.run(CLASSES);
         List<String> main = fixture.localExportsOf(MAIN_EXPORTS);
 
-        for (Map.Entry<String, String> source : testDomain().entrySet()) {
+        for (Map.Entry<TypeName, String> source : testDomain().entrySet()) {
             fixture.writeTestSource(source.getKey(), source.getValue());
         }
-        BuildResult result = fixture.run("testClasses");
+        BuildResult result = fixture.run(FixtureTask.TEST_CLASSES);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileTestJava").getOutcome());
-        assertTrue(fixture.exists("build/graphmaquina/test/annotation-manifest.json"));
-        assertTrue(fixture.inventoryIsSealed("test"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_TEST_JAVA.path()).getOutcome());
+        assertTrue(fixture.exists(Path.of("build/graphmaquina/test/annotation-manifest.json")));
+        assertTrue(fixture.inventoryIsSealed(FixtureSourceSet.TEST));
         assertEquals(List.of("fxt.Tickets", "fxt.TicketActionsRefs.Resolve", "fxt.TicketRefs.Id",
                 "fxt.TicketRefs.Status"), fixture.localExportsOf(TEST_EXPORTS));
         assertEquals(main, fixture.localExportsOf(MAIN_EXPORTS));
@@ -307,31 +315,31 @@ class StateGraphPluginFunctionalTest {
     void aSourceSetThatDeclaresNoProcessorIsLeftAlone() throws IOException {
         PluginFixture fixture = PluginFixture.plainJUnitTests(tempDirectory, FIXTURE_REPOSITORY);
 
-        BuildResult result = fixture.run("build", "--stacktrace");
+        BuildResult result = fixture.run(FixtureTask.BUILD, STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileTestJava").getOutcome());
-        assertNull(result.task(":generateTestStateGraphApi"), "no generation is wired into that compilation");
-        assertFalse(fixture.exists("build/graphmaquina/test"), "the test source set owns no work directory");
-        assertFalse(fixture.exists("build/generated/sources/graphmaquina/test"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_TEST_JAVA.path()).getOutcome());
+        assertNull(result.task(GENERATE_TEST.path()), NO_GENERATION_WIRED);
+        assertFalse(fixture.exists(Path.of("build/graphmaquina/test")), "the test source set owns no work directory");
+        assertFalse(fixture.exists(Path.of("build/generated/sources/graphmaquina/test")));
         assertFalse(fixture.exists(TEST_EXPORTS));
         List<String> arguments = fixture.testCompilerArguments();
         assertFalse(arguments.stream().anyMatch(argument -> argument.contains("graphmaquina.annotationManifest")),
                 arguments.toString());
         assertTrue(arguments.contains("-Werror"), arguments.toString());
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(fixture.exists(MAIN_EXPORTS));
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(MAIN));
         assertTrue(fixture.localExportsOf(MAIN_EXPORTS).contains("fx.Orders"));
 
         // The task is still there to be named, and says which declaration it is waiting for.
-        BuildResult asked = fixture.run("generateTestStateGraphApi", "--info");
-        assertEquals(TaskOutcome.SKIPPED, asked.task(":generateTestStateGraphApi").getOutcome());
+        BuildResult asked = fixture.run(GENERATE_TEST, GradleOption.INFO);
+        assertEquals(TaskOutcome.SKIPPED, asked.task(GENERATE_TEST.path()).getOutcome());
         assertTrue(asked.getOutput().contains(
                 "the test source set declares io.github.graphmaquina:graphmaquina-processor"
                         + " in testAnnotationProcessor"),
                 asked::getOutput);
-        assertFalse(fixture.exists("build/graphmaquina/test"), "a skipped generation writes nothing");
+        assertFalse(fixture.exists(Path.of("build/graphmaquina/test")), "a skipped generation writes nothing");
     }
 
     /**
@@ -343,19 +351,19 @@ class StateGraphPluginFunctionalTest {
     @Test
     void wiresACompilationThatWasRealizedBeforeItsDependencies() throws IOException {
         PluginFixture fixture = PluginFixture.realizingCompilationsEarly(tempDirectory, FIXTURE_REPOSITORY);
-        for (Map.Entry<String, String> source : testDomain().entrySet()) {
+        for (Map.Entry<TypeName, String> source : testDomain().entrySet()) {
             fixture.writeTestSource(source.getKey(), source.getValue());
         }
 
-        BuildResult result = fixture.run("testClasses", "--stacktrace");
+        BuildResult result = fixture.run(FixtureTask.TEST_CLASSES, STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateTestStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileTestJava").getOutcome());
-        assertTrue(fixture.exists("build/graphmaquina/test/annotation-manifest.json"));
-        assertTrue(fixture.inventoryIsSealed("test"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE_TEST.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_TEST_JAVA.path()).getOutcome());
+        assertTrue(fixture.exists(Path.of("build/graphmaquina/test/annotation-manifest.json")));
+        assertTrue(fixture.inventoryIsSealed(FixtureSourceSet.TEST));
         assertEquals(List.of("fxt.Tickets", "fxt.TicketActionsRefs.Resolve", "fxt.TicketRefs.Id",
                 "fxt.TicketRefs.Status"), fixture.localExportsOf(TEST_EXPORTS));
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(MAIN));
     }
 
     /**
@@ -369,20 +377,20 @@ class StateGraphPluginFunctionalTest {
     @Test
     void reusesTheConfigurationCache() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        BuildResult clean = fixture.run("clean", "--configuration-cache", "--stacktrace");
+        BuildResult clean = fixture.run(FixtureTask.CLEAN, CONFIGURATION_CACHE, STACKTRACE);
         assertTrue(clean.getOutput().contains("Configuration cache entry stored."), clean::getOutput);
 
-        BuildResult first = fixture.run("jar", "--configuration-cache", "--stacktrace");
-        BuildResult second = fixture.run("jar", "--configuration-cache", "--stacktrace");
+        BuildResult first = fixture.run(JAR, CONFIGURATION_CACHE, STACKTRACE);
+        BuildResult second = fixture.run(JAR, CONFIGURATION_CACHE, STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, first.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, first.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, first.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, first.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(first.getOutput().contains("Configuration cache entry stored."), first::getOutput);
         assertTrue(second.getOutput().contains("Reusing configuration cache."), second::getOutput);
-        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(fixture.exists(MAIN_EXPORTS));
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(MAIN));
         assertTrue(fixture.localExports().contains("fx.Orders"));
     }
 
@@ -393,13 +401,13 @@ class StateGraphPluginFunctionalTest {
     @Test
     void resourceOnlyDependencyManifestChangeRegenerates() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.writeDependencyJar("dep:library:main");
-        assertEquals(TaskOutcome.SUCCESS, fixture.run("classes").task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.UP_TO_DATE, fixture.run("classes").task(":generateStateGraphApi").getOutcome());
+        fixture.writeDependencyJar(new CompilationId("dep:library:main"));
+        assertEquals(TaskOutcome.SUCCESS, fixture.run(CLASSES).task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, fixture.run(CLASSES).task(GENERATE.path()).getOutcome());
 
-        fixture.writeDependencyJar("dep:another-library:main");
+        fixture.writeDependencyJar(new CompilationId("dep:another-library:main"));
 
-        assertEquals(TaskOutcome.SUCCESS, fixture.run("classes").task(":generateStateGraphApi").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, fixture.run(CLASSES).task(GENERATE.path()).getOutcome());
     }
 
     /**
@@ -410,25 +418,25 @@ class StateGraphPluginFunctionalTest {
     @Test
     void refusesAProducerOfAnotherToolVersion() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        fixture.run("classes");
+        fixture.run(CLASSES);
         List<String> published = fixture.localExportsOf(MAIN_EXPORTS);
 
-        fixture.writeDependencyJar("dep:library:main", 2, "0.0.0-other");
-        BuildResult mixed = fixture.runFailing("classes", "--stacktrace");
+        fixture.writeDependencyJar(new CompilationId("dep:library:main"), 2, new PluginVersion("0.0.0-other"));
+        BuildResult mixed = fixture.runFailing(CLASSES, STACKTRACE);
 
-        assertEquals(TaskOutcome.FAILED, mixed.task(":generateStateGraphApi").getOutcome());
+        assertEquals(TaskOutcome.FAILED, mixed.task(GENERATE.path()).getOutcome());
         assertTrue(mixed.getOutput().contains("[" + DiagnosticCode.SG602 + "]"), mixed::getOutput);
         assertTrue(mixed.getOutput().contains("was written by tool version 0.0.0-other"), mixed::getOutput);
 
-        assertTrue(fixture.inventoryIsSealed("main"));
+        assertTrue(fixture.inventoryIsSealed(MAIN));
         assertEquals(published, fixture.localExportsOf(MAIN_EXPORTS));
     }
 
     @Test
     void definitionDefaultHookSurvivesConsumerBuildAndIsRemovedOnEdit() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
-        Map<String, String> sources = PluginFixture.domainSources();
-        sources.put("fx.Persistence", """
+        Map<TypeName, String> sources = PluginFixture.domainSources();
+        sources.put(new TypeName("fx.Persistence"), """
                 package fx;
 
                 public final class Persistence {
@@ -437,18 +445,18 @@ class StateGraphPluginFunctionalTest {
                     public static void save(Order order) { }
                 }
                 """);
-        String original = sources.get("fx.Orders");
-        sources.put("fx.Orders", original.replace("id = OrderRefs.Id.class)",
+        String original = sources.get(ORDERS);
+        sources.put(ORDERS, original.replace("id = OrderRefs.Id.class)",
                 "id = OrderRefs.Id.class, afterCommit = PersistenceRefs.Save.class)"));
         fixture.writeSources(sources);
-        fixture.run("jar", "--refresh-dependencies");
-        Path runtime = Path.of(fixture.request("main").get("processorSourcesOutput").getAsString())
+        fixture.run(JAR, REFRESH_DEPENDENCIES);
+        Path runtime = Path.of(fixture.request(MAIN).get(PROCESSOR_SOURCES_OUTPUT.key()).getAsString())
                 .resolve("fx/OrdersRuntime.java");
         assertTrue(Files.readString(runtime).contains(".afterCommit(\"save\""));
-        assertTrue(fixture.jarContains("fx/PersistenceRefs$Save.class"));
-        sources.put("fx.Orders", original);
+        assertTrue(fixture.jarContains(new ArchiveEntry("fx/PersistenceRefs$Save.class")));
+        sources.put(ORDERS, original);
         fixture.writeSources(sources);
-        fixture.run("jar");
+        fixture.run(JAR);
         assertFalse(Files.readString(runtime).contains(".afterCommit("));
     }
 
@@ -463,8 +471,9 @@ class StateGraphPluginFunctionalTest {
             Path project = Files.createDirectories(tempDirectory.resolve(
                     fallbackFirst ? "fallback first" : "rules first"));
             PluginFixture fixture = PluginFixture.publishedPlugin(project, FIXTURE_REPOSITORY);
-            Map<String, String> sources = PluginFixture.recoverySources();
-            String original = sources.get("fxr.Tickets");
+            Map<TypeName, String> sources = PluginFixture.recoverySources();
+            TypeName tickets = new TypeName("fxr.Tickets");
+            String original = sources.get(tickets);
             String source = fallbackFirst
                     ? original.replace("recoveries = {", "failsOn = ServiceUnavailableException.class,\n"
                             + "                        recoveries = {")
@@ -472,7 +481,7 @@ class StateGraphPluginFunctionalTest {
                     : original.replace("failsOn = InvalidResponseException.class,",
                             "failsOn = ServiceUnavailableException.class,");
             assertFalse(original.equals(source), "the fallback type must be replaced");
-            sources.put("fxr.Tickets", source);
+            sources.put(tickets, source);
             fixture.writeSources(sources);
 
             String token = "ServiceUnavailableException.class";
@@ -484,9 +493,9 @@ class StateGraphPluginFunctionalTest {
             int columnNumber = preferred - source.lastIndexOf('\n', preferred);
             String sourceLine = source.lines().skip(lineNumber - 1L).findFirst().orElseThrow();
 
-            BuildResult result = fixture.runFailing("compileJava", "--refresh-dependencies", "--stacktrace");
+            BuildResult result = fixture.runFailing(COMPILE_JAVA, REFRESH_DEPENDENCIES, STACKTRACE);
 
-            assertEquals(TaskOutcome.FAILED, result.task(":compileJava").getOutcome(), result::getOutput);
+            assertEquals(TaskOutcome.FAILED, result.task(COMPILE_JAVA.path()).getOutcome(), result::getOutput);
             String[] lines = result.getOutput().split("\\R");
             int diagnostic = indexOfDiagnostic(lines, lineNumber);
             assertTrue(diagnostic >= 0, result::getOutput);
@@ -512,13 +521,13 @@ class StateGraphPluginFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar", "runPublications", "--refresh-dependencies", "--stacktrace");
+        BuildResult result = fixture.run(JAR, FixtureTask.RUN_PUBLICATIONS, REFRESH_DEPENDENCIES, STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":runPublications").getOutcome());
-        assertTrue(fixture.jarContains("fxr/TicketsGraph$Recovery.class"));
-        String companion = Files.readString(Path.of(fixture.request("main").get("processorSourcesOutput")
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(FixtureTask.RUN_PUBLICATIONS.path()).getOutcome());
+        assertTrue(fixture.jarContains(new ArchiveEntry("fxr/TicketsGraph$Recovery.class")));
+        String companion = Files.readString(Path.of(fixture.request(MAIN).get(PROCESSOR_SOURCES_OUTPUT.key())
                 .getAsString()).resolve("fxr/TicketsRuntime.java"), StandardCharsets.UTF_8);
         assertTrue(companion.contains(".recover(fxr.PublicationFailures.Unavailable.class,"
                 + " TicketChange.SCHEDULE_RETRY, fxr.ServiceUnavailableException.class)"), companion);
@@ -552,18 +561,18 @@ class StateGraphPluginFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar", "runBookkeeping", "--refresh-dependencies", "--stacktrace");
+        BuildResult result = fixture.run(JAR, FixtureTask.RUN_BOOKKEEPING, REFRESH_DEPENDENCIES, STACKTRACE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        assertEquals(TaskOutcome.SUCCESS, result.task(":runBookkeeping").getOutcome());
-        assertTrue(fixture.jarContains("fxs/BookingsPayments$Submachine.class"));
-        assertTrue(fixture.jarContains("fxs/BookingsPayments$Exit.class"));
-        assertTrue(fixture.jarContains("fxs/LedgerRefs$DepositOf.class"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(FixtureTask.RUN_BOOKKEEPING.path()).getOutcome());
+        assertTrue(fixture.jarContains(new ArchiveEntry("fxs/BookingsPayments$Submachine.class")));
+        assertTrue(fixture.jarContains(new ArchiveEntry("fxs/BookingsPayments$Exit.class")));
+        assertTrue(fixture.jarContains(new ArchiveEntry("fxs/LedgerRefs$DepositOf.class")));
         assertEquals(List.of("fxs.Bookings", "fxs.Payments", "fxs.BookingRefs.Balance", "fxs.BookingRefs.Deposit",
                 "fxs.BookingRefs.Id", "fxs.BookingRefs.Status", "fxs.LedgerRefs.BalanceOf", "fxs.LedgerRefs.DepositOf",
                 "fxs.PaymentRefs.Id", "fxs.PaymentRefs.Status"), fixture.localExports());
-        Path generated = Path.of(fixture.request("main").get("processorSourcesOutput").getAsString());
+        Path generated = Path.of(fixture.request(MAIN).get(PROCESSOR_SOURCES_OUTPUT.key()).getAsString());
         String bookings = Files.readString(generated.resolve("fxs/BookingsRuntime.java"), StandardCharsets.UTF_8);
         assertTrue(bookings.contains("graph(GraphDefinition<Payment, PaymentStatus, PaymentTransition> paymentsGraph,"
                 + " Ledger ledger)"), bookings);
@@ -606,12 +615,12 @@ class StateGraphPluginFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        assertNull(result.task(":generateStateGraphApi"), "no generation is wired into that compilation");
-        assertFalse(fixture.exists("build/graphmaquina/main"), "the main source set owns no work directory");
-        assertTrue(fixture.jarContains("fx/Unrelated.class"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        assertNull(result.task(GENERATE.path()), NO_GENERATION_WIRED);
+        assertFalse(fixture.exists(Path.of("build/graphmaquina/main")), "the main source set owns no work directory");
+        assertTrue(fixture.jarContains(UNRELATED_CLASS));
     }
 
     /**
@@ -634,12 +643,12 @@ class StateGraphPluginFunctionalTest {
                 }
                 """.formatted(PluginFixture.version()));
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileJava").getOutcome());
-        assertNull(result.task(":generateStateGraphApi"), "no generation is wired into that compilation");
-        assertFalse(fixture.exists("build/graphmaquina/main"), "no lifecycle step ran for that compilation");
-        assertTrue(fixture.jarContains("fx/Unrelated.class"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.path()).getOutcome());
+        assertNull(result.task(GENERATE.path()), NO_GENERATION_WIRED);
+        assertFalse(fixture.exists(Path.of("build/graphmaquina/main")), "no lifecycle step ran for that compilation");
+        assertTrue(fixture.jarContains(UNRELATED_CLASS));
     }
 
     /**
@@ -650,9 +659,9 @@ class StateGraphPluginFunctionalTest {
     void aCompilationWhoseGenerationDidNotRunSaysSo() throws IOException {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
 
-        BuildResult result = fixture.runFailing("compileJava", "-x", "generateStateGraphApi");
+        BuildResult result = fixture.runFailing(COMPILE_JAVA, GradleOption.EXCLUDE_TASK, GENERATE);
 
-        assertEquals(TaskOutcome.FAILED, result.task(":compileJava").getOutcome());
+        assertEquals(TaskOutcome.FAILED, result.task(COMPILE_JAVA.path()).getOutcome());
         assertTrue(result.getOutput().contains(
                 "does not exist, so 'prepare-compile' cannot run for task ':compileJava'"), result::getOutput);
     }
@@ -675,11 +684,12 @@ class StateGraphPluginFunctionalTest {
                 group = "fx.build"
                 """);
 
-        BuildResult result = fixture.run("jar");
+        BuildResult result = fixture.run(JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
-        assertEquals("fx.build:fixture:main", fixture.request("main").get("compilationId").getAsString());
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
+        assertEquals("fx.build:fixture:main",
+                fixture.request(MAIN).get(RequestField.COMPILATION_ID.key()).getAsString());
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
     }
 
     /**
@@ -691,9 +701,9 @@ class StateGraphPluginFunctionalTest {
         PluginFixture fixture = PluginFixture.basic(tempDirectory, FIXTURE_REPOSITORY);
         fixture.replaceGeneratorWithOneThatReports("GENERATOR-STDERR-PROBE");
 
-        BuildResult result = fixture.run("generateStateGraphApi");
+        BuildResult result = fixture.run(GENERATE);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
         assertTrue(result.getOutput().contains(
                 "the StateGraph generator reported while running 'generate': GENERATOR-STDERR-PROBE"),
                 result::getOutput);
@@ -714,11 +724,11 @@ class StateGraphPluginFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar", "sourcesJar", "javadocJar");
+        BuildResult result = fixture.run(JAR, FixtureTask.SOURCES_JAR, FixtureTask.JAVADOC_JAR);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":javadoc").getOutcome());
-        List<String> sources = fixture.archiveEntries("build/libs/fixture-1.0.0-sources.jar");
-        List<String> documentation = fixture.archiveEntries("build/libs/fixture-1.0.0-javadoc.jar");
+        assertEquals(TaskOutcome.SUCCESS, result.task(FixtureTask.JAVADOC.path()).getOutcome());
+        List<String> sources = fixture.archiveEntries(Path.of("build/libs/fixture-1.0.0-sources.jar"));
+        List<String> documentation = fixture.archiveEntries(Path.of("build/libs/fixture-1.0.0-javadoc.jar"));
         assertTrue(sources.contains("fx/OrdersGraph.java"), sources::toString);
         assertTrue(documentation.contains("fx/OrdersGraph.html"), documentation::toString);
         for (String carrier : fixture.carrierNames()) {
@@ -748,7 +758,7 @@ class StateGraphPluginFunctionalTest {
                     "toolsAnnotationProcessor"(files("lib/absent.jar"))
                 }
                 """);
-        fixture.writeFile("src/tools/java/fx/tools/Tool.java", """
+        fixture.writeFile(Path.of("src/tools/java/fx/tools/Tool.java"), """
                 package fx.tools;
 
                 /** A class of a source set without graphs. */
@@ -756,12 +766,12 @@ class StateGraphPluginFunctionalTest {
                 }
                 """);
 
-        BuildResult result = fixture.run("jar", "toolsClasses");
+        BuildResult result = fixture.run(JAR, FixtureTask.TOOLS_CLASSES);
 
-        assertEquals(TaskOutcome.SUCCESS, result.task(":generateStateGraphApi").getOutcome());
-        assertNull(result.task(":generateToolsStateGraphApi"), result::getOutput);
-        assertEquals(TaskOutcome.SUCCESS, result.task(":compileToolsJava").getOutcome());
-        assertTrue(fixture.jarContains("fx/OrdersGraph.class"));
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.path()).getOutcome());
+        assertNull(result.task(FixtureTask.GENERATE_TOOLS.path()), result::getOutput);
+        assertEquals(TaskOutcome.SUCCESS, result.task(FixtureTask.COMPILE_TOOLS_JAVA.path()).getOutcome());
+        assertTrue(fixture.jarContains(ORDERS_GRAPH));
     }
 
     /** The index of the first line that reports {@code SG304} at {@code lineNumber} of {@code Tickets.java}, or -1. */
@@ -775,10 +785,10 @@ class StateGraphPluginFunctionalTest {
     }
 
     /** The domain with the action and the facade renamed, so the previous names must be retired. */
-    private static Map<String, String> renamed() {
-        Map<String, String> sources = PluginFixture.domainSources();
-        sources.remove("fx.Orders");
-        sources.put("fx.Actions", """
+    private static Map<TypeName, String> renamed() {
+        Map<TypeName, String> sources = PluginFixture.domainSources();
+        sources.remove(ORDERS);
+        sources.put(OrderNames.ACTIONS, """
                 package fx;
 
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -794,7 +804,8 @@ class StateGraphPluginFunctionalTest {
                     }
                 }
                 """);
-        sources.put("fx.Requests", PluginFixture.orders("Requests", "Accept", "accept"));
+        TypeName requests = new TypeName("fx.Requests");
+        sources.put(requests, PluginFixture.orders(requests, BoundAction.ACCEPT));
         return sources;
     }
 }
