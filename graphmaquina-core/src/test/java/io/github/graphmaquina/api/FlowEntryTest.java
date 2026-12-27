@@ -25,6 +25,7 @@ import org.junit.jupiter.api.function.Executable;
 class FlowEntryTest {
 
     private static final Instant AT = Instant.ofEpochSecond(1);
+    private static final String REASON = "r";
 
     private static TransitionRecord<Doc, ?, ?> record(Doc doc) {
         return new TransitionRecord<>(DOCS, doc, DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, Optional.empty(), 0);
@@ -42,28 +43,28 @@ class FlowEntryTest {
         calls.put("Hop.hop", () -> new FlowEntry.Hop(null, Optional.empty(), AT));
         calls.put("Hop.recovery", () -> new FlowEntry.Hop(record(doc), null, AT));
         calls.put("Hop.at", () -> new FlowEntry.Hop(record(doc), Optional.empty(), null));
-        calls.put("Recovery.failed", () -> new FlowEntry.Recovery(null, "r", Optional.empty(), Optional.empty()));
+        calls.put("Recovery.failed", () -> new FlowEntry.Recovery(null, REASON, Optional.empty(), Optional.empty()));
         calls.put("Recovery.reason", () -> new FlowEntry.Recovery(SUBMIT, null, Optional.empty(), Optional.empty()));
-        calls.put("Recovery.cause", () -> new FlowEntry.Recovery(SUBMIT, "r", null, Optional.empty()));
-        calls.put("Recovery.kind", () -> new FlowEntry.Recovery(SUBMIT, "r", Optional.empty(), null));
+        calls.put("Recovery.cause", () -> new FlowEntry.Recovery(SUBMIT, REASON, null, Optional.empty()));
+        calls.put("Recovery.kind", () -> new FlowEntry.Recovery(SUBMIT, REASON, Optional.empty(), null));
         calls.put("Start.start", () -> new FlowEntry.Start(null, AT));
         calls.put("Start.at", () -> new FlowEntry.Start(start(doc, new Doc("2", DRAFT)), null));
         calls.put("Rejected.key", () -> new FlowEntry.Rejected(null, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION,
-                "r", Optional.empty(), AT));
+                REASON, Optional.empty(), AT));
         calls.put("Rejected.entity", () -> new FlowEntry.Rejected(DOCS, null, DRAFT, SUBMIT,
-                RejectionKind.NO_TRANSITION, "r", Optional.empty(), AT));
+                RejectionKind.NO_TRANSITION, REASON, Optional.empty(), AT));
         calls.put("Rejected.from", () -> new FlowEntry.Rejected(DOCS, doc, null, SUBMIT, RejectionKind.NO_TRANSITION,
-                "r", Optional.empty(), AT));
+                REASON, Optional.empty(), AT));
         calls.put("Rejected.transition", () -> new FlowEntry.Rejected(DOCS, doc, DRAFT, null,
-                RejectionKind.NO_TRANSITION, "r", Optional.empty(), AT));
-        calls.put("Rejected.kind", () -> new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, null, "r", Optional.empty(),
-                AT));
+                RejectionKind.NO_TRANSITION, REASON, Optional.empty(), AT));
+        calls.put("Rejected.kind", () -> new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, null, REASON,
+                Optional.empty(), AT));
         calls.put("Rejected.reason", () -> new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT,
                 RejectionKind.NO_TRANSITION, null, Optional.empty(), AT));
         calls.put("Rejected.guard", () -> new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT,
-                RejectionKind.NO_TRANSITION, "r", null, AT));
+                RejectionKind.NO_TRANSITION, REASON, null, AT));
         calls.put("Rejected.at", () -> new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION,
-                "r", Optional.empty(), null));
+                REASON, Optional.empty(), null));
         calls.put("Failed.failure", () -> new FlowEntry.Failed(null, AT));
         calls.put("Failed.at", () -> new FlowEntry.Failed(failure, null));
         for (Map.Entry<String, Executable> call : calls.entrySet()) {

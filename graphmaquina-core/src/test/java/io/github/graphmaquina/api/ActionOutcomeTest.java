@@ -1,5 +1,7 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
+import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -19,6 +21,8 @@ class ActionOutcomeTest {
             + " that implements FailureKind and is not an interface, an enum, a local or anonymous class, or a"
             + " Throwable";
 
+    private static final String CARD_DECLINED = "card declined";
+
     /** A failure kind declared the canonical way. */
     record Declined() implements FailureKind { }
 
@@ -28,28 +32,28 @@ class ActionOutcomeTest {
     @Test
     void failedWithAKindCarriesItBesideTheReason() {
         ActionOutcome.Failed failed = assertInstanceOf(ActionOutcome.Failed.class,
-                ActionOutcome.failed(Declined.class, "card declined"));
-        assertEquals("card declined", failed.reason());
+                ActionOutcome.failed(Declined.class, CARD_DECLINED));
+        assertEquals(CARD_DECLINED, failed.reason());
         assertEquals(Optional.of(Declined.class), failed.failureKind());
-        assertEquals(new ActionOutcome.Failed("card declined", Optional.of(Declined.class)), failed);
+        assertEquals(new ActionOutcome.Failed(CARD_DECLINED, Optional.of(Declined.class)), failed);
     }
 
     @Test
     void failedWithoutAKindCarriesNone() {
-        ActionOutcome.Failed failed = assertInstanceOf(ActionOutcome.Failed.class, ActionOutcome.failed("declined"));
+        ActionOutcome.Failed failed = assertInstanceOf(ActionOutcome.Failed.class, ActionOutcome.failed(DECLINED));
         assertEquals(Optional.empty(), failed.failureKind());
-        assertEquals(new ActionOutcome.Failed("declined"), failed);
-        assertEquals(new ActionOutcome.Failed("declined", Optional.empty()), failed);
-        assertNotEquals(ActionOutcome.failed(Declined.class, "declined"), failed);
+        assertEquals(new ActionOutcome.Failed(DECLINED), failed);
+        assertEquals(new ActionOutcome.Failed(DECLINED, Optional.empty()), failed);
+        assertNotEquals(ActionOutcome.failed(Declined.class, DECLINED), failed);
     }
 
     @Test
     void theFactoryAndTheCanonicalConstructorRefuseAnInvalidKind() {
         IllegalArgumentException byFactory = assertThrows(IllegalArgumentException.class,
-                () -> ActionOutcome.failed(OpenKind.class, "declined"));
+                () -> ActionOutcome.failed(OpenKind.class, DECLINED));
         assertEquals(OpenKind.class.getName() + INVALID, byFactory.getMessage());
         IllegalArgumentException byConstructor = assertThrows(IllegalArgumentException.class,
-                () -> new ActionOutcome.Failed("declined", Optional.of(OpenKind.class)));
+                () -> new ActionOutcome.Failed(DECLINED, Optional.of(OpenKind.class)));
         assertEquals(OpenKind.class.getName() + INVALID, byConstructor.getMessage());
     }
 
@@ -58,18 +62,18 @@ class ActionOutcomeTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     void aRawClassThatIsNotAKindIsRefused() {
         Class raw = String.class;
-        assertThrows(IllegalArgumentException.class, () -> ActionOutcome.failed(raw, "declined"));
+        assertThrows(IllegalArgumentException.class, () -> ActionOutcome.failed(raw, DECLINED));
         Optional forged = Optional.of(String.class);
-        assertThrows(IllegalArgumentException.class, () -> new ActionOutcome.Failed("declined", forged));
+        assertThrows(IllegalArgumentException.class, () -> new ActionOutcome.Failed(DECLINED, forged));
     }
 
     @Test
     void aNullKindOptionalOrReasonIsRefusedWithItsName() {
         NullPointerException kind = assertThrows(NullPointerException.class,
-                () -> ActionOutcome.failed(null, "declined"));
+                () -> ActionOutcome.failed(null, DECLINED));
         assertTrue(kind.getMessage().startsWith("kind"), kind.getMessage());
         NullPointerException optional = assertThrows(NullPointerException.class,
-                () -> new ActionOutcome.Failed("declined", null));
+                () -> new ActionOutcome.Failed(DECLINED, null));
         assertTrue(optional.getMessage().startsWith("failureKind"), optional.getMessage());
         NullPointerException reason = assertThrows(NullPointerException.class,
                 () -> ActionOutcome.failed(Declined.class, null));
@@ -80,6 +84,6 @@ class ActionOutcomeTest {
     void aBlankReasonIsRefusedWithAKindToo() {
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> ActionOutcome.failed(Declined.class, " "));
-        assertEquals("reason must not be blank", error.getMessage());
+        assertEquals(BLANK_REASON, error.getMessage());
     }
 }

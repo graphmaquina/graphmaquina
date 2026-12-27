@@ -7,6 +7,9 @@ import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.PublicationFailures;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.MachineName;
+import io.github.graphmaquina.name.StateName;
+import io.github.graphmaquina.name.TransitionName;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -33,6 +36,10 @@ class DotLabelCharacterizationTest {
     private static final List<Class<? extends FailureKind>> KINDS =
             List.of(PublicationFailures.Unavailable.class, PublicationFailures.Rejected.class);
 
+    /** The states of the view, each of which leads to the next one. */
+    private static final List<StateName> STATES =
+            List.of(new StateName("S0"), new StateName("S1"), new StateName("S2"));
+
     @Test
     void labelsOfEveryKindOfTextKeepTheirDot() {
         Random random = new Random(0xD07_1ABEL);
@@ -47,23 +54,23 @@ class DotLabelCharacterizationTest {
     private static GraphView view(Random random) {
         List<TransitionView> transitions = new ArrayList<>();
         for (int from = 0; from < 2; from++) {
-            transitions.add(edge(random, "S" + from, "S" + (from + 1)));
+            transitions.add(edge(random, STATES.get(from), STATES.get(from + 1)));
         }
-        return NamedViews.graph("g", "S0", Set.of("S2"), List.of("S0", "S1", "S2"), transitions, List.of(), List.of(),
-                List.of());
+        return new GraphView(new MachineName("g"), STATES.getFirst(), Set.of(STATES.getLast()), STATES, transitions,
+                List.of(), List.of());
     }
 
-    private static TransitionView edge(Random random, String from, String to) {
+    private static TransitionView edge(Random random, StateName from, StateName to) {
         Optional<ActionName> action = optional(random).map(DotLabelCharacterizationTest::named).map(ActionName::new);
         List<RecoveryView> recoveries = random.nextBoolean() && action.isPresent()
-                ? List.of(NamedViews.recovery(KINDS.get(random.nextInt(KINDS.size())), text(random), List.of(),
-                        random.nextBoolean()))
+                ? List.of(new RecoveryView(KINDS.get(random.nextInt(KINDS.size())), new TransitionName(text(random)),
+                        List.of(), random.nextBoolean()))
                 : List.of();
-        return NamedViews.edge(from, text(random), to,
+        return new TransitionView(from, new TransitionName(text(random)), to,
                 action.isPresent() ? TransitionKind.ACTION : TransitionKind.MOVE, action,
                 List.of(new GuardName(named(text(random))), new GuardName(named(text(random)))), random.nextBoolean(),
-                optional(random), optional(random),
-                recoveries, random.nextBoolean(), Optional.empty(), random.nextBoolean());
+                optional(random).map(TransitionName::new), optional(random), recoveries,
+                random.nextBoolean(), Optional.empty(), random.nextBoolean());
     }
 
     private static Optional<String> optional(Random random) {

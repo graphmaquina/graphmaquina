@@ -24,6 +24,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class NullBoundariesTest {
 
+    private static final String ENTITY = "e";
+
     static Stream<Arguments> entries() {
         return Stream.of(
                 Arguments.of("from", (Executable) () ->
@@ -59,13 +61,13 @@ class NullBoundariesTest {
                 Arguments.of("entity", (Executable) () ->
                         new Outcome.Ignored<String, DayOfWeek, Month>(null, DayOfWeek.MONDAY, IgnoreReason.NO_WATCH)),
                 Arguments.of("reason", (Executable) () ->
-                        new Outcome.Ignored<String, DayOfWeek, Month>("e", DayOfWeek.MONDAY, null)),
+                        new Outcome.Ignored<String, DayOfWeek, Month>(ENTITY, DayOfWeek.MONDAY, null)),
                 Arguments.of("rejections", (Executable) () ->
-                        new Outcome.Ignored<String, DayOfWeek, Month>("e", DayOfWeek.MONDAY, IgnoreReason.NO_WATCH,
+                        new Outcome.Ignored<String, DayOfWeek, Month>(ENTITY, DayOfWeek.MONDAY, IgnoreReason.NO_WATCH,
                                 null)),
-                Arguments.of("records", (Executable) () -> new Outcome.Applied<String, DayOfWeek, Month>("e",
+                Arguments.of("records", (Executable) () -> new Outcome.Applied<String, DayOfWeek, Month>(ENTITY,
                         DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.MONDAY, null, List.of())),
-                Arguments.of("key", (Executable) () -> new ActionRecord(null, "e", DayOfWeek.MONDAY, Month.JANUARY,
+                Arguments.of("key", (Executable) () -> new ActionRecord(null, ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
                         DayOfWeek.MONDAY, new ActionName("A"), 0, ActionStatus.OK)),
                 Arguments.of("state", (Executable) () -> WatchCondition.<String, String, DayOfWeek, Month>allIn(null)),
                 Arguments.of("name", (Executable) () -> new NamedCondition<String, String, DayOfWeek, Month>(null,

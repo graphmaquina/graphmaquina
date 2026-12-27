@@ -25,6 +25,14 @@ public final class DocGraphs {
 
     private DocGraphs() { }
 
+    /** The four states and the policies of those that need one, DRAFT initial and ARCHIVED terminal, with no edge yet. */
+    public static GraphBuilder<Doc, DocStatus, DocTransition> states() {
+        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
+                .statePolicy(DRAFT, "a draft is submitted or discarded")
+                .statePolicy(REVIEW, "a review is published")
+                .statePolicy(PUBLISHED, "a publication is archived");
+    }
+
     /**
      * DRAFT -SUBMIT-> REVIEW, shaped by {@code submit}; DRAFT -DISCARD-> ARCHIVED, shaped by {@code discard};
      * REVIEW -PUBLISH-> PUBLISHED and PUBLISHED -ARCHIVE-> ARCHIVED are plain moves.
@@ -32,11 +40,8 @@ public final class DocGraphs {
     public static GraphDefinition<Doc, DocStatus, DocTransition> docs(
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> submit,
             UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> discard) {
-        GraphBuilder<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted or discarded")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "a publication is archived");
-        graph = submit.apply(graph.transition(SUBMIT, DRAFT, REVIEW)).endTransition();
+        GraphBuilder<Doc, DocStatus, DocTransition> graph =
+                submit.apply(states().transition(SUBMIT, DRAFT, REVIEW)).endTransition();
         graph = discard.apply(graph.transition(DISCARD, DRAFT, ARCHIVED)).endTransition();
         return graph.transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()

@@ -1,5 +1,7 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
+import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -29,6 +31,10 @@ import org.junit.jupiter.api.Test;
 class OutcomeAccessorsTest {
 
     private static final String ENTITY = "e";
+
+    /** The guard of a guard rejection, and its reason. */
+    private static final GuardName GATE = new GuardName("gate");
+    private static final String GATE_CLOSED = "gate closed";
 
     private static final MachineKey<String, DayOfWeek, Month> KEY =
             MachineKey.of(String.class, DayOfWeek.class, Month.class);
@@ -124,8 +130,8 @@ class OutcomeAccessorsTest {
     @Test
     void theExplanationIsTheReasonOfARejectionOrOfAReturnedFailure() {
         assertEquals(Optional.of("not from here"), rejected(RejectionKind.NO_TRANSITION).explanation());
-        assertEquals(Optional.of("gate closed"), rejected(RejectionKind.GUARD).explanation());
-        assertEquals(Optional.of("declined"), failed(Optional.empty()).explanation());
+        assertEquals(Optional.of(GATE_CLOSED), rejected(RejectionKind.GUARD).explanation());
+        assertEquals(Optional.of(DECLINED), failed(Optional.empty()).explanation());
     }
 
     /**
@@ -191,7 +197,7 @@ class OutcomeAccessorsTest {
         Outcome<String, DayOfWeek, Month> applied = new Outcome.Applied<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
                 DayOfWeek.TUESDAY, List.of(hop), List.of(reaction));
         Outcome<String, DayOfWeek, Month> failed = new Outcome.Failed<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
-                DayOfWeek.TUESDAY, Month.MARCH, DayOfWeek.SUNDAY, "declined", Optional.empty(), List.of(hop),
+                DayOfWeek.TUESDAY, Month.MARCH, DayOfWeek.SUNDAY, DECLINED, Optional.empty(), List.of(hop),
                 List.of(reaction));
         assertEquals(List.of(hop), applied.records());
         assertEquals(List.of(reaction), applied.reactions());
@@ -236,7 +242,7 @@ class OutcomeAccessorsTest {
         assertEquals(Month.MARCH, recovery);
         DayOfWeek target = failed(Optional.empty()).asFailed().map(Outcome.Failed::to).orElseThrow();
         assertEquals(DayOfWeek.TUESDAY, target);
-        assertEquals(Optional.of(new GuardName("gate")),
+        assertEquals(Optional.of(GATE),
                 rejected(RejectionKind.GUARD).asRejected().flatMap(Outcome.Rejected::guard));
     }
 
@@ -252,7 +258,7 @@ class OutcomeAccessorsTest {
         assertNotEquals(declined, failedWith(Optional.of(Postponed.class)));
         assertNotEquals(declined, failedWith(Optional.empty()));
         Outcome.Failed<String, DayOfWeek, Month> withoutKind = new Outcome.Failed<>(ENTITY, DayOfWeek.MONDAY,
-                Month.JANUARY, DayOfWeek.TUESDAY, Month.MARCH, DayOfWeek.SUNDAY, "declined", Optional.empty(),
+                Month.JANUARY, DayOfWeek.TUESDAY, Month.MARCH, DayOfWeek.SUNDAY, DECLINED, Optional.empty(),
                 List.of(), List.of());
         assertEquals(Optional.empty(), withoutKind.failureKind());
         assertEquals(failedWith(Optional.empty()), withoutKind);
@@ -264,7 +270,7 @@ class OutcomeAccessorsTest {
         Outcome.Failed<String, DayOfWeek, Month> declined = failedWith(Optional.of(Declined.class));
         assertEquals(OutcomeCode.FAILURE_ROUTED, declined.code());
         assertEquals(OutcomeStatus.FAILED, declined.status());
-        assertEquals(Optional.of("declined"), declined.explanation());
+        assertEquals(Optional.of(DECLINED), declined.explanation());
     }
 
     /** A kind that is no failure kind is refused as ActionOutcome refuses it, and a null optional as any null part. */
@@ -279,7 +285,7 @@ class OutcomeAccessorsTest {
                 () -> new Outcome.Failed<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.TUESDAY,
                         Month.MARCH, DayOfWeek.SUNDAY, "", Optional.empty(), List.of(), List.of(),
                         Optional.of(Broad.class)));
-        assertEquals("reason must not be blank", blankBeforeInvalid.getMessage());
+        assertEquals(BLANK_REASON, blankBeforeInvalid.getMessage());
         NullPointerException nullBeforeBlank = assertThrows(NullPointerException.class,
                 () -> new Outcome.Failed<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.TUESDAY,
                         Month.MARCH, DayOfWeek.SUNDAY, "", Optional.empty(), List.of(), List.of(), null));
@@ -295,18 +301,18 @@ class OutcomeAccessorsTest {
     /** A guard rejection names its guard and an absent edge does not, as the record requires. */
     private static Outcome<String, DayOfWeek, Month> rejected(RejectionKind kind) {
         boolean guard = kind == RejectionKind.GUARD;
-        return new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, guard ? "gate closed" : "not from here",
-                kind, guard ? Optional.of(new GuardName("gate")) : Optional.empty());
+        return new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, guard ? GATE_CLOSED : "not from here",
+                kind, guard ? Optional.of(GATE) : Optional.empty());
     }
 
     private static Outcome<String, DayOfWeek, Month> failed(Optional<Throwable> cause) {
         return new Outcome.Failed<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.TUESDAY, Month.MARCH,
-                DayOfWeek.SUNDAY, "declined", cause, List.of(), List.of());
+                DayOfWeek.SUNDAY, DECLINED, cause, List.of(), List.of());
     }
 
     private static Outcome.Failed<String, DayOfWeek, Month> failedWith(Optional<Class<? extends FailureKind>> kind) {
         return new Outcome.Failed<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.TUESDAY, Month.MARCH,
-                DayOfWeek.SUNDAY, "declined", Optional.empty(), List.of(), List.of(), kind);
+                DayOfWeek.SUNDAY, DECLINED, Optional.empty(), List.of(), List.of(), kind);
     }
 
     /** An ignored outcome; the one of an advance that admitted no candidate lists {@link #candidates()}. */
@@ -319,8 +325,8 @@ class OutcomeAccessorsTest {
     /** Two candidates of an advance, refused by a guard and as detached, in that order. */
     private static List<Eligibility.Ineligible<String, DayOfWeek, Month>> candidates() {
         return List.of(
-                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, "gate closed",
-                        RejectionKind.GUARD, Optional.of(new GuardName("gate"))),
+                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, GATE_CLOSED,
+                        RejectionKind.GUARD, Optional.of(GATE)),
                 new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.MARCH, "no parent holds it in MONDAY",
                         RejectionKind.DETACHED, Optional.empty()));
     }

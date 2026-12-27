@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -113,7 +114,7 @@ class RecoveryRuleTest {
         assertEquals("kind is marked non-null but is null", kind.getMessage());
         NullPointerException transition = assertThrows(NullPointerException.class,
                 () -> new RecoveryRule<Month>(Unavailable.class, null, List.of(), false));
-        assertEquals("transition is marked non-null but is null", transition.getMessage());
+        assertEquals(NULL_TRANSITION, transition.getMessage());
         NullPointerException failsOn = assertThrows(NullPointerException.class,
                 () -> new RecoveryRule<Month>(Unavailable.class, Month.MARCH, null, false));
         assertEquals("failsOn is marked non-null but is null", failsOn.getMessage());

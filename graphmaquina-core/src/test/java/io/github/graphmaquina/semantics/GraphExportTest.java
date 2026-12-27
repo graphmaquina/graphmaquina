@@ -26,15 +26,14 @@ import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.export.GraphView;
 import io.github.graphmaquina.export.GraphvizExporter;
-import io.github.graphmaquina.export.NamedViews;
 import io.github.graphmaquina.export.PolicyView;
 import io.github.graphmaquina.export.TransitionView;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
+import io.github.graphmaquina.fixtures.TicketMachineFixture.Names;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.State;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Ticket;
 import io.github.graphmaquina.fixtures.TicketMachineFixture;
 import io.github.graphmaquina.graph.DirectedGraph;
-import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
@@ -63,8 +62,8 @@ class GraphExportTest {
         assertEquals(3, view.transitions().size());
         String dot = GraphvizExporter.render(view);
         assertTrue(dot.startsWith("digraph "));
-        assertTrue(dot.contains("APPROVE"));
-        assertTrue(dot.contains("AUTO_APPROVE"));
+        assertTrue(dot.contains(APPROVE.name()));
+        assertTrue(dot.contains(AUTO_APPROVE.name()));
     }
 
     /** Parallel edges survive: each identifier keeps its own arrow and its own label. */
@@ -94,7 +93,7 @@ class GraphExportTest {
         GraphView view = GraphView.of(graph);
         PolicyView open = view.policies().get(0);
         assertEquals(StateName.of(OPEN), open.state());
-        assertEquals("submit first", open.otherwise());
+        assertEquals(TicketMachineFixture.SUBMIT_FIRST, open.otherwise());
         assertEquals(Map.of(TransitionName.of(APPROVE), "approval requires review"), open.rejectionReasons());
         String dot = GraphvizExporter.render(view);
         assertTrue(dot.contains("tooltip=\"otherwise: submit first; APPROVE: approval requires review\""), dot);
@@ -168,11 +167,11 @@ class GraphExportTest {
     @Test void labelsCarryIdentityActionGuardsAndRouting() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
                 .transition(AUTO_APPROVE, REVIEW, DONE)
-                    .action("auto", ctx -> ActionOutcome.ok())
+                    .action(Names.AUTO.value(), ctx -> ActionOutcome.ok())
                     .guard("ready", ctx -> GuardResult.pass())
                     .onFailure(APPROVE).endTransition().build();
         TransitionView auto = GraphView.of(graph).transitions().get(2);
-        assertEquals(Optional.of(new ActionName("auto")), auto.action());
+        assertEquals(Optional.of(Names.AUTO), auto.action());
         assertEquals(List.of(new GuardName("ready")), auto.guards());
         assertEquals(Optional.of(TransitionName.of(APPROVE)), auto.failureTransition());
         assertTrue(GraphvizExporter.render(GraphView.of(graph))
@@ -201,11 +200,12 @@ class GraphExportTest {
     /** watchText joins repeated rule names in declaration order; the rest of the view is unaffected. */
     @Test void watchLabelJoinsRepeatedRuleNamesInDeclarationOrder() {
         GraphView view = GraphView.of(repeatedWatchFixture());
-        assertEquals(NamedViews.edge("REVIEW", "APPROVE", "DONE", TransitionKind.ACTION,
-                Optional.of(new ActionName("manual")),
-                List.of(), false, Optional.empty(), Optional.of("Ticket: r0, r2, r4")), view.transitions().get(1));
-        assertEquals(NamedViews.edge("REVIEW", "AUTO_APPROVE", "DONE", TransitionKind.MOVE, Optional.empty(),
-                List.of(), false, Optional.empty(), Optional.of("Ticket: r1, r3")), view.transitions().get(2));
+        assertEquals(new TransitionView(StateName.of(REVIEW), TransitionName.of(APPROVE), StateName.of(DONE),
+                TransitionKind.ACTION, Optional.of(Names.MANUAL), List.of(), false, Optional.empty(),
+                Optional.of("Ticket: r0, r2, r4")), view.transitions().get(1));
+        assertEquals(new TransitionView(StateName.of(REVIEW), TransitionName.of(AUTO_APPROVE), StateName.of(DONE),
+                TransitionKind.MOVE, Optional.empty(), List.of(), false, Optional.empty(),
+                Optional.of("Ticket: r1, r3")), view.transitions().get(2));
     }
 
     /** FAIL leaves REVIEW, which has a watch, but no rule executes FAIL: the label is absent, not merely empty. */

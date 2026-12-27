@@ -1,86 +1,54 @@
 package io.github.graphmaquina.export;
 
-import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.name.ActionName;
-import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
-/** The views of the tests, written with plain text: each method makes the names and calls the constructor it is for. */
-public final class NamedViews {
+/**
+ * The names of the views that the export tests build by hand, for which there is no enum, each with its type: a state
+ * given for a transition, or a misspelt name, does not compile. {@link #move} is the edge those views have most.
+ */
+final class NamedViews {
+
+    /** The machine of most of these views, drawn as X. */
+    static final MachineName GRAPH = new MachineName("X");
+
+    /** The machine of a sub-machine. */
+    static final MachineName CHILD = new MachineName("Child/ChildStatus");
+
+    static final StateName A = new StateName("A");
+    static final StateName B = new StateName("B");
+    static final StateName C = new StateName("C");
+    static final StateName D = new StateName("D");
+    static final StateName Z = new StateName("Z");
+
+    /** A state named as the first node of a drawing is. */
+    static final StateName N0 = new StateName("n0");
+
+    static final TransitionName GO = new TransitionName("GO");
+    static final TransitionName NEXT = new TransitionName("NEXT");
+    static final TransitionName DONE = new TransitionName("DONE");
+    static final TransitionName END = new TransitionName("END");
+
+    /** The fallback of an edge. */
+    static final TransitionName F = new TransitionName("F");
+
+    /** The recoveries of the first and of the second rule of an edge. */
+    static final TransitionName R1 = new TransitionName("R1");
+    static final TransitionName R2 = new TransitionName("R2");
+
+    /** The action of an edge that has one. */
+    static final ActionName ACT = new ActionName("act");
 
     private NamedViews() { }
 
-    static GraphView graph(String name, String initial, Set<String> terminals, List<String> states,
-            List<TransitionView> transitions, List<PolicyView> policies, List<WatchView> watches) {
-        return new GraphView(new MachineName(name), new StateName(initial), new LinkedHashSet<>(states(terminals)),
-                states(states), transitions, policies, watches);
-    }
-
-    static GraphView graph(String name, String initial, Set<String> terminals, List<String> states,
-            List<TransitionView> transitions, List<PolicyView> policies, List<WatchView> watches,
-            List<SubmachineView> submachines) {
-        return new GraphView(new MachineName(name), new StateName(initial), new LinkedHashSet<>(states(terminals)),
-                states(states), transitions, policies, watches, submachines);
-    }
-
-    /** The view of a manual edge that declares no recovery rule. */
-    public static TransitionView edge(String from, String transition, String to, TransitionKind kind,
-            Optional<ActionName> action, List<GuardName> guards, boolean async, Optional<String> failureTransition,
-            Optional<String> watchText) {
-        return new TransitionView(new StateName(from), new TransitionName(transition), new StateName(to), kind, action,
-                guards, async, failureTransition.map(TransitionName::new), watchText);
-    }
-
-    static TransitionView edge(String from, String transition, String to, TransitionKind kind,
-            Optional<ActionName> action, List<GuardName> guards, boolean async, Optional<String> failureTransition,
-            Optional<String> watchText, List<RecoveryView> recoveries, boolean automatic,
-            Optional<Integer> automaticPosition, boolean failureContinues) {
-        return new TransitionView(new StateName(from), new TransitionName(transition), new StateName(to), kind, action,
-                guards, async, failureTransition.map(TransitionName::new), watchText, recoveries, automatic,
-                automaticPosition, failureContinues);
-    }
-
-    static RecoveryView recovery(Class<? extends FailureKind> kind, String transition,
-            List<Class<? extends Throwable>> failsOn, boolean continues) {
-        return new RecoveryView(kind, new TransitionName(transition), failsOn, continues);
-    }
-
-    static PolicyView policy(String state, String otherwise, Map<String, String> rejectionReasons) {
-        Map<TransitionName, String> reasons = new LinkedHashMap<>();
-        rejectionReasons.forEach((String transition, String reason) ->
-                reasons.put(new TransitionName(transition), reason));
-        return new PolicyView(new StateName(state), otherwise, reasons);
-    }
-
-    static WatchView watch(String state, Class<?> peerEntity, List<String> rules) {
-        return new WatchView(new StateName(state), peerEntity, rules);
-    }
-
-    static SubmachineView submachine(String state, GraphView child, Map<String, String> exits) {
-        return new SubmachineView(new StateName(state), child, exits(exits));
-    }
-
-    /** {@code exits} by names, in its order, each null kept as null. */
-    static Map<StateName, TransitionName> exits(Map<String, String> exits) {
-        Map<StateName, TransitionName> names = new LinkedHashMap<>();
-        exits.forEach((String terminal, String exit) -> names.put(terminal == null ? null : new StateName(terminal),
-                exit == null ? null : new TransitionName(exit)));
-        return names;
-    }
-
-    public static List<StateName> states(Iterable<String> texts) {
-        List<StateName> names = new ArrayList<>();
-        texts.forEach((String text) -> names.add(new StateName(text)));
-        return names;
+    /** The view of a manual edge with no action, no guard, no fallback and no watch. */
+    static TransitionView move(StateName from, TransitionName transition, StateName to) {
+        return new TransitionView(from, transition, to, TransitionKind.MOVE, Optional.empty(), List.of(), false,
+                Optional.empty(), Optional.empty());
     }
 }

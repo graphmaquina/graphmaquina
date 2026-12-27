@@ -38,14 +38,14 @@ class GraphvizEdgeKindsTest {
                 .build();
     }
 
-    private static String line(String dot, String identifier) {
-        return dot.lines().filter((String line) -> line.contains("<b>" + identifier + "</b>")).findFirst()
+    private static String line(String dot, DocTransition identifier) {
+        return dot.lines().filter((String line) -> line.contains("<b>" + identifier.name() + "</b>")).findFirst()
                 .orElseThrow(() -> new AssertionError("no edge " + identifier + " in\n" + dot));
     }
 
     @Test
     void aGateIsDottedAndMarked() {
-        String gate = line(GraphvizExporter.render(GraphView.of(graph())), "RETOUCH");
+        String gate = line(GraphvizExporter.render(GraphView.of(graph())), RETOUCH);
 
         assertTrue(gate.contains("style=dotted"), gate);
         assertTrue(gate.contains("[gate]"), gate);
@@ -53,7 +53,7 @@ class GraphvizEdgeKindsTest {
 
     @Test
     void anExternalEdgeIsDashedAndMarked() {
-        String external = line(GraphvizExporter.render(GraphView.of(graph())), "ARCHIVE");
+        String external = line(GraphvizExporter.render(GraphView.of(graph())), ARCHIVE);
 
         assertTrue(external.contains("style=dashed"), external);
         assertTrue(external.contains("[external]"), external);

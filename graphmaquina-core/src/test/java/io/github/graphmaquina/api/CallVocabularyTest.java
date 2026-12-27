@@ -11,7 +11,6 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.ItemTransition;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +24,10 @@ import org.junit.jupiter.api.Test;
  */
 class CallVocabularyTest {
 
+    private static Doc draft() {
+        return new Doc("1", DocStatus.DRAFT);
+    }
+
     private static MachineCall execute(Doc doc) {
         return new MachineCall(DOCS, doc, CallRequest.EXECUTE, Optional.of(DocTransition.SUBMIT),
                 CallOrigin.APPLICATION);
@@ -36,7 +39,7 @@ class CallVocabularyTest {
 
     @Test
     void twoCallsThatAskTheSameThingOfTheSameEntityStayTwoCalls() {
-        Doc doc = new Doc("1", DocStatus.DRAFT);
+        Doc doc = draft();
         MachineCall first = execute(doc);
         MachineCall second = execute(doc);
         assertNotEquals(first, second);
@@ -49,7 +52,7 @@ class CallVocabularyTest {
 
     @Test
     void aCallKeepsWhatItWasGiven() {
-        Doc doc = new Doc("1", DocStatus.DRAFT);
+        Doc doc = draft();
         MachineCall call = execute(doc);
         assertEquals(DOCS, call.key());
         assertSame(doc, call.entity());
@@ -60,7 +63,7 @@ class CallVocabularyTest {
 
     @Test
     void requestAndOriginAreReported() {
-        Doc doc = new Doc("1", DocStatus.DRAFT);
+        Doc doc = draft();
         MachineCall executed = execute(doc);
         assertEquals(CallRequest.EXECUTE, executed.request());
         assertEquals(CallOrigin.APPLICATION, executed.origin());
@@ -75,18 +78,18 @@ class CallVocabularyTest {
         assertEquals(CallRequest.ADVANCE, advanced.request());
         MachineCall chosen = new MachineCall(DOCS, doc, CallRequest.CHOOSE, Optional.empty(), CallOrigin.APPLICATION);
         assertEquals(CallRequest.CHOOSE, chosen.request());
-        assertEquals(List.of("EXECUTE", "REEVALUATE", "ADVANCE", "CHOOSE"),
-                Arrays.stream(CallRequest.values()).map(Enum::name).toList());
+        assertEquals(List.of(CallRequest.EXECUTE, CallRequest.REEVALUATE, CallRequest.ADVANCE, CallRequest.CHOOSE),
+                List.of(CallRequest.values()));
         MachineCall step = new MachineCall(DOCS, doc, CallRequest.ADVANCE, Optional.empty(),
                 CallOrigin.AUTOMATIC_STEP);
         assertEquals(List.of(CallRequest.ADVANCE, CallOrigin.AUTOMATIC_STEP), List.of(step.request(), step.origin()));
-        assertEquals(List.of("APPLICATION", "WATCH_REACTION", "AUTOMATIC_STEP"),
-                Arrays.stream(CallOrigin.values()).map(Enum::name).toList());
+        assertEquals(List.of(CallOrigin.APPLICATION, CallOrigin.WATCH_REACTION, CallOrigin.AUTOMATIC_STEP),
+                List.of(CallOrigin.values()));
     }
 
     @Test
     void executeNeedsATransitionAndOnlyExecuteHasOne() {
-        Doc doc = new Doc("1", DocStatus.DRAFT);
+        Doc doc = draft();
         IllegalArgumentException missing = assertThrows(IllegalArgumentException.class,
                 () -> new MachineCall(DOCS, doc, CallRequest.EXECUTE, Optional.empty(), CallOrigin.APPLICATION));
         assertEquals("an execute requests an identifier", missing.getMessage());
@@ -102,7 +105,7 @@ class CallVocabularyTest {
 
     @Test
     void aWatchReactionIsAReevaluation() {
-        Doc doc = new Doc("1", DocStatus.DRAFT);
+        Doc doc = draft();
         IllegalArgumentException execute = assertThrows(IllegalArgumentException.class,
                 () -> new MachineCall(DOCS, doc, CallRequest.EXECUTE, Optional.of(DocTransition.SUBMIT),
                         CallOrigin.WATCH_REACTION));
@@ -114,7 +117,7 @@ class CallVocabularyTest {
 
     @Test
     void anAutomaticStepIsAnAdvance() {
-        Doc doc = new Doc("1", DocStatus.DRAFT);
+        Doc doc = draft();
         IllegalArgumentException execute = assertThrows(IllegalArgumentException.class,
                 () -> new MachineCall(DOCS, doc, CallRequest.EXECUTE, Optional.of(DocTransition.SUBMIT),
                         CallOrigin.AUTOMATIC_STEP));
@@ -141,7 +144,7 @@ class CallVocabularyTest {
 
     @Test
     void aCallRefusesNullsAndAForeignIdentifier() {
-        Doc doc = new Doc("1", DocStatus.DRAFT);
+        Doc doc = draft();
         assertThrows(NullPointerException.class, () -> new MachineCall(null, doc, CallRequest.REEVALUATE,
                 Optional.empty(), CallOrigin.APPLICATION));
         assertThrows(NullPointerException.class, () -> new MachineCall(DOCS, null, CallRequest.REEVALUATE,
@@ -161,10 +164,10 @@ class CallVocabularyTest {
 
     @Test
     void thePhasesAndTheWriteLevelsAreTheDocumentedOnesInOrder() {
-        assertEquals(List.of("RESOLVE", "GUARD", "ACTION", "COMMIT", "HOOK", "REACTIONS", "AUTOMATIC_STEPS"),
-                Arrays.stream(CallPhase.values()).map(Enum::name).toList());
-        assertEquals(List.of("NONE", "PARTIAL", "ALL"),
-                Arrays.stream(StatesWritten.values()).map(Enum::name).toList());
+        assertEquals(List.of(CallPhase.RESOLVE, CallPhase.GUARD, CallPhase.ACTION, CallPhase.COMMIT, CallPhase.HOOK,
+                CallPhase.REACTIONS, CallPhase.AUTOMATIC_STEPS), List.of(CallPhase.values()));
+        assertEquals(List.of(StatesWritten.NONE, StatesWritten.PARTIAL, StatesWritten.ALL),
+                List.of(StatesWritten.values()));
     }
 
     @Test

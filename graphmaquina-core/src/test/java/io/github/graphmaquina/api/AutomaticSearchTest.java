@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -21,6 +22,15 @@ class AutomaticSearchTest {
     private static final MachineKey<String, DayOfWeek, Month> KEY =
             MachineKey.of(String.class, DayOfWeek.class, Month.class);
 
+    /** The entity whose outcome a test searches. */
+    private static final String ROOT = "root";
+
+    /** The entity of a watch reaction. */
+    private static final String OWNER = "owner";
+
+    /** The entity of a chain that continued after a failure. */
+    private static final String ACCOUNT = "account";
+
     /** An applied outcome of {@code entity} with these reactions and automatic steps. */
     private static Outcome.Applied<String, DayOfWeek, Month> applied(String entity, List<Reaction> reactions,
                                                                     List<AutomaticStep> steps) {
@@ -31,7 +41,7 @@ class AutomaticSearchTest {
     /** A failed outcome of {@code entity}, routed to WEDNESDAY, with these automatic steps. */
     private static Outcome.Failed<String, DayOfWeek, Month> failed(String entity, List<AutomaticStep> steps) {
         return new Outcome.Failed<>(entity, DayOfWeek.MONDAY, Month.JANUARY, DayOfWeek.TUESDAY, Month.FEBRUARY,
-                DayOfWeek.WEDNESDAY, "declined", Optional.empty(), List.of(), List.of(), Optional.empty(), List.of(),
+                DayOfWeek.WEDNESDAY, DECLINED, Optional.empty(), List.of(), List.of(), Optional.empty(), List.of(),
                 FlowView.empty(), steps);
     }
 
@@ -60,8 +70,8 @@ class AutomaticSearchTest {
     /** Without automatic steps anywhere, a reaction's outcome included, the three answer empty. */
     @Test
     void emptyWithoutSteps() {
-        Outcome<String, DayOfWeek, Month> outcome = applied("root",
-                List.of(reacted(applied("owner", List.of(), List.of()))), List.of());
+        Outcome<String, DayOfWeek, Month> outcome = applied(ROOT,
+                List.of(reacted(applied(OWNER, List.of(), List.of()))), List.of());
         assertEquals(Optional.empty(), outcome.automaticFailure());
         assertEquals(Optional.empty(), outcome.automaticAbort());
         assertEquals(Optional.empty(), outcome.automaticBlock());
@@ -76,10 +86,10 @@ class AutomaticSearchTest {
         Outcome.Failed<String, DayOfWeek, Month> inReaction = failed("in-reaction", List.of());
         Outcome.Failed<String, DayOfWeek, Month> nested = failed("nested", List.of());
         Outcome.Failed<String, DayOfWeek, Month> outer = failed("outer", List.of(done(nested)));
-        Outcome<String, DayOfWeek, Month> withReaction = applied("root",
-                List.of(reacted(applied("owner", List.of(), List.of(done(inReaction))))), List.of(done(outer)));
+        Outcome<String, DayOfWeek, Month> withReaction = applied(ROOT,
+                List.of(reacted(applied(OWNER, List.of(), List.of(done(inReaction))))), List.of(done(outer)));
         assertSame(inReaction, withReaction.automaticFailure().orElseThrow());
-        Outcome<String, DayOfWeek, Month> withoutReaction = applied("root", List.of(), List.of(done(outer)));
+        Outcome<String, DayOfWeek, Month> withoutReaction = applied(ROOT, List.of(), List.of(done(outer)));
         assertSame(outer, withoutReaction.automaticFailure().orElseThrow());
     }
 
@@ -89,7 +99,7 @@ class AutomaticSearchTest {
         AutomaticStep.Aborted deep = aborted("deep");
         Outcome.Ignored<String, DayOfWeek, Month> blocked = ignored("blocked", IgnoreReason.NO_CANDIDATE_ADMITTED);
         Outcome<String, DayOfWeek, Month> middle = applied("middle", List.of(), List.of(done(blocked), deep));
-        Outcome<String, DayOfWeek, Month> outcome = applied("root", List.of(),
+        Outcome<String, DayOfWeek, Month> outcome = applied(ROOT, List.of(),
                 List.of(done(applied("first", List.of(), List.of(done(middle))))));
         assertSame(deep, outcome.automaticAbort().orElseThrow());
         assertSame(blocked, outcome.automaticBlock().orElseThrow());
@@ -99,10 +109,10 @@ class AutomaticSearchTest {
     /** A failure whose route continued the chain is still reported, though later steps applied. */
     @Test
     void aContinuedFailureIsStillReported() {
-        Outcome.Failed<String, DayOfWeek, Month> continued = failed("account", List.of());
-        Outcome<String, DayOfWeek, Month> outcome = applied("account", List.of(),
-                List.of(done(applied("account", List.of(), List.of())), done(continued),
-                        done(applied("account", List.of(), List.of()))));
+        Outcome.Failed<String, DayOfWeek, Month> continued = failed(ACCOUNT, List.of());
+        Outcome<String, DayOfWeek, Month> outcome = applied(ACCOUNT, List.of(),
+                List.of(done(applied(ACCOUNT, List.of(), List.of())), done(continued),
+                        done(applied(ACCOUNT, List.of(), List.of()))));
         assertSame(continued, outcome.automaticFailure().orElseThrow());
         assertEquals(Optional.empty(), outcome.automaticAbort());
     }
@@ -113,14 +123,14 @@ class AutomaticSearchTest {
      */
     @Test
     void ignoresAWatchReactionsOwnFailedAndAborted() {
-        Reaction.Aborted abortedReaction = new Reaction.Aborted(KEY, "owner", new IllegalStateException("lookup"));
-        Outcome<String, DayOfWeek, Month> outcome = applied("root",
-                List.of(reacted(failed("owner", List.of())), abortedReaction), List.of());
+        Reaction.Aborted abortedReaction = new Reaction.Aborted(KEY, OWNER, new IllegalStateException("lookup"));
+        Outcome<String, DayOfWeek, Month> outcome = applied(ROOT,
+                List.of(reacted(failed(OWNER, List.of())), abortedReaction), List.of());
         assertEquals(Optional.empty(), outcome.automaticFailure());
         assertEquals(Optional.empty(), outcome.automaticAbort());
         AutomaticStep.Aborted step = aborted("peer");
-        Outcome<String, DayOfWeek, Month> nested = applied("root",
-                List.of(reacted(failed("owner", List.of(step)))), List.of());
+        Outcome<String, DayOfWeek, Month> nested = applied(ROOT,
+                List.of(reacted(failed(OWNER, List.of(step)))), List.of());
         assertSame(step, nested.automaticAbort().orElseThrow());
     }
 
@@ -128,10 +138,10 @@ class AutomaticSearchTest {
     @Test
     void blockIsOnlyNoCandidateAdmitted() {
         Outcome.Ignored<String, DayOfWeek, Month> blocked = ignored("b", IgnoreReason.NO_CANDIDATE_ADMITTED);
-        Outcome<String, DayOfWeek, Month> outcome = applied("root", List.of(),
+        Outcome<String, DayOfWeek, Month> outcome = applied(ROOT, List.of(),
                 List.of(done(ignored("a", IgnoreReason.NO_AUTOMATIC_TRANSITION)), done(blocked)));
         assertSame(blocked, outcome.automaticBlock().orElseThrow());
-        Outcome<String, DayOfWeek, Month> unblocked = applied("root", List.of(),
+        Outcome<String, DayOfWeek, Month> unblocked = applied(ROOT, List.of(),
                 List.of(done(ignored("a", IgnoreReason.NO_AUTOMATIC_TRANSITION))));
         assertEquals(Optional.empty(), unblocked.automaticBlock());
     }

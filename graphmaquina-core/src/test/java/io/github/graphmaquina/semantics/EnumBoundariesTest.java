@@ -17,6 +17,7 @@ import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.TransitionAbortedException;
+import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.time.Duration;
@@ -44,6 +45,10 @@ class EnumBoundariesTest {
     /** The entity: a single mutable state, OPEN at the start. */
     static final class Entity { State state = State.OPEN; }
     private static final MachineKey<Entity, State, Id> KEY = MachineKey.of(Entity.class, State.class, Id.class);
+    /** The reason of every policy. */
+    private static final String NO = "no";
+    /** The action of GO. */
+    private static final ActionName GOES = new ActionName("go");
 
     @Test void theFactoryRejectsTheStateEnumAsTheTransitionCatalogue() {
         assertThrows(IllegalArgumentException.class, () -> MachineKey.of(Entity.class, State.class, State.class));
@@ -85,9 +90,9 @@ class EnumBoundariesTest {
         declarations.put("initial", (GraphBuilder raw) -> raw.initial(Foreign.OPEN));
         declarations.put("terminal", (GraphBuilder raw) -> raw.terminal(Foreign.DONE));
         declarations.put("cycle", (GraphBuilder raw) -> raw.allowsCycle(Foreign.OPEN));
-        declarations.put("policy", (GraphBuilder raw) -> raw.statePolicy(Foreign.OPEN, "no"));
-        declarations.put("reject-state", (GraphBuilder raw) -> raw.reject(Foreign.OPEN, Id.GO, "no"));
-        declarations.put("reject-id", (GraphBuilder raw) -> raw.reject(State.OPEN, Foreign.GO, "no"));
+        declarations.put("policy", (GraphBuilder raw) -> raw.statePolicy(Foreign.OPEN, NO));
+        declarations.put("reject-state", (GraphBuilder raw) -> raw.reject(Foreign.OPEN, Id.GO, NO));
+        declarations.put("reject-id", (GraphBuilder raw) -> raw.reject(State.OPEN, Foreign.GO, NO));
         declarations.put("from", (GraphBuilder raw) -> raw.transition(Id.GO, Foreign.OPEN, State.DONE));
         declarations.put("to", (GraphBuilder raw) -> raw.transition(Id.GO, State.OPEN, Foreign.DONE));
         declarations.put("id", (GraphBuilder raw) -> raw.transition(Foreign.GO, State.OPEN, State.DONE));
@@ -206,7 +211,7 @@ class EnumBoundariesTest {
         int[] peerReads = new int[1];
         int[] effects = new int[1];
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE)
-                .statePolicy(State.OPEN, "no").transition(Id.GO, State.OPEN, State.DONE).action("go", ctx -> {
+                .statePolicy(State.OPEN, NO).transition(Id.GO, State.OPEN, State.DONE).action(GOES.value(), ctx -> {
                     cascadeForeign(ctx, mode, peer);
                     return ActionOutcome.ok();
                 }).afterCommit("hook", e -> effects[0]++).endTransition().build();
@@ -252,7 +257,7 @@ class EnumBoundariesTest {
     @EnumSource(CascadePolicy.class)
     void aValidEmptyCascadeStillAllowsTheRootToComplete(CascadePolicy policy) {
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE)
-                .statePolicy(State.OPEN, "no").transition(Id.GO, State.OPEN, State.DONE).action("go", ctx -> {
+                .statePolicy(State.OPEN, NO).transition(Id.GO, State.OPEN, State.DONE).action(GOES.value(), ctx -> {
                     assertEquals(List.of(), ctx.cascadeAll(KEY, List.of(), Id.GO, policy));
                     return ActionOutcome.ok();
                 }).endTransition().build();
@@ -265,9 +270,9 @@ class EnumBoundariesTest {
     }
 
     private static GraphDefinition<Entity, State, Id> graph(int[] effects) {
-        return StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE).statePolicy(State.OPEN, "no")
+        return StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE).statePolicy(State.OPEN, NO)
                 .transition(Id.GO, State.OPEN, State.DONE)
-                .action("go", ctx -> { effects[0]++; return ActionOutcome.ok(); })
+                .action(GOES.value(), ctx -> { effects[0]++; return ActionOutcome.ok(); })
                 .afterCommit("hook", e -> effects[0]++).endTransition().build();
     }
 }

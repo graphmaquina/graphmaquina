@@ -80,6 +80,9 @@ public final class RecoveryFixtures {
     public static final MachineKey<Ticket, TicketState, TicketChange> KEY =
             MachineKey.of(Ticket.class, TicketState.class, TicketChange.class);
 
+    /** The name of the action of PUBLISH. */
+    public static final ActionName PUBLISH_ACTION = new ActionName("publish");
+
     /**
      * The publication graph with PUBLISH configured by {@code publish}, which declares the action and every rule,
      * failsOn and onFailure the test needs; the fixture adds nothing to PUBLISH.
@@ -125,14 +128,14 @@ public final class RecoveryFixtures {
     public static GraphDefinition<Ticket, TicketState, TicketChange> exampleGraph(
             TransitionAction<Ticket, TicketState, TicketChange> action) {
         return graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                exampleRules(publish.action("publish", action)));
+                exampleRules(publish.action(PUBLISH_ACTION.value(), action)));
     }
 
     /** The example graph with an asynchronous PUBLISH action named "publish". */
     public static GraphDefinition<Ticket, TicketState, TicketChange> exampleAsyncGraph(
             AsyncTransitionAction<Ticket, TicketState, TicketChange> action) {
         return graph((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                exampleRules(publish.asyncAction("publish", action)));
+                exampleRules(publish.asyncAction(PUBLISH_ACTION.value(), action)));
     }
 
     /**
@@ -141,8 +144,8 @@ public final class RecoveryFixtures {
      */
     public static UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> unavailable() {
         return (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> exampleRules(
-                publish.action("publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                    ctx.entity().calls.add("publish");
+                publish.action(PUBLISH_ACTION.value(), (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                    ctx.entity().calls.add(PUBLISH_ACTION.value());
                     return ActionOutcome.failed(PublicationFailures.Unavailable.class, "provider busy");
                 }));
     }
