@@ -44,7 +44,7 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class AutomaticSnapshotTest {
 
-    private static final String RESOURCE = "contracts/automatic.graph";
+    private static final String RESOURCE = Golden.AUTOMATIC_SNAPSHOT.path();
 
     @Test
     void theMarksAndTheOrderAreRecordedWhereTheGraphDeclaresThem() {

@@ -17,5 +17,9 @@ final class Reported {
     static final String MATCHING_GOLDEN = "matching golden";
     static final String EXISTING_GOLDEN = "an existing golden resource";
 
+    /** Ends every mismatch of a golden, after the difference it reports. */
+    static final String REGENERATE = "\nrun with -Dgraphmaquina.goldens.update=true"
+            + " -Dgraphmaquina.goldens.root=<source root> to regenerate it";
+
     private Reported() { }
 }

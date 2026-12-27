@@ -41,6 +41,7 @@ enum ArgumentError {
     NULL_TRANSITIONS("transitions is marked non-null but is null"),
     NULL_TYPES("types is marked non-null but is null"),
     NULL_VALUE("value is marked non-null but is null"),
+    NULL_OPTIONS("options"),
     NEGATIVE_INDEX("index must not be negative: -1"),
     UNKNOWN_NODE("unknown node: OTHER"),
     FOREIGN_STATE("state OTHER is not a state of "),
