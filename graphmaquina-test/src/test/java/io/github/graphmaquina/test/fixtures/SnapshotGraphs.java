@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 
 /**
@@ -41,6 +43,7 @@ import lombok.Setter;
  * <p>Every action, guard, hook, watch condition and sub-machine lookup here throws when it runs: capturing a
  * snapshot reads the definition only, and a fixture that was executed fails the test that executed it.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class SnapshotGraphs {
 
     /** States of the machine {@link Variant} builds. */
@@ -77,9 +80,8 @@ public final class SnapshotGraphs {
     public enum Verdict { SUBMIT, ACCEPT, DROP }
 
     /** The failure kinds of the publication rules; {@code Throttled} lets a rule change its kind alone. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class PublicationFailures {
-
-        private PublicationFailures() { }
 
         /** The provider could not take the publication now. */
         public record Unavailable() implements FailureKind { }
@@ -145,8 +147,6 @@ public final class SnapshotGraphs {
             (String parent) -> { throw new AssertionError("a sub-machine's childOf ran during a capture"); };
     private static final Function<String, Optional<String>> PARENT_OF =
             (String child) -> { throw new AssertionError("a sub-machine's parentOf ran during a capture"); };
-
-    private SnapshotGraphs() { }
 
     /** The builder of a machine with an asynchronous edge, two guards, a recovery identifier, a hook and a watch. */
     public static Variant variant() {
@@ -258,6 +258,7 @@ public final class SnapshotGraphs {
      * several for the ones that reorder the guards or the rules or remove the watch.
      */
     @Setter
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class Variant {
 
         private ActionName actionName = CallbackNames.PREPARE_ACTION;
@@ -276,8 +277,6 @@ public final class SnapshotGraphs {
         private boolean sqlPeer;
         private boolean reversedRules;
         private boolean watched = true;
-
-        private Variant() { }
 
         public GraphDefinition<String, State, Id> build() {
             TransitionBuilder<String, State, Id> edge = StateGraph.define(KEY).initial(State.NEW)
@@ -330,6 +329,7 @@ public final class SnapshotGraphs {
      * fallback MARK_INTEGRATION_FAILED; SCHEDULE_RETRY, RECORD_REJECTION and MARK_INTEGRATION_FAILED leave READY,
      * RETRY returns to READY, and CLOSE ends both failure states.
      */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
     public static final class Publication {
 
         private List<RecoveryRule<TicketChange>> rules = List.of(UNAVAILABLE_RULE, REJECTED_RULE);
@@ -340,8 +340,6 @@ public final class SnapshotGraphs {
          */
         @Setter
         private boolean republished;
-
-        private Publication() { }
 
         /** The rules of PUBLISH from READY, declared in the order of the list; an empty list declares none. */
         public Publication rules(List<RecoveryRule<TicketChange>> rules) {
