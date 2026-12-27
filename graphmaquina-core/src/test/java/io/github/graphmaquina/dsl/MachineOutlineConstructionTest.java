@@ -330,9 +330,9 @@ class MachineOutlineConstructionTest {
 
     @ParameterizedTest
     @MethodSource("nullComponents")
-    void rejectsNullComponentWithParameterName(String parameter, Executable call) {
+    void rejectsNullComponentWithParameterName(String parameterText, Executable call) {
         NullPointerException error = assertThrows(NullPointerException.class, call);
-        assertTrue(error.getMessage().startsWith(parameter), error.getMessage());
+        assertTrue(error.getMessage().startsWith(parameterText), error.getMessage());
     }
 
     @Test

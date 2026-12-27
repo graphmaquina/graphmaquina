@@ -128,8 +128,8 @@ class TypeUsesTest {
         assertEquals(spellingText, read.treeSpelling(), typeSource);
     }
 
-    /** Compiles a class with one field of {@code type} in memory and reads that field's mirror and its tree. */
-    private static Read read(String type) throws IOException {
+    /** Compiles a class with one field of the type {@code typeSource} in memory and reads that field's mirror and its tree. */
+    private static Read read(String typeSource) throws IOException {
         DiagnosticListener<JavaFileObject> silent = (Diagnostic<? extends JavaFileObject> diagnostic) -> { };
         JavacTask task = (JavacTask) ToolProvider.getSystemJavaCompiler().getTask(null, null, silent,
                 JavacOption.line(List.of(JavacOption.NO_PROCESSING)), null, List.of(source(new TypeName("p.Mark"), """
@@ -142,7 +142,7 @@ class TypeUsesTest {
                             public static class Box<E> { public class Item {} }
                             %s field;
                         }
-                        """.formatted(type))));
+                        """.formatted(typeSource))));
         Iterable<? extends CompilationUnitTree> units = task.parse();
         task.analyze();
         TypeElement types = task.getElements().getTypeElement(TYPES.value());

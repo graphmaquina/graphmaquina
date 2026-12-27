@@ -390,8 +390,9 @@ class DeclaredCheckedExceptionTest {
                 public final class Doc {
                     public enum Accessor { READ, WRITE, IDENTITY }
                     public final IOException failure = new IOException("row locked");
-                    public Accessor failing;
+                    private final Accessor failing;
                     @GraphProperty private DocStatus status = DocStatus.DRAFT;
+                    public Doc(Accessor failing) { this.failing = failing; }
                     @GraphProperty public String id() throws IOException {
                         if (failing == Accessor.IDENTITY) throw failure;
                         return "doc";
@@ -413,8 +414,7 @@ class DeclaredCheckedExceptionTest {
                 List<String> ends = new ArrayList<>();
                 for (Doc.Accessor failing : Doc.Accessor.values()) {
                     try (Library library = LibraryRuntime.builder(new DocActions()).build()) {
-                        Doc doc = new Doc();
-                        doc.failing = failing;
+                        Doc doc = new Doc(failing);
                         try {
                             ends.add(failing + ": returned " + library.docs().publish(doc));
                         } catch (CommitFailedException failed) {

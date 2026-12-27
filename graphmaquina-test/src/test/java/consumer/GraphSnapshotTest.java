@@ -387,7 +387,7 @@ class GraphSnapshotTest {
     }
 
     /** What a snapshot records of {@code edge}, an edge that publishes with no guard, failure route or rule. */
-    private static Map<SnapshotPath, String> publishingEdge(String edge) {
+    private static Map<SnapshotPath, String> publishingEdge(SnapshotPath edge) {
         Map<SnapshotPath, String> expected = new LinkedHashMap<>();
         expected.put(path(edge + "/action/async"), FALSE);
         expected.put(path(edge + "/action/name"), PUBLISH_ACTION.value());
@@ -406,14 +406,14 @@ class GraphSnapshotTest {
     @Test
     void eachOriginOfAnIdentifierRecordsOnlyItsOwnRules() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.publication().republished(true).build());
-        String retry = "/transitions/RETRY_PENDING/PUBLISH";
+        SnapshotPath retry = path("/transitions/RETRY_PENDING/PUBLISH");
         Map<SnapshotPath, String> expectedRetry = publishingEdge(retry);
         expectedRetry.put(path(retry + "/recoveries/0/failsOn/count"), count(0));
         expectedRetry.put(path(retry + "/recoveries/0/kind"), PublicationFailures.Rejected.class.getName());
         expectedRetry.put(path(retry + "/recoveries/0/transition"), TicketChange.RECORD_REJECTION.name());
         expectedRetry.put(path(retry + "/recoveries/count"), count(1));
         assertEquals(expectedRetry, under(snapshot, retry + "/"));
-        String failed = "/transitions/INTEGRATION_FAILED/PUBLISH";
+        SnapshotPath failed = path("/transitions/INTEGRATION_FAILED/PUBLISH");
         Map<SnapshotPath, String> expectedFailed = publishingEdge(failed);
         assertEquals(expectedFailed, under(snapshot, failed + "/"));
         assertEquals(under(GraphSnapshot.capture(SnapshotGraphs.publication().build()), PUBLISH + "/"),

@@ -77,9 +77,9 @@ class RuntimeNullBoundariesTest {
 
     @ParameterizedTest
     @MethodSource("entries")
-    void rejectsNullWithParameterName(String parameter, Executable call) {
+    void rejectsNullWithParameterName(String messageText, Executable call) {
         NullPointerException error = assertThrows(NullPointerException.class, call);
-        assertEquals(parameter, error.getMessage());
+        assertEquals(messageText, error.getMessage());
     }
 
     /** The execute that a call submitted through supplyAsync runs refuses its null entity there: the future fails. */
