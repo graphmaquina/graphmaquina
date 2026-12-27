@@ -3,11 +3,8 @@ package io.github.graphmaquina.test.internal;
 import java.time.Duration;
 import lombok.NonNull;
 
-/** What the bounded waits of this module share: the check of their budget and the words of the failures they end in. */
+/** What the bounded waits of this module share: the check of their budget and how their failures show it. */
 public final class Waits {
-
-    /** What stopped a wait whose thread was interrupted, the actual value of its failure. */
-    public static final String INTERRUPTED_TEXT = "test thread interrupted";
 
     private Waits() { }
 

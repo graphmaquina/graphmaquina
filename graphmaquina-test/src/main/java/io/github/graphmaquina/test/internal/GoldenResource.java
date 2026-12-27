@@ -24,19 +24,19 @@ public record GoldenResource(String value) {
             throw new IllegalArgumentException("the resource name is empty");
         }
         if (value.charAt(0) == '/') {
-            throw new IllegalArgumentException("the resource <" + value + "> must be relative");
+            throw new IllegalArgumentException(describe(value) + " must be relative");
         }
         if (value.indexOf('\\') >= 0 || value.indexOf((char) 0) >= 0) {
-            throw new IllegalArgumentException("the resource <" + value
-                    + "> must use / as its only separator and carry no NUL");
+            throw new IllegalArgumentException(describe(value)
+                    + " must use / as its only separator and carry no NUL");
         }
         if (value.length() >= 2 && Character.isLetter(value.charAt(0)) && value.charAt(1) == ':') {
-            throw new IllegalArgumentException("the resource <" + value + "> carries a drive prefix");
+            throw new IllegalArgumentException(describe(value) + " carries a drive prefix");
         }
         for (String segment : value.split("/", -1)) {
             if (RELATIVE_SEGMENT.matcher(segment).matches()) {
-                throw new IllegalArgumentException("the resource <" + value
-                        + "> carries an empty or relative segment");
+                throw new IllegalArgumentException(describe(value)
+                        + " carries an empty or relative segment");
             }
         }
     }
@@ -44,6 +44,21 @@ public record GoldenResource(String value) {
     /** The golden as the failures of its comparison name it. */
     public ViewContext context() {
         return new ViewContext(value);
+    }
+
+    /** The name, as a refusal of it says it. */
+    String describeName() {
+        return describe(value);
+    }
+
+    /** The golden the name stands for, as a refusal of its text or of its file says it. */
+    public String describeGolden() {
+        return "the golden <" + value + ">";
+    }
+
+    /** A static one, because a name that is refused has no instance yet. */
+    private static String describe(String spelling) {
+        return "the resource <" + spelling + ">";
     }
 
     @Override

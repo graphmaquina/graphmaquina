@@ -174,7 +174,7 @@ public final class Bootstrap {
                 if (index.marksInLocalClass(declaration, local, GENERATE_GRAPH_API)
                         || index.marksInLocalClass(declaration, local, STATE_GRAPHS)) {
                     throw new CodegenException(DiagnosticCode.SG502,
-                            "the marker @" + local.marker().name() + " is written on a"
+                            local.marker().describe() + " is written on a"
                             + " local or anonymous class of " + declaration.canonicalName() + ", but a machine or a set"
                             + MachineHeaders.NESTED_FACADE_STATEMENT,
                             local.marker().origin().orElseThrow());

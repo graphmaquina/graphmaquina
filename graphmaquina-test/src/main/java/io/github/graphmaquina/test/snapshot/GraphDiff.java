@@ -1,9 +1,10 @@
 package io.github.graphmaquina.test.snapshot;
 
+import io.github.graphmaquina.test.internal.Argument;
+import io.github.graphmaquina.test.internal.Checks;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -24,8 +25,8 @@ public final class GraphDiff {
     private final List<Change> changes;
 
     public static GraphDiff compare(GraphSnapshot expected, GraphSnapshot actual) {
-        Map<SnapshotPath, String> left = Objects.requireNonNull(expected, "expected").fieldTexts();
-        Map<SnapshotPath, String> right = Objects.requireNonNull(actual, "actual").fieldTexts();
+        Map<SnapshotPath, String> left = Argument.EXPECTED.require(expected).fieldTexts();
+        Map<SnapshotPath, String> right = Argument.ACTUAL.require(actual).fieldTexts();
         Set<SnapshotPath> paths = new TreeSet<>(left.keySet());
         paths.addAll(right.keySet());
         List<Change> changes = new ArrayList<>();
@@ -54,8 +55,8 @@ public final class GraphDiff {
         StringBuilder text = new StringBuilder();
         for (Change change : changes) {
             text.append(SnapshotCodec.escape(change.path().value()))
-                    .append(": expected ").append(render(change.expectedText()))
-                    .append(" but was ").append(render(change.actualText()))
+                    .append(": ")
+                    .append(Checks.describeMismatch(render(change.expectedText()), render(change.actualText())))
                     .append('\n');
         }
         return text.toString();

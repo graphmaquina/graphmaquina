@@ -3,7 +3,6 @@ package io.github.graphmaquina.test.internal;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * A unified, line-oriented difference between two texts, meant to be read inside an assertion message:
@@ -23,7 +22,6 @@ public final class LineDiff {
     private static final int CONTEXT = 3;
     private static final int MAX_LINES = 200;
     private static final long MAX_CELLS = 1_000_000L;
-    private static final String NO_NEWLINE_TEXT = "\\ No newline at end of file";
     /** A line in both texts; also the index of its marker in {@link #MARKERS}. */
     private static final byte KEEP = 0;
     /** A line only in the expected text. */
@@ -35,8 +33,8 @@ public final class LineDiff {
     private LineDiff() { }
 
     public static String render(String expectedText, String actualText) {
-        Text left = Text.of(normalizedText(Objects.requireNonNull(expectedText, "expected")));
-        Text right = Text.of(normalizedText(Objects.requireNonNull(actualText, "actual")));
+        Text left = Text.of(normalizedText(Argument.EXPECTED.require(expectedText)));
+        Text right = Text.of(normalizedText(Argument.ACTUAL.require(actualText)));
         return Script.of(left, right).render(left, right);
     }
 
@@ -69,7 +67,7 @@ public final class LineDiff {
             }
             if (missingFeed) {
                 lines[feeds] = text.substring(begin);
-                lines[feeds + 1] = NO_NEWLINE_TEXT;
+                lines[feeds + 1] = "\\ No newline at end of file";
             }
             return new Text(lines, missingFeed);
         }

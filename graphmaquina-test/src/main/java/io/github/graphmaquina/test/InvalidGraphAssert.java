@@ -3,6 +3,7 @@ package io.github.graphmaquina.test;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.List;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class InvalidGraphAssert {
 
-    private static final ViewContext CONTEXT = new ViewContext("invalid graph");
+    private static final ViewContext CONTEXT = RootView.INVALID_GRAPH.context();
 
     private final InvalidGraphException actual;
 

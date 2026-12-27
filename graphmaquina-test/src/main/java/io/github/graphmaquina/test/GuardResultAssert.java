@@ -2,6 +2,7 @@ package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import lombok.AccessLevel;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -10,7 +11,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class GuardResultAssert {
 
-    private static final ViewContext CONTEXT = new ViewContext("guard result");
+    private static final ViewContext CONTEXT = RootView.GUARD_RESULT.context();
 
     private final GuardResult actual;
 

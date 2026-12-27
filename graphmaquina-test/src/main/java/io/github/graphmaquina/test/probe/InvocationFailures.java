@@ -3,7 +3,10 @@ package io.github.graphmaquina.test.probe;
 import io.github.graphmaquina.test.FixedProperty;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.ViewContext;
+import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.Waits;
+import io.github.graphmaquina.test.internal.Wording.Found;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import java.time.Duration;
 import lombok.AccessLevel;
 import lombok.NonNull;
@@ -19,17 +22,18 @@ final class InvocationFailures {
 
     /** The fixture is closed, so nothing can arrive any more. */
     GraphAssertionError closed() {
-        return new GraphAssertionError(context, FixedProperty.INVOCATION, "an open fixture", "closed");
+        return Checks.unmet(context, FixedProperty.INVOCATION, Wanted.AN_OPEN_FIXTURE, Found.CLOSED);
     }
 
     /** The budget of the wait expired. */
     GraphAssertionError expired(Duration budget) {
-        return new GraphAssertionError(
-                context, FixedProperty.INVOCATION, Waits.describeBudget(budget), "no invocation arrived");
+        return Checks.mismatch(
+                context, FixedProperty.INVOCATION, Waits.describeBudget(budget), Found.NO_INVOCATION_ARRIVED);
     }
 
     /** The thread that waited was interrupted. */
     GraphAssertionError interrupted() {
-        return new GraphAssertionError(context, FixedProperty.INVOCATION, "an invocation", Waits.INTERRUPTED_TEXT);
+        return Checks.unmet(
+                context, FixedProperty.INVOCATION, Wanted.AN_INVOCATION, Found.TEST_THREAD_INTERRUPTED);
     }
 }

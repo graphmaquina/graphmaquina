@@ -4,6 +4,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.test.internal.CheckedTypes;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.List;
 import java.util.Optional;
 import lombok.NonNull;
@@ -23,7 +24,7 @@ import lombok.NonNull;
  */
 public final class TransitionRecordsAssert {
 
-    private static final ViewContext ROOT = new ViewContext("transition records");
+    private static final ViewContext ROOT = RootView.TRANSITION_RECORDS.context();
 
     private final ViewContext context;
     private final Optional<List<TransitionRecord<?, ?, ?>>> actual;

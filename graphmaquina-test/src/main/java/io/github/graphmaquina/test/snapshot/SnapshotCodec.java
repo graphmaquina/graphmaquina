@@ -48,7 +48,7 @@ final class SnapshotCodec {
 
     private static void decodeLine(Map<SnapshotPath, String> fieldTexts, String line, int number) {
         StringBuilder current = new StringBuilder();
-        String path = null;
+        SnapshotPath path = null;
         boolean escaped = false;
         for (int index = 0; index < line.length(); index++) {
             char character = line.charAt(index);
@@ -59,24 +59,29 @@ final class SnapshotCodec {
                 escaped = true;
             } else if (character == '\t') {
                 if (path != null) {
-                    throw new IllegalArgumentException("line " + number
+                    throw new IllegalArgumentException(describeLine(number)
                             + " has more than one unescaped separator");
                 }
-                path = current.toString();
+                path = new SnapshotPath(current.toString());
                 current.setLength(0);
             } else {
                 current.append(character);
             }
         }
         if (escaped) {
-            throw new IllegalArgumentException("line " + number + " ends with a truncated escape");
+            throw new IllegalArgumentException(describeLine(number) + " ends with a truncated escape");
         }
         if (path == null) {
-            throw new IllegalArgumentException("line " + number + " has no separator");
+            throw new IllegalArgumentException(describeLine(number) + " has no separator");
         }
-        if (fieldTexts.put(new SnapshotPath(path), current.toString()) != null) {
-            throw new IllegalArgumentException("the path <" + path + "> is repeated on line " + number);
+        if (fieldTexts.put(path, current.toString()) != null) {
+            throw new IllegalArgumentException("the path <" + path + "> is repeated on " + describeLine(number));
         }
+    }
+
+    /** A line of the document, the first being 1, as a refusal names it. */
+    private static String describeLine(int number) {
+        return "line " + number;
     }
 
     private static char unescape(char character, int number) {
@@ -85,7 +90,7 @@ final class SnapshotCodec {
             case 't' -> '\t';
             case 'n' -> '\n';
             case 'r' -> '\r';
-            default -> throw new IllegalArgumentException("line " + number
+            default -> throw new IllegalArgumentException(describeLine(number)
                     + " carries the unknown escape <\\" + character + ">");
         };
     }

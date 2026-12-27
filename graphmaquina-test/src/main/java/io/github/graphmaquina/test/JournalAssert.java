@@ -23,7 +23,7 @@ import lombok.NonNull;
  */
 public final class JournalAssert {
 
-    private static final ViewContext ROOT = new ViewContext("journal");
+    private static final ViewContext ROOT = ViewContext.root(ViewPart.JOURNAL);
 
     private final ViewContext context;
     private final List<ActionRecord> actual;

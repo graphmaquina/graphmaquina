@@ -62,6 +62,15 @@ class VocabularyTest {
     }
 
     @Test
+    void theAnnotationsHaveTheNamesAnApplicationWrites() {
+        assertEquals(List.of("Definition", "StatePolicies", "StatePolicy", "Transitions", "Transition", "Recovery",
+                "Rejects", "Reject", "Check", "Choice", "AutomaticOrders", "AutomaticOrder", "Watches", "Watch", "When",
+                "Submachines", "Submachine", "Exit"),
+                Stream.of(VocabularyAnnotation.values())
+                        .map((VocabularyAnnotation annotation) -> annotation.simpleName().value()).toList());
+    }
+
+    @Test
     void everyKindHasOneAnnotationNamedLikeIt() {
         for (VocabularyKind kind : VocabularyKind.values()) {
             VocabularyAnnotation annotation = VocabularyAnnotation.of(kind);

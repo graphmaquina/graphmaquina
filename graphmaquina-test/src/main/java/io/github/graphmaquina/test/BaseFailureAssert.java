@@ -1,6 +1,7 @@
 package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import lombok.AccessLevel;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -42,10 +43,10 @@ public abstract class BaseFailureAssert<SELF extends BaseFailureAssert<SELF>> {
     }
 
     public SELF hasNoCause() {
-        Throwable failure = Checks.subject(context, FixedProperty.CAUSE, "no cause", actual);
+        Throwable failure = Checks.subject(context, FixedProperty.CAUSE, Wanted.NO_CAUSE, actual);
         Throwable cause = failure.getCause();
         if (cause != null) {
-            Checks.fail(context, FixedProperty.CAUSE, "no cause", cause);
+            Checks.fail(context, FixedProperty.CAUSE, Wanted.NO_CAUSE, cause);
         }
         return self();
     }

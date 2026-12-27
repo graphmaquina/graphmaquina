@@ -18,7 +18,7 @@ import lombok.NonNull;
  */
 public final class StartsAssert {
 
-    private static final ViewContext ROOT = new ViewContext("starts");
+    private static final ViewContext ROOT = ViewContext.root(ViewPart.STARTS);
 
     private final ViewContext context;
     private final Optional<List<SubmachineStart<?, ?, ?>>> actual;

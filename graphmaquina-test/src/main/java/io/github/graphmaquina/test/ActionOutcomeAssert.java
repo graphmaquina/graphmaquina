@@ -3,6 +3,7 @@ package io.github.graphmaquina.test;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.RootView;
 import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.NonNull;
@@ -16,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ActionOutcomeAssert {
 
-    private static final ViewContext CONTEXT = new ViewContext("action outcome");
+    private static final ViewContext CONTEXT = RootView.ACTION_OUTCOME.context();
 
     private final ActionOutcome actual;
 

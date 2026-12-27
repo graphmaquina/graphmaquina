@@ -59,6 +59,11 @@ public final class AutomaticSteps {
                         ? Optional.of(step.key()) : Optional.empty());
     }
 
+    /** The machine of a step by the three classes of its key in full, which the short form of its text does not give. */
+    public static String describeMachine(@NonNull MachineKey<?, ?, ?> key) {
+        return key.entity().getName() + "/" + key.states().getName() + "/" + key.transitions().getName();
+    }
+
     /** What {@code pick} answers for the first step under {@code outcome}, in the order the class describes. */
     private static <R> Optional<R> first(Outcome<?, ?, ?> outcome, Function<AutomaticStep, Optional<R>> pick) {
         for (Reaction reaction : outcome.reactions()) {

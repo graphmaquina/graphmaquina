@@ -1,6 +1,7 @@
 package io.github.graphmaquina.codegen.emit;
 
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.internal.Subject;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.model.GraphDescriptor;
@@ -9,6 +10,7 @@ import io.github.graphmaquina.codegen.model.SymbolDescriptor;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.ArrayList;
@@ -65,10 +67,10 @@ public final class ApiEmitter {
         List<GeneratedSource> sources = new ArrayList<>();
         for (GraphDescriptor graph : model.graphs()) {
             sources.add(claim(claims, MachineVocabularyEmitter.emit(graph, generated),
-                new Claim("the machine " + graph.facade(), Optional.of(graph.origin()))));
+                new Claim(Subject.Type.MACHINE.describe(graph.facade()), Optional.of(graph.origin()))));
             for (GraphDescriptor peer : peers(model, dependencyPeers, graph)) {
                 sources.add(claim(claims, WatchVocabularyEmitter.emit(graph, peer, generated),
-                    new Claim("the peer " + peer.facade() + " declared by " + graph.facade(),
+                    new Claim(Subject.Type.PEER.describeDeclared(SpelledName.of(peer.facade()), graph.facade()),
                         Optional.of(graph.origin()))));
             }
         }
@@ -145,14 +147,10 @@ public final class ApiEmitter {
      * @return {@code SG608} anchored at the owner, naming the peer
      */
     public static CodegenException unknownPeer(@NonNull TypeName peer, @NonNull GraphDescriptor owner) {
-        return new CodegenException(DiagnosticCode.SG608, describePeer(peer.value(), owner.facade())
+        return new CodegenException(DiagnosticCode.SG608,
+            Subject.Type.PEER_MACHINE.describeDeclared(SpelledName.of(peer), owner.facade())
             + " is not a @GenerateGraphApi machine of this compilation or of a dependency export"
             + " index", owner.origin());
-    }
-
-    /** Names, in a refusal, the peer {@code peerText} spells and {@code owner}, the machine that declares it. */
-    public static String describePeer(@NonNull String peerText, @NonNull TypeName owner) {
-        return "the peer machine " + peerText + " declared by " + owner;
     }
 
     /**
@@ -183,8 +181,8 @@ public final class ApiEmitter {
         if (previous == null) {
             return source;
         }
-        String message = "the generated type " + source.qualifiedName() + " is claimed by " + previous.declaration()
-            + " and by " + claim.declaration();
+        String message = Subject.Type.GENERATED_TYPE.describeClaimed(source.qualifiedName())
+            + previous.declaration() + " and by " + claim.declaration();
         Optional<SourceLocation> origin = previous.origin().or(claim::origin);
         throw origin.map(location -> new CodegenException(DiagnosticCode.SG603, message, location))
                 .orElseGet(() -> new CodegenException(DiagnosticCode.SG603, message));
@@ -204,8 +202,8 @@ public final class ApiEmitter {
             meaningDescriptions.put(type, "its own nested type " + simpleName + '.' + type);
         }
         for (SimpleName type : generated.getOrDefault(packageName, Set.of())) {
-            meaningDescriptions.putIfAbsent(type, "the type " + packageName.type(type) + " generated in "
-                + packageName.describe());
+            meaningDescriptions.putIfAbsent(type, Subject.Type.TYPE.describe(packageName.type(type))
+                + " generated in " + packageName.describe());
         }
         return meaningDescriptions;
     }
@@ -218,7 +216,8 @@ public final class ApiEmitter {
      * of the unnamed package, which nothing can qualify, or a package whose first segment is such a name, can be
      * taken over this way.
      *
-     * @param unitDescription the generated unit as a diagnostic names it, for example {@code the vocabulary DocsGraph}
+     * @param unit what the generated unit is
+     * @param unitName the simple name of that unit
      * @param meaningDescriptions what each simple name taken by a type of this generator means inside the unit, as
      *     {@link #meaningDescriptions} gives it
      * @param description what {@code name} is, as a diagnostic names it
@@ -226,13 +225,13 @@ public final class ApiEmitter {
      * @param origin the declaration the refusal is anchored at
      * @throws CodegenException {@code SG603} anchored at {@code origin}
      */
-    static void requireNameable(String unitDescription, Map<SimpleName, String> meaningDescriptions, String description,
-            TypeName name, SourceLocation origin) {
+    static void requireNameable(Subject.Type unit, SimpleName unitName, Map<SimpleName, String> meaningDescriptions,
+            String description, TypeName name, SourceLocation origin) {
         SimpleName first = name.firstSegment();
         String meaning = meaningDescriptions.get(first);
         if (meaning != null) {
             throw new CodegenException(DiagnosticCode.SG603,
-                unitDescription + " cannot name " + description + ": inside it, " + first
+                unit.describe(unitName) + " cannot name " + description + ": inside it, " + first
                 + " means " + meaning, origin);
         }
     }

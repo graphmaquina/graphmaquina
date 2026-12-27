@@ -1,7 +1,10 @@
 package io.github.graphmaquina.test;
 
+import io.github.graphmaquina.test.internal.Argument;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.InputTypes;
+import io.github.graphmaquina.test.internal.RootView;
+import io.github.graphmaquina.test.internal.Wording.Wanted;
 import io.github.graphmaquina.test.probe.ActionCall;
 import io.github.graphmaquina.test.probe.GuardCall;
 import java.util.Objects;
@@ -18,18 +21,18 @@ public final class CallInputAssert {
     private final Optional<?> input;
 
     public static CallInputAssert assertThat(GuardCall<?, ?, ?> actual) {
-        return new CallInputAssert(new ViewContext("guard call"), actual == null ? null : actual.input());
+        return new CallInputAssert(RootView.GUARD_CALL.context(), actual == null ? null : actual.input());
     }
 
     public static CallInputAssert assertThat(ActionCall<?, ?, ?> actual) {
-        return new CallInputAssert(new ViewContext("action call"), actual == null ? null : actual.input());
+        return new CallInputAssert(RootView.ACTION_CALL.context(), actual == null ? null : actual.input());
     }
 
     /** Expects no argument (including a null argument) to have reached this callback. */
     public CallInputAssert hasNoInput() {
-        Optional<?> recorded = Checks.subject(context, FixedProperty.INPUT, "empty", input);
+        Optional<?> recorded = Checks.subject(context, FixedProperty.INPUT, Wanted.EMPTY, input);
         if (recorded.isPresent()) {
-            Checks.fail(context, FixedProperty.INPUT, "empty", recorded.get());
+            Checks.fail(context, FixedProperty.INPUT, Wanted.EMPTY, recorded.get());
         }
         return this;
     }
@@ -55,7 +58,7 @@ public final class CallInputAssert {
      */
     public <I> CallInputAssert inputSatisfies(Class<I> type, Consumer<? super I> assertions) {
         InputTypes.referenceType(type);
-        Objects.requireNonNull(assertions, "assertions");
+        Argument.ASSERTIONS.require(assertions);
         Object value = Checks.subject(context, FixedProperty.INPUT_TYPE, type, input).orElse(null);
         if (!type.isInstance(value)) {
             Checks.fail(context, FixedProperty.INPUT_TYPE, type, value == null ? null : value.getClass());

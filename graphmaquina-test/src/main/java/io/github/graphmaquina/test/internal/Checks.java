@@ -20,9 +20,6 @@ import lombok.NonNull;
  */
 public final class Checks {
 
-    /** The word for an absence, in the expected or the actual slot of a failure. */
-    public static final String NONE_TEXT = "none";
-
     private Checks() { }
 
     public static <T> T subject(ViewContext context, CheckedProperty property, Object expected, T actual) {
@@ -33,7 +30,7 @@ public final class Checks {
     }
 
     public static <T> T present(ViewContext context, CheckedProperty property, Object expected, Optional<T> actual) {
-        return actual.orElseThrow(() -> new GraphAssertionError(context, property, expected, null));
+        return actual.orElseThrow(() -> mismatch(context, property, expected, null));
     }
 
     /**
@@ -76,6 +73,23 @@ public final class Checks {
     }
 
     public static void fail(ViewContext context, CheckedProperty property, Object expected, Object actual) {
-        throw new GraphAssertionError(context, property, expected, actual);
+        throw mismatch(context, property, expected, actual);
+    }
+
+    /** The failure of an expectation that is fixed words on both sides. */
+    public static GraphAssertionError unmet(
+            ViewContext context, CheckedProperty property, Wording.Wanted wanted, Wording.Found found) {
+        return mismatch(context, property, wanted, found);
+    }
+
+    /** The failure of a check over any two values, holding the text of the ones that are a {@link Wording}. */
+    public static GraphAssertionError mismatch(
+            ViewContext context, CheckedProperty property, Object expected, Object actual) {
+        return new GraphAssertionError(context, property, Wording.plain(expected), Wording.plain(actual));
+    }
+
+    /** What was expected and what was there instead, for a text that is not a {@link GraphAssertionError}'s. */
+    public static String describeMismatch(Object expected, Object actual) {
+        return "expected " + expected + " but was " + actual;
     }
 }

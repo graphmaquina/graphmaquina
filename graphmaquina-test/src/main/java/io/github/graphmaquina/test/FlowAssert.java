@@ -3,6 +3,7 @@ package io.github.graphmaquina.test;
 import io.github.graphmaquina.api.FlowKey;
 import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.test.internal.Checks;
+import io.github.graphmaquina.test.internal.Wording.Found;
 import java.util.List;
 import java.util.Optional;
 import lombok.NonNull;
@@ -19,7 +20,7 @@ import lombok.NonNull;
  */
 public final class FlowAssert {
 
-    private static final ViewContext ROOT = new ViewContext("flow");
+    private static final ViewContext ROOT = ViewContext.root(ViewPart.FLOW);
 
     private final ViewContext context;
     private final Optional<FlowView> actual;
@@ -44,7 +45,7 @@ public final class FlowAssert {
         FlowView flow = Checks.present(context, FixedProperty.ENTITY, expected, actual);
         Optional<Object> entity = flow.entity();
         if (entity.isEmpty()) {
-            Checks.fail(context, FixedProperty.ENTITY, expected, Checks.NONE_TEXT);
+            Checks.fail(context, FixedProperty.ENTITY, expected, Found.NONE);
         }
         Checks.same(context, FixedProperty.ENTITY, expected, entity.get());
         return this;
