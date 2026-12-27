@@ -78,6 +78,13 @@ public record RelativePath(@NonNull String value) implements Comparable<Relative
         return fileName.endsWith(suffix) && fileName.length() > suffix.length();
     }
 
+    /** Whether the name of the file is {@code T.class} or {@code T$….class}, {@code topLevel} being {@code T}. */
+    public boolean isClassFileOf(@NonNull SimpleName topLevel) {
+        String fileName = fileName().value;
+        return fileName.equals(topLevel.value() + FileKind.CLASS_FILE)
+                || isA(FileKind.CLASS_FILE) && fileName.startsWith(topLevel.value() + '$');
+    }
+
     /** The canonical name of the top-level type this path, one of a Java source, is named after. */
     public TypeName type() {
         return new TypeName(value.substring(0, value.length() - FileKind.JAVA_SOURCE.toString().length())
