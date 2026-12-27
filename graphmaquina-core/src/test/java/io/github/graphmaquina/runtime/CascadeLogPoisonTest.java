@@ -131,7 +131,7 @@ class CascadeLogPoisonTest {
                 caught);
         String line = scenario == BrokenCascade.COLLECT_ROLLBACK ? "collect-rollback" : "depth=0 poison error=";
         BreakingHandler handler = new BreakingHandler(line, fatal);
-        Logger logger = Logger.getLogger("io.github.graphmaquina.runtime");
+        Logger logger = Logger.getLogger(CallLog.class.getPackageName());
         try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             logger.addHandler(handler);
             try {
@@ -204,7 +204,7 @@ class CascadeLogPoisonTest {
         GraphDefinition<Node, State, Step> graph = graphWhoseRootCollectsItsElements(scenario, key, root, caught);
         String line = lineToBreakFor(scenario);
         BreakingHandler handler = new BreakingHandler(line, fatal);
-        Logger logger = Logger.getLogger("io.github.graphmaquina.runtime");
+        Logger logger = Logger.getLogger(CallLog.class.getPackageName());
         try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             logger.addHandler(handler);
             try (MachineRegistry registry = MachineRegistry.builder().maxCascadeDepth(1)

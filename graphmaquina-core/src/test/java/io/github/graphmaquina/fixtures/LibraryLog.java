@@ -1,5 +1,6 @@
 package io.github.graphmaquina.fixtures;
 
+import io.github.graphmaquina.runtime.StateMachines;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -69,7 +70,7 @@ public final class LibraryLog implements AutoCloseable {
      * give the logger back.
      */
     public static LibraryLog runtime(Level level) {
-        return new LibraryLog("io.github.graphmaquina.runtime", Optional.of(level));
+        return new LibraryLog(StateMachines.class.getPackageName(), Optional.of(level));
     }
 
     /** What the library logged since the capture opened, in order. */
