@@ -381,12 +381,12 @@ class CompilationOutputsTest {
     void prunesNoDirectoryThatASymbolicLinkTakesOutOfItsRoot() throws IOException {
         writeManifest(List.of(UnitFiles.CARRIER_SOURCE));
         Path inside = Files.createDirectories(classesOutput.resolve("inside"));
-        Path binary = write(inside.resolve("x.class"), new byte[] {1});
+        Path binary = write(inside.resolve("gone.class"), new byte[] {1});
         Path outside = Files.createDirectories(Folder.OUTSIDE.in(project));
         Path back = SymbolicLinks.create(outside.resolve("back"), inside);
         SymbolicLinks.create(classesOutput.resolve("out"), outside);
         ManifestCodec.writeOwned(OutputFile.OWNED_OUTPUTS.in(workDirectory),
-                new OwnedOutputs(2, List.of(), List.of(new RelativePath("out/back/x.class")), List.of(), List.of()));
+                new OwnedOutputs(2, List.of(), List.of(new RelativePath("out/back/gone.class")), List.of(), List.of()));
 
         CompilationOutputs.prepare(request());
 

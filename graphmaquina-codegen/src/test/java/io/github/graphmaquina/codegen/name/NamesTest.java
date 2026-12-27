@@ -38,7 +38,7 @@ class NamesTest {
 
     @Test
     void aNameNeverEqualsOneOfAnotherKindWithTheSameText() {
-        String text = "Orders";
+        String text = ORDERS.value();
         for (Function<String, Record> first : NAMES) {
             for (Function<String, Record> second : NAMES) {
                 if (first == second) {
