@@ -3,7 +3,7 @@ package io.github.graphmaquina.test;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.internal.EdgeTexts;
-import java.util.Locale;
+import io.github.graphmaquina.test.internal.LabelStyle;
 import lombok.NonNull;
 
 /**
@@ -16,7 +16,7 @@ public record ViewContext(@NonNull String value) {
 
     /** The view of an outcome handed in directly, once it is known to report {@code status}. */
     static ViewContext ofOutcome(OutcomeStatus status) {
-        return new ViewContext(word(status) + " outcome");
+        return new ViewContext(LabelStyle.WORDS.label(status) + " outcome");
     }
 
     /** The element at {@code index} of the list this context names. */
@@ -31,7 +31,7 @@ public record ViewContext(@NonNull String value) {
 
     /** This view of an outcome, once it is known to report {@code status}. */
     ViewContext narrowed(OutcomeStatus status) {
-        return new ViewContext(value + " (" + word(status) + ")");
+        return new ViewContext(value + " (" + LabelStyle.WORDS.label(status) + ")");
     }
 
     /** The elements of the list this context names that belong to the machine of {@code key}. */
@@ -77,10 +77,6 @@ public record ViewContext(@NonNull String value) {
     /** The reachability graph of the definition this context names. */
     ViewContext topology() {
         return new ViewContext(value + " topology");
-    }
-
-    private static String word(OutcomeStatus status) {
-        return status.name().toLowerCase(Locale.ROOT);
     }
 
     @Override

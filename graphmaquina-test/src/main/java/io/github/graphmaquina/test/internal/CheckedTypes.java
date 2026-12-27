@@ -6,7 +6,6 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.TransitionRecord;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import lombok.NonNull;
 
 /**
@@ -136,7 +135,7 @@ public final class CheckedTypes {
 
         @Override
         public String toString() {
-            return name().toLowerCase(Locale.ROOT);
+            return LabelStyle.WORDS.label(this);
         }
     }
 
@@ -148,7 +147,7 @@ public final class CheckedTypes {
 
         @Override
         public String toString() {
-            return name().toLowerCase(Locale.ROOT);
+            return LabelStyle.WORDS.label(this);
         }
     }
 }
