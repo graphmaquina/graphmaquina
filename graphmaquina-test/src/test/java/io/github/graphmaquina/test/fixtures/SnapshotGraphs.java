@@ -378,7 +378,7 @@ public final class SnapshotGraphs {
             WatchCondition<String, P, TestDomain.State, TestDomain.Id> condition =
                     (owner, peers, view) -> { throw new AssertionError("a watch condition ran during a capture"); };
             WatchBuilder<String, State, Id, P, TestDomain.State, TestDomain.Id> watch =
-                    graph.watch(State.READY, peer, owner -> List.<P>of(), other -> Optional.of("owner"));
+                    graph.watch(State.READY, peer, owner -> List.<P>of(), other -> Optional.of(EntityIds.OWNER));
             if (reversedRules) {
                 return watch.when(CallbackNames.STALLED_CONDITION.value(), condition).execute(Id.ABANDON)
                         .when(CallbackNames.READY_CONDITION.value(), condition).execute(Id.FINISH).endWatch();

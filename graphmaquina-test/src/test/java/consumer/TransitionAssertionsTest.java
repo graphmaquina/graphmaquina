@@ -386,15 +386,15 @@ class TransitionAssertionsTest {
     void aNullExpectedValueIsAnArgumentErrorNotAnAssertionFailure() {
         TransitionAssert<Entity, State, Id> edge =
                 GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).transition(State.NEW, Id.PREPARE);
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> edge.hasTarget(null)).getMessage());
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> edge.hasActionNamed(null)).getMessage());
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> edge.hasFailureTransition(null)).getMessage());
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> edge.hasTimeout(null)).getMessage());
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> edge.hasHookNamed(null)).getMessage());
     }
 
@@ -409,7 +409,7 @@ class TransitionAssertionsTest {
 
     @Test
     void aGuardExpectationRejectsANullName() {
-        assertEquals("name is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_NAME.message(), assertThrows(NullPointerException.class,
                 () -> new GuardExpectation(null, false)).getMessage());
     }
 
@@ -573,7 +573,7 @@ class TransitionAssertionsTest {
     void aNullRequiredKindIsAnArgumentErrorNotAnAssertionFailure() {
         TransitionAssert<Entity, State, Id> edge =
                 GraphAssert.assertThat(AutomaticDomain.graph()).transition(State.NEW, Id.PREPARE);
-        assertEquals("kind is marked non-null but is null",
+        assertEquals(ArgumentError.NULL_KIND.message(),
                 assertThrows(NullPointerException.class, () -> edge.recoveryContinues(null)).getMessage());
     }
 

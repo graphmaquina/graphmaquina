@@ -3,6 +3,7 @@ package consumer;
 import static consumer.GraphAssertionErrors.assertFailure;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
@@ -56,7 +57,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void recordedDestinationAndCurrentEntityStateAreIndependent() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         Outcome<Entity, State, Id> result = new Outcome.Applied<>(entity, State.NEW, Id.PREPARE,
                 State.READY, List.of(), List.of());
         entity.setState(State.DONE);
@@ -68,9 +69,9 @@ class OutcomeAssertionsTest {
 
     @Test
     void aGuardRejectionIsNotTheAbsenceOfAnEdge() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> rejected = new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE,
-                "not ready", RejectionKind.GUARD, Optional.of(FIRST_GUARD));
+                Reasons.NOT_READY, RejectionKind.GUARD, Optional.of(FIRST_GUARD));
         OutcomeAssert.assertThat(rejected).isRejected().isRejectedByGuardNamed(FIRST_GUARD);
         assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(rejected).isRejected().hasNoTransition());
@@ -80,7 +81,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void everyVariantNarrowsToItsOwnView() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertSame(State.READY, applied(entity).to());
         OutcomeAssert.assertThat(applied(entity)).isApplied();
         OutcomeAssert.assertThat(failed(entity, Optional.empty())).isFailed();
@@ -90,7 +91,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void appliedSatisfiesNoOtherVariant() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = applied(entity);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(outcome).isFailed()), Context.OUTCOME, Property.STATUS,
@@ -108,7 +109,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void failedSatisfiesNoOtherVariant() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = failed(entity, Optional.empty());
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(outcome).isApplied()), Context.OUTCOME, Property.STATUS,
@@ -126,7 +127,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void rejectedSatisfiesNoOtherVariant() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = rejected(entity, Optional.empty());
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(outcome).isApplied()), Context.OUTCOME, Property.STATUS,
@@ -144,7 +145,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void ignoredSatisfiesNoOtherVariant() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = ignored(entity);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(outcome).isApplied()), Context.OUTCOME, Property.STATUS,
@@ -164,7 +165,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void originIsReadFromEveryVariant() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         OutcomeAssert.assertThat(applied(entity)).from(State.NEW);
         OutcomeAssert.assertThat(failed(entity, Optional.empty())).from(State.NEW);
         OutcomeAssert.assertThat(rejected(entity, Optional.empty())).from(State.NEW);
@@ -180,7 +181,7 @@ class OutcomeAssertionsTest {
      */
     @Test
     void theRequestedIdentifierIsReadFromEveryVariantThatHadOne() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         OutcomeAssert.assertThat(applied(entity)).requestedTransition(Id.PREPARE);
         OutcomeAssert.assertThat(failed(entity, Optional.empty())).requestedTransition(Id.PREPARE);
         OutcomeAssert.assertThat(rejected(entity, Optional.empty())).requestedTransition(Id.PREPARE);
@@ -198,7 +199,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void recordedStateIsWhereTheOutcomeSaysTheEntityEndedUp() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         OutcomeAssert.assertThat(applied(entity)).hasRecordedState(State.READY);
         OutcomeAssert.assertThat(failed(entity, Optional.empty())).hasRecordedState(State.FAILED);
         OutcomeAssert.assertThat(rejected(entity, Optional.empty())).hasRecordedState(State.NEW);
@@ -210,7 +211,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void ignoredKeepsTheOriginAndSaysWhyNothingWasSelected() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         IgnoredOutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(ignored(entity)).isIgnored();
         assertSame(view, view.hasReason(IgnoreReason.NO_RULE_MATCHED)
                 .hasNoRequestedTransition().hasRecordedState(State.NEW).from(State.NEW));
@@ -222,7 +223,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void entityStateIsReadOncePerAssertionAndNotAtViewCreation() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(applied(entity));
         view.hasEntityState(Entity::state, State.NEW);
         entity.setState(State.FAILED);
@@ -231,14 +232,14 @@ class OutcomeAssertionsTest {
 
     @Test
     void theEntityStateAndTheAbsenceOfAnExplanationKeepTheChainOnTheSameView() {
-        OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(applied(new Entity("e", State.NEW)));
+        OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(applied(entity(State.NEW)));
         assertSame(view, view.hasEntityState(Entity::state, State.NEW));
         assertSame(view, view.hasNoExplanation());
     }
 
     @Test
     void entityStateReportsWhatTheGetterReturned() {
-        Entity entity = new Entity("e", State.DONE);
+        Entity entity = entity(State.DONE);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(applied(entity)).hasEntityState(Entity::state, State.READY)),
                 Context.OUTCOME, Property.ENTITY_STATE, State.READY, State.DONE);
@@ -246,7 +247,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void aGetterThatReturnsNullIsAnAssertionFailureNotACrash() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Function<Entity, State> none = (Entity ignoredEntity) -> null;
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(applied(entity)).hasEntityState(none, State.NEW)),
@@ -255,7 +256,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void aNullGetterIsAnArgumentError() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertThrows(NullPointerException.class,
                 () -> OutcomeAssert.assertThat(applied(entity)).hasEntityState(null, State.NEW));
     }
@@ -294,7 +295,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void statusAndCodeAreReadFromEveryVariant() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         OutcomeAssert.assertThat(applied(entity)).hasStatus(OutcomeStatus.APPLIED).hasCode(OutcomeCode.APPLIED);
         OutcomeAssert.assertThat(failed(entity, Optional.empty())).hasStatus(OutcomeStatus.FAILED)
                 .hasCode(OutcomeCode.FAILURE_ROUTED);
@@ -314,23 +315,23 @@ class OutcomeAssertionsTest {
 
     @Test
     void aNarrowedViewKeepsTheSharedClassification() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         RejectedOutcomeAssert<Entity, State, Id> view =
                 OutcomeAssert.assertThat(rejected(entity, Optional.of(FIRST_GUARD))).isRejected();
         assertSame(view, view.hasCode(OutcomeCode.GUARD_REJECTED).hasStatus(OutcomeStatus.REJECTED)
-                .hasExplanation("not ready"));
+                .hasExplanation(Reasons.NOT_READY));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCode(OutcomeCode.NO_TRANSITION)),
                 Context.REJECTED_OUTCOME, Property.CODE, OutcomeCode.NO_TRANSITION, OutcomeCode.GUARD_REJECTED);
     }
 
     @Test
     void theExplanationIsComparedByValue() {
-        Entity entity = new Entity("e", State.NEW);
-        OutcomeAssert.assertThat(rejected(entity, Optional.empty())).hasExplanation("not ready");
-        OutcomeAssert.assertThat(failed(entity, Optional.empty())).hasExplanation("boom");
+        Entity entity = entity(State.NEW);
+        OutcomeAssert.assertThat(rejected(entity, Optional.empty())).hasExplanation(Reasons.NOT_READY);
+        OutcomeAssert.assertThat(failed(entity, Optional.empty())).hasExplanation(Reasons.BOOM);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(rejected(entity, Optional.empty())).hasExplanation("later")),
-                Context.OUTCOME, Property.EXPLANATION, Optional.of("later"), Optional.of("not ready"));
+                Context.OUTCOME, Property.EXPLANATION, Optional.of("later"), Optional.of(Reasons.NOT_READY));
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(applied(entity)).hasExplanation("done")),
                 Context.OUTCOME, Property.EXPLANATION, Optional.of("done"), Optional.empty());
@@ -338,19 +339,19 @@ class OutcomeAssertionsTest {
 
     @Test
     void anOutcomeWithoutAuthorTextHasNoExplanation() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         OutcomeAssert.assertThat(applied(entity)).hasNoExplanation();
         OutcomeAssert.assertThat(ignored(entity)).hasNoExplanation();
-        OutcomeAssert.assertThat(failed(entity, Optional.of(new IOException("down")))).hasNoExplanation();
+        OutcomeAssert.assertThat(failed(entity, Optional.of(new IOException(Reasons.DOWN)))).hasNoExplanation();
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(failed(entity, Optional.empty())).hasNoExplanation()),
-                Context.OUTCOME, Property.EXPLANATION, Optional.empty(), Optional.of("boom"));
+                Context.OUTCOME, Property.EXPLANATION, Optional.empty(), Optional.of(Reasons.BOOM));
     }
 
     /** Any outcome opens its records and reactions; one that committed nothing opens empty lists. */
     @Test
     void recordsAndReactionsOpenFromAnyOutcome() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         OutcomeAssert.assertThat(rejected(entity, Optional.empty())).records().isEmpty();
         OutcomeAssert.assertThat(ignored(entity)).reactions().isEmpty();
         assertFailure(assertThrows(GraphAssertionError.class,
@@ -364,12 +365,12 @@ class OutcomeAssertionsTest {
     /** An outcome read through a reaction keeps the reaction's place in the failures of the shared expectations. */
     @Test
     void anOutcomeReadThroughAReactionKeepsItsPlaceInTheNewExpectations() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Reaction done = new Reaction.Done(TestDomain.KEY, entity,
                 rejected(entity, Optional.of(FIRST_GUARD)));
         OutcomeAssert<Entity, State, Id> view = ReactionsAssert.assertThat(List.of(done))
                 .forEntity(TestDomain.KEY, entity).single().isDone().outcome();
-        view.hasStatus(OutcomeStatus.REJECTED).hasCode(OutcomeCode.GUARD_REJECTED).hasExplanation("not ready");
+        view.hasStatus(OutcomeStatus.REJECTED).hasCode(OutcomeCode.GUARD_REJECTED).hasExplanation(Reasons.NOT_READY);
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasCode(OutcomeCode.NO_TRANSITION)),
                 Context.REACTIONS.forKey(TestDomain.KEY).then("[0].outcome"), Property.CODE, OutcomeCode.NO_TRANSITION,
                 OutcomeCode.GUARD_REJECTED);
@@ -379,7 +380,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void appliedMovedToReadsTheCommittedDestination() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         AppliedOutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(applied(entity)).isApplied();
         assertSame(view, view.movedTo(State.READY));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.movedTo(State.DONE)),
@@ -389,7 +390,7 @@ class OutcomeAssertionsTest {
     /** A list opened from a narrowed outcome names the outcome it came from, not just what it lists. */
     @Test
     void aListOpenedFromANarrowedOutcomeNamesTheOutcomeItCameFrom() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         AppliedOutcomeAssert<Entity, State, Id> applied = OutcomeAssert.assertThat(applied(entity)).isApplied();
         assertFailure(assertThrows(GraphAssertionError.class, () -> applied.records().hasSize(1)),
                 Context.APPLIED_OUTCOME.then(Part.RECORDS), Property.SIZE, 1, 0);
@@ -407,7 +408,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void failedMovedToIsTheRecoveryRouteNotTheDestinationThatWasAskedFor() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         FailedOutcomeAssert<Entity, State, Id> view =
                 OutcomeAssert.assertThat(failed(entity, Optional.empty())).isFailed();
         assertNotEquals(State.READY, State.FAILED);
@@ -423,19 +424,19 @@ class OutcomeAssertionsTest {
 
     @Test
     void failedReasonIsComparedByValue() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = new Outcome.Failed<>(entity, State.NEW, Id.PREPARE,
-                State.READY, Id.RECOVER, State.FAILED, new StringBuilder("boom").toString(),
+                State.READY, Id.RECOVER, State.FAILED, new StringBuilder(Reasons.BOOM).toString(),
                 Optional.empty(), List.of(), List.of());
-        OutcomeAssert.assertThat(outcome).isFailed().hasReason("boom");
+        OutcomeAssert.assertThat(outcome).isFailed().hasReason(Reasons.BOOM);
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> OutcomeAssert.assertThat(outcome).isFailed().hasReason("other")),
-                Context.FAILED_OUTCOME, Property.REASON, "other", "boom");
+                () -> OutcomeAssert.assertThat(outcome).isFailed().hasReason(Reasons.OTHER)),
+                Context.FAILED_OUTCOME, Property.REASON, Reasons.OTHER, Reasons.BOOM);
     }
 
     @Test
     void causeIsMatchedByTypeIncludingSubclasses() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         UncheckedIOException cause = new UncheckedIOException(new IOException("io"));
         FailedOutcomeAssert<Entity, State, Id> view =
                 OutcomeAssert.assertThat(failed(entity, Optional.of(cause))).isFailed();
@@ -447,9 +448,9 @@ class OutcomeAssertionsTest {
 
     @Test
     void causeIsMatchedByReference() {
-        Entity entity = new Entity("e", State.NEW);
-        IllegalStateException cause = new IllegalStateException("boom");
-        IllegalStateException other = new IllegalStateException("boom");
+        Entity entity = entity(State.NEW);
+        IllegalStateException cause = new IllegalStateException(Reasons.BOOM);
+        IllegalStateException other = new IllegalStateException(Reasons.BOOM);
         FailedOutcomeAssert<Entity, State, Id> view =
                 OutcomeAssert.assertThat(failed(entity, Optional.of(cause))).isFailed();
         assertSame(view, view.hasCauseSameAs(cause));
@@ -459,7 +460,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void causeByReferenceRejectsADistinctButEqualThrowable() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         ValueError cause = new ValueError();
         ValueError sameValue = new ValueError();
         assertEquals(cause, sameValue);
@@ -473,7 +474,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void anAbsentCauseSatisfiesOnlyHasNoCause() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         IllegalStateException absent = new IllegalStateException("never happened");
         FailedOutcomeAssert<Entity, State, Id> view =
                 OutcomeAssert.assertThat(failed(entity, Optional.empty())).isFailed();
@@ -486,8 +487,8 @@ class OutcomeAssertionsTest {
 
     @Test
     void aPresentCauseDoesNotSatisfyHasNoCause() {
-        Entity entity = new Entity("e", State.NEW);
-        IllegalStateException cause = new IllegalStateException("boom");
+        Entity entity = entity(State.NEW);
+        IllegalStateException cause = new IllegalStateException(Reasons.BOOM);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(failed(entity, Optional.of(cause))).isFailed().hasNoCause()),
                 Context.FAILED_OUTCOME, Property.CAUSE, Optional.empty(), Optional.of(cause));
@@ -497,7 +498,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void anAbsentEdgeRejectsWithoutNamingAGuard() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         RejectedOutcomeAssert<Entity, State, Id> view =
                 OutcomeAssert.assertThat(rejected(entity, Optional.empty())).isRejected();
         assertSame(view, view.hasNoTransition());
@@ -508,7 +509,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void aGuardRejectionNamesTheGuardThatRejected() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         RejectedOutcomeAssert<Entity, State, Id> view =
                 OutcomeAssert.assertThat(rejected(entity, Optional.of(FIRST_GUARD))).isRejected();
         assertSame(view, view.isRejectedByGuardNamed(FIRST_GUARD));
@@ -521,20 +522,20 @@ class OutcomeAssertionsTest {
 
     @Test
     void rejectedReasonIsComparedByValue() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE,
-                new StringBuilder("not ready").toString(), RejectionKind.NO_TRANSITION, Optional.empty());
-        OutcomeAssert.assertThat(outcome).isRejected().hasReason("not ready");
+                new StringBuilder(Reasons.NOT_READY).toString(), RejectionKind.NO_TRANSITION, Optional.empty());
+        OutcomeAssert.assertThat(outcome).isRejected().hasReason(Reasons.NOT_READY);
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> OutcomeAssert.assertThat(outcome).isRejected().hasReason("ready")),
-                Context.REJECTED_OUTCOME, Property.REASON, "ready", "not ready");
+                () -> OutcomeAssert.assertThat(outcome).isRejected().hasReason(Reasons.READY)),
+                Context.REJECTED_OUTCOME, Property.REASON, Reasons.READY, Reasons.NOT_READY);
     }
 
     // --- observed entity state ---------------------------------------------------------------------
 
     @Test
     void entityStateAssertReadsTheEntityAtEachAssertion() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         EntityStateAssert<Entity, State> view = EntityStateAssert.assertThat(entity, Entity::state);
         assertSame(view, view.isIn(State.NEW));
         entity.setState(State.DONE);
@@ -545,7 +546,7 @@ class OutcomeAssertionsTest {
 
     @Test
     void entityStateAssertRejectsANullGetterUpFront() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertThrows(NullPointerException.class, () -> EntityStateAssert.assertThat(entity, null));
     }
 
@@ -636,7 +637,7 @@ class OutcomeAssertionsTest {
     @Test
     void nullSubjectFailsHasEntitySameAs() {
         Outcome<Entity, State, Id> none = null;
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(none).hasEntitySameAs(entity)), Context.OUTCOME, Property.ENTITY,
                 entity, null);
@@ -763,12 +764,12 @@ class OutcomeAssertionsTest {
 
     private static Outcome.Failed<Entity, State, Id> failed(Entity entity, Optional<Throwable> cause) {
         return new Outcome.Failed<>(entity, State.NEW, Id.PREPARE, State.READY, Id.RECOVER, State.FAILED,
-                "boom", cause, List.of(), List.of());
+                Reasons.BOOM, cause, List.of(), List.of());
     }
 
     /** An empty guard is the absence of an edge; a named one is a guard that rejected the edge it guards. */
     private static Outcome.Rejected<Entity, State, Id> rejected(Entity entity, Optional<GuardName> guard) {
-        return new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, "not ready",
+        return new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, Reasons.NOT_READY,
                 guard.isPresent() ? RejectionKind.GUARD : RejectionKind.NO_TRANSITION, guard);
     }
 

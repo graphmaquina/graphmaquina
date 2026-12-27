@@ -1,6 +1,7 @@
 package consumer;
 
 import static io.github.graphmaquina.test.GraphAssertions.assertThat;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -22,16 +23,18 @@ import org.junit.jupiter.api.Test;
  */
 class CallInputAssertionsTest {
 
-    private final Entity entity = new Entity("e", State.NEW);
+    private static final String ELIGIBLE_INPUT = "eligible";
+
+    private final Entity entity = entity(State.NEW);
 
     @Test
     void equalityIdentityAndTypedChecksWorkForBothKindsOfCall() {
-        String value = new String("eligible");
+        String value = new String(ELIGIBLE_INPUT);
         for (CallInputAssert view : views(Optional.of(value))) {
-            assertSame(view, view.hasInput("eligible").hasInputSameAs(value)
+            assertSame(view, view.hasInput(ELIGIBLE_INPUT).hasInputSameAs(value)
                     .inputSatisfies(CharSequence.class, input -> assertSame(value, input)));
             GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                    () -> view.hasInputSameAs(new String("eligible")));
+                    () -> view.hasInputSameAs(new String(ELIGIBLE_INPUT)));
             assertSame(value, error.actual());
             assertEquals("input identity", error.property().label());
         }

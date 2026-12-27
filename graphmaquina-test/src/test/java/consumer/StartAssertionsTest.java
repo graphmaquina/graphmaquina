@@ -21,6 +21,7 @@ import io.github.graphmaquina.test.fixtures.Checkout.OrderState;
 import io.github.graphmaquina.test.fixtures.Checkout.Payment;
 import io.github.graphmaquina.test.fixtures.Checkout.PaymentChange;
 import io.github.graphmaquina.test.fixtures.Checkout.PaymentState;
+import io.github.graphmaquina.test.fixtures.EntityIds;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -41,15 +42,15 @@ class StartAssertionsTest {
             MachineKey.of(Twin.class, PaymentState.class, PaymentChange.class);
     private static final Context FOR_PAYMENTS = Context.STARTS.forKey(Checkout.PAYMENTS);
 
-    private final Payment payment = new Payment("p1", PaymentState.DECLINED);
+    private final Payment payment = new Payment(EntityIds.PARCEL, PaymentState.DECLINED);
     private final Order order = new Order("o1", payment);
 
     // --- the premise of this view: identity, not equality, selects a child --------------------------
 
     @Test
     void selectionKeepsTheChildsIdentity() {
-        Twin child = new Twin("same-id");
-        Twin twin = new Twin("same-id");
+        Twin child = new Twin(EntityIds.SAME);
+        Twin twin = new Twin(EntityIds.SAME);
         assertEquals(child, twin);
         assertNotSame(child, twin);
         List<SubmachineStart<?, ?, ?>> starts = List.of(new SubmachineStart<>(TWINS, child, PaymentState.DECLINED,
@@ -101,8 +102,8 @@ class StartAssertionsTest {
 
     @Test
     void selectionSkipsStartsOfAnotherMachineOrAnotherChild() {
-        Payment other = new Payment("p2", PaymentState.AUTHORIZING);
-        Twin twin = new Twin("p1");
+        Payment other = new Payment(EntityIds.OTHER_PARCEL, PaymentState.AUTHORIZING);
+        Twin twin = new Twin(EntityIds.PARCEL);
         StartsAssert view = StartsAssert.assertThat(List.of(
                 new SubmachineStart<>(TWINS, twin, PaymentState.DECLINED, PaymentState.AUTHORIZING,
                         Checkout.ORDERS, order, OrderState.PAYING, 0),
@@ -147,7 +148,7 @@ class StartAssertionsTest {
                 StartsAssert.assertThat(List.of(start(OrderState.PAYING, 0))).forChild(Checkout.PAYMENTS, payment);
         assertFailure(assertThrows(GraphAssertionError.class, () -> once.atIndex(1)),
                 FOR_PAYMENTS, Property.INDEX_1_PRESENT, Boolean.TRUE, Boolean.FALSE);
-        assertEquals("index must not be negative: -1",
+        assertEquals(ArgumentError.NEGATIVE_INDEX.message(),
                 assertThrows(IllegalArgumentException.class, () -> once.atIndex(-1)).getMessage());
     }
 
@@ -181,7 +182,7 @@ class StartAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.byParent(otherKey, order, PaymentState.AUTHORIZING)),
                 context, Property.PARENT_KEY, otherKey, Checkout.ORDERS);
-        Order other = new Order("o1", new Payment("p1", PaymentState.DECLINED));
+        Order other = new Order("o1", new Payment(EntityIds.PARCEL, PaymentState.DECLINED));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> view.byParent(Checkout.ORDERS, other, OrderState.PAYING)),
                 context, Property.PARENT, other, order);
@@ -192,20 +193,20 @@ class StartAssertionsTest {
     @Test
     void aNullRequiredArgumentIsAnArgumentErrorNotAnAssertionFailure() {
         StartsAssert starts = StartsAssert.assertThat(List.of(start(OrderState.PAYING, 0)));
-        assertEquals("key is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_KEY.message(), assertThrows(NullPointerException.class,
                 () -> starts.forChild(null, payment)).getMessage());
-        assertEquals("child is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_CHILD.message(), assertThrows(NullPointerException.class,
                 () -> starts.forChild(Checkout.PAYMENTS, null)).getMessage());
         StartAssert<Payment, PaymentState, PaymentChange> view = single(start(OrderState.PAYING, 0));
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> view.startedAt(null)).getMessage());
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> view.hadPrevious(null)).getMessage());
-        assertEquals("key is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_KEY.message(), assertThrows(NullPointerException.class,
                 () -> view.byParent(null, order, OrderState.PAYING)).getMessage());
-        assertEquals("parent is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_PARENT.message(), assertThrows(NullPointerException.class,
                 () -> view.byParent(Checkout.ORDERS, null, OrderState.PAYING)).getMessage());
-        assertEquals("node is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_NODE.message(), assertThrows(NullPointerException.class,
                 () -> view.byParent(Checkout.ORDERS, order, null)).getMessage());
     }
 

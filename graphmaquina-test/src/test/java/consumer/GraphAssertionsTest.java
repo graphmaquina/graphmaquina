@@ -23,6 +23,7 @@ import io.github.graphmaquina.test.AutomaticEdgesAssert;
 import io.github.graphmaquina.test.GraphAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
 import io.github.graphmaquina.test.fixtures.AutomaticDomain;
+import io.github.graphmaquina.test.fixtures.EntityIds;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -43,6 +44,8 @@ import org.junit.jupiter.api.Test;
  * selector is pinned to the pair of an origin and an identifier — never to a destination.
  */
 class GraphAssertionsTest {
+
+    private static final String NEVER_ABANDONED = "a new entity is never abandoned";
 
     /** State enum of a second machine, used as the state of a graph that declares a watch. */
     enum WatchState { WAITING, DONE }
@@ -143,7 +146,7 @@ class GraphAssertionsTest {
         error = assertThrows(GraphAssertionError.class,
                 () -> onAdvance.hasAutomaticChain(AutomaticChain.AFTER_COMMIT));
         assertFailure(error, GRAPH, Property.AUTOMATIC_CHAIN, AutomaticChain.AFTER_COMMIT, AutomaticChain.ON_ADVANCE);
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> onAdvance.hasAutomaticChain(null)).getMessage());
     }
 
@@ -230,12 +233,12 @@ class GraphAssertionsTest {
         GraphDefinition<Entity, State, Id> graph = graphWithADeclaredRejection();
         GraphAssert.assertThat(graph).policy(State.NEW)
                 .hasDefaultReason(PREPARE_FIRST)
-                .rejects(Id.ABANDON, "a new entity is never abandoned")
+                .rejects(Id.ABANDON, NEVER_ABANDONED)
                 .rejects(Id.FINISH, PREPARE_FIRST);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(graph).policy(State.NEW).rejects(Id.ABANDON, PREPARE_FIRST));
         assertFailure(error, GRAPH.then(" policy NEW ABANDON"), Property.REASON, PREPARE_FIRST,
-                "a new entity is never abandoned");
+                NEVER_ABANDONED);
     }
 
     @Test
@@ -324,31 +327,31 @@ class GraphAssertionsTest {
         GraphAssert raw = GraphAssert.assertThat(TestDomain.graph(TIMEOUT));
         IllegalArgumentException from = assertThrows(IllegalArgumentException.class,
                 () -> raw.transition(Foreign.OTHER, Id.PREPARE));
-        assertTrue(from.getMessage().startsWith("from OTHER is not a state of "), from.getMessage());
+        assertTrue(from.getMessage().startsWith(ArgumentError.FOREIGN_FROM.message()), from.getMessage());
         IllegalArgumentException identifier = assertThrows(IllegalArgumentException.class,
                 () -> raw.transition(State.NEW, Foreign.OTHER));
-        assertTrue(identifier.getMessage().startsWith("transition OTHER is not a transition of "),
+        assertTrue(identifier.getMessage().startsWith(ArgumentError.FOREIGN_TRANSITION.message()),
                 identifier.getMessage());
         IllegalArgumentException state = assertThrows(IllegalArgumentException.class,
                 () -> raw.hasTransitionsExactly(Foreign.OTHER));
-        assertTrue(state.getMessage().startsWith("from OTHER is not a state of "), state.getMessage());
+        assertTrue(state.getMessage().startsWith(ArgumentError.FOREIGN_FROM.message()), state.getMessage());
         IllegalArgumentException absent = assertThrows(IllegalArgumentException.class,
                 () -> raw.hasNoTransition(Foreign.OTHER, Id.PREPARE));
-        assertTrue(absent.getMessage().startsWith("from OTHER is not a state of "), absent.getMessage());
+        assertTrue(absent.getMessage().startsWith(ArgumentError.FOREIGN_FROM.message()), absent.getMessage());
         IllegalArgumentException absentIdentifier = assertThrows(IllegalArgumentException.class,
                 () -> raw.hasNoTransition(State.NEW, Foreign.OTHER));
-        assertTrue(absentIdentifier.getMessage().startsWith("transition OTHER is not a transition of "),
+        assertTrue(absentIdentifier.getMessage().startsWith(ArgumentError.FOREIGN_TRANSITION.message()),
                 absentIdentifier.getMessage());
         IllegalArgumentException policy = assertThrows(IllegalArgumentException.class,
                 () -> raw.policy(Foreign.OTHER));
-        assertTrue(policy.getMessage().startsWith("state OTHER is not a state of "), policy.getMessage());
+        assertTrue(policy.getMessage().startsWith(ArgumentError.FOREIGN_STATE.message()), policy.getMessage());
         IllegalArgumentException rejected = assertThrows(IllegalArgumentException.class,
                 () -> raw.policy(State.NEW).rejects(Foreign.OTHER, PREPARE_FIRST));
-        assertTrue(rejected.getMessage().startsWith("transition OTHER is not a transition of "),
+        assertTrue(rejected.getMessage().startsWith(ArgumentError.FOREIGN_TRANSITION.message()),
                 rejected.getMessage());
         IllegalArgumentException watched = assertThrows(IllegalArgumentException.class,
                 () -> raw.hasNoWatch(Foreign.OTHER));
-        assertTrue(watched.getMessage().startsWith("state OTHER is not a state of "), watched.getMessage());
+        assertTrue(watched.getMessage().startsWith(ArgumentError.FOREIGN_STATE.message()), watched.getMessage());
     }
 
     // --- automatic edges ---------------------------------------------------------------------------
@@ -418,8 +421,8 @@ class GraphAssertionsTest {
         GraphAssert raw = GraphAssert.assertThat(AutomaticDomain.graph());
         IllegalArgumentException state = assertThrows(IllegalArgumentException.class,
                 () -> raw.automaticFrom(Foreign.OTHER));
-        assertTrue(state.getMessage().startsWith("state OTHER is not a state of "), state.getMessage());
-        assertEquals("state is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertTrue(state.getMessage().startsWith(ArgumentError.FOREIGN_STATE.message()), state.getMessage());
+        assertEquals(ArgumentError.NULL_STATE.message(), assertThrows(NullPointerException.class,
                 () -> raw.automaticFrom(null)).getMessage());
     }
 
@@ -445,21 +448,21 @@ class GraphAssertionsTest {
     @Test
     void aNullRequiredArgumentIsAnArgumentErrorNotAnAssertionFailure() {
         GraphAssert<Entity, State, Id> graph = GraphAssert.assertThat(TestDomain.graph(TIMEOUT));
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> graph.hasInitial(null)).getMessage());
-        assertEquals("from is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_FROM.message(), assertThrows(NullPointerException.class,
                 () -> graph.hasTransitionsExactly(null, Id.PREPARE)).getMessage());
-        assertEquals("state is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_STATE.message(), assertThrows(NullPointerException.class,
                 () -> graph.hasNoWatch(null)).getMessage());
-        assertEquals("state is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_STATE.message(), assertThrows(NullPointerException.class,
                 () -> graph.policy(null)).getMessage());
-        assertEquals("from is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_FROM.message(), assertThrows(NullPointerException.class,
                 () -> graph.transition(null, Id.PREPARE)).getMessage());
-        assertEquals("transition is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_TRANSITION.message(), assertThrows(NullPointerException.class,
                 () -> graph.transition(State.NEW, null)).getMessage());
-        assertEquals("from is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_FROM.message(), assertThrows(NullPointerException.class,
                 () -> graph.hasNoTransition(null, Id.PREPARE)).getMessage());
-        assertEquals("transition is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_TRANSITION.message(), assertThrows(NullPointerException.class,
                 () -> graph.hasNoTransition(State.NEW, null)).getMessage());
         assertThrows(NullPointerException.class,
                 () -> graph.hasTerminalsExactly(State.DONE, null));
@@ -561,7 +564,7 @@ class GraphAssertionsTest {
                 .terminal(State.DONE).terminal(State.FAILED)
                 .statePolicy(State.NEW, PREPARE_FIRST)
                 .statePolicy(State.READY, FINISH_ONLY)
-                .reject(State.NEW, Id.ABANDON, "a new entity is never abandoned")
+                .reject(State.NEW, Id.ABANDON, NEVER_ABANDONED)
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .action(PREPARE_ACTION.value(), ctx -> ActionOutcome.ok()).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
@@ -594,7 +597,7 @@ class GraphAssertionsTest {
                 .statePolicy(WatchState.WAITING, "waiting")
                 .transition(WatchId.FINISH, WatchState.WAITING, WatchState.DONE).endTransition()
                 .watch(WatchState.WAITING, TestDomain.KEY, owner -> List.<Entity>of(),
-                        peer -> Optional.of("owner"))
+                        peer -> Optional.of(EntityIds.OWNER))
                     .when(READY_CONDITION.value(),
                             (owner, peers, view) -> { throw new AssertionError("the condition ran"); })
                         .execute(WatchId.FINISH)

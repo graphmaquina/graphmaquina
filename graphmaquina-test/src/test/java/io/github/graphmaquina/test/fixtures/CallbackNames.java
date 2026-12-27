@@ -25,6 +25,7 @@ public final class CallbackNames {
     public static final GuardName SECOND_GUARD = new GuardName("second");
     public static final GuardName GATE_GUARD = new GuardName("gate");
     public static final GuardName OPEN_GUARD = new GuardName("open");
+    public static final GuardName READY_GUARD = new GuardName("ready");
     public static final GuardName PAID_GUARD = new GuardName("paid");
     public static final GuardName REMOTE_GUARD = new GuardName("remote");
 

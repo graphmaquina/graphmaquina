@@ -6,6 +6,7 @@ import static io.github.graphmaquina.test.fixtures.CallbackNames.PAID_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
 import static io.github.graphmaquina.test.fixtures.TestDomain.FINISH_ONLY;
 import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -147,14 +148,14 @@ class EligibilityAssertionsTest {
     @Test
     void theReasonIsComparedByValue() {
         EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(noEdge());
-        assertSame(view, view.hasReason("not ready"));
+        assertSame(view, view.hasReason(Reasons.NOT_READY));
     }
 
     @Test
     void anotherReasonIsNotTheReason() {
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> EligibilityAssert.assertThat(noEdge()).hasReason("ready")),
-                Context.ELIGIBILITY, Property.REASON, "ready", "not ready",
+                () -> EligibilityAssert.assertThat(noEdge()).hasReason(Reasons.READY)),
+                Context.ELIGIBILITY, Property.REASON, Reasons.READY, Reasons.NOT_READY,
                 "eligibility: reason expected <ready> but was <not ready>");
     }
 
@@ -176,7 +177,7 @@ class EligibilityAssertionsTest {
                         view.isRejectedByGuardNamed(FIRST_GUARD)),
                 named("isDetached", EligibilityAssert::isDetached),
                 named("isReservedExit", EligibilityAssert::isReservedExit),
-                named("hasReason", (EligibilityAssert<Entity, State, Id> view) -> view.hasReason("not ready")));
+                named("hasReason", (EligibilityAssert<Entity, State, Id> view) -> view.hasReason(Reasons.NOT_READY)));
     }
 
     // --- what both answers report ------------------------------------------------------------------
@@ -222,7 +223,7 @@ class EligibilityAssertionsTest {
     @Test
     void everyExpectationReturnsTheViewSoThatAChainKeepsItsTypes() {
         EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(guardRejected(FIRST_GUARD));
-        assertSame(view, view.isIneligible().isRejectedByGuardNamed(FIRST_GUARD).hasReason("not ready")
+        assertSame(view, view.isIneligible().isRejectedByGuardNamed(FIRST_GUARD).hasReason(Reasons.NOT_READY)
                 .from(State.NEW).transition(Id.PREPARE));
     }
 
@@ -264,7 +265,7 @@ class EligibilityAssertionsTest {
                 Arguments.of(named("isReservedExit", EligibilityAssert::isReservedExit), Property.VARIANT,
                         Variant.INELIGIBLE.text()),
                 Arguments.of(named("hasReason", (EligibilityAssert<Entity, State, Id> view) ->
-                        view.hasReason("not ready")), Property.VARIANT, Variant.INELIGIBLE.text()),
+                        view.hasReason(Reasons.NOT_READY)), Property.VARIANT, Variant.INELIGIBLE.text()),
                 Arguments.of(named("from", (EligibilityAssert<Entity, State, Id> view) -> view.from(State.NEW)),
                         Property.FROM, State.NEW),
                 Arguments.of(named("transition", (EligibilityAssert<Entity, State, Id> view) ->
@@ -285,22 +286,22 @@ class EligibilityAssertionsTest {
 
     @Test
     void anAnswerOfTheEngineIsEligibleWhenNothingRefusesIt() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         GraphAssertions.assertThat(engine().eligibility(entity, Id.PREPARE))
                 .isEligible().from(State.NEW).transition(Id.PREPARE);
     }
 
     @Test
     void anAnswerOfTheEngineNamesTheGuardThatRefuses() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         GraphAssertions.assertThat(engine().eligibility(entity, Id.FINISH))
-                .isIneligible().isRejectedByGuardNamed(PAID_GUARD).hasReason("not paid")
+                .isIneligible().isRejectedByGuardNamed(PAID_GUARD).hasReason(Reasons.NOT_PAID)
                 .from(State.READY).transition(Id.FINISH);
     }
 
     @Test
     void anAnswerOfTheEngineSaysThatNoEdgeLeavesTheState() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         GraphAssertions.assertThat(engine().eligibility(entity, Id.FINISH))
                 .hasNoTransition().hasReason(PREPARE_FIRST).from(State.NEW).transition(Id.FINISH);
     }
@@ -316,7 +317,7 @@ class EligibilityAssertionsTest {
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE)
                     .guard(PAID_GUARD.value(), (GuardContext<Entity, State, Id> context) ->
-                            GuardResult.reject("not paid"))
+                            GuardResult.reject(Reasons.NOT_PAID))
                     .endTransition()
                 .build();
         return StateMachines.from(graph).state(Entity::state, Entity::setState).build();
@@ -328,20 +329,20 @@ class EligibilityAssertionsTest {
     }
 
     private static Eligibility<Entity, State, Id> eligible() {
-        return new Eligibility.Eligible<>(new Entity("e", State.NEW), State.NEW, Id.PREPARE);
+        return new Eligibility.Eligible<>(entity(State.NEW), State.NEW, Id.PREPARE);
     }
 
     private static Eligibility<Entity, State, Id> noEdge() {
-        return ineligible("not ready", RejectionKind.NO_TRANSITION);
+        return ineligible(Reasons.NOT_READY, RejectionKind.NO_TRANSITION);
     }
 
     private static Eligibility<Entity, State, Id> guardRejected(GuardName guard) {
-        return new Eligibility.Ineligible<>(new Entity("e", State.NEW), State.NEW, Id.PREPARE, "not ready",
+        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE, Reasons.NOT_READY,
                 RejectionKind.GUARD, Optional.of(guard));
     }
 
     private static Eligibility<Entity, State, Id> ineligible(String reason, RejectionKind kind) {
-        return new Eligibility.Ineligible<>(new Entity("e", State.NEW), State.NEW, Id.PREPARE, reason, kind,
+        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE, reason, kind,
                 Optional.empty());
     }
 }

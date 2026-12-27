@@ -27,6 +27,7 @@ import io.github.graphmaquina.test.fixtures.Checkout.Order;
 import io.github.graphmaquina.test.fixtures.Checkout.OrderChange;
 import io.github.graphmaquina.test.fixtures.Checkout.Payment;
 import io.github.graphmaquina.test.fixtures.Checkout.PaymentState;
+import io.github.graphmaquina.test.fixtures.EntityIds;
 import io.github.graphmaquina.test.fixtures.Parcels;
 import io.github.graphmaquina.test.fixtures.Parcels.Move;
 import io.github.graphmaquina.test.fixtures.Parcels.Parcel;
@@ -48,7 +49,7 @@ class FlowAssertionsTest {
     private static final Property TRACKING_VALUE = new Property("value of tracking:String");
     private static final Property NOTE_VALUE = new Property("value of note:String");
 
-    private final Parcel parcel = new Parcel("p1", Spot.PACKED);
+    private final Parcel parcel = new Parcel(EntityIds.PARCEL, Spot.PACKED);
 
     // --- what a call leaves in its flow ------------------------------------------------------------
 
@@ -56,7 +57,7 @@ class FlowAssertionsTest {
     void theFlowOfAnOutcomeHoldsTheRootEntityAndTheValuesItsStepsPut() {
         FlowAssert flow = OutcomeAssert.assertThat(Parcels.machine().execute(parcel, Move.SHIP)).isApplied().flow();
         assertSame(flow, flow.hasEntitySameAs(parcel));
-        assertSame(flow, flow.hasValue(Parcels.TRACKING, "T-1"));
+        assertSame(flow, flow.hasValue(Parcels.TRACKING, Parcels.TRACKING_NUMBER));
         assertSame(flow, flow.hasValue(Parcels.WEIGHT, 3));
         assertSame(flow, flow.hasNoValue(Parcels.NOTE));
         assertSame(flow, flow.hasKeysExactly(Parcels.TRACKING, Parcels.WEIGHT));
@@ -65,7 +66,7 @@ class FlowAssertionsTest {
     /** Two distinct parcels that print alike: the failure names each by its class and identity. */
     @Test
     void theEntityIsComparedByReference() {
-        Parcel twin = new Parcel("p1", Spot.SHIPPED);
+        Parcel twin = new Parcel(EntityIds.PARCEL, Spot.SHIPPED);
         assertEquals(parcel, twin);
         assertNotSame(parcel, twin);
         FlowAssert flow = OutcomeAssert.assertThat(Parcels.machine().execute(parcel, Move.SHIP)).flow();
@@ -78,7 +79,7 @@ class FlowAssertionsTest {
     /** A call that wrote nothing and records no trail hands out the empty flow, which holds no entity. */
     @Test
     void theEmptyFlowHoldsNoEntityAndNoKey() {
-        Parcel shipped = new Parcel("p2", Spot.SHIPPED);
+        Parcel shipped = new Parcel(EntityIds.OTHER_PARCEL, Spot.SHIPPED);
         FlowAssert flow =
                 OutcomeAssert.assertThat(Parcels.machine().execute(shipped, Move.DELIVER)).isRejected().flow();
         assertSame(flow, flow.hasKeysExactly());
@@ -94,17 +95,17 @@ class FlowAssertionsTest {
         assertNotSame(shipped.flow().get(Parcels.TRACKING).orElseThrow(), equal);
         OutcomeAssert.assertThat(shipped).flow()
                 .hasValue(Parcels.TRACKING, equal)
-                .hasValue(FlowKey.visible("tracking", String.class), "T-1");
+                .hasValue(FlowKey.visible("tracking", String.class), Parcels.TRACKING_NUMBER);
     }
 
     @Test
     void aKeyWithoutAValueIsToldApartFromAKeyWithAnotherValue() {
         FlowAssert flow = OutcomeAssert.assertThat(Parcels.machine().execute(parcel, Move.SHIP)).flow();
         assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasValue(Parcels.TRACKING, "T-2")),
-                Context.OUTCOME_FLOW, TRACKING_VALUE, Optional.of("T-2"), Optional.of("T-1"),
+                Context.OUTCOME_FLOW, TRACKING_VALUE, Optional.of("T-2"), Optional.of(Parcels.TRACKING_NUMBER),
                 "outcome.flow: value of tracking:String expected <Optional[T-2]> but was <Optional[T-1]>");
-        assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasValue(Parcels.NOTE, "customs")),
-                Context.OUTCOME_FLOW, NOTE_VALUE, Optional.of("customs"), Optional.empty(),
+        assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasValue(Parcels.NOTE, Parcels.HELD_BY)),
+                Context.OUTCOME_FLOW, NOTE_VALUE, Optional.of(Parcels.HELD_BY), Optional.empty(),
                 "outcome.flow: value of note:String expected <Optional[customs]> but was <Optional.empty>");
     }
 
@@ -112,7 +113,7 @@ class FlowAssertionsTest {
     void aKeyThatHoldsAValueFailsHasNoValue() {
         FlowAssert flow = OutcomeAssert.assertThat(Parcels.machine().execute(parcel, Move.SHIP)).flow();
         assertFailure(assertThrows(GraphAssertionError.class, () -> flow.hasNoValue(Parcels.TRACKING)),
-                Context.OUTCOME_FLOW, TRACKING_VALUE, Optional.empty(), Optional.of("T-1"),
+                Context.OUTCOME_FLOW, TRACKING_VALUE, Optional.empty(), Optional.of(Parcels.TRACKING_NUMBER),
                 "outcome.flow: value of tracking:String expected <Optional.empty> but was <Optional[T-1]>");
     }
 
@@ -142,21 +143,21 @@ class FlowAssertionsTest {
      */
     @Test
     void aCallFailureViewOpensTheFlowOfTheFailedCall() {
-        Parcel shipped = new Parcel("p2", Spot.SHIPPED);
+        Parcel shipped = new Parcel(EntityIds.OTHER_PARCEL, Spot.SHIPPED);
         Throwable failure = GraphAssertions.captureFailure(() -> Parcels.machine().execute(shipped, Move.HOLD));
         TransitionFailureAssert.assertThat(failure).isAbort().hasPhase(CallPhase.ACTION).flow()
                 .hasEntitySameAs(shipped)
-                .hasValue(Parcels.NOTE, "customs")
+                .hasValue(Parcels.NOTE, Parcels.HELD_BY)
                 .hasKeysExactly(Parcels.NOTE);
-        TransitionFailureAssert.assertThat(failure).isCallFailure().flow().hasValue(Parcels.NOTE, "customs");
+        TransitionFailureAssert.assertThat(failure).isCallFailure().flow().hasValue(Parcels.NOTE, Parcels.HELD_BY);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> TransitionFailureAssert.assertThat(failure).isAbort().flow().hasNoValue(Parcels.NOTE)),
                 Context.ABORT.then(Part.FLOW), NOTE_VALUE, Optional.empty(),
-                Optional.of("customs"));
+                Optional.of(Parcels.HELD_BY));
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> TransitionFailureAssert.assertThat(failure).isCallFailure().flow()
-                                .hasValue(Parcels.TRACKING, "T-1")),
-                Context.CALL_FAILURE.then(Part.FLOW), TRACKING_VALUE, Optional.of("T-1"),
+                                .hasValue(Parcels.TRACKING, Parcels.TRACKING_NUMBER)),
+                Context.CALL_FAILURE.then(Part.FLOW), TRACKING_VALUE, Optional.of(Parcels.TRACKING_NUMBER),
                 Optional.empty());
     }
 
@@ -173,7 +174,7 @@ class FlowAssertionsTest {
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> OutcomeAssert.assertThat(shipped).isApplied().flow().trail().isEmpty()),
                 Context.APPLIED_OUTCOME.then(".flow.trail"), Property.SIZE, 0, 1);
-        Parcel held = new Parcel("p2", Spot.SHIPPED);
+        Parcel held = new Parcel(EntityIds.OTHER_PARCEL, Spot.SHIPPED);
         Throwable failure =
                 GraphAssertions.captureFailure(() -> Parcels.machine(Parcels.ticking()).execute(held, Move.HOLD));
         TransitionFailureAssert.assertThat(failure).isAbort().flow().trail().endsWithFailure(CallPhase.ACTION)
@@ -189,7 +190,7 @@ class FlowAssertionsTest {
                                 .endsWithFailure(CallPhase.COMMIT)),
                 Context.CALL_FAILURE.then(".flow.trail[1]"), Property.PHASE, CallPhase.COMMIT, CallPhase.ACTION);
         OutcomeAssert.assertThat(Parcels.machine().execute(new Parcel("p3", Spot.PACKED), Move.SHIP)).flow()
-                .hasValue(Parcels.TRACKING, "T-1")
+                .hasValue(Parcels.TRACKING, Parcels.TRACKING_NUMBER)
                 .trail().isEmpty();
     }
 
@@ -198,7 +199,7 @@ class FlowAssertionsTest {
     void anAfterCommitFailureOpensTheFlowOfItsCall() {
         Checkout checkout = new Checkout();
         checkout.audit = (Order audited) -> {
-            throw new IllegalStateException("audit down");
+            throw new IllegalStateException(Reasons.AUDIT_DOWN);
         };
         Order order = new Order("o1", new Payment("pay1", PaymentState.DECLINED));
         try (MachineRegistry registry = checkout.registry(Parcels.ticking())) {
@@ -218,21 +219,22 @@ class FlowAssertionsTest {
     void aReactionsOutcomeOpensTheFlowOfTheReactionAndAnAbortedOnesCauseItsOwn() {
         Outcome<Parcel, Spot, Move> shipped = Parcels.machine().execute(parcel, Move.SHIP);
         ReactionsAssert done = ReactionsAssert.assertThat(List.of(new Reaction.Done(Parcels.PARCELS, parcel, shipped)));
-        done.forEntity(Parcels.PARCELS, parcel).single().isDone().outcome().flow().hasValue(Parcels.TRACKING, "T-1");
+        done.forEntity(Parcels.PARCELS, parcel).single().isDone().outcome().flow().hasValue(Parcels.TRACKING,
+                Parcels.TRACKING_NUMBER);
         assertFailure(assertThrows(GraphAssertionError.class,
                         () -> done.forEntity(Parcels.PARCELS, parcel).single().isDone().outcome().flow()
                                 .hasNoValue(Parcels.TRACKING)),
                 Context.REACTIONS.forKey(Parcels.PARCELS).then("[0].outcome.flow"),
                 TRACKING_VALUE,
-                Optional.empty(), Optional.of("T-1"));
+                Optional.empty(), Optional.of(Parcels.TRACKING_NUMBER));
 
-        Parcel held = new Parcel("p2", Spot.SHIPPED);
+        Parcel held = new Parcel(EntityIds.OTHER_PARCEL, Spot.SHIPPED);
         CallFailedException failure =
                 assertThrows(CallFailedException.class, () -> Parcels.machine().execute(held, Move.HOLD));
         Reaction.Aborted aborted = new Reaction.Aborted(Parcels.PARCELS, held, failure);
         ReactionsAssert.assertThat(List.of(aborted)).forEntity(Parcels.PARCELS, held).single().isAborted()
                 .hasCauseSameAs(failure);
-        GraphAssertions.assertThat(aborted.cause()).isCallFailure().flow().hasValue(Parcels.NOTE, "customs");
+        GraphAssertions.assertThat(aborted.cause()).isCallFailure().flow().hasValue(Parcels.NOTE, Parcels.HELD_BY);
     }
 
     /**
@@ -261,15 +263,15 @@ class FlowAssertionsTest {
     void aNullArgumentIsAnArgumentErrorEvenWhenTheSubjectIsNull() {
         FlowAssert shipped = OutcomeAssert.assertThat(Parcels.machine().execute(parcel, Move.SHIP)).flow();
         for (FlowAssert view : List.of(shipped, FlowAssert.assertThat(null))) {
-            assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+            assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                     () -> view.hasEntitySameAs(null)).getMessage());
-            assertEquals("key is marked non-null but is null", assertThrows(NullPointerException.class,
-                    () -> view.hasValue(null, "T-1")).getMessage());
-            assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+            assertEquals(ArgumentError.NULL_KEY.message(), assertThrows(NullPointerException.class,
+                    () -> view.hasValue(null, Parcels.TRACKING_NUMBER)).getMessage());
+            assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                     () -> view.hasValue(Parcels.TRACKING, null)).getMessage());
-            assertEquals("key is marked non-null but is null", assertThrows(NullPointerException.class,
+            assertEquals(ArgumentError.NULL_KEY.message(), assertThrows(NullPointerException.class,
                     () -> view.hasNoValue(null)).getMessage());
-            assertEquals("keys is marked non-null but is null", assertThrows(NullPointerException.class,
+            assertEquals(ArgumentError.NULL_KEYS.message(), assertThrows(NullPointerException.class,
                     () -> view.hasKeysExactly((FlowKey<?>[]) null)).getMessage());
             assertThrows(NullPointerException.class, () -> view.hasKeysExactly(Parcels.TRACKING, null));
         }
@@ -287,8 +289,8 @@ class FlowAssertionsTest {
     @Test
     void nullSubjectFailsHasValue() {
         assertFailure(assertThrows(GraphAssertionError.class,
-                        () -> FlowAssert.assertThat(null).hasValue(Parcels.TRACKING, "T-1")),
-                Context.FLOW, TRACKING_VALUE, Optional.of("T-1"), null);
+                        () -> FlowAssert.assertThat(null).hasValue(Parcels.TRACKING, Parcels.TRACKING_NUMBER)),
+                Context.FLOW, TRACKING_VALUE, Optional.of(Parcels.TRACKING_NUMBER), null);
     }
 
     @Test
@@ -315,8 +317,9 @@ class FlowAssertionsTest {
     void nullOutcomeFailsFlow() {
         Outcome<Parcel, Spot, Move> none = null;
         assertFailure(assertThrows(GraphAssertionError.class,
-                        () -> OutcomeAssert.assertThat(none).flow().hasValue(Parcels.TRACKING, "T-1")),
-                Context.OUTCOME_FLOW, TRACKING_VALUE, Optional.of("T-1"), null);
+                        () -> OutcomeAssert.assertThat(none).flow().hasValue(Parcels.TRACKING,
+                                Parcels.TRACKING_NUMBER)),
+                Context.OUTCOME_FLOW, TRACKING_VALUE, Optional.of(Parcels.TRACKING_NUMBER), null);
     }
 
     // --- helpers -----------------------------------------------------------------------------------

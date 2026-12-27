@@ -174,9 +174,9 @@ class ErrorFieldsTest {
 
     @Test
     void aFailureNeedsAContextAndAProperty() {
-        assertEquals("context is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_CONTEXT.message(), assertThrows(NullPointerException.class,
                 () -> new GraphAssertionError(null, FixedProperty.SIZE, 1, 2)).getMessage());
-        assertEquals("property is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_PROPERTY.message(), assertThrows(NullPointerException.class,
                 () -> new GraphAssertionError(new ViewContext("list"), null, 1, 2)).getMessage());
         assertThrows(NullPointerException.class, () -> new ViewContext(null));
     }

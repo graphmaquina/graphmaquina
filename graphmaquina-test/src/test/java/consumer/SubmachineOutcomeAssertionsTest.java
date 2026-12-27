@@ -22,6 +22,7 @@ import io.github.graphmaquina.test.fixtures.Checkout.OrderState;
 import io.github.graphmaquina.test.fixtures.Checkout.Payment;
 import io.github.graphmaquina.test.fixtures.Checkout.PaymentChange;
 import io.github.graphmaquina.test.fixtures.Checkout.PaymentState;
+import io.github.graphmaquina.test.fixtures.EntityIds;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -32,7 +33,7 @@ import org.junit.jupiter.api.Test;
 class SubmachineOutcomeAssertionsTest {
 
     private final Checkout checkout = new Checkout();
-    private final Payment payment = new Payment("p1", PaymentState.DECLINED);
+    private final Payment payment = new Payment(EntityIds.PARCEL, PaymentState.DECLINED);
     private final Order order = new Order("o1", payment);
 
     @Test
@@ -68,7 +69,7 @@ class SubmachineOutcomeAssertionsTest {
     /** A hook that throws after the commit leaves every state written, and the failure keeps the starts of the call. */
     @Test
     void anAfterCommitFailureCarriesTheStartsOfItsCall() {
-        IllegalStateException down = new IllegalStateException("audit down");
+        IllegalStateException down = new IllegalStateException(Reasons.AUDIT_DOWN);
         checkout.audit = (Order audited) -> {
             throw down;
         };
@@ -82,7 +83,8 @@ class SubmachineOutcomeAssertionsTest {
                     .byParent(Checkout.ORDERS, order, OrderState.PAYING);
             assertFailure(assertThrows(GraphAssertionError.class, () -> assertThat(captureFailure(
                             () -> registry.of(Checkout.ORDERS).execute(new Order("o2",
-                                    new Payment("p2", PaymentState.AUTHORIZING)), OrderChange.CHECKOUT)))
+                                    new Payment(EntityIds.OTHER_PARCEL, PaymentState.AUTHORIZING)),
+                                    OrderChange.CHECKOUT)))
                             .isAfterCommit().starts().isEmpty()),
                     Context.AFTER_COMMIT_FAILURE.then(Part.STARTS), Property.SIZE, 0, 1);
         }

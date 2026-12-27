@@ -3,6 +3,7 @@ package consumer;
 import static consumer.GraphAssertionErrors.assertFailure;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.UNDECLARED_ACTION;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -31,6 +32,7 @@ import io.github.graphmaquina.test.OutcomeAssert;
 import io.github.graphmaquina.test.TransitionRecordAssert;
 import io.github.graphmaquina.test.TransitionRecordsAssert;
 import io.github.graphmaquina.test.TypedRecordsAssert;
+import io.github.graphmaquina.test.fixtures.EntityIds;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -53,6 +55,9 @@ import org.junit.jupiter.api.Test;
  */
 class RecordAssertionsTest {
 
+    private static final String BOX_ID = "b1";
+    private static final String TAG_ID = "t1";
+
     private static final ActionName FLIP_ACTION = new ActionName("flip");
     private static final ActionName STICK_TAG = new ActionName("StickTag");
     private static final ActionName SEAL_BOX = new ActionName("SealBox");
@@ -62,8 +67,8 @@ class RecordAssertionsTest {
 
     @Test
     void recordSelectionKeepsEntityIdentityAndDepth() {
-        Entity entity = new Entity("same-id", State.READY);
-        Entity other = new Entity("same-id", State.READY);
+        Entity entity = new Entity(EntityIds.SAME, State.READY);
+        Entity other = new Entity(EntityIds.SAME, State.READY);
         List<TransitionRecord<?, ?, ?>> records = List.of(
                 new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY,
                         TransitionKind.ACTION, Optional.of(PREPARE_ACTION), 1));
@@ -77,7 +82,7 @@ class RecordAssertionsTest {
 
     @Test
     void sizeIsReadOffTheWholeList() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(
                 List.of(hop(entity, State.NEW, State.READY, 0), hop(entity, State.READY, State.DONE, 0)));
         assertSame(view, view.hasSize(2));
@@ -87,7 +92,7 @@ class RecordAssertionsTest {
 
     @Test
     void anEmptyListSatisfiesOnlyIsEmpty() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecordsAssert empty = TransitionRecordsAssert.assertThat(List.of());
         assertSame(empty, empty.isEmpty());
         assertFailure(assertThrows(GraphAssertionError.class,
@@ -97,7 +102,7 @@ class RecordAssertionsTest {
 
     @Test
     void containsExactlyKeepsOrderAndMultiplicity() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<TransitionRecord<?, ?, ?>> twice = List.of(
                 hop(entity, State.NEW, State.READY, 0), hop(entity, State.NEW, State.READY, 0));
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(twice);
@@ -110,7 +115,7 @@ class RecordAssertionsTest {
 
     @Test
     void containsExactlyRejectsTheReverseOrder() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<TransitionRecord<?, ?, ?>> forwards = List.of(
                 hop(entity, State.NEW, State.READY, 0), hop(entity, State.READY, State.DONE, 1));
         assertFailure(assertThrows(GraphAssertionError.class,
@@ -121,8 +126,8 @@ class RecordAssertionsTest {
 
     @Test
     void containsExactlyComparesEntitiesByReferenceNotByEquality() {
-        Other other = new Other("o");
-        Other twin = new Other("o");
+        Other other = new Other(EntityIds.STRANGER);
+        Other twin = new Other(EntityIds.STRANGER);
         assertEquals(other, twin);
         assertNotSame(other, twin);
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(List.of(foreign(other)));
@@ -137,7 +142,7 @@ class RecordAssertionsTest {
 
     @Test
     void aKeyThatEqualsTheRecordsKeyMatchesEvenAsAFreshInstance() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         MachineKey<Entity, State, Id> sameValue = MachineKey.of(Entity.class, State.class, Id.class);
         assertEquals(TestDomain.KEY, sameValue);
         assertNotSame(TestDomain.KEY, sameValue);
@@ -153,7 +158,7 @@ class RecordAssertionsTest {
 
     @Test
     void containsExactlyReportsEveryFieldItCompares() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecord<Entity, State, Id> mine = hop(entity, State.NEW, State.READY, 0);
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(List.of(mine));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.containsExactly(List.of(
@@ -180,8 +185,8 @@ class RecordAssertionsTest {
 
     @Test
     void containsExactlyComparesTheMachineKey() {
-        Entity entity = new Entity("e", State.NEW);
-        Other other = new Other("o");
+        Entity entity = entity(State.NEW);
+        Other other = new Other(EntityIds.STRANGER);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(List.of(foreign(other)))
                         .containsExactly(List.of(hop(entity, State.NEW, State.READY, 0)))),
@@ -190,7 +195,7 @@ class RecordAssertionsTest {
 
     @Test
     void theViewCopiesTheListItWasGiven() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<TransitionRecord<?, ?, ?>> mutable = new ArrayList<>();
         mutable.add(hop(entity, State.NEW, State.READY, 0));
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(mutable);
@@ -204,8 +209,8 @@ class RecordAssertionsTest {
 
     @Test
     void selectionSkipsRecordsOfAnotherMachine() {
-        Entity entity = new Entity("e", State.NEW);
-        Other other = new Other("o");
+        Entity entity = entity(State.NEW);
+        Other other = new Other(EntityIds.STRANGER);
         List<TransitionRecord<?, ?, ?>> mixed = List.of(foreign(other), hop(entity, State.NEW, State.READY, 0));
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(mixed);
         view.hasSize(2);
@@ -215,7 +220,7 @@ class RecordAssertionsTest {
 
     @Test
     void selectionSeparatesTwoMachinesOverTheSameEntityInstance() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<TransitionRecord<?, ?, ?>> both = List.of(
                 hop(entity, State.NEW, State.READY, 0),
                 new TransitionRecord<>(SHELVES, entity, Shelf.OUT, Stow.PUT_AWAY, Shelf.IN,
@@ -227,8 +232,8 @@ class RecordAssertionsTest {
 
     @Test
     void selectionIsByReferenceNotByEquality() {
-        Other other = new Other("o");
-        Other twin = new Other("o");
+        Other other = new Other(EntityIds.STRANGER);
+        Other twin = new Other(EntityIds.STRANGER);
         assertEquals(other, twin);
         assertNotSame(other, twin);
         TransitionRecordsAssert view = TransitionRecordsAssert.assertThat(List.of(foreign(other)));
@@ -238,8 +243,8 @@ class RecordAssertionsTest {
 
     @Test
     void anEntityWithNoRecordsSelectsAnEmptyViewRatherThanFailing() {
-        Entity entity = new Entity("e", State.NEW);
-        Entity absent = new Entity("absent", State.NEW);
+        Entity entity = entity(State.NEW);
+        Entity absent = new Entity(EntityIds.ABSENT, State.NEW);
         TypedRecordsAssert<Entity, State, Id> selected = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 0)))
                 .forEntity(TestDomain.KEY, absent);
@@ -250,7 +255,7 @@ class RecordAssertionsTest {
 
     @Test
     void selectionKeepsDuplicatesAndTheirOrder() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TypedRecordsAssert<Entity, State, Id> selected = TransitionRecordsAssert.assertThat(List.of(
                         hop(entity, State.NEW, State.READY, 0),
                         hop(entity, State.NEW, State.READY, 0),
@@ -266,7 +271,7 @@ class RecordAssertionsTest {
 
     @Test
     void anIndexBeyondTheSelectionFailsAsAnAssertion() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TypedRecordsAssert<Entity, State, Id> selected = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 0)))
                 .forEntity(TestDomain.KEY, entity);
@@ -278,7 +283,7 @@ class RecordAssertionsTest {
 
     @Test
     void aNegativeIndexIsAnArgumentError() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TypedRecordsAssert<Entity, State, Id> selected = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 0)))
                 .forEntity(TestDomain.KEY, entity);
@@ -289,7 +294,7 @@ class RecordAssertionsTest {
 
     @Test
     void everyFieldOfARecordIsReadable() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecordAssert<Entity, State, Id> view = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 2)))
                 .forEntity(TestDomain.KEY, entity).single();
@@ -314,7 +319,7 @@ class RecordAssertionsTest {
 
     @Test
     void aHopWithoutAnActionSatisfiesOnlyHasNoAction() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecordAssert<Entity, State, Id> view = TransitionRecordsAssert
                 .assertThat(List.of(new TransitionRecord<>(TestDomain.KEY, entity, State.NEW, Id.RECOVER,
                         State.FAILED, TransitionKind.MOVE, Optional.empty(), 1)))
@@ -329,7 +334,7 @@ class RecordAssertionsTest {
 
     @Test
     void aRecordOfAnotherMachineIsNeverCastIntoThisOne() {
-        Other other = new Other("o");
+        Other other = new Other(EntityIds.STRANGER);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, foreign(other)));
         assertEquals("record does not belong to the machine: key expected " + TestDomain.KEY
@@ -341,7 +346,7 @@ class RecordAssertionsTest {
         @SuppressWarnings("unchecked")
         MachineKey<Other, State, Id> disguised =
                 (MachineKey<Other, State, Id>) (MachineKey<?, ?, ?>) TestDomain.KEY;
-        TransitionRecord<Other, State, Id> corrupt = new TransitionRecord<>(disguised, new Other("o"),
+        TransitionRecord<Other, State, Id> corrupt = new TransitionRecord<>(disguised, new Other(EntityIds.STRANGER),
                 State.NEW, Id.PREPARE, State.READY, TransitionKind.MOVE, Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
@@ -355,7 +360,7 @@ class RecordAssertionsTest {
         MachineKey<Entity, Flag, Id> disguised =
                 (MachineKey<Entity, Flag, Id>) (MachineKey<?, ?, ?>) TestDomain.KEY;
         TransitionRecord<Entity, Flag, Id> corrupt = new TransitionRecord<>(disguised,
-                new Entity("e", State.NEW), Flag.OFF, Id.PREPARE, Flag.ON, TransitionKind.MOVE,
+                entity(State.NEW), Flag.OFF, Id.PREPARE, Flag.ON, TransitionKind.MOVE,
                 Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
@@ -369,7 +374,7 @@ class RecordAssertionsTest {
         MachineKey<Entity, State, Switch> disguised =
                 (MachineKey<Entity, State, Switch>) (MachineKey<?, ?, ?>) TestDomain.KEY;
         TransitionRecord<Entity, State, Switch> corrupt = new TransitionRecord<>(disguised,
-                new Entity("e", State.NEW), State.NEW, Switch.FLIP, State.READY, TransitionKind.MOVE,
+                entity(State.NEW), State.NEW, Switch.FLIP, State.READY, TransitionKind.MOVE,
                 Optional.empty(), 0);
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> CheckedTypes.record(TestDomain.KEY, corrupt));
@@ -382,7 +387,7 @@ class RecordAssertionsTest {
     /** A list the engine produced never holds a null; a list of records built by hand that holds one is refused. */
     @Test
     void aNullRecordInTheSubjectIsRefusedWhenTheViewIsBuilt() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<TransitionRecord<?, ?, ?>> withNull = Arrays.asList(hop(entity, State.NEW, State.READY, 0), null);
         assertThrows(NullPointerException.class, () -> TransitionRecordsAssert.assertThat(withNull));
     }
@@ -393,7 +398,7 @@ class RecordAssertionsTest {
      */
     @Test
     void aNullEntryInTheJournalIsADiscrepancyAndNeverACrash() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         JournalAssert view = JournalAssert.assertThat(
                 new ArrayList<>(Arrays.asList(entry(entity, ActionStatus.OK), null)));
         assertSame(view, view.hasSize(2));
@@ -416,7 +421,7 @@ class RecordAssertionsTest {
 
     @Test
     void journalSizeAndEmptinessAreReadOffTheWholeList() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         JournalAssert view = JournalAssert.assertThat(List.of(entry(entity, ActionStatus.OK)));
         assertSame(view, view.hasSize(1));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasSize(2)), Context.JOURNAL, Property.SIZE,
@@ -428,7 +433,7 @@ class RecordAssertionsTest {
 
     @Test
     void journalActionsKeepOrderAndMultiplicity() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         JournalAssert view = JournalAssert.assertThat(List.of(
                 entry(entity, ActionStatus.OK), entry(entity, ActionStatus.THREW)));
         assertSame(view, view.hasActionsExactly(PREPARE_ACTION, PREPARE_ACTION));
@@ -439,7 +444,7 @@ class RecordAssertionsTest {
 
     @Test
     void journalStatusesAreReportedExactlyAsTheEngineWroteThem() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         JournalAssert view = JournalAssert.assertThat(List.of(
                 entry(entity, ActionStatus.OK), entry(entity, ActionStatus.THREW)));
         assertSame(view, view.hasStatusesExactly(ActionStatus.OK, ActionStatus.THREW));
@@ -451,7 +456,7 @@ class RecordAssertionsTest {
 
     @Test
     void journalEntryMatchesEveryFieldAtOnce() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<ActionRecord> journal = List.of(entry(entity, ActionStatus.FAILED));
         JournalAssert view = JournalAssert.assertThat(journal);
         assertSame(view, view.hasEntry(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY,
@@ -472,8 +477,8 @@ class RecordAssertionsTest {
 
     @Test
     void journalEntrySelectsTheEntityByReferenceNotByEquality() {
-        Other other = new Other("o");
-        Other twin = new Other("o");
+        Other other = new Other(EntityIds.STRANGER);
+        Other twin = new Other(EntityIds.STRANGER);
         assertEquals(other, twin);
         assertNotSame(other, twin);
         JournalAssert view = JournalAssert.assertThat(List.of(
@@ -490,7 +495,7 @@ class RecordAssertionsTest {
 
     @Test
     void journalEntryComparesTheMachineKey() {
-        Other other = new Other("o");
+        Other other = new Other(EntityIds.STRANGER);
         List<ActionRecord> journal = List.of(
                 new ActionRecord(OTHERS, other, Flag.OFF, Switch.FLIP, Flag.ON, FLIP_ACTION, 0,
                 ActionStatus.OK));
@@ -509,7 +514,7 @@ class RecordAssertionsTest {
 
     @Test
     void theJournalViewCopiesTheListItWasGiven() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         List<ActionRecord> mutable = new ArrayList<>();
         mutable.add(entry(entity, ActionStatus.OK));
         JournalAssert view = JournalAssert.assertThat(mutable);
@@ -524,9 +529,9 @@ class RecordAssertionsTest {
 
     @Test
     void aFailedOutcomeExposesTheHopsItCommitted() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = new Outcome.Failed<>(entity, State.NEW, Id.PREPARE,
-                State.READY, Id.RECOVER, State.FAILED, "boom", Optional.empty(),
+                State.READY, Id.RECOVER, State.FAILED, Reasons.BOOM, Optional.empty(),
                 List.of(hop(entity, State.NEW, State.FAILED, 0)), List.of());
         TransitionRecordsAssert records = OutcomeAssert.assertThat(outcome).isFailed().records();
         assertSame(records, records.hasSize(1));
@@ -535,7 +540,7 @@ class RecordAssertionsTest {
 
     @Test
     void anAppliedOutcomeWithoutHopsExposesAnEmptyView() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> outcome = new Outcome.Applied<>(entity, State.NEW, Id.PREPARE,
                 State.READY, List.of(), List.of());
         OutcomeAssert.assertThat(outcome).isApplied().records().isEmpty();
@@ -570,7 +575,7 @@ class RecordAssertionsTest {
     @Test
     void nullSubjectFailsForEntity() {
         List<TransitionRecord<?, ?, ?>> none = null;
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> TransitionRecordsAssert.assertThat(none).forEntity(TestDomain.KEY, entity)),
                 Context.TRANSITION_RECORDS, Property.ENTITY_RECORDS, entity, null);
@@ -609,7 +614,7 @@ class RecordAssertionsTest {
     @Test
     void nullSubjectFailsJournalHasEntry() {
         List<ActionRecord> none = null;
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> JournalAssert.assertThat(none)
                 .hasEntry(TestDomain.KEY, entity, State.NEW, Id.PREPARE, State.READY, PREPARE_ACTION, 1,
                         ActionStatus.OK));
@@ -625,7 +630,7 @@ class RecordAssertionsTest {
     void aNullRequiredArgumentIsAnArgumentErrorEvenWhenTheSubjectIsNull() {
         List<TransitionRecord<?, ?, ?>> noRecords = null;
         List<ActionRecord> noJournal = null;
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         assertThrows(NullPointerException.class,
                 () -> TransitionRecordsAssert.assertThat(noRecords).containsExactly(null));
         assertThrows(NullPointerException.class,
@@ -645,7 +650,7 @@ class RecordAssertionsTest {
 
     @Test
     void aNullExpectedStateIsAnArgumentError() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         TransitionRecordAssert<Entity, State, Id> view = TransitionRecordsAssert
                 .assertThat(List.of(hop(entity, State.NEW, State.READY, 0)))
                 .forEntity(TestDomain.KEY, entity).single();
@@ -665,8 +670,8 @@ class RecordAssertionsTest {
      */
     @Test
     void everyHopOfACascadeIsRecordedWithTheIdentifierThatSelectedIt() {
-        Box box = new Box("b1", Crate.OPEN);
-        Tag tag = new Tag("t1", TagState.LOOSE, box);
+        Box box = new Box(BOX_ID, Crate.OPEN);
+        Tag tag = new Tag(TAG_ID, TagState.LOOSE, box);
         sealBox = (TransitionContext<Box, Crate, Handling> ctx) -> {
             ctx.cascade(TAGS, tag, Sticking.STICK);
             return ActionOutcome.ok();
@@ -694,8 +699,8 @@ class RecordAssertionsTest {
      */
     @Test
     void aCascadeBackIntoAnEntityInFlightAbortsAsACascadeCycle() {
-        Box box = new Box("b1", Crate.OPEN);
-        Tag tag = new Tag("t1", TagState.LOOSE, box);
+        Box box = new Box(BOX_ID, Crate.OPEN);
+        Tag tag = new Tag(TAG_ID, TagState.LOOSE, box);
         sealBox = (TransitionContext<Box, Crate, Handling> ctx) -> {
             ctx.cascade(TAGS, tag, Sticking.STICK);
             return ActionOutcome.ok();
@@ -723,11 +728,11 @@ class RecordAssertionsTest {
      */
     @Test
     void aParentThatFailsAfterACascadeJournalsWhatItNeverCommitted() {
-        Box box = new Box("b1", Crate.OPEN);
-        Tag tag = new Tag("t1", TagState.LOOSE, box);
+        Box box = new Box(BOX_ID, Crate.OPEN);
+        Tag tag = new Tag(TAG_ID, TagState.LOOSE, box);
         dropBox = (TransitionContext<Box, Crate, Handling> ctx) -> {
             ctx.cascadeAll(TAGS, List.of(tag), Sticking.STICK, CascadePolicy.FAIL_FAST);
-            return ActionOutcome.failed("change of mind");
+            return ActionOutcome.failed(Reasons.CHANGE_OF_MIND);
         };
         stickTag = (TransitionContext<Tag, TagState, Sticking> ctx) -> ActionOutcome.ok();
 

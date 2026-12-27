@@ -20,10 +20,10 @@ class ChecksTest {
 
     @Test
     void theVariantAViewRequiresComesBackAsItsType() {
-        GuardResult result = GuardResult.reject("not ready");
+        GuardResult result = GuardResult.reject(Reasons.NOT_READY);
         GuardResult.Reject reject = Checks.narrow(CONTEXT, FixedProperty.KIND, GuardResult.Reject.class, result);
         assertSame(result, reject);
-        assertEquals("not ready", reject.reason());
+        assertEquals(Reasons.NOT_READY, reject.reason());
     }
 
     @Test
@@ -59,6 +59,6 @@ class ChecksTest {
     void aNegativePositionIsAnErrorOfTheTest() {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> Checks.elementAt(CONTEXT, List.of("a"), -1));
-        assertEquals("index must not be negative: -1", refused.getMessage());
+        assertEquals(ArgumentError.NEGATIVE_INDEX.message(), refused.getMessage());
     }
 }

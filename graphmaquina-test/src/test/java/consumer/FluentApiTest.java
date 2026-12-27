@@ -2,6 +2,7 @@ package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -45,7 +46,7 @@ class FluentApiTest {
 
     @Test
     void facadePreservesFluentTypes() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         Outcome.Applied<Entity, State, Id> result =
                 new Outcome.Applied<>(entity, State.NEW, Id.PREPARE, State.READY, List.of(), List.of());
         GraphAssertions.assertThat(result).isApplied().from(State.NEW)
@@ -56,7 +57,7 @@ class FluentApiTest {
 
     @Test
     void theOutcomeOverloadAssertsOverTheOutcomeItWasGiven() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> ignored = new Outcome.Ignored<>(entity, State.NEW, IgnoreReason.NO_WATCH);
         OutcomeAssert<Entity, State, Id> view = GraphAssertions.assertThat(ignored);
         assertSame(view, view.hasEntitySameAs(entity));
@@ -74,23 +75,23 @@ class FluentApiTest {
 
     @Test
     void theActionOutcomeOverloadAssertsOverTheValueItWasGiven() {
-        ActionOutcomeAssert view = GraphAssertions.assertThat(ActionOutcome.failed("declined"));
-        assertSame(view, view.hasReason("declined"));
+        ActionOutcomeAssert view = GraphAssertions.assertThat(ActionOutcome.failed(Reasons.DECLINED));
+        assertSame(view, view.hasReason(Reasons.DECLINED));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.isOk()),
                 Context.ACTION_OUTCOME, Property.KIND, Variant.OK.text(), Variant.FAILED.text());
     }
 
     @Test
     void theGuardResultOverloadAssertsOverTheValueItWasGiven() {
-        GuardResultAssert view = GraphAssertions.assertThat(GuardResult.reject("not ready"));
-        assertSame(view, view.hasReason("not ready"));
+        GuardResultAssert view = GraphAssertions.assertThat(GuardResult.reject(Reasons.NOT_READY));
+        assertSame(view, view.hasReason(Reasons.NOT_READY));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.isPass()),
                 Context.GUARD_RESULT, Property.KIND, Variant.PASS.text(), Variant.REJECT.text());
     }
 
     @Test
     void theEntityOverloadReadsTheStateThroughTheGetter() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         EntityStateAssert<Entity, State> view = GraphAssertions.assertThat(entity, Entity::state);
         assertSame(view, view.isIn(State.READY));
         entity.setState(State.DONE);
@@ -116,7 +117,7 @@ class FluentApiTest {
         Throwable failure = GraphAssertions.captureFailure(
                 () -> StateGraph.define(TestDomain.KEY).build());
         GraphAssertions.assertThat(failure).isInvalidGraph().hasCodesExactly(DiagnosticCode.SG201);
-        IllegalStateException other = new IllegalStateException("boom");
+        IllegalStateException other = new IllegalStateException(Reasons.BOOM);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> GraphAssertions.assertThat(other).isInvalidGraph()),
                 Context.FAILURE, Property.TYPE, InvalidGraphException.class, other);
@@ -125,7 +126,7 @@ class FluentApiTest {
     @Test
     void anyOtherThrowableBindsToTheFailureView() {
         IllegalStateException cause = new IllegalStateException("underlying");
-        TransitionFailureAssert view = GraphAssertions.assertThat(new RuntimeException("boom", cause));
+        TransitionFailureAssert view = GraphAssertions.assertThat(new RuntimeException(Reasons.BOOM, cause));
         assertSame(view, view.hasCauseSameAs(cause));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasNoCause()),
                 Context.FAILURE, Property.CAUSE, Reported.NO_CAUSE, cause);
@@ -133,7 +134,7 @@ class FluentApiTest {
 
     @Test
     void captureFailureReturnsTheExceptionTheBodyThrew() {
-        IllegalStateException thrown = new IllegalStateException("boom");
+        IllegalStateException thrown = new IllegalStateException(Reasons.BOOM);
         assertSame(thrown, GraphAssertions.captureFailure(() -> {
             throw thrown;
         }));
@@ -147,10 +148,10 @@ class FluentApiTest {
 
     @Test
     void aNullGetterStaysAnArgumentError() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         NullPointerException error = assertThrows(NullPointerException.class,
                 () -> GraphAssertions.assertThat(entity, (Function<Entity, State>) null));
-        assertEquals("getter is marked non-null but is null", error.getMessage());
+        assertEquals(ArgumentError.NULL_GETTER.message(), error.getMessage());
     }
 
     // --- null subjects: the facade hands them on rather than raising an argument error ---------------

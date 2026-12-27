@@ -6,6 +6,7 @@ import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
 import static io.github.graphmaquina.test.fixtures.TestDomain.FINISH_ONLY;
 import static io.github.graphmaquina.test.fixtures.TestDomain.KEY;
 import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -22,6 +23,7 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.AsyncAssertions;
 import io.github.graphmaquina.test.GraphAssertionError;
+import io.github.graphmaquina.test.fixtures.EntityIds;
 import io.github.graphmaquina.test.fixtures.PublicationFixture;
 import io.github.graphmaquina.test.fixtures.PublicationFixture.ProviderRejectedException;
 import io.github.graphmaquina.test.fixtures.PublicationFixture.PublicationFailures;
@@ -73,7 +75,7 @@ class ControlledAsyncTest {
     void testControlsWhenTheActionCompletes() {
         try (ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.<Entity, State, Id>create();
              MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(2), action))) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             try {
@@ -94,8 +96,8 @@ class ControlledAsyncTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(5), action));
         try (registry; action) {
-            Entity first = new Entity("first", State.NEW);
-            Entity second = new Entity("second", State.NEW);
+            Entity first = new Entity(EntityIds.FIRST, State.NEW);
+            Entity second = new Entity(EntityIds.SECOND, State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> firstResult =
                     registry.of(KEY).async().execute(first, Id.PREPARE);
             CompletableFuture<Outcome<Entity, State, Id>> secondResult =
@@ -128,7 +130,7 @@ class ControlledAsyncTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(5), action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> call = action.awaitInvocation(GENEROUS);
@@ -142,7 +144,7 @@ class ControlledAsyncTest {
             assertTrue(call.complete(ActionOutcome.ok()));
             AsyncAssertions.await(result, GENEROUS).isApplied().movedTo(State.READY);
 
-            Entity later = new Entity("later", State.NEW);
+            Entity later = new Entity(EntityIds.LATER, State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> second =
                     registry.of(KEY).async().execute(later, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> laterCall =
@@ -164,7 +166,7 @@ class ControlledAsyncTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(BUDGET, action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> call = action.awaitInvocation(GENEROUS);
@@ -185,7 +187,7 @@ class ControlledAsyncTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(GENEROUS, action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> call = action.awaitInvocation(GENEROUS);
@@ -208,7 +210,7 @@ class ControlledAsyncTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(GENEROUS, action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> call = action.awaitInvocation(GENEROUS);
@@ -246,7 +248,7 @@ class ControlledAsyncTest {
     void closingCancelsPendingInvocationsAndIsSafeTwice() {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         try (MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(30), action))) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> call = action.awaitInvocation(GENEROUS);
@@ -266,7 +268,7 @@ class ControlledAsyncTest {
         action.close();
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(GENEROUS, action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             ExecutionException raised =
@@ -301,7 +303,7 @@ class ControlledAsyncTest {
                 .build();
         MachineRegistry registry = TestDomain.registry(graph);
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             ExecutionException raised =
@@ -324,7 +326,7 @@ class ControlledAsyncTest {
                 .onCall((TransitionContext<Entity, State, Id> context) -> entered.countDown());
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(30), action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             awaitLatch(entered, "the action was not entered");
@@ -350,7 +352,7 @@ class ControlledAsyncTest {
                 });
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(30), action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             awaitLatch(entered, "the action was not entered");
@@ -411,7 +413,7 @@ class ControlledAsyncTest {
                 });
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(GENEROUS, action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             AsyncAssertions.awaitFailure(result, GENEROUS).isAbort().hasCauseSameAs(boom);
@@ -437,7 +439,7 @@ class ControlledAsyncTest {
                 });
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(GENEROUS, action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             ExecutionException raised =
@@ -465,7 +467,7 @@ class ControlledAsyncTest {
         });
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(30), action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             try {
@@ -488,15 +490,15 @@ class ControlledAsyncTest {
         CountDownLatch firstEntered = new CountDownLatch(1);
         CountDownLatch releaseFirst = new CountDownLatch(1);
         action.onCall(context -> {
-            if (context.entity().id().equals("first")) {
+            if (context.entity().id().equals(EntityIds.FIRST)) {
                 firstEntered.countDown();
                 awaitLatch(releaseFirst, "first side effect was not released");
             }
         });
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(Duration.ofSeconds(30), action));
         try (registry; action) {
-            Entity first = new Entity("first", State.NEW);
-            Entity second = new Entity("second", State.NEW);
+            Entity first = new Entity(EntityIds.FIRST, State.NEW);
+            Entity second = new Entity(EntityIds.SECOND, State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> firstResult =
                     registry.of(KEY).async().execute(first, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> secondCall;
@@ -507,7 +509,7 @@ class ControlledAsyncTest {
                 secondCall = action.awaitInvocation(GENEROUS);
 
                 assertSame(second, secondCall.call().entity());
-                assertEquals(List.of("first", "second"), action.invocations().stream()
+                assertEquals(List.of(EntityIds.FIRST, EntityIds.SECOND), action.invocations().stream()
                         .map(invocation -> invocation.call().entity().id())
                         .toList());
                 assertTrue(secondCall.complete(ActionOutcome.ok()));
@@ -556,7 +558,7 @@ class ControlledAsyncTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(GENEROUS, action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             registry.of(KEY).async().execute(entity, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> call = action.awaitInvocation(GENEROUS);
             assertThrows(NullPointerException.class, () -> call.complete(null));
@@ -572,7 +574,7 @@ class ControlledAsyncTest {
         IllegalStateException boom = new IllegalStateException("remote call refused");
         MachineRegistry registry = TestDomain.registry(TestDomain.graph(GENEROUS, action));
         try (registry; action) {
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             CompletableFuture<Outcome<Entity, State, Id>> result =
                     registry.of(KEY).async().execute(entity, Id.PREPARE);
             PendingInvocation<ActionCall<Entity, State, Id>, ActionOutcome> call = action.awaitInvocation(GENEROUS);
@@ -600,12 +602,13 @@ class ControlledAsyncTest {
                         registry.of(PublicationFixture.KEY).async().execute(ticket, TicketChange.PUBLISH);
                 PendingInvocation<ActionCall<Ticket, TicketState, TicketChange>, ActionOutcome> call =
                         publish.awaitInvocation(GENEROUS);
-                assertTrue(call.complete(ActionOutcome.failed(PublicationFailures.Rejected.class, "content rejected")));
+                assertTrue(call.complete(ActionOutcome.failed(PublicationFailures.Rejected.class,
+                        Reasons.CONTENT_REJECTED)));
                 AsyncAssertions.await(result, GENEROUS).isFailed()
                         .hasFailureKind(PublicationFailures.Rejected.class)
                         .hasFailureTransition(TicketChange.RECORD_REJECTION)
                         .movedTo(TicketState.REJECTED_BY_PROVIDER)
-                        .hasReason("content rejected")
+                        .hasReason(Reasons.CONTENT_REJECTED)
                         .hasNoCause();
                 assertEquals(TicketState.REJECTED_BY_PROVIDER, ticket.state());
             } finally {
@@ -655,8 +658,8 @@ class ControlledAsyncTest {
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> firstResult = null;
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> secondResult = null;
             try {
-                Ticket first = new Ticket("first");
-                Ticket second = new Ticket("second");
+                Ticket first = new Ticket(EntityIds.FIRST);
+                Ticket second = new Ticket(EntityIds.SECOND);
                 firstResult =
                         registry.of(PublicationFixture.KEY).async().execute(first, TicketChange.PUBLISH);
                 secondResult =

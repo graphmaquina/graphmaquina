@@ -4,6 +4,7 @@ import static io.github.graphmaquina.test.GraphAssertions.assertThat;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.GATE_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PREPARE_ACTION;
 import static io.github.graphmaquina.test.fixtures.TestDomain.KEY;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,6 +18,7 @@ import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.AsyncAssertions;
+import io.github.graphmaquina.test.fixtures.EntityIds;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -58,8 +60,8 @@ class ProbeInputTest {
         Object first = new Object();
         Object second = new Object();
         try (MachineRegistry registry = TestDomain.registry(graph(guard, action))) {
-            registry.of(KEY).execute(new Entity("first", State.NEW), Id.PREPARE, first);
-            registry.of(KEY).execute(new Entity("second", State.NEW), Id.PREPARE, second);
+            registry.of(KEY).execute(new Entity(EntityIds.FIRST, State.NEW), Id.PREPARE, first);
+            registry.of(KEY).execute(new Entity(EntityIds.SECOND, State.NEW), Id.PREPARE, second);
             registry.of(KEY).execute(new Entity("empty", State.NEW), Id.PREPARE);
         }
         assertSame(first, guard.calls().snapshot().get(0).input(Object.class).orElseThrow());
@@ -79,8 +81,8 @@ class ProbeInputTest {
     @Test
     void cascadedCallbacksRecordEmptyInputWhileRootKeepsItsArgument() {
         CallTrace trace = CallTrace.create();
-        Entity root = new Entity("root", State.NEW);
-        Entity child = new Entity("child", State.NEW);
+        Entity root = new Entity(EntityIds.ROOT, State.NEW);
+        Entity child = new Entity(EntityIds.CHILD, State.NEW);
         Object input = new Object();
         GuardProbe<Entity, State, Id> guard =
                 GuardProbe.<Entity, State, Id>create(GATE_GUARD.value(), trace).otherwiseReturn(GuardResult.pass());
@@ -116,7 +118,7 @@ class ProbeInputTest {
                     ActionProbe.<Entity, State, Id>create(RECOVER_ACTION.value(), trace).thenReturn(ActionOutcome.ok());
             GraphDefinition<Entity, State, Id> definition = StateGraph.define(KEY).initial(State.NEW)
                     .terminal(State.DONE).terminal(State.FAILED)
-                    .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
+                    .statePolicy(State.NEW, Reasons.UNREAD_POLICY).statePolicy(State.READY, Reasons.UNREAD_POLICY)
                     .transition(Id.PREPARE, State.NEW, State.READY).action(WORK_ACTION.value(), work)
                         .onFailure(Id.RECOVER).failsOn(IllegalStateException.class).endTransition()
                     .transition(Id.RECOVER, State.NEW, State.FAILED).action(RECOVER_ACTION.value(), recovery)
@@ -124,7 +126,7 @@ class ProbeInputTest {
                     .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                     .build();
             Object input = new Object();
-            Entity entity = new Entity("e", State.NEW);
+            Entity entity = entity(State.NEW);
             try (MachineRegistry registry = TestDomain.registry(definition)) {
                 registry.of(KEY).execute(entity, Id.PREPARE, input);
             }
@@ -142,7 +144,7 @@ class ProbeInputTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
+                .statePolicy(State.NEW, Reasons.UNREAD_POLICY).statePolicy(State.READY, Reasons.UNREAD_POLICY)
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .asyncAction(PREPARE_ACTION.value(), action).asyncGuard(GATE_GUARD.value(), guard).timeout(BUDGET)
                     .endTransition()
@@ -180,7 +182,7 @@ class ProbeInputTest {
 
     @Test
     void theShortConstructorsMeanNoInputAndTypedAccessorsFollowContextRules() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         GuardCall<Entity, State, Id> emptyGuard =
                 new GuardCall<>(entity, State.NEW, Id.PREPARE, State.READY);
         ActionCall<Entity, State, Id> emptyAction =
@@ -228,7 +230,7 @@ class ProbeInputTest {
             ActionProbe<Entity, State, Id> action) {
         return StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "x").statePolicy(State.READY, "x")
+                .statePolicy(State.NEW, Reasons.UNREAD_POLICY).statePolicy(State.READY, Reasons.UNREAD_POLICY)
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .action(PREPARE_ACTION.value(), action).guard(GATE_GUARD.value(), guard).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()

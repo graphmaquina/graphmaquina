@@ -4,6 +4,7 @@ import static consumer.GraphAssertionErrors.assertFailure;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PAID_GUARD;
 import static io.github.graphmaquina.test.fixtures.TestDomain.FINISH_ONLY;
 import static io.github.graphmaquina.test.fixtures.TestDomain.PREPARE_FIRST;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -120,7 +121,7 @@ class ChoiceEligibilityAssertionsTest {
     @Test
     void theRefusalsOfAnAnswerThatAdmittedNoneAreEveryCandidates() {
         ChoiceEligibilityAssert.assertThat(noneAdmitted()).rejections().hasSize(2).atIndex(0)
-                .isRejectedByGuardNamed(PAID_GUARD).hasReason("not paid").transition(Id.FINISH);
+                .isRejectedByGuardNamed(PAID_GUARD).hasReason(Reasons.NOT_PAID).transition(Id.FINISH);
         ChoiceEligibilityAssert.assertThat(noneAdmitted()).rejections().atIndex(1)
                 .hasNoTransition().hasReason(FINISH_ONLY).transition(Id.RECOVER);
     }
@@ -186,7 +187,7 @@ class ChoiceEligibilityAssertionsTest {
 
     @Test
     void anAnswerOfTheEngineNamesTheFirstAdmittedCandidateAndTheRefusalsBeforeIt() {
-        Entity entity = new Entity("e", State.NEW);
+        Entity entity = entity(State.NEW);
         GraphAssertions.assertThat(engine().chooseEligibility(entity, List.of(Id.FINISH, Id.PREPARE)))
                 .chose(Id.PREPARE).from(State.NEW)
                 .rejections().single().hasNoTransition().hasReason(PREPARE_FIRST).transition(Id.FINISH);
@@ -194,11 +195,11 @@ class ChoiceEligibilityAssertionsTest {
 
     @Test
     void anAnswerOfTheEngineThatAdmitsNoneListsEveryRefusalInOrder() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         ChoiceEligibilityAssert<Entity, State, Id> view =
                 GraphAssertions.assertThat(engine().chooseEligibility(entity, List.of(Id.FINISH, Id.RECOVER)));
         view.admittedNone().from(State.READY).rejections().hasSize(2).atIndex(0)
-                .isRejectedByGuardNamed(PAID_GUARD).hasReason("not paid").transition(Id.FINISH);
+                .isRejectedByGuardNamed(PAID_GUARD).hasReason(Reasons.NOT_PAID).transition(Id.FINISH);
         view.rejections().atIndex(1).hasNoTransition().hasReason(FINISH_ONLY).transition(Id.RECOVER);
     }
 
@@ -213,7 +214,7 @@ class ChoiceEligibilityAssertionsTest {
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE)
                     .guard(PAID_GUARD.value(), (GuardContext<Entity, State, Id> context) ->
-                            GuardResult.reject("not paid"))
+                            GuardResult.reject(Reasons.NOT_PAID))
                     .endTransition()
                 .build();
         return StateMachines.from(graph).state(Entity::state, Entity::setState).build();
@@ -226,7 +227,7 @@ class ChoiceEligibilityAssertionsTest {
 
     /** {@code FINISH} chosen from {@code READY}, once {@code PREPARE}, which no edge keys there, was refused. */
     private static ChoiceEligibility<Entity, State, Id> chosen() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         return new ChoiceEligibility.Chosen<>(entity, State.READY, Id.FINISH, List.of(
                 new Eligibility.Ineligible<>(entity, State.READY, Id.PREPARE, FINISH_ONLY,
                         RejectionKind.NO_TRANSITION, Optional.empty())));
@@ -234,14 +235,14 @@ class ChoiceEligibilityAssertionsTest {
 
     /** {@code PREPARE} chosen from {@code NEW}, as the first candidate. */
     private static ChoiceEligibility<Entity, State, Id> firstChosen() {
-        return new ChoiceEligibility.Chosen<>(new Entity("e", State.NEW), State.NEW, Id.PREPARE, List.of());
+        return new ChoiceEligibility.Chosen<>(entity(State.NEW), State.NEW, Id.PREPARE, List.of());
     }
 
     /** From {@code READY}, the guard {@code paid} refused {@code FINISH} and no edge keys {@code RECOVER}. */
     private static ChoiceEligibility<Entity, State, Id> noneAdmitted() {
-        Entity entity = new Entity("e", State.READY);
+        Entity entity = entity(State.READY);
         return new ChoiceEligibility.NoneAdmitted<>(entity, State.READY, List.of(
-                new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, "not paid", RejectionKind.GUARD,
+                new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, Reasons.NOT_PAID, RejectionKind.GUARD,
                         Optional.of(PAID_GUARD)),
                 new Eligibility.Ineligible<>(entity, State.READY, Id.RECOVER, FINISH_ONLY,
                         RejectionKind.NO_TRANSITION, Optional.empty())));

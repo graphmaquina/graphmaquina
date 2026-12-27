@@ -68,6 +68,8 @@ import org.junit.jupiter.api.Test;
  */
 class GraphSnapshotTest {
 
+    private static final String UNSUPPORTED_VERSION = "unsupported snapshot version";
+
     private static final String MINIMAL = """
             graphmaquina-snapshot-v1
             /catalog/0\tCLOSE
@@ -536,7 +538,7 @@ class GraphSnapshotTest {
         List<SnapshotPath> paths = texts.stream().map(SnapshotPath::new).sorted().toList();
         assertEquals(texts.stream().sorted().toList(), paths.stream().map(SnapshotPath::value).toList());
         assertEquals(texts.stream().sorted().toList(), paths.stream().map(SnapshotPath::toString).toList());
-        assertEquals("value is marked non-null but is null",
+        assertEquals(ArgumentError.NULL_VALUE.message(),
                 assertThrows(NullPointerException.class, () -> new SnapshotPath(null)).getMessage());
     }
 
@@ -551,9 +553,9 @@ class GraphSnapshotTest {
 
     @Test
     void anUnknownVersionIsRejected() {
-        assertMessage("graphmaquina-snapshot-v2\n/initial\tOPEN\n", "unsupported snapshot version");
-        assertMessage("graphmaquina-snapshot-v3\n/initial\tOPEN\n", "unsupported snapshot version");
-        assertMessage("", "unsupported snapshot version");
+        assertMessage("graphmaquina-snapshot-v2\n/initial\tOPEN\n", UNSUPPORTED_VERSION);
+        assertMessage("graphmaquina-snapshot-v3\n/initial\tOPEN\n", UNSUPPORTED_VERSION);
+        assertMessage("", UNSUPPORTED_VERSION);
     }
 
     @Test

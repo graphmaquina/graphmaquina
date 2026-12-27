@@ -206,15 +206,15 @@ class TopologyAssertionsTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     void aNodeOutsideTheGraphIsRejectedBeforeAnythingIsRead() {
         TopologyAssert raw = GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).topology();
-        assertEquals("unknown node: OTHER", assertThrows(IllegalArgumentException.class,
+        assertEquals(ArgumentError.UNKNOWN_NODE.message(), assertThrows(IllegalArgumentException.class,
                 () -> raw.hasSuccessorsExactly(Foreign.OTHER, Set.of())).getMessage());
-        assertEquals("unknown node: OTHER", assertThrows(IllegalArgumentException.class,
+        assertEquals(ArgumentError.UNKNOWN_NODE.message(), assertThrows(IllegalArgumentException.class,
                 () -> raw.hasReachableExactly(Foreign.OTHER, Set.of())).getMessage());
-        assertEquals("unknown node: OTHER", assertThrows(IllegalArgumentException.class,
+        assertEquals(ArgumentError.UNKNOWN_NODE.message(), assertThrows(IllegalArgumentException.class,
                 () -> raw.hasPath(List.of(State.NEW, Foreign.OTHER))).getMessage());
-        assertEquals("unknown node: OTHER", assertThrows(IllegalArgumentException.class,
+        assertEquals(ArgumentError.UNKNOWN_NODE.message(), assertThrows(IllegalArgumentException.class,
                 () -> raw.hasNoPath(Foreign.OTHER, State.NEW)).getMessage());
-        assertEquals("unknown node: OTHER", assertThrows(IllegalArgumentException.class,
+        assertEquals(ArgumentError.UNKNOWN_NODE.message(), assertThrows(IllegalArgumentException.class,
                 () -> raw.hasShortestPath(State.NEW, Foreign.OTHER, List.of())).getMessage());
     }
 
@@ -222,38 +222,38 @@ class TopologyAssertionsTest {
     @SuppressWarnings({"rawtypes", "unchecked"})
     void ofTwoNodesOutsideTheGraphTheOriginIsTheOneReported() {
         TopologyAssert raw = GraphAssert.assertThat(TestDomain.graph(TIMEOUT)).topology();
-        assertEquals("unknown node: OTHER", assertThrows(IllegalArgumentException.class,
+        assertEquals(ArgumentError.UNKNOWN_NODE.message(), assertThrows(IllegalArgumentException.class,
                 () -> raw.hasNoPath(Foreign.OTHER, Loop.A)).getMessage());
-        assertEquals("unknown node: OTHER", assertThrows(IllegalArgumentException.class,
+        assertEquals(ArgumentError.UNKNOWN_NODE.message(), assertThrows(IllegalArgumentException.class,
                 () -> raw.hasShortestPath(Foreign.OTHER, Loop.A, List.of())).getMessage());
     }
 
     @Test
     void aNullRequiredArgumentIsAnArgumentErrorNotAnAssertionFailure() {
         TopologyAssert<State> topology = topology();
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasNodesExactly(null)).getMessage());
-        assertEquals("from is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_FROM.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasSuccessorsExactly(null, Set.of())).getMessage());
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasSuccessorsExactly(State.NEW, null)).getMessage());
-        assertEquals("origin is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_ORIGIN.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasReachableExactly(null, Set.of())).getMessage());
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasReachableExactly(State.NEW, null)).getMessage());
-        assertEquals("path is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_PATH.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasPath(null)).getMessage());
-        assertEquals("from is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_FROM.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasNoPath(null, State.NEW)).getMessage());
-        assertEquals("to is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_TO.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasNoPath(State.NEW, null)).getMessage());
-        assertEquals("from is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_FROM.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasShortestPath(null, State.NEW, List.of(State.NEW))).getMessage());
-        assertEquals("to is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_TO.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasShortestPath(State.NEW, null, List.of(State.NEW))).getMessage());
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasShortestPath(State.NEW, State.DONE, null)).getMessage());
-        assertEquals("expected is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), assertThrows(NullPointerException.class,
                 () -> topology.hasCyclesExactly(null)).getMessage());
     }
 

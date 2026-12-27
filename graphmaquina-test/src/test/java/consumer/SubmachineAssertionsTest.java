@@ -144,10 +144,10 @@ class SubmachineAssertionsTest {
         GraphAssert raw = GraphAssert.assertThat(parent());
         IllegalArgumentException selector = assertThrows(IllegalArgumentException.class,
                 () -> raw.submachine(Foreign.OTHER, STEPS));
-        assertTrue(selector.getMessage().startsWith("state OTHER is not a state of "), selector.getMessage());
+        assertTrue(selector.getMessage().startsWith(ArgumentError.FOREIGN_STATE.message()), selector.getMessage());
         IllegalArgumentException absence = assertThrows(IllegalArgumentException.class,
                 () -> raw.hasNoSubmachine(Foreign.OTHER));
-        assertTrue(absence.getMessage().startsWith("state OTHER is not a state of "), absence.getMessage());
+        assertTrue(absence.getMessage().startsWith(ArgumentError.FOREIGN_STATE.message()), absence.getMessage());
     }
 
     /** A terminal or an exit of another enum can only miss, so it fails as an assertion rather than as an argument. */
@@ -171,21 +171,21 @@ class SubmachineAssertionsTest {
     @Test
     void aNullRequiredArgumentIsAnArgumentErrorNotAnAssertionFailure() {
         GraphAssert<String, Stage, Verdict> graph = GraphAssert.assertThat(parent());
-        assertEquals("state is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_STATE.message(), assertThrows(NullPointerException.class,
                 () -> graph.submachine(null, STEPS)).getMessage());
-        assertEquals("child is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_CHILD.message(), assertThrows(NullPointerException.class,
                 () -> graph.submachine(Stage.REVIEW, null)).getMessage());
-        assertEquals("state is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_STATE.message(), assertThrows(NullPointerException.class,
                 () -> graph.hasNoSubmachine(null)).getMessage());
         SubmachineAssert<String, Stage, Verdict, String, Step, Move> view = review();
-        assertEquals("terminal is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_TERMINAL.message(), assertThrows(NullPointerException.class,
                 () -> view.hasExit(null, Verdict.ACCEPT)).getMessage());
-        assertEquals("transition is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_TRANSITION.message(), assertThrows(NullPointerException.class,
                 () -> view.hasExit(Step.B, null)).getMessage());
         assertThrows(NullPointerException.class, () -> view.hasExitsExactly(exit(Step.B, Verdict.ACCEPT), null));
-        assertEquals("terminal is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_TERMINAL.message(), assertThrows(NullPointerException.class,
                 () -> exit(null, Verdict.ACCEPT)).getMessage());
-        assertEquals("transition is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_TRANSITION.message(), assertThrows(NullPointerException.class,
                 () -> new ExitExpectation<Step, Verdict>(Step.B, null)).getMessage());
     }
 

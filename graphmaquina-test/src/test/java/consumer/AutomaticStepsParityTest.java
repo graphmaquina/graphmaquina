@@ -1,6 +1,7 @@
 package consumer;
 
 import static io.github.graphmaquina.test.fixtures.CallbackNames.OPEN_GUARD;
+import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import io.github.graphmaquina.api.AutomaticStep;
@@ -26,7 +27,7 @@ import org.junit.jupiter.api.Test;
  */
 class AutomaticStepsParityTest {
 
-    private static final Entity ENTITY = new Entity("e", State.READY);
+    private static final Entity ENTITY = entity(State.READY);
 
     private static Outcome.Applied<Entity, State, Id> applied(List<Reaction> reactions, AutomaticStep... steps) {
         return new Outcome.Applied<>(ENTITY, State.NEW, Id.PREPARE, State.READY, List.of(), reactions, List.of(),
@@ -34,7 +35,7 @@ class AutomaticStepsParityTest {
     }
 
     private static Outcome.Failed<Entity, State, Id> failed() {
-        return new Outcome.Failed<>(ENTITY, State.READY, Id.FINISH, State.DONE, Id.RECOVER, State.FAILED, "boom",
+        return new Outcome.Failed<>(ENTITY, State.READY, Id.FINISH, State.DONE, Id.RECOVER, State.FAILED, Reasons.BOOM,
                 Optional.empty(), List.of(), List.of());
     }
 

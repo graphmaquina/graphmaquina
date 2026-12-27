@@ -651,7 +651,7 @@ class GoldenStoreTest {
     @Test
     void nullArgumentsAreProgrammingErrors() {
         GoldenOptions options = GoldenOptions.readOnly(GoldenStoreTest.class.getClassLoader());
-        assertEquals("resource is marked non-null but is null", assertThrows(NullPointerException.class,
+        assertEquals(ArgumentError.NULL_RESOURCE.message(), assertThrows(NullPointerException.class,
                 () -> GoldenStore.assertMatches(new GoldenResource(null), "a\n", options, DIFF)).getMessage());
         assertEquals("resource", assertThrows(NullPointerException.class,
                 () -> GoldenStore.assertMatches(null, "a\n", options, DIFF)).getMessage());

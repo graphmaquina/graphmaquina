@@ -21,6 +21,7 @@ import io.github.graphmaquina.test.fixtures.Checkout.OrderChange;
 import io.github.graphmaquina.test.fixtures.Checkout.OrderState;
 import io.github.graphmaquina.test.fixtures.Checkout.Payment;
 import io.github.graphmaquina.test.fixtures.Checkout.PaymentState;
+import io.github.graphmaquina.test.fixtures.EntityIds;
 import io.github.graphmaquina.test.fixtures.Parcels;
 import io.github.graphmaquina.test.fixtures.Parcels.Move;
 import io.github.graphmaquina.test.fixtures.Parcels.Parcel;
@@ -138,7 +139,7 @@ class TrailAssertionsTest {
                     .forEntity(Checkout.ORDERS, order).single()
                     .from(OrderState.CART).hasTransition(OrderChange.CHECKOUT).to(OrderState.PAYING);
         }
-        Parcel held = new Parcel("p2", Spot.SHIPPED);
+        Parcel held = new Parcel(EntityIds.OTHER_PARCEL, Spot.SHIPPED);
         List<FlowEntry> aborted = assertThrows(CallFailedException.class,
                 () -> Parcels.machine(Parcels.ticking()).execute(held, Move.HOLD)).flow().trail();
         TransitionRecordsAssert hops = TrailAssert.assertThat(aborted).hasSize(2).hops();
@@ -203,7 +204,7 @@ class TrailAssertionsTest {
                 Context.TRAIL, Property.LAST_ENTRY, FlowEntry.Rejected.class, aborted.get(1));
 
         checkout.audit = (Order audited) -> {
-            throw new IllegalStateException("audit down");
+            throw new IllegalStateException(Reasons.AUDIT_DOWN);
         };
         Order order = new Order("o2", new Payment("pay2", PaymentState.DECLINED));
         try (MachineRegistry registry = checkout.registry(Parcels.ticking())) {
@@ -258,15 +259,15 @@ class TrailAssertionsTest {
     void aNullArgumentIsAnArgumentErrorEvenWhenTheSubjectIsNull() {
         Class<? extends FlowEntry>[] noTypes = null;
         for (TrailAssert view : List.of(TrailAssert.assertThat(shipping()), TrailAssert.assertThat(null))) {
-            assertEquals("types is marked non-null but is null", assertThrows(NullPointerException.class,
+            assertEquals(ArgumentError.NULL_TYPES.message(), assertThrows(NullPointerException.class,
                     () -> view.hasEntryTypesExactly(noTypes)).getMessage());
             assertThrows(NullPointerException.class, () -> view.hasEntryTypesExactly(FlowEntry.Hop.class, null));
-            assertEquals("transitions is marked non-null but is null", assertThrows(NullPointerException.class,
+            assertEquals(ArgumentError.NULL_TRANSITIONS.message(), assertThrows(NullPointerException.class,
                     () -> view.hasHopsExactly((Enum<?>[]) null)).getMessage());
             assertThrows(NullPointerException.class, () -> view.hasHopsExactly(Move.SHIP, null));
-            assertEquals("kind is marked non-null but is null", assertThrows(NullPointerException.class,
+            assertEquals(ArgumentError.NULL_KIND.message(), assertThrows(NullPointerException.class,
                     () -> view.endsWithRejection(null)).getMessage());
-            assertEquals("phase is marked non-null but is null", assertThrows(NullPointerException.class,
+            assertEquals(ArgumentError.NULL_PHASE.message(), assertThrows(NullPointerException.class,
                     () -> view.endsWithFailure(null)).getMessage());
         }
     }
@@ -329,17 +330,19 @@ class TrailAssertionsTest {
 
     /** The trail of a new parcel shipped on a ticking clock: one hop, {@code SHIP}, one second after the epoch. */
     private static List<FlowEntry> shipping() {
-        return Parcels.machine(Parcels.ticking()).execute(new Parcel("p1", Spot.PACKED), Move.SHIP).flow().trail();
+        return Parcels.machine(Parcels.ticking()).execute(new Parcel(EntityIds.PARCEL, Spot.PACKED),
+                Move.SHIP).flow().trail();
     }
 
     /** The trail of a shipped parcel whose {@code DELIVER} its guard rejects, on a ticking clock: the rejection. */
     private static List<FlowEntry> delivering() {
-        return Parcels.machine(Parcels.ticking()).execute(new Parcel("p2", Spot.SHIPPED), Move.DELIVER).flow().trail();
+        return Parcels.machine(Parcels.ticking()).execute(new Parcel(EntityIds.OTHER_PARCEL, Spot.SHIPPED),
+                Move.DELIVER).flow().trail();
     }
 
     /** The trail of a shipped parcel whose {@code HOLD} aborts: its hop, then the failure, both on {@code clock}. */
     private static List<FlowEntry> holding(InstantSource clock) {
-        Parcel shipped = new Parcel("p2", Spot.SHIPPED);
+        Parcel shipped = new Parcel(EntityIds.OTHER_PARCEL, Spot.SHIPPED);
         return assertThrows(CallFailedException.class, () -> Parcels.machine(clock).execute(shipped, Move.HOLD))
                 .flow().trail();
     }

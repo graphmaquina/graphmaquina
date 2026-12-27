@@ -62,6 +62,11 @@ public final class TestDomain {
 
     private TestDomain() { }
 
+    /** The entity of a test that needs only one, in {@code state}; two of them have the same id. */
+    public static Entity entity(State state) {
+        return new Entity("e", state);
+    }
+
     public static GraphDefinition<Entity, State, Id> graph(Duration timeout) {
         return graph(timeout, ctx -> CompletableFuture.completedFuture(ActionOutcome.ok()));
     }
