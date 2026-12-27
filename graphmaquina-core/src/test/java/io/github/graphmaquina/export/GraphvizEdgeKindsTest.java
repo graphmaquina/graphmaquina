@@ -8,12 +8,10 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
-import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.GraphDefinition;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
 import io.github.graphmaquina.fixtures.DocStatus;
@@ -27,10 +25,7 @@ import org.junit.jupiter.api.Test;
 class GraphvizEdgeKindsTest {
 
     private static GraphDefinition<Doc, DocStatus, DocTransition> graph() {
-        return StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
-                .statePolicy(DRAFT, "a draft is submitted")
-                .statePolicy(REVIEW, "a review is published")
-                .statePolicy(PUBLISHED, "the archive retires a publication")
+        return DocGraphs.states()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).gate().endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -38,14 +33,14 @@ class GraphvizEdgeKindsTest {
                 .build();
     }
 
-    private static String line(String dot, String identifier) {
-        return dot.lines().filter((String line) -> line.contains("<b>" + identifier + "</b>")).findFirst()
+    private static String line(String dot, DocTransition identifier) {
+        return dot.lines().filter((String line) -> line.contains("<b>" + identifier.name() + "</b>")).findFirst()
                 .orElseThrow(() -> new AssertionError("no edge " + identifier + " in\n" + dot));
     }
 
     @Test
     void aGateIsDottedAndMarked() {
-        String gate = line(GraphvizExporter.render(GraphView.of(graph())), "RETOUCH");
+        String gate = line(GraphvizExporter.render(GraphView.of(graph())), RETOUCH);
 
         assertTrue(gate.contains("style=dotted"), gate);
         assertTrue(gate.contains("[gate]"), gate);
@@ -53,7 +48,7 @@ class GraphvizEdgeKindsTest {
 
     @Test
     void anExternalEdgeIsDashedAndMarked() {
-        String external = line(GraphvizExporter.render(GraphView.of(graph())), "ARCHIVE");
+        String external = line(GraphvizExporter.render(GraphView.of(graph())), ARCHIVE);
 
         assertTrue(external.contains("style=dashed"), external);
         assertTrue(external.contains("[external]"), external);
