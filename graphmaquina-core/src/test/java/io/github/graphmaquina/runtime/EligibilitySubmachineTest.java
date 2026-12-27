@@ -48,6 +48,7 @@ import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
 import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.LogLines;
+import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.fixtures.Refusal;
 import java.util.List;
 import java.util.Optional;
@@ -335,7 +336,7 @@ class EligibilitySubmachineTest {
     }
 
     private static List<String> started(LibraryLog log) {
-        return LogLines.lines(log).stream().filter((String line) -> line.contains(" started ")).toList();
+        return LogLines.lines(log).stream().filter(LogMark.STARTED::isIn).toList();
     }
 
     /**

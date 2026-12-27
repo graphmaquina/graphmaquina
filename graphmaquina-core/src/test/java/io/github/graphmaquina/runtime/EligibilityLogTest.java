@@ -37,6 +37,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
@@ -264,8 +265,8 @@ class EligibilityLogTest {
                 loggedPayment(CANCELLED));
     }
 
-    private static void assertNoLineContains(List<String> lines, String text) {
-        assertFalse(lines.stream().anyMatch((String line) -> line.contains(text)), text);
+    private static void assertNoLineHas(LogMark mark, List<String> lines) {
+        assertFalse(lines.stream().anyMatch(mark::isIn), mark.text());
     }
 
     @Test
@@ -278,9 +279,9 @@ class EligibilityLogTest {
             assertThrows(EligibilityCheckException.class, () -> machine.eligibility(TitledDoc.D3.draft(), SUBMIT));
             List<String> lines = lines(log);
             assertEquals(14, lines.size(), lines::toString);
-            assertNoLineContains(lines, "call=");
-            assertNoLineContains(lines, "committed");
-            assertNoLineContains(lines, "started");
+            assertNoLineHas(LogMark.CALL, lines);
+            assertNoLineHas(LogMark.COMMITTED, lines);
+            assertNoLineHas(LogMark.STARTED, lines);
         }
     }
 
@@ -295,9 +296,9 @@ class EligibilityLogTest {
         }
     }
 
-    /** The ids that follow {@code label=} in the records of {@code log}, in order, each once. */
-    private static List<Long> ids(LibraryLog log, String label) {
-        Pattern pattern = Pattern.compile(label + "=(\\d+)");
+    /** The ids that follow {@code mark} in the records of {@code log}, in order, each once. */
+    private static List<Long> ids(LibraryLog log, LogMark mark) {
+        Pattern pattern = Pattern.compile(mark.text() + "(\\d+)");
         List<Long> ids = new ArrayList<>();
         log.records().forEach((LogRecord record) -> {
             Matcher found = pattern.matcher(record.getMessage());
@@ -322,8 +323,8 @@ class EligibilityLogTest {
                     "FINE check=B end verdict=ELIGIBLE transition=SUBMIT state=DRAFT entity=Doc/DocStatus#d1"
                             + " elapsed=<us>"),
                     lines(log));
-            List<Long> calls = ids(log, "call");
-            List<Long> checks = ids(log, "check");
+            List<Long> calls = ids(log, LogMark.CALL);
+            List<Long> checks = ids(log, LogMark.CHECK);
             assertEquals(List.of(calls.get(0) + 1), checks);
         }
     }
@@ -358,7 +359,7 @@ class EligibilityLogTest {
             machine.set(registry.of(DOCS));
             assertThrows(TransitionAbortedException.class, () -> machine.get().execute(TitledDoc.D1.draft(), SUBMIT));
             assertFalse(log.records().isEmpty());
-            assertFalse(log.records().stream().anyMatch((LogRecord record) -> record.getMessage().contains("check=")));
+            assertFalse(log.records().stream().anyMatch(LogMark.CHECK::isIn));
         }
     }
 

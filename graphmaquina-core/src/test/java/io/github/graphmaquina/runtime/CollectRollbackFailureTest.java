@@ -35,6 +35,7 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogMark;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -94,7 +95,7 @@ class CollectRollbackFailureTest {
             TransitionAbortedException thrown = assertThrows(TransitionAbortedException.class,
                     () -> registry.of(DOCS).execute(root, SUBMIT));
             List<String> lines = log.records().stream().map(LogRecord::getMessage).toList();
-            assertTrue(lines.stream().noneMatch((String line) -> line.contains("collect-rollback")), lines.toString());
+            assertTrue(lines.stream().noneMatch(LogMark.COLLECT_ROLLBACK::isIn), lines.toString());
             assertTrue(lines.stream().anyMatch((String line) -> line.startsWith("call=")
                     && line.endsWith(" depth=0 poison error=" + thrown)), lines.toString());
             assertEquals(StatesWritten.NONE, thrown.statesWritten());

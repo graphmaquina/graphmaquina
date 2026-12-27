@@ -44,6 +44,7 @@ import io.github.graphmaquina.fixtures.Billing.PaymentTransition;
 import io.github.graphmaquina.fixtures.Billing.RiskStatus;
 import io.github.graphmaquina.fixtures.Billing.RiskTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.name.ActionName;
 import java.util.ArrayList;
 import java.util.List;
@@ -841,7 +842,7 @@ class SubmachineBindingTest {
             assertInstanceOf(UninitializedStateException.class, error.getCause());
             assertTrue(error.getMessage().startsWith(CHECKING_DEPOSIT), error.getMessage());
             List<String> lines = log.records().stream().map(LogRecord::getMessage)
-                    .filter((String line) -> line.contains(" poison ") || line.contains(" collect-rollback "))
+                    .filter((String line) -> LogMark.POISON.isIn(line) || LogMark.COLLECT_ROLLBACK.isIn(line))
                     .map((String line) -> line.substring(line.indexOf(' ') + 1)).toList();
             assertEquals(List.of("depth=1 poison error=" + error), lines);
         }

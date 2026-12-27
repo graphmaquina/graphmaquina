@@ -38,6 +38,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Fatal;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogMark;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -199,25 +200,25 @@ class RuntimeLogBackendFailureTest {
                             throw new IllegalStateException(REVIEWER_UNAVAILABLE);
                         }));
         Doc committed = new Doc("1", DRAFT);
-        assertEquals(List.of(failed(CallPhase.HOOK, StatesWritten.ALL)), terminalEvents(LateLine.COMMITTED,
+        assertEquals(List.of(failed(CallPhase.HOOK, StatesWritten.ALL)), terminalEvents(LogMark.COMMITTED,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(committed, SUBMIT)));
         assertEquals(REVIEW, committed.status());
         Doc applied = new Doc("2", DRAFT);
-        assertEquals(List.of(failed(CallPhase.REACTIONS, StatesWritten.ALL)), terminalEvents(LateLine.END,
+        assertEquals(List.of(failed(CallPhase.REACTIONS, StatesWritten.ALL)), terminalEvents(LogMark.CALL_END,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(applied, SUBMIT)));
         assertEquals(REVIEW, applied.status());
-        assertEquals(List.of(failed(CallPhase.GUARD, StatesWritten.NONE)), terminalEvents(LateLine.END,
+        assertEquals(List.of(failed(CallPhase.GUARD, StatesWritten.NONE)), terminalEvents(LogMark.CALL_END,
                 readable(rejecting), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(new Doc("3", DRAFT), SUBMIT)));
-        assertEquals(List.of(failed(CallPhase.RESOLVE, StatesWritten.NONE)), terminalEvents(LateLine.END,
+        assertEquals(List.of(failed(CallPhase.RESOLVE, StatesWritten.NONE)), terminalEvents(LogMark.CALL_END,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.reevaluate(new Doc("4", DRAFT))));
-        assertEquals(List.of(failed(CallPhase.ACTION, StatesWritten.NONE)), terminalEvents(LateLine.FAILED,
+        assertEquals(List.of(failed(CallPhase.ACTION, StatesWritten.NONE)), terminalEvents(LogMark.CALL_FAILED,
                 readable(throwing), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(new Doc("5", DRAFT), SUBMIT)));
-        assertEquals(List.of(failed(CallPhase.RESOLVE, StatesWritten.NONE)), terminalEvents(LateLine.FAILED,
+        assertEquals(List.of(failed(CallPhase.RESOLVE, StatesWritten.NONE)), terminalEvents(LogMark.CALL_FAILED,
                 StateMachines.from(plain())
                         .state((Doc doc) -> {
                             throw new IllegalStateException(UNREADABLE);
@@ -234,26 +235,14 @@ class RuntimeLogBackendFailureTest {
     @Test
     void theEndLineOfACommittedCallFailsInTheLastPhaseItEntered() {
         Doc plainDoc = new Doc("1", DRAFT);
-        assertEquals(List.of(failed(CallPhase.REACTIONS, StatesWritten.ALL)), terminalEvents(LateLine.END,
+        assertEquals(List.of(failed(CallPhase.REACTIONS, StatesWritten.ALL)), terminalEvents(LogMark.CALL_END,
                 readable(plain()), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(plainDoc, SUBMIT)));
         Doc automaticDoc = new Doc("2", DRAFT);
-        assertEquals(List.of(failed(CallPhase.AUTOMATIC_STEPS, StatesWritten.ALL)), terminalEvents(LateLine.END,
+        assertEquals(List.of(failed(CallPhase.AUTOMATIC_STEPS, StatesWritten.ALL)), terminalEvents(LogMark.CALL_END,
                 readable(docs(TransitionBuilder::automatic)), (StateMachine<Doc, DocStatus, DocTransition> machine) ->
                         machine.execute(automaticDoc, SUBMIT)));
         assertEquals(List.of(REVIEW, REVIEW), List.of(plainDoc.status(), automaticDoc.status()));
-    }
-
-    /** A line that a call logs once it ran, by the text that tells it from the others. */
-    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-    private enum LateLine {
-        COMMITTED(" committed "), END(" end code="), FAILED(" failed phase=");
-
-        private final String text;
-
-        boolean isIn(LogRecord line) {
-            return line.getMessage().contains(text);
-        }
     }
 
     /** A new builder of the documents machine over {@code graph}, which reads and writes the status. */
@@ -267,7 +256,7 @@ class RuntimeLogBackendFailureTest {
      * {@code event} line; asserts that the call throws that Error, and returns the end events the
      * observer heard.
      */
-    private List<Event> terminalEvents(LateLine event, StateMachines.Builder<Doc, DocStatus, DocTransition> machine,
+    private List<Event> terminalEvents(LogMark event, StateMachines.Builder<Doc, DocStatus, DocTransition> machine,
                                        Function<StateMachine<Doc, DocStatus, DocTransition>, Object> call) {
         Handler failing = new Handler() {
             @Override

@@ -37,6 +37,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.LogLines;
+import io.github.graphmaquina.fixtures.LogMark;
 import java.io.IOException;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -69,14 +70,14 @@ class CheckedBackendFailureTest {
         CheckedBackendFailureTest.<RuntimeException>sneaky(checked);
     }
 
-    /** A java.util.logging handler that throws an undeclared IOException on the records that contain its target. */
+    /** A java.util.logging handler that throws an undeclared IOException on the lines that have its mark. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class FailingHandler extends Handler {
-        private final String target;
+        private final LogMark target;
 
         @Override
         public void publish(LogRecord record) {
-            if (record.getMessage().contains(target)) {
+            if (target.isIn(record)) {
                 throwUndeclared(new IOException(DISK_FULL));
             }
         }
@@ -126,7 +127,7 @@ class CheckedBackendFailureTest {
                             ctx.flow().put(HIDDEN_NOTE, "written");
                             return ActionOutcome.ok();
                         }).failsOn(IOException.class).onFailure(DISCARD));
-        FailingHandler handler = new FailingHandler("flow-put");
+        FailingHandler handler = new FailingHandler(LogMark.FLOW_PUT);
         Logger logger = Logger.getLogger(CallLog.class.getPackageName());
         try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
             logger.addHandler(handler);
@@ -135,7 +136,7 @@ class CheckedBackendFailureTest {
                         .state(Doc::status, Doc::setStatus).build().execute(doc, SUBMIT);
                 assertEquals(OutcomeCode.APPLIED, outcome.code());
                 assertEquals(Optional.of("written"), outcome.flow().get(HIDDEN_NOTE));
-                assertEquals(false, log.records().isEmpty());
+                assertEquals(true, log.records().stream().anyMatch(LogMark.FLOW_PUT::isIn));
             } finally {
                 logger.removeHandler(handler);
             }
@@ -147,7 +148,7 @@ class CheckedBackendFailureTest {
     void aCommittedLineWhoseBackendThrowsACheckedExceptionLeavesTheCallApplied() {
         Doc doc = new Doc("1", DRAFT);
         ObserverTest.Recorder recorder = new ObserverTest.Recorder();
-        FailingHandler handler = new FailingHandler("committed");
+        FailingHandler handler = new FailingHandler(LogMark.COMMITTED);
         Logger logger = Logger.getLogger(CallLog.class.getPackageName());
         try (LibraryLog log = LibraryLog.runtime(Level.FINE)) {
             logger.addHandler(handler);
@@ -155,7 +156,7 @@ class CheckedBackendFailureTest {
                     .add(StateMachines.from(docs(UnaryOperator.identity())).state(Doc::status, Doc::setStatus)
                             .identity(Doc::id)).build()) {
                 assertEquals(OutcomeCode.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).code());
-                assertEquals(false, log.records().isEmpty());
+                assertEquals(true, log.records().stream().anyMatch(LogMark.COMMITTED::isIn));
             } finally {
                 logger.removeHandler(handler);
             }
@@ -200,7 +201,7 @@ class CheckedBackendFailureTest {
                 throw new IllegalStateException(METRICS_DOWN);
             }
         };
-        FailingHandler handler = new FailingHandler("threw in");
+        FailingHandler handler = new FailingHandler(LogMark.OBSERVER_THREW);
         Logger logger = LibraryLog.logger();
         try (LibraryLog log = LibraryLog.capture()) {
             logger.addHandler(handler);
@@ -208,7 +209,7 @@ class CheckedBackendFailureTest {
                     .add(StateMachines.from(docs(UnaryOperator.identity())).state(Doc::status, Doc::setStatus)
                             .identity(Doc::id)).build()) {
                 assertEquals(OutcomeCode.APPLIED, registry.of(DOCS).execute(doc, SUBMIT).code());
-                assertEquals(1, log.records().size());
+                assertEquals(List.of(true), log.records().stream().map(LogMark.OBSERVER_THREW::isIn).toList());
             } finally {
                 logger.removeHandler(handler);
             }

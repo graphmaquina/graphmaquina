@@ -30,6 +30,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Fatal;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.fixtures.Sneaky;
 import io.github.graphmaquina.runtime.EligibilityLogTest.TitledDoc;
 import java.io.IOException;
@@ -143,10 +144,10 @@ class EligibilityLogBackendTest {
         });
     }
 
-    /** A handler that throws {@code thrown}, whatever its type, for each record whose text contains {@code line}. */
-    private static Handler sneaking(Throwable thrown, String line) {
+    /** A handler that throws {@code thrown}, whatever its type, on each line that has the mark {@code line}. */
+    private static Handler sneaking(Throwable thrown, LogMark line) {
         return handler((LogRecord record) -> {
-            if (record.getMessage().contains(line)) {
+            if (line.isIn(record)) {
                 throw Sneaky.raise(thrown);
             }
         });
@@ -154,14 +155,14 @@ class EligibilityLogBackendTest {
 
     @Test
     void aBackendThatThrowsACheckedExceptionNeverChangesTheVerdict() {
-        List<LogRecord> records = run(sneaking(new IOException(DISK_FULL), "check="), TitledDoc.D1, (Scene scene) ->
-                assertEquals(new Eligibility.Eligible<>(scene.doc(), DRAFT, SUBMIT), scene.check()));
+        List<LogRecord> records = run(sneaking(new IOException(DISK_FULL), LogMark.CHECK), TitledDoc.D1,
+                (Scene scene) -> assertEquals(new Eligibility.Eligible<>(scene.doc(), DRAFT, SUBMIT), scene.check()));
         assertEquals(4, records.size());
     }
 
     @Test
     void aBackendThatThrowsACheckedExceptionNeverChangesAFailure() {
-        run(sneaking(new IOException(DISK_FULL), "check="), TitledDoc.D3, (Scene scene) -> {
+        run(sneaking(new IOException(DISK_FULL), LogMark.CHECK), TitledDoc.D3, (Scene scene) -> {
             EligibilityCheckException error = assertThrows(EligibilityCheckException.class, scene::check);
             assertEquals(Optional.of(HAS_TITLE), error.guard());
             assertEquals(NO_TITLE_LIST, error.getCause().getMessage());
@@ -182,7 +183,7 @@ class EligibilityLogBackendTest {
     @Test
     void anInterruptedExceptionOfTheBackendInterruptsTheThreadAgain() {
         try (MachineRegistry registry = registry(waiting(), Duration.ofSeconds(10))) {
-            run(registry, sneaking(new InterruptedException("stop"), " start "), TitledDoc.D1, (Scene scene) -> {
+            run(registry, sneaking(new InterruptedException("stop"), LogMark.START), TitledDoc.D1, (Scene scene) -> {
                 EligibilityCheckException error;
                 boolean interrupted;
                 try {
@@ -198,24 +199,24 @@ class EligibilityLogBackendTest {
     }
 
     /**
-     * A handler that, the first time it sees a record whose text contains {@code line}, asks for a check of d1 on
+     * A handler that, the first time it sees a line that has the mark {@code line}, asks for a check of d1 on
      * {@code registry}'s doc machine, and keeps the answer, or what refused it.
      */
     private static final class Reentering {
 
         private final MachineRegistry registry;
-        private final String line;
+        private final LogMark line;
         private final AtomicBoolean entered = new AtomicBoolean();
         private final AtomicReference<Object> result = new AtomicReference<>();
 
-        Reentering(MachineRegistry registry, String line) {
+        Reentering(MachineRegistry registry, LogMark line) {
             this.registry = registry;
             this.line = line;
         }
 
         Handler handler() {
             return EligibilityLogBackendTest.handler((LogRecord record) -> {
-                if (record.getMessage().contains(line) && entered.compareAndSet(false, true)) {
+                if (line.isIn(record) && entered.compareAndSet(false, true)) {
                     result.set(attempt());
                 }
             });
@@ -238,7 +239,7 @@ class EligibilityLogBackendTest {
     @Test
     void theVerdictLineIsLoggedOnceTheMarkerIsReleased() {
         try (MachineRegistry registry = registry(titled())) {
-            Reentering reentering = new Reentering(registry, " end verdict=");
+            Reentering reentering = new Reentering(registry, LogMark.VERDICT);
             run(registry, reentering.handler(), TitledDoc.D1, Scene::check);
             assertInstanceOf(Eligibility.Eligible.class, reentering.result());
         }
@@ -248,7 +249,7 @@ class EligibilityLogBackendTest {
     @Test
     void theFailedLineIsLoggedOnceTheMarkerIsReleased() {
         try (MachineRegistry registry = registry(titled())) {
-            Reentering reentering = new Reentering(registry, " failed error=");
+            Reentering reentering = new Reentering(registry, LogMark.CHECK_FAILED);
             run(registry, reentering.handler(), TitledDoc.D3, (Scene scene) ->
                     assertThrows(EligibilityCheckException.class, scene::check));
             assertInstanceOf(Eligibility.Eligible.class, reentering.result());
@@ -262,10 +263,11 @@ class EligibilityLogBackendTest {
      */
     @ParameterizedTest
     @CsvSource({"start, d1, 1", "guard, d1, 3", "end, d1, 4", "failed, d3, 3"})
-    void aBackendErrorPropagatesAsItself(String line, @ConvertWith(EnumArgument.class) TitledDoc doc, int logged) {
+    void aBackendErrorPropagatesAsItself(@ConvertWith(EnumArgument.class) LogMark line,
+                                         @ConvertWith(EnumArgument.class) TitledDoc doc, int logged) {
         Fatal broken = new Fatal(HANDLER_INVARIANT);
         Handler failing = handler((LogRecord record) -> {
-            if (record.getMessage().contains(" " + line + " ")) {
+            if (line.isIn(record)) {
                 throw broken;
             }
         });

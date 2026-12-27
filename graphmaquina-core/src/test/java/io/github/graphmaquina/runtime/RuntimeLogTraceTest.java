@@ -79,6 +79,7 @@ import io.github.graphmaquina.fixtures.Item;
 import io.github.graphmaquina.fixtures.ItemStatus;
 import io.github.graphmaquina.fixtures.ItemTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.fixtures.Order;
 import io.github.graphmaquina.fixtures.OrderMachines;
 import io.github.graphmaquina.fixtures.OrderStatus;
@@ -501,7 +502,7 @@ class RuntimeLogTraceTest {
             registry.of(ORDERS).execute(order, OrderTransition.CANCEL);
             List<String> commit = new ArrayList<>();
             for (String line : lines(log)) {
-                if (line.contains(" commit-check ") || line.contains(" setter ")) {
+                if (LogMark.COMMIT_CHECK.isIn(line) || LogMark.SETTER.isIn(line)) {
                     commit.add(line);
                 }
             }
@@ -1020,7 +1021,7 @@ class RuntimeLogTraceTest {
             registry.of(ITEMS).execute(orphan, ItemTransition.START_PACKING);
             List<String> watch = new ArrayList<>();
             for (String line : lines(log)) {
-                if (line.contains(" watch ")) {
+                if (LogMark.WATCH.isIn(line)) {
                     watch.add(line);
                 }
             }

@@ -22,11 +22,15 @@ import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.CallFailedException;
+import io.github.graphmaquina.error.CascadeCycleException;
+import io.github.graphmaquina.error.CascadeDepthExceededException;
 import io.github.graphmaquina.fixtures.LibraryLog;
+import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
@@ -61,16 +65,16 @@ class CascadeLogPoisonTest {
     /** An entity whose machine is absent from the registry. */
     static final class Missing { }
 
-    /** A handler that throws the supplied Error at one selected line. */
+    /** A handler that throws the supplied Error at each line its target selects. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class BreakingHandler extends Handler {
         @NonNull
-        private final String target;
+        private final Predicate<LogRecord> target;
         @NonNull
         private final AssertionError fatal;
 
         @Override public void publish(LogRecord record) {
-            if (record.getMessage().contains(target)) {
+            if (target.test(record)) {
                 throw fatal;
             }
         }
@@ -115,6 +119,10 @@ class CascadeLogPoisonTest {
         }
     }
 
+    private static boolean isThePoisonOfTheRoot(LogRecord record) {
+        return record.getMessage().contains(" depth=0" + LogMark.POISON.text() + "error=");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"collect-rollback", "aggregate", "cycle", "unknown", "empty-unknown"})
     void catchingAnErrorOfTheCascadeLogStillPreventsCommit(
@@ -129,7 +137,8 @@ class CascadeLogPoisonTest {
         List<Error> caught = new ArrayList<>();
         GraphDefinition<Node, State, Step> graph = graphWhoseRootCatchesTheCascadeError(scenario, key, missing, root,
                 caught);
-        String line = scenario == BrokenCascade.COLLECT_ROLLBACK ? "collect-rollback" : "depth=0 poison error=";
+        Predicate<LogRecord> line = scenario == BrokenCascade.COLLECT_ROLLBACK
+                ? LogMark.COLLECT_ROLLBACK::isIn : CascadeLogPoisonTest::isThePoisonOfTheRoot;
         BreakingHandler handler = new BreakingHandler(line, fatal);
         Logger logger = Logger.getLogger(CallLog.class.getPackageName());
         try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
@@ -145,7 +154,7 @@ class CascadeLogPoisonTest {
                         List.of(root.state, first.state, refused.state, last.state));
                 assertEquals(1, caught.size());
                 assertSame(fatal, caught.getFirst());
-                assertTrue(log.records().stream().anyMatch((LogRecord record) -> record.getMessage().contains(line)));
+                assertTrue(log.records().stream().anyMatch(line));
             } finally {
                 logger.removeHandler(handler);
             }
@@ -178,11 +187,17 @@ class CascadeLogPoisonTest {
                 }).endTransition().build();
     }
 
-    private static String lineToBreakFor(CollectedAbort scenario) {
+    /** Selects the poison lines whose error is of the class {@code error}. */
+    private static Predicate<LogRecord> poisonOf(Class<? extends Exception> error) {
+        return (LogRecord record) ->
+                record.getMessage().contains(LogMark.POISON.text() + "error=" + error.getName());
+    }
+
+    private static Predicate<LogRecord> lineToBreakFor(CollectedAbort scenario) {
         return switch (scenario) {
-            case CYCLE, DEPTH -> "collect-rollback";
-            case CYCLE_POISON -> "poison error=io.github.graphmaquina.error.CascadeCycleException";
-            case DEPTH_POISON -> "poison error=io.github.graphmaquina.error.CascadeDepthExceededException";
+            case CYCLE, DEPTH -> LogMark.COLLECT_ROLLBACK::isIn;
+            case CYCLE_POISON -> poisonOf(CascadeCycleException.class);
+            case DEPTH_POISON -> poisonOf(CascadeDepthExceededException.class);
         };
     }
 
@@ -202,7 +217,7 @@ class CascadeLogPoisonTest {
         AssertionError fatal = new AssertionError("the TRACE backend failed");
         List<Error> caught = new ArrayList<>();
         GraphDefinition<Node, State, Step> graph = graphWhoseRootCollectsItsElements(scenario, key, root, caught);
-        String line = lineToBreakFor(scenario);
+        Predicate<LogRecord> line = lineToBreakFor(scenario);
         BreakingHandler handler = new BreakingHandler(line, fatal);
         Logger logger = Logger.getLogger(CallLog.class.getPackageName());
         try (LibraryLog log = LibraryLog.runtime(Level.FINER)) {
@@ -221,8 +236,7 @@ class CascadeLogPoisonTest {
                 for (Error thrown : caught) {
                     assertSame(fatal, thrown);
                 }
-                assertTrue(log.records().stream()
-                        .anyMatch((LogRecord record) -> record.getMessage().contains(line)));
+                assertTrue(log.records().stream().anyMatch(line));
             } finally {
                 logger.removeHandler(handler);
             }
