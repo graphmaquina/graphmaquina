@@ -25,7 +25,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
 
 /**
  * Builds and runs the Java blocks of the guide's two migration pages against locally staged Maven artifacts. Every
@@ -1069,34 +1068,16 @@ class MigrationGuideFragmentsTest {
      * the messages of the report's failed tests.
      */
     private static void assertSuitePassed(ClassName suite, List<String> methods) throws Exception {
-        Path report = project.resolve("build/test-results/test/TEST-" + suite + ".xml");
-        assertTrue(Files.isRegularFile(report), "no JUnit report for " + suite + ": " + report);
-        Element root = XmlFile.root(report);
-        assertEquals(String.valueOf(methods.size()), root.getAttribute("tests"), "tests run in " + report);
-        String failures = failureMessages(root);
-        for (String attribute : List.of("failures", "errors", "skipped")) {
-            assertEquals("0", root.getAttribute(attribute), "unexpected " + attribute + " in " + suite + failures);
-        }
-        NodeList cases = root.getElementsByTagName("testcase");
+        Path file = project.resolve("build/test-results/test/TEST-" + suite + ".xml");
+        assertTrue(Files.isRegularFile(file), "no JUnit report for " + suite + ": " + file);
+        JUnitReport report = JUnitReport.read(file);
+        assertEquals(String.valueOf(methods.size()), report.tests(), "tests run in " + file);
+        report.assertAllPassed(suite + report.failureMessages());
         TreeSet<String> ran = new TreeSet<>();
-        for (int index = 0; index < cases.getLength(); index++) {
-            ran.add(((Element) cases.item(index)).getAttribute("name").replace("()", ""));
+        for (Element test : report.testCases()) {
+            ran.add(JUnitReport.name(test).replace("()", ""));
         }
         assertEquals(new TreeSet<>(methods), ran, "the test methods of " + suite);
-    }
-
-    /** The messages of the failed and erroneous tests of a JUnit report, each on its own line. */
-    private static String failureMessages(Element root) {
-        StringBuilder messages = new StringBuilder();
-        for (String tag : List.of("failure", "error")) {
-            NodeList failed = root.getElementsByTagName(tag);
-            for (int index = 0; index < failed.getLength(); index++) {
-                Element testCase = (Element) failed.item(index).getParentNode();
-                messages.append("\n").append(testCase.getAttribute("name")).append(": ")
-                        .append(((Element) failed.item(index)).getAttribute("message"));
-            }
-        }
-        return messages.toString();
     }
 
     /** Fails unless the section under {@code heading} holds exactly {@code expected} java blocks. */

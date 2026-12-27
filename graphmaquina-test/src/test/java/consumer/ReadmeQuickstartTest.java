@@ -10,7 +10,6 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.w3c.dom.Element;
-import org.w3c.dom.NodeList;
 
 /**
  * Executes the Gradle and Ticket sources of the guide against locally staged Maven artifacts. The Gradle scripts come
@@ -60,19 +59,17 @@ class ReadmeQuickstartTest {
         }
     }
 
-    private static void assertTicketTestResult(Path report) throws Exception {
-        assertTrue(Files.isRegularFile(report), "Ticket JUnit report was not created: " + report);
-        Element suite = XmlFile.root(report);
-        assertEquals("testsuite", suite.getTagName());
-        assertEquals("com.example.tickets.TicketsTest", suite.getAttribute("name"));
-        assertEquals("1", suite.getAttribute("tests"));
-        for (String attribute : List.of("failures", "errors", "skipped")) {
-            assertEquals("0", suite.getAttribute(attribute), "unexpected " + attribute + " in " + report);
-        }
-        NodeList cases = suite.getElementsByTagName("testcase");
-        assertEquals(1, cases.getLength());
-        Element test = (Element) cases.item(0);
+    private static void assertTicketTestResult(Path file) throws Exception {
+        assertTrue(Files.isRegularFile(file), "Ticket JUnit report was not created: " + file);
+        JUnitReport report = JUnitReport.read(file);
+        assertEquals("testsuite", report.suite().getTagName());
+        assertEquals("com.example.tickets.TicketsTest", JUnitReport.name(report.suite()));
+        assertEquals("1", report.tests());
+        report.assertAllPassed(file.toString());
+        List<Element> cases = report.testCases();
+        assertEquals(1, cases.size());
+        Element test = cases.getFirst();
         assertEquals("com.example.tickets.TicketsTest", test.getAttribute("classname"));
-        assertEquals("aDomainFailureCommitsItsDeclaredFailureState()", test.getAttribute("name"));
+        assertEquals("aDomainFailureCommitsItsDeclaredFailureState()", JUnitReport.name(test));
     }
 }
