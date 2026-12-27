@@ -259,17 +259,7 @@ class MavenCompilerSettingsTest {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         List<ClassName> published = fixture.localExportsOf(MAIN_EXPORTS);
-        Map<ClassName, String> broken = MavenFixture.domainSources();
-        broken.put(new ClassName("fx.Broken"), """
-                package fx;
-
-                /** A declaration javac refuses, so the compilation of this fixture fails. */
-                public final class Broken {
-
-                    private final int count = "not a number";
-                }
-                """);
-        fixture.writeSources(broken);
+        fixture.writeSources(MavenFixture.uncompilableSources());
 
         MavenResult failOnError = fixture.run(MavenProperty.COMPILER_FAIL_ON_ERROR.set(false), MavenPhase.PACKAGE);
 
@@ -559,8 +549,7 @@ class MavenCompilerSettingsTest {
         MavenFixture module = parent.module();
         assertEquals(0, parent.run(MavenPhase.PACKAGE).exitCode());
         List<ClassName> published = module.localExportsOf(MAIN_EXPORTS);
-        parent.editPom(new PomPlace("-Agraphmaquina.annotationManifest=${project.build.directory}/graphmaquina/main/"),
-                "-Agraphmaquina.annotationManifest=target/graphmaquina/main/");
+        parent.nameTheManifestByARelativePath();
 
         MavenResult inside = parent.run(MavenPhase.PACKAGE);
 

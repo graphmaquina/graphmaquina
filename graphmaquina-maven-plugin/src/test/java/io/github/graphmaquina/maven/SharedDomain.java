@@ -13,6 +13,9 @@ final class SharedDomain {
     /** The machine of the shared domain. */
     static final ClassName ORDERS = new ClassName("fx.Orders");
 
+    /** The entity of {@link #ORDERS}. */
+    static final ClassName ORDER = new ClassName("fx.Order");
+
     /** The action host of the shared domain. */
     static final ClassName ACTIONS = new ClassName("fx.Actions");
 

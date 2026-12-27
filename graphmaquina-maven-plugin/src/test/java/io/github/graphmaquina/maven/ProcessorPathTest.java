@@ -73,7 +73,7 @@ class ProcessorPathTest {
     void aMultiReleaseJarReachesItsVersionedEntriesForTheReleaseOfJavac(@TempDir Path directory) throws IOException {
         Path versioned = versionedJar(directory, 22);
         Path exploded = directory.resolve("exploded");
-        classFile(exploded, versioned(22, FILE));
+        classFile(exploded, ProcessorJars.versioned(22, FILE));
 
         assertFalse(ProcessorPath.reaches(List.of(versioned), FILE, 21));
         assertTrue(ProcessorPath.reaches(List.of(versioned), FILE, 22));
@@ -105,7 +105,7 @@ class ProcessorPathTest {
     @Test
     void anUnknownReleaseReadsEveryVersionedEntry(@TempDir Path directory) throws IOException {
         Path versioned = versionedJar(directory, 99);
-        Path other = jar(directory.resolve("other.jar"), multiRelease(), versioned(99, OTHER));
+        Path other = jar(directory.resolve("other.jar"), multiRelease(), ProcessorJars.versioned(99, OTHER));
 
         assertTrue(ProcessorPath.reaches(List.of(versioned), FILE, 0));
         assertFalse(ProcessorPath.reaches(List.of(other), FILE, 0));
@@ -156,7 +156,7 @@ class ProcessorPathTest {
     @Test
     void aClassPathNameWithAMalformedEscapeRefusesNothing(@TempDir Path directory) throws IOException {
         jar(directory.resolve("processor.jar"), new Manifest(), FILE);
-        Path pathing = jar(directory.resolve("pathing.jar"), classPath("%zz.jar processor.jar"), OTHER);
+        Path pathing = jar(directory.resolve(ProcessorJars.PATHING), classPath("%zz.jar processor.jar"), OTHER);
 
         assertTrue(ProcessorPath.reaches(List.of(pathing), FILE, 21));
     }
@@ -175,14 +175,9 @@ class ProcessorPathTest {
         return manifest;
     }
 
-    /** The entry a multi-release jar holds {@code file} under for {@code release} and later. */
-    private static ResourceName versioned(int release, ResourceName file) {
-        return new ResourceName("META-INF/versions/" + release + '/' + file);
-    }
-
     /** Writes, in {@code directory}, a multi-release jar that holds {@link #FILE} only from {@code release} on. */
     private static Path versionedJar(Path directory, int release) throws IOException {
-        return jar(directory.resolve("versioned.jar"), multiRelease(), versioned(release, FILE));
+        return jar(directory.resolve("versioned.jar"), multiRelease(), ProcessorJars.versioned(release, FILE));
     }
 
     /** Writes, in {@code directory}, a jar that holds nothing but {@link #OTHER}. */

@@ -391,8 +391,7 @@ class MavenSourceSelectionTest {
         assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         Path exports = fixture.projectDirectory().resolve(MAIN_EXPORTS);
         byte[] published = Files.readAllBytes(exports);
-        fixture.editPom(new PomPlace("-Agraphmaquina.annotationManifest=${project.build.directory}/graphmaquina/main/"),
-                "-Agraphmaquina.annotationManifest=target/graphmaquina/main/");
+        fixture.nameTheManifestByARelativePath();
 
         MavenResult manifest = fixture.run(MavenOption.projectIn(link), MavenPhase.PACKAGE);
 

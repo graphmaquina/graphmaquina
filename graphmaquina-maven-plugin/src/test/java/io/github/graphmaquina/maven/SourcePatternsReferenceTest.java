@@ -14,6 +14,12 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.Callable;
 
+import static io.github.graphmaquina.maven.PatternSamples.ANT_DRAFTS;
+import static io.github.graphmaquina.maven.PatternSamples.IN_CVS;
+import static io.github.graphmaquina.maven.PatternSamples.NARROW_EXCLUDES;
+import static io.github.graphmaquina.maven.PatternSamples.NOTES;
+import static io.github.graphmaquina.maven.PatternSamples.ROOT_SOURCE;
+import static io.github.graphmaquina.maven.PatternSamples.WIDE_INCLUDES;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -72,31 +78,20 @@ class SourcePatternsReferenceTest {
      * as one, unterminated or wrongly cased, an expression that does not compile, and spellings inside spellings.
      */
     private static final List<String> WRITTEN_PATTERNS = List.of("", " ", "/", "\\", "**", "**/", "*", "%ant[*]",
-            "%ant[]", "%ant[ab]", "%ant[fx/drafts/]", "%ant[**]", "%regex[/]", "%regex[\\]", "%regex[a/", "%regex[]",
+            "%ant[]", "%ant[ab]", ANT_DRAFTS, "%ant[**]", "%regex[/]", "%regex[\\]", "%regex[a/", "%regex[]",
             "%regex[ab]", "%regex[", "%ant[", "%regex[.*]x", "%REGEX[.*]", "%regex[a(b]", " %regex[.*] ",
             "%ant[%regex[.*]]", "%regex[%ant[**]]", "%regex[\\\\\\]", "%regex[fx\\\\\\\\drafts.*]");
 
-    /** Includes that let the scanner reach many sources, which half of the generated includes are drawn from. */
-    private static final List<String> WIDE_INCLUDES = List.of("**/*.java", "**", "fx/**", "/fx/**", "\\fx\\**",
-            "*/*", "/*", "%regex[.*]", "%regex[fx/.*]", "io/*/graphmaquina/**", "fx/drafts/", "/**/*.java", "io/**",
-            "%ant[fx/**]");
-
-    /** Excludes that leave out some of those sources, which half of the generated excludes are drawn from. */
-    private static final List<String> NARROW_EXCLUDES = List.of("fx/drafts", "fx/drafts/**", "/fx/drafts/**",
-            "io/github", "%regex[.*Draft.*]", "%regex[fx/drafts]", "%regex[fx\\\\drafts]", "\\fx\\drafts\\", "/io",
-            "**/deeper", "**/*.java");
-
     /** The names generated paths are made of: an empty name, and names a default exclude or a wildcard meets. */
     private static final List<String> PATH_NAMES = List.of(FIXTURES, DRAFTS, "deeper", "other", "io", "github",
-            "Root.java", "Orders.java", "Draft.java", "Draft1.java", "Dt.java", SPACED, "a\\b", "x\\y", "._Junk.java",
-            ".git", "CVS", "old~", "-darcs-backup1.java", "#x#", ".#lock.java", "😀.java", "a\nb.java",
+            ROOT_SOURCE.value(), "Orders.java", "Draft.java", "Draft1.java", "Dt.java", SPACED, "a\\b", "x\\y",
+            "._Junk.java", ".git", "CVS", "old~", "-darcs-backup1.java", "#x#", ".#lock.java", "😀.java", "a\nb.java",
             "%x%", ".gitignore", "a.java", "ab.java", "a b.java", "");
 
     /** The files of the tree the walk is compared over, named as any file system can name them. */
-    private static final List<String> TREE = List.of("Root.java", "x.java", "fx/Orders.java", "fx/Draft1.java",
-            "fx/notes.txt", "fx/drafts/Draft.java", "fx/drafts/deeper/Deep.java", "drafts/fx/Inverse.java",
-            "other/Other.java", "io/Io.java", "io/github/graphmaquina/generated/bootstrap/G.java", "fx/._Junk.java",
-            "fx/.git/Junk.java", "fx/CVS/Junk.java", "old~/Old.java", "a b/Space.java", "Drafts/D.java");
+    private static final List<String> TREE = PatternSamples.with(PatternSamples.TREE, "x.java", "fx/Draft1.java",
+            NOTES.value(), "drafts/fx/Inverse.java", "io/github/graphmaquina/generated/bootstrap/G.java",
+            IN_CVS.value(), "old~/Old.java", "Drafts/D.java");
 
     /** Every pattern compared: the written ones, then plain, {@code %ant[...]} and {@code %regex[...]} ones. */
     private static final List<String> PATTERNS = patterns();

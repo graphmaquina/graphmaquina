@@ -64,7 +64,7 @@ class MavenPluginIntegrationTest {
             Path.of("io/github/graphmaquina/graphmaquina-maven-plugin", graphmaquinaVersion());
 
     /** The descriptor Maven looks a plugin's goals up in. */
-    private static final String DESCRIPTOR = "META-INF/maven/plugin.xml";
+    private static final ResourceName DESCRIPTOR = new ResourceName("META-INF/maven/plugin.xml");
 
     /** The program the interrupted fixture runner waits for. */
     private static final ClassName WAITING_PUBLICATIONS = new ClassName("fxr.WaitingPublications");
@@ -205,7 +205,7 @@ class MavenPluginIntegrationTest {
     void deletingAPropertyRetiresItsGeneratedSymbol() throws IOException {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         Map<ClassName, String> withNote = MavenFixture.domainSources();
-        withNote.put(new ClassName("fx.Order"), orderWithNote());
+        withNote.put(SharedDomain.ORDER, orderWithNote());
         fixture.writeSources(withNote);
         assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         assertTrue(fixture.jarContains(new ResourceName("fx/OrderRefs$Note.class")));
@@ -278,17 +278,7 @@ class MavenPluginIntegrationTest {
         assertTrue(fixture.exists(MAIN_EXPORTS));
         Path jar = fixture.projectDirectory().resolve(FixtureProject.BASIC.jar());
         byte[] jarBefore = Files.readAllBytes(jar);
-        Map<ClassName, String> broken = MavenFixture.domainSources();
-        broken.put(new ClassName("fx.Broken"), """
-                package fx;
-
-                /** A declaration javac refuses, so the compilation of this fixture fails. */
-                public final class Broken {
-
-                    private final int count = "not a number";
-                }
-                """);
-        fixture.writeSources(broken);
+        fixture.writeSources(MavenFixture.uncompilableSources());
 
         MavenResult result = fixture.run(MavenPhase.PACKAGE);
 
@@ -465,7 +455,7 @@ class MavenPluginIntegrationTest {
         MavenFixture fixture = MavenFixture.basic(tempDirectory, fixtureRepository);
         assertEquals(0, fixture.run(MavenPhase.PACKAGE).exitCode());
         String before = Files.readString(fixture.carrierSource(), StandardCharsets.UTF_8);
-        Path classes = fixture.projectDirectory().resolve("target/classes");
+        Path classes = fixture.classes();
         FileTime future = FileTime.fromMillis(System.currentTimeMillis() + 3_600_000L);
         for (Path file : filesUnder(classes)) {
             Files.setLastModifiedTime(file, future);
@@ -592,7 +582,7 @@ class MavenPluginIntegrationTest {
                 + " TicketChange.SCHEDULE_RETRY, fxr.ServiceUnavailableException.class)"), companion);
         assertTrue(companion.contains(".recover(fxr.PublicationFailures.Rejected.class,"
                 + " TicketChange.RECORD_REJECTION, fxr.ProviderRejectedException.class)"), companion);
-        String output = fixture.runMain(new ClassName("fxr.Publications"));
+        String output = fixture.runMain(MavenFixture.PUBLICATIONS);
         assertEquals(List.of(
                 "ROUTED unavailable SCHEDULE_RETRY RETRY_PENDING kind=Unavailable cause=none",
                 "ROUTED rejected RECORD_REJECTION REJECTED_BY_PROVIDER kind=Rejected cause=ProviderRejectedException",
@@ -636,7 +626,7 @@ class MavenPluginIntegrationTest {
         assertTrue(set.contains("StateMachines.from(BookingsRuntime.graph(paymentsGraph, ledger))"), set);
         assertTrue(set.contains("StateMachines.from(paymentsGraph)"), set);
         assertEquals(1, set.split("PaymentsRuntime\\.graph\\(", -1).length - 1, set);
-        String output = fixture.runMain(new ClassName("fxs.Bookkeeping"));
+        String output = fixture.runMain(MavenFixture.BOOKKEEPING_PROGRAM);
         assertEquals(List.of(
                 "BILLING book APPLIED REQUESTED-BOOK->DEPOSIT start DEPOSIT:deposit:PENDING",
                 "BILLING deposit APPLIED PENDING-CAPTURE->CAPTURED DEPOSIT-DEPOSIT_PAID->BALANCE"
@@ -808,11 +798,7 @@ class MavenPluginIntegrationTest {
     /** The descriptor packaged inside {@code jar}, which is what Maven reads to find a goal. */
     private static Element descriptorOf(Path jar) throws IOException {
         try (ZipFile archive = new ZipFile(jar.toFile(), StandardCharsets.UTF_8)) {
-            ZipEntry entry = archive.getEntry(DESCRIPTOR);
-            if (entry == null) {
-                throw new IllegalStateException("the published jar " + jar.getFileName() + " carries no "
-                        + DESCRIPTOR);
-            }
+            ZipEntry entry = MavenFixture.entryOf(archive, DESCRIPTOR);
             try (InputStream stream = archive.getInputStream(entry)) {
                 return read(builder -> builder.parse(stream), jar + "!/" + DESCRIPTOR);
             }

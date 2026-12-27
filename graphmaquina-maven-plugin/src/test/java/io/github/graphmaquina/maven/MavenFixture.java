@@ -71,6 +71,11 @@ public final class MavenFixture {
 
     /** The group of every artifact of GraphMaquina. */
     static final GroupId GRAPHMAQUINA = new GroupId("io.github.graphmaquina");
+    static final ArtifactId CORE = new ArtifactId("graphmaquina-core");
+
+    /** The programs of {@link #recoverySources} and of {@link #submachineSources}. */
+    static final ClassName PUBLICATIONS = new ClassName("fxr.Publications");
+    static final ClassName BOOKKEEPING_PROGRAM = new ClassName("fxs.Bookkeeping");
 
     /** What the name of a Java source ends with. */
     static final String SOURCE_SUFFIX = ".java";
@@ -355,7 +360,7 @@ public final class MavenFixture {
                 /** The identified transitions of the order graph. */
                 public enum Transition { APPROVE }
                 """);
-        sources.put(new ClassName("fx.Order"), """
+        sources.put(SharedDomain.ORDER, """
                 package fx;
 
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -638,9 +643,24 @@ public final class MavenFixture {
                 """);
     }
 
+    /** The sources of {@link #domainSources}, and one that javac refuses. */
+    static Map<ClassName, String> uncompilableSources() {
+        Map<ClassName, String> sources = domainSources();
+        sources.put(new ClassName("fx.Broken"), """
+                package fx;
+
+                /** A declaration javac refuses, so the compilation of this fixture fails. */
+                public final class Broken {
+
+                    private final int count = "not a number";
+                }
+                """);
+        return sources;
+    }
+
     /** The program that publishes one ticket per route. */
     private static void addPublicationProgram(Map<ClassName, String> sources) {
-        sources.put(new ClassName("fxr.Publications"), """
+        sources.put(PUBLICATIONS, """
                 package fxr;
 
                 import io.github.graphmaquina.api.Outcome;
@@ -697,7 +717,7 @@ public final class MavenFixture {
         addPaymentMachine(sources);
         addBookingMachine(sources);
         addBillingSet(sources);
-        sources.put(new ClassName("fxs.Bookkeeping"), BOOKKEEPING);
+        sources.put(BOOKKEEPING_PROGRAM, BOOKKEEPING);
         return sources;
     }
 
@@ -1156,6 +1176,22 @@ public final class MavenFixture {
     }
 
     /**
+     * Rewrites the path of the annotation manifest in the project's POM, which names it from the root of the file
+     * system, so that the POM names it from the directory of the project.
+     */
+    void nameTheManifestByARelativePath() throws IOException {
+        String option = "-Agraphmaquina.annotationManifest=";
+        String directoryOfTheManifest = "/graphmaquina/main/";
+        editPom(new PomPlace(option + "${project.build.directory}" + directoryOfTheManifest),
+                option + "target" + directoryOfTheManifest);
+    }
+
+    /** The class output of the project. */
+    Path classes() {
+        return directory.resolve("target/classes");
+    }
+
+    /**
      * Writes {@code addition} into the project's POM right after {@code place}, which stays.
      *
      * @throws IOException if the POM cannot be rewritten
@@ -1284,7 +1320,7 @@ public final class MavenFixture {
 
     /** The fixture runner, over the main classes, the core jar and {@code classpath}, with {@code onStart}. */
     private String runMain(ClassName mainClass, List<Path> classpath, Consumer<Process> onStart) throws IOException {
-        List<String> entries = new ArrayList<>(List.of(directory.resolve("target/classes").toString(),
+        List<String> entries = new ArrayList<>(List.of(classes().toString(),
                 coreJar().toString()));
         for (Path entry : classpath) {
             entries.add(entry.toString());
@@ -1297,7 +1333,7 @@ public final class MavenFixture {
 
     /** The {@code graphmaquina-core} jar the fixture build resolved into its local repository. */
     private static Path coreJar() {
-        return installedJar(new Coordinates(GRAPHMAQUINA, new ArtifactId("graphmaquina-core")), graphmaquinaVersion());
+        return installedJar(new Coordinates(GRAPHMAQUINA, CORE), graphmaquinaVersion());
     }
 
     /**
@@ -1522,13 +1558,23 @@ public final class MavenFixture {
         return entries;
     }
 
+    /**
+     * The entry {@code name} of {@code jar}.
+     *
+     * @throws IllegalStateException if the jar has none
+     */
+    static ZipEntry entryOf(ZipFile jar, ResourceName name) {
+        ZipEntry entry = jar.getEntry(name.value());
+        if (entry == null) {
+            throw new IllegalStateException("the jar " + jar.getName() + " carries no " + name);
+        }
+        return entry;
+    }
+
     /** Reads one jar entry as a JSON object. */
     private JsonObject readJarJson(ResourceName entry) {
         try (ZipFile jar = new ZipFile(jar().toFile(), StandardCharsets.UTF_8)) {
-            ZipEntry found = jar.getEntry(entry.value());
-            if (found == null) {
-                throw new IllegalStateException("the jar " + jar().getFileName() + " carries no " + entry);
-            }
+            ZipEntry found = entryOf(jar, entry);
             try (InputStream stream = jar.getInputStream(found);
                     Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
                 return JsonParser.parseReader(reader).getAsJsonObject();

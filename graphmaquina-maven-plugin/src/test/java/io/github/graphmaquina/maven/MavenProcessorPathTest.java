@@ -557,7 +557,7 @@ class MavenProcessorPathTest {
         entries.add(MavenFixture.installedJar(LOMBOK, "1.18.48").toString());
         if (stateGraph) {
             for (ArtifactId artifact : List.of(PROCESSOR_ARTIFACT, new ArtifactId("graphmaquina-codegen"),
-                    new ArtifactId("graphmaquina-core"))) {
+                    MavenFixture.CORE)) {
                 entries.add(graphmaquinaJar(artifact).toString());
             }
             entries.add(jarOf(Gson.class).toString());
@@ -601,7 +601,7 @@ class MavenProcessorPathTest {
                         continue;
                     }
                     copy.putNextEntry(new JarEntry(name.startsWith("META-INF/") ? name
-                            : "META-INF/versions/" + release + '/' + name));
+                            : ProcessorJars.versioned(release, new ResourceName(name)).value()));
                     try (InputStream content = source.getInputStream(entry)) {
                         content.transferTo(copy);
                     }

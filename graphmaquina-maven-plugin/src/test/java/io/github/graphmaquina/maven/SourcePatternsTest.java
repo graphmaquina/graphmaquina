@@ -18,6 +18,17 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.PatternSyntaxException;
 
+import static io.github.graphmaquina.maven.PatternSamples.ANT_DRAFTS;
+import static io.github.graphmaquina.maven.PatternSamples.DRAFT;
+import static io.github.graphmaquina.maven.PatternSamples.DRAFTS;
+import static io.github.graphmaquina.maven.PatternSamples.DRAFTS_DIRECTORY;
+import static io.github.graphmaquina.maven.PatternSamples.IN_CVS;
+import static io.github.graphmaquina.maven.PatternSamples.NARROW_EXCLUDES;
+import static io.github.graphmaquina.maven.PatternSamples.NOTES;
+import static io.github.graphmaquina.maven.PatternSamples.ORDERS;
+import static io.github.graphmaquina.maven.PatternSamples.OTHER;
+import static io.github.graphmaquina.maven.PatternSamples.ROOT_SOURCE;
+import static io.github.graphmaquina.maven.PatternSamples.TRAILING_DRAFTS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -33,24 +44,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  */
 class SourcePatternsTest {
 
-    /** A source at the root. */
-    private static final SourcePath ROOT_SOURCE = new SourcePath("Root.java");
-
-    /** A source one directory below the root. */
-    private static final SourcePath ORDERS = new SourcePath("fx/Orders.java");
-
-    /** A source of the directory {@link #DRAFTS} selects. */
-    private static final SourcePath DRAFT = new SourcePath("fx/drafts/Draft.java");
-
-    /** A source outside {@code fx}. */
-    private static final SourcePath OTHER = new SourcePath("other/Other.java");
-
     /** The carrier of a compilation, where the generator writes it. */
     private static final SourcePath CARRIER =
             new SourcePath("io/github/graphmaquina/generated/bootstrap/GraphCompilation0123456789abcdef.java");
-
-    /** The pattern of everything below {@code fx/drafts}. */
-    private static final String DRAFTS = "fx/drafts/**";
 
     /** A regular expression that does not compile: its group is never closed. */
     private static final String UNCLOSED = "%regex[a(b]";
@@ -65,9 +61,8 @@ class SourcePatternsTest {
      * The files of the tree the differential tests scan, their names separated by {@code /}: among them a name that
      * holds a surrogate pair, two characters to plexus-utils, and one that holds a line terminator.
      */
-    private static final List<String> TREE = List.of(ROOT_SOURCE.value(), ORDERS.value(), DRAFT.value(),
-            "fx/drafts/deeper/Deep.java", OTHER.value(), "io/Io.java", CARRIER.value(), "fx/._Junk.java",
-            "fx/.git/Junk.java", "a b/Space.java", "fx/\uD83D\uDE00.java", "fx/a\nb.java");
+    private static final List<String> TREE = PatternSamples.with(PatternSamples.TREE, CARRIER.value(),
+            "fx/\uD83D\uDE00.java", "fx/a\nb.java");
 
     /**
      * The includes the differential tests try, one at a time: separators leading, doubled, trailing and of either
@@ -75,18 +70,12 @@ class SourcePatternsTest {
      * whose separators plexus-utils rewrites differently for each platform, and wildcards that meet a surrogate pair
      * or a line terminator.
      */
-    private static final List<String> INCLUDES = List.of("**/*.java", "**", "fx/**", "/fx/**", "\\fx\\**",
-            LEADING_GENERATED, GENERATED, "/**/*.java",
-            "/*/Orders.java", "fx/drafts/", "/fx/drafts/", "fx\\", "%ant[/fx/**]", "%ant[fx/drafts/]", "%ant[*]",
-            "%ant[**]", "%regex[fx/drafts/.*]", "%regex[fx\\\\drafts\\\\.*]", "%regex[fx\\/drafts\\/.*]",
-            "%regex[[^/]*\\.java]", "%regex[\\]", "%regex[/]", "%regex[a/", "%regex[.*]", " fx/** ", "FX/**",
-            "fx/Draft?.java", "io/**", "/io/**", "//fx//**", "*/*", "/*", "io/*/graphmaquina/**", "a b/**",
-            "fx/?.java", "fx/??.java", "fx/a?b.java", "fx/*");
-
-    /** The excludes the differential tests try, one at a time, beside each include and beside none. */
-    private static final List<String> EXCLUDES = List.of("fx/drafts", DRAFTS, "/fx/drafts/**", "io/github",
-            "%regex[.*Draft.*]", "%regex[fx/drafts]", "%regex[fx\\\\drafts]", "\\fx\\drafts\\", "/io",
-            "**/deeper");
+    private static final List<String> INCLUDES = PatternSamples.with(PatternSamples.WIDE_INCLUDES,
+            LEADING_GENERATED, GENERATED, "/*/Orders.java", "/fx/drafts/", "fx\\", "%ant[/fx/**]", ANT_DRAFTS,
+            "%ant[*]", "%ant[**]", "%regex[fx/drafts/.*]", "%regex[fx\\\\drafts\\\\.*]",
+            "%regex[fx\\/drafts\\/.*]", "%regex[[^/]*\\.java]", "%regex[\\]", "%regex[/]", "%regex[a/", " fx/** ",
+            "FX/**", "fx/Draft?.java", "/io/**", "//fx//**", "a b/**", "fx/?.java", "fx/??.java", "fx/a?b.java",
+            "fx/*");
 
     @Test
     void aDoubleStarNameMatchesAnyNumberOfNamesNoneIncluded() {
@@ -108,9 +97,9 @@ class SourcePatternsTest {
 
     @Test
     void aTrailingSeparatorSelectsEverythingBelowAndNothingElseDoes() {
-        assertTrue(matches("fx/drafts/", DRAFT, '/'));
+        assertTrue(matches(TRAILING_DRAFTS, DRAFT, '/'));
         assertTrue(matches("fx\\drafts\\", new SourcePath("fx/drafts/deeper/Draft.java"), '/'));
-        assertFalse(matches("fx/drafts", DRAFT, '/'));
+        assertFalse(matches(DRAFTS_DIRECTORY, DRAFT, '/'));
     }
 
     /**
@@ -138,9 +127,9 @@ class SourcePatternsTest {
      */
     @Test
     void aTrailingSeparatorInsideAnAntPatternSelectsNothingBelowIt() {
-        assertFalse(matches("%ant[fx/drafts/]", DRAFT, '/'));
+        assertFalse(matches(ANT_DRAFTS, DRAFT, '/'));
         assertFalse(matches("%ant[fx\\drafts\\]", new SourcePath("fx/drafts/deeper/Draft.java"), '/'));
-        assertTrue(matches("%ant[fx/drafts/]", new SourcePath("fx/drafts"), '/'));
+        assertTrue(matches(ANT_DRAFTS, new SourcePath(DRAFTS_DIRECTORY), '/'));
     }
 
     /**
@@ -199,7 +188,7 @@ class SourcePatternsTest {
 
     @Test
     void selectsTheJavaSourcesIncludedAndNotExcluded(@TempDir Path root) throws IOException {
-        writeEmpty(root, ORDERS, DRAFT, new SourcePath("fx/notes.txt"), OTHER);
+        writeEmpty(root, ORDERS, DRAFT, NOTES, OTHER);
 
         SourcePatterns patterns = patterns(List.of("fx/**"), List.of(DRAFTS), '/');
 
@@ -236,8 +225,8 @@ class SourcePatternsTest {
                 .select(root));
         assertEquals(List.of(), patterns(List.of("/io/**"), List.of("io/github"), '/').select(root));
         assertEquals(List.of(root.resolve(ORDERS.value())), patterns(List.of("/fx/**"),
-                List.of("fx/drafts"), '/').select(root));
-        assertEquals(fx, patterns(List.of("fx/**"), List.of("fx/drafts"), '/').select(root));
+                List.of(DRAFTS_DIRECTORY), '/').select(root));
+        assertEquals(fx, patterns(List.of("fx/**"), List.of(DRAFTS_DIRECTORY), '/').select(root));
         assertEquals(List.of(root.resolve(CARRIER.value())), patterns(List.of(LEADING_GENERATED,
                 "%regex[nothing.*]"), List.of(), '/').select(root));
     }
@@ -282,7 +271,7 @@ class SourcePatternsTest {
         assertEquals(List.of(root.resolve(ORDERS.value()), root.resolve(DRAFT.value()),
                 root.resolve(CARRIER.value())), patterns(List.of("/fx/**", LEADING_GENERATED),
                 List.of(), '\\').select(root));
-        assertEquals(fx, patterns(List.of("/fx/**"), List.of("fx/drafts"), '\\').select(root));
+        assertEquals(fx, patterns(List.of("/fx/**"), List.of(DRAFTS_DIRECTORY), '\\').select(root));
         assertEquals(List.of(root.resolve(ROOT_SOURCE.value()), root.resolve(ORDERS.value()),
                 root.resolve(DRAFT.value()), root.resolve(CARRIER.value()), root.resolve(OTHER.value())),
                 patterns(List.of("/**/*.java"), List.of(), '\\').select(root));
@@ -306,13 +295,13 @@ class SourcePatternsTest {
 
     /**
      * Under either separator, the patterns select exactly the files of a tree that the scanner of plexus-utils
-     * includes with them: each of {@link #INCLUDES}, or none, beside each of {@link #EXCLUDES}, or none.
+     * includes with them: each of {@link #INCLUDES}, or none, beside each of {@link #NARROW_EXCLUDES}, or none.
      */
     @Test
     void selectsTheFilesTheScannerOfPlexusUtilsIncludesUnderEitherSeparator() {
         for (char separator : new char[] {'/', '\\'}) {
             for (List<String> includes : listsOfOne(INCLUDES)) {
-                for (List<String> excludes : listsOfOne(EXCLUDES)) {
+                for (List<String> excludes : listsOfOne(NARROW_EXCLUDES)) {
                     SourcePatterns patterns = patterns(includes, excludes, separator);
                     Set<String> selected = selectedFiles(patterns);
 
@@ -330,7 +319,7 @@ class SourcePatternsTest {
     @Test
     void matchesAPathAsTheScannerOfPlexusUtilsMatchesItUnderEitherSeparator() {
         List<String> patterns = new ArrayList<>(INCLUDES);
-        patterns.addAll(EXCLUDES);
+        patterns.addAll(NARROW_EXCLUDES);
         for (char separator : new char[] {'/', '\\'}) {
             for (String pattern : patterns) {
                 PlexusScanner scanner = new PlexusScanner(List.of(pattern), List.of(), separator);
@@ -382,7 +371,7 @@ class SourcePatternsTest {
     @Test
     void leavesOutWhatTheDefaultExcludesName(@TempDir Path root) throws IOException {
         for (String excluded : List.of("fx/._Orders.java", "fx/.#Orders.java", ".git/fx/Junk.java",
-                "fx/.svn/Junk.java", "fx/.hg/Junk.java", "fx/.bzr/Junk.java", "fx/CVS/Junk.java", "fx/SCCS/Junk.java",
+                "fx/.svn/Junk.java", "fx/.hg/Junk.java", "fx/.bzr/Junk.java", IN_CVS.value(), "fx/SCCS/Junk.java",
                 "fx/RCS/Junk.java", "fx/BitKeeper/Junk.java", "fx/ChangeSet/Junk.java", "fx/_darcs/Junk.java",
                 "fx/.metadata/Junk.java", "fx/.arch-ids/Junk.java", "fx/.darcsrepo/Junk.java",
                 "fx/-darcs-backup1.java")) {

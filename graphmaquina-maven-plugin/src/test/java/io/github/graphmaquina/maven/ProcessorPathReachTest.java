@@ -45,7 +45,7 @@ class ProcessorPathReachTest {
     @BeforeEach
     void compileTheProcessor() throws IOException, InterruptedException {
         Path source = Files.writeString(directory.resolve("Probe.java"), PROBE);
-        run("-proc:none", "-d", directory.resolve("classes").toString(), source.toString());
+        run(PomArgument.PROC_NONE.words().get(0), "-d", directory.resolve("classes").toString(), source.toString());
         Files.createDirectories(directory.resolve("lib"));
     }
 
@@ -107,7 +107,7 @@ class ProcessorPathReachTest {
     private Path pathingJar(String classPath) throws IOException {
         Manifest manifest = manifest();
         manifest.getMainAttributes().put(Attributes.Name.CLASS_PATH, classPath);
-        Path jar = directory.resolve("pathing.jar");
+        Path jar = directory.resolve(ProcessorJars.PATHING);
         new JarOutputStream(Files.newOutputStream(jar), manifest).close();
         return jar;
     }
