@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.annotation.GraphAction;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.List;
@@ -205,6 +206,6 @@ class InheritedStaticBindingsTest {
 
     /** The host whose own {@code archive} is a marked action if {@code marked}, and else a plain method. */
     private static String host(boolean marked) {
-        return HOST.formatted(marked ? "@GraphAction" : "");
+        return HOST.formatted(marked ? "@" + GraphAction.class.getSimpleName() : "");
     }
 }

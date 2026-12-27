@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.annotation.GraphAction;
+import io.github.graphmaquina.annotation.GraphGuard;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
@@ -242,9 +244,8 @@ class ExportValidationTest {
     @Test
     void refusesAnExportWhoseRoleChangedAfterItWasGenerated() {
         Compilation.Prepared prepared = Compilation.prepare(exports(FxTypes.HOST, ACTION_HOST));
-        ManifestEdits.original(prepared, FxTypes.HOST, (String host) -> host.replace("@GraphAction", "@GraphGuard")
-                .replace("import io.github.graphmaquina.annotation.GraphAction;",
-                        "import io.github.graphmaquina.annotation.GraphGuard;"));
+        ManifestEdits.original(prepared, FxTypes.HOST, (String host) ->
+                host.replace(GraphAction.class.getSimpleName(), GraphGuard.class.getSimpleName()));
 
         Compilation.Result result = Compilation.compilePrepared(prepared);
 

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.GuardName;
@@ -42,7 +43,7 @@ class GuardPropagatesProcessorTest {
 
     /** The guard host, whose marker declares that the guard propagates {@code types}, or nothing when it is empty. */
     private static String kyc(List<TypeName> types) {
-        String classes = types.stream().map((TypeName type) -> type + ".class").collect(Collectors.joining(", "));
+        String classes = types.stream().map(JavaSyntax::renderClassLiteral).collect(Collectors.joining(", "));
         String element = switch (types.size()) {
             case 0 -> "";
             case 1 -> "(propagates = " + classes + ")";
