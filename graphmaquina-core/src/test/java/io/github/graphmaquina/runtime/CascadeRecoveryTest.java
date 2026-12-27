@@ -48,6 +48,7 @@ import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
 import io.github.graphmaquina.name.ActionName;
+import io.github.graphmaquina.name.CallbackName;
 import io.github.graphmaquina.name.HookName;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -80,13 +81,13 @@ class CascadeRecoveryTest {
     /** Transition identifiers of a listing. */
     enum ListingChange { GO_LIVE, SUSPEND, WITHDRAW }
 
-    /** A listing: its state, how many times the engine wrote it, and the log its actions and hooks append to. */
+    /** A listing: its state, how many times the engine wrote it, and the actions and hooks that ran on it. */
     @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
     static final class Listing {
         final String id;
         ListingState state = ListingState.DRAFT;
         int stateWrites;
-        final List<String> calls = new ArrayList<>();
+        final List<CallbackName> calls = new ArrayList<>();
     }
 
     /** The names of the listing's actions, which each also logs on its listing. */
@@ -99,6 +100,17 @@ class CascadeRecoveryTest {
 
     /** What a listing action that throws says. */
     private static final String LISTING_DOWN = "listing service down";
+
+    /** What a listing action that fails with the kind Rejected says. */
+    private static final String LISTING_REFUSED = "listing refused";
+
+    /** What a recovery action does with the failure of its own cascade, as the label of a scenario says it. */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum RecoveryResponse {
+        LETS_IT_THROUGH("the recovery lets it through"), CATCHES_IT("the recovery catches it");
+
+        private final String label;
+    }
 
     static final MachineKey<Listing, ListingState, ListingChange> LISTINGS =
             MachineKey.of(Listing.class, ListingState.class, ListingChange.class);
@@ -131,12 +143,12 @@ class CascadeRecoveryTest {
                         .action(GO_LIVE_ACTION, goLive)
                         .recover(PublicationFailures.Rejected.class, ListingChange.SUSPEND)
                         .afterCommit(WENT_LIVE_HOOK,
-                                (Listing listing) -> listing.calls.add(WENT_LIVE_HOOK.value()))
+                                (Listing listing) -> listing.calls.add(WENT_LIVE_HOOK))
                         .endTransition()
                 .transition(ListingChange.SUSPEND, ListingState.DRAFT, ListingState.SUSPENDED)
                         .action(SUSPEND_ACTION, suspend)
                         .afterCommit(SUSPENDED_HOOK,
-                                (Listing listing) -> listing.calls.add(SUSPENDED_HOOK.value()))
+                                (Listing listing) -> listing.calls.add(SUSPENDED_HOOK))
                         .endTransition()
                 .transition(ListingChange.WITHDRAW, ListingState.LIVE, ListingState.WITHDRAWN).endTransition()
                 .transition(ListingChange.WITHDRAW, ListingState.SUSPENDED, ListingState.WITHDRAWN).endTransition()
@@ -179,7 +191,7 @@ class CascadeRecoveryTest {
     /** A synchronous listing action that logs {@code name} on the listing and succeeds. */
     private static TransitionAction<Listing, ListingState, ListingChange> logsOnListing(ActionName name) {
         return (TransitionContext<Listing, ListingState, ListingChange> ctx) -> {
-            ctx.entity().calls.add(name.value());
+            ctx.entity().calls.add(name);
             return ActionOutcome.ok();
         };
     }
@@ -212,14 +224,14 @@ class CascadeRecoveryTest {
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
                             publish.action(PUBLISH_ACTION,
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                                        seen.add("PUBLISH cascaded GO_LIVE: "
+                                        seen.add(ctx.transition() + " cascaded " + ListingChange.GO_LIVE + ": "
                                                 + ctx.cascade(LISTINGS, listing, ListingChange.GO_LIVE).code());
                                         return failure.getValue().apply(ctx);
                                     })),
                     (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry.action(RETRY_ACTION,
                             (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                                seen.add("SCHEDULE_RETRY reads " + ctx.peer(LISTINGS).stateOf(listing));
-                                seen.add("SCHEDULE_RETRY cascaded SUSPEND: "
+                                seen.add(ctx.transition() + " reads " + ctx.peer(LISTINGS).stateOf(listing));
+                                seen.add(ctx.transition() + " cascaded " + ListingChange.SUSPEND + ": "
                                         + ctx.cascade(LISTINGS, listing, ListingChange.SUSPEND).code());
                                 return ActionOutcome.ok();
                             }));
@@ -237,7 +249,7 @@ class CascadeRecoveryTest {
                         "DRAFT -SUSPEND-> SUSPENDED ACTION suspend at depth 1"), hops(outcome), scenario);
                 assertEquals("ticket RETRY_PENDING after 1 write(s)", writtenTicket(ticket), scenario);
                 assertEquals("l1 SUSPENDED after 1 write(s)", written(listing), scenario);
-                assertEquals(logged(GO_LIVE_ACTION, SUSPEND_ACTION, SUSPENDED_HOOK), listing.calls, scenario);
+                assertEquals(List.of(GO_LIVE_ACTION, SUSPEND_ACTION, SUSPENDED_HOOK), listing.calls, scenario);
             }
         }
     }
@@ -297,7 +309,7 @@ class CascadeRecoveryTest {
                     ticketGraphWherePublishSeesThePeer(listing, seen, parent.getValue());
             GraphDefinition<Listing, ListingState, ListingChange> listingGraph = listings(
                     (TransitionContext<Listing, ListingState, ListingChange> ctx) ->
-                            ActionOutcome.failed(PublicationFailures.Rejected.class, "listing refused"),
+                            ActionOutcome.failed(PublicationFailures.Rejected.class, LISTING_REFUSED),
                     logsOnListing(SUSPEND_ACTION));
             try (MachineRegistry registry = registry(ticketGraph, listingGraph, 10)) {
                 Ticket ticket = new Ticket("t1");
@@ -769,7 +781,7 @@ class CascadeRecoveryTest {
                         }));
         GraphDefinition<Listing, ListingState, ListingChange> listingGraph = listings(
                 (TransitionContext<Listing, ListingState, ListingChange> ctx) -> {
-                    ctx.entity().calls.add(GO_LIVE_ACTION.value());
+                    ctx.entity().calls.add(GO_LIVE_ACTION);
                     if (ctx.entity() == listing) {
                         ctx.cascade(LISTINGS, deeper, ListingChange.GO_LIVE);
                     }
@@ -784,7 +796,7 @@ class CascadeRecoveryTest {
             assertEquals(List.of(ActionEnd.failed(PUBLISH_ACTION), ActionEnd.threw(RETRY_ACTION),
                     ActionEnd.threw(GO_LIVE_ACTION)), ActionEnd.of(error.journal()));
             assertEquals(logged(PUBLISH_ACTION, RETRY_ACTION), ticket.calls);
-            assertEquals(logged(GO_LIVE_ACTION), listing.calls);
+            assertEquals(List.of(GO_LIVE_ACTION), listing.calls);
             assertEquals(List.of(), deeper.calls);
             assertEquals("ticket READY after 0 write(s)", writtenTicket(ticket));
             assertEquals("l1 DRAFT after 0 write(s)", written(listing));
@@ -795,11 +807,11 @@ class CascadeRecoveryTest {
     /**
      * SCHEDULE_RETRY suspends {@code first}, {@code failing} and {@code last} with COLLECT; once the aggregate arrives
      * it notes what a peer view taken before the cascade reads of those and of {@code touched}, and it lets the
-     * aggregate through unless the recovery catches it.
+     * aggregate through when {@code response} says so.
      */
     private static GraphDefinition<Ticket, TicketState, TicketChange> ticketGraphWhoseRetryCollects(
             Listing first, Listing failing, Listing last, Listing touched, List<String> seen,
-            AtomicReference<CascadeException> aggregate, boolean recoveryCatches) {
+            AtomicReference<CascadeException> aggregate, RecoveryResponse response) {
         return tickets(unavailable(),
                 (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry
                         .action(RETRY_ACTION, (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
@@ -812,7 +824,7 @@ class CascadeRecoveryTest {
                                 for (Listing listing : List.of(first, failing, last, touched)) {
                                     seen.add(listing.id + " " + view.stateOf(listing));
                                 }
-                                if (!recoveryCatches) {
+                                if (response == RecoveryResponse.LETS_IT_THROUGH) {
                                     throw failure;
                                 }
                             }
@@ -825,7 +837,7 @@ class CascadeRecoveryTest {
             Listing failing, Listing touched) {
         return listings(logsOnListing(GO_LIVE_ACTION),
                 (TransitionContext<Listing, ListingState, ListingChange> ctx) -> {
-                    ctx.entity().calls.add(SUSPEND_ACTION.value());
+                    ctx.entity().calls.add(SUSPEND_ACTION);
                     if (ctx.entity() == failing) {
                         ctx.cascade(LISTINGS, touched, ListingChange.GO_LIVE);
                         throw new IllegalStateException("the listing cannot be suspended");
@@ -843,7 +855,7 @@ class CascadeRecoveryTest {
      */
     @Test
     void aRecoveryCascadeUnderCollectRollsBackEachFailedElementAndPoisons() {
-        for (boolean recoveryCatches : List.of(false, true)) {
+        for (RecoveryResponse response : RecoveryResponse.values()) {
             Listing first = new Listing(FIRST.id());
             Listing failing = new Listing(FAILING.id());
             Listing last = new Listing(LAST.id());
@@ -851,12 +863,12 @@ class CascadeRecoveryTest {
             List<String> seen = new ArrayList<>();
             AtomicReference<CascadeException> aggregate = new AtomicReference<>();
             GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = ticketGraphWhoseRetryCollects(
-                    first, failing, last, touched, seen, aggregate, recoveryCatches);
+                    first, failing, last, touched, seen, aggregate, response);
             GraphDefinition<Listing, ListingState, ListingChange> listingGraph = listingGraphWhoseSuspendCascades(
                     failing, touched);
             try (MachineRegistry registry = registry(ticketGraph, listingGraph, 10)) {
                 Ticket ticket = new Ticket("t1");
-                String scenario = recoveryCatches ? "the recovery catches it" : "the recovery lets it through";
+                String scenario = response.label;
                 CascadeException error = assertThrows(CascadeException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH), scenario);
                 assertSame(aggregate.get(), error, scenario);
@@ -868,8 +880,8 @@ class CascadeRecoveryTest {
                 assertEquals(List.of("first DRAFT after 0 write(s)", "failing DRAFT after 0 write(s)",
                                 "last DRAFT after 0 write(s)", "touched DRAFT after 0 write(s)"),
                         List.of(written(first), written(failing), written(last), written(touched)), scenario);
-                assertEquals(logged(SUSPEND_ACTION), first.calls, scenario);
-                assertEquals(logged(GO_LIVE_ACTION), touched.calls, scenario);
+                assertEquals(List.of(SUSPEND_ACTION), first.calls, scenario);
+                assertEquals(List.of(GO_LIVE_ACTION), touched.calls, scenario);
             }
         }
     }
@@ -900,9 +912,9 @@ class CascadeRecoveryTest {
                         }));
         GraphDefinition<Listing, ListingState, ListingChange> listingGraph = listings(
                 (TransitionContext<Listing, ListingState, ListingChange> ctx) -> {
-                    ctx.entity().calls.add(GO_LIVE_ACTION.value());
+                    ctx.entity().calls.add(GO_LIVE_ACTION);
                     return ctx.entity() == refused
-                            ? ActionOutcome.failed(PublicationFailures.Rejected.class, "listing refused")
+                            ? ActionOutcome.failed(PublicationFailures.Rejected.class, LISTING_REFUSED)
                             : ActionOutcome.ok();
                 },
                 logsOnListing(SUSPEND_ACTION));
@@ -917,8 +929,8 @@ class CascadeRecoveryTest {
             assertEquals("ticket RETRY_PENDING after 1 write(s)", writtenTicket(ticket));
             assertEquals("accepted LIVE after 1 write(s)", written(accepted));
             assertEquals("refused SUSPENDED after 1 write(s)", written(refused));
-            assertEquals(logged(GO_LIVE_ACTION, WENT_LIVE_HOOK), accepted.calls);
-            assertEquals(logged(GO_LIVE_ACTION, SUSPEND_ACTION, SUSPENDED_HOOK), refused.calls);
+            assertEquals(List.of(GO_LIVE_ACTION, WENT_LIVE_HOOK), accepted.calls);
+            assertEquals(List.of(GO_LIVE_ACTION, SUSPEND_ACTION, SUSPENDED_HOOK), refused.calls);
         }
     }
 
@@ -930,7 +942,7 @@ class CascadeRecoveryTest {
      */
     @Test
     void aRecoveryThatCascadesBackIntoItsTicketAbortsAsACycle() {
-        for (boolean recoveryCatches : List.of(false, true)) {
+        for (RecoveryResponse response : RecoveryResponse.values()) {
             AtomicReference<CascadeCycleException> cycle = new AtomicReference<>();
             GraphDefinition<Ticket, TicketState, TicketChange> ticketGraph = tickets(unavailable(),
                     (TransitionBuilder<Ticket, TicketState, TicketChange> retry) -> retry
@@ -941,7 +953,7 @@ class CascadeRecoveryTest {
                                             ctx.cascade(RecoveryFixtures.KEY, ctx.entity(), TicketChange.PUBLISH);
                                         } catch (CascadeCycleException failure) {
                                             cycle.set(failure);
-                                            if (!recoveryCatches) {
+                                            if (response == RecoveryResponse.LETS_IT_THROUGH) {
                                                 throw failure;
                                             }
                                         }
@@ -950,7 +962,7 @@ class CascadeRecoveryTest {
             try (MachineRegistry registry = registry(ticketGraph,
                     listings(logsOnListing(GO_LIVE_ACTION), logsOnListing(SUSPEND_ACTION)), 10)) {
                 Ticket ticket = new Ticket("t1");
-                String scenario = recoveryCatches ? "the recovery catches it" : "the recovery lets it through";
+                String scenario = response.label;
                 CascadeCycleException error = assertThrows(CascadeCycleException.class,
                         () -> registry.of(RecoveryFixtures.KEY).execute(ticket, TicketChange.PUBLISH), scenario);
                 assertSame(cycle.get(), error, scenario);
