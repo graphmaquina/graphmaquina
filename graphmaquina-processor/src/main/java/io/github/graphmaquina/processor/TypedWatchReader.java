@@ -122,7 +122,7 @@ final class TypedWatchReader {
         List<AnnotationMirror> declared = values.annotations(Watch.RULES);
         if (declared.isEmpty()) {
             DiagnosticAnchor.of(facade, watch, declaredRules.get()).report(diagnostics, DiagnosticCode.SG404,
-                    "the watch of " + state.get() + " declares no rule");
+                    Refusals.describeWatch(state.get()) + " declares no rule");
         }
         List<RuleModel> rules = new ArrayList<>();
         for (AnnotationMirror rule : declared) {

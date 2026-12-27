@@ -321,18 +321,17 @@ public final class StateGraphProcessor extends AbstractProcessor {
      */
     private Optional<MachineModel> held(TypeElement machine, TypeElement set, RoundEnvironment round) {
         TypeName name = ElementNames.type(machine);
+        String statement = set.getQualifiedName() + " holds " + name;
         if (!handed.contains(name) && (manifests.isLocal(name)
                 || !manifests.isListed(name) && AwaitedTypes.fromSource(processingEnv.getElementUtils(), machine))) {
             diagnostics.error(DiagnosticCode.SG602,
-                    set.getQualifiedName() + " holds " + name + ", which this compilation never"
-                    + " processed, so neither gets a companion: " + Refusals.IMPLICIT_SOURCE_RULE, set);
+                    statement + ", which this compilation never processed, so neither gets a companion: "
+                    + Refusals.IMPLICIT_SOURCE_RULE, set);
             return Optional.empty();
         }
         Optional<String> unlisted = manifests.isListed(name) ? Optional.empty() : missingIndex.unlistedReason(machine);
         if (unlisted.isPresent()) {
-            diagnostics.error(DiagnosticCode.SG602,
-                    set.getQualifiedName() + " holds " + name + ", but " + name + unlisted.get(),
-                    set);
+            diagnostics.error(DiagnosticCode.SG602, statement + ", but " + name + unlisted.get(), set);
             return Optional.empty();
         }
         return resolve(machine, round);
@@ -460,16 +459,14 @@ public final class StateGraphProcessor extends AbstractProcessor {
         Emitted ahead = generated.putIfAbsent(qualifiedName, companion);
         if (ahead != null) {
             if (!ahead.source().equals(companion.source())) {
-                diagnostics.error(DiagnosticCode.SG599, Refusals.WRITE_FAILED_PREFIX + qualifiedName
-                        + " again: a type it depends on came after it was written", origin);
+                diagnostics.error(DiagnosticCode.SG599, Refusals.describeLateChange(qualifiedName), origin);
             }
             return;
         }
         try {
             sources.write(qualifiedName, companion.source(), origin);
         } catch (IOException e) {
-            diagnostics.error(DiagnosticCode.SG599, Refusals.WRITE_FAILED_PREFIX + qualifiedName + ": "
-                    + e.getMessage(), origin);
+            diagnostics.error(DiagnosticCode.SG599, Refusals.describeWriteFailure(qualifiedName, e), origin);
             return;
         }
         scope.wrote(qualifiedName, origin, companion.written());

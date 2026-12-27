@@ -30,11 +30,6 @@ public final class PropertyNames {
         }
     }
 
-    /** The prefix of a reader, as JavaBeans spells it. */
-    public static final String GETTER_PREFIX = Prefix.GET.toString();
-    /** The prefix of a reader of a boolean, as JavaBeans spells it. */
-    public static final String BOOLEAN_GETTER_PREFIX = Prefix.IS.toString();
-
     private PropertyNames() {
     }
 

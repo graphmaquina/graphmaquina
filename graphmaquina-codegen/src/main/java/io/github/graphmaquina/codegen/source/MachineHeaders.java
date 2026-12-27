@@ -46,10 +46,7 @@ public final class MachineHeaders {
     public static final String COMPANION_PLACE_RULE = ": the generated companion lives next to it in the package";
 
     /** What a refusal says, after its subject, of a facade or a set that is nested or local. */
-    public static final String NESTED_FACADE_STATEMENT = " must be a top-level interface" + COMPANION_PLACE_RULE;
-
-    /** What a refusal says, between the two names, of a peer that its owner declares twice. */
-    public static final String REPEATED_PEER_STATEMENT = " is declared twice as a peer of ";
+    static final String NESTED_FACADE_STATEMENT = " must be a top-level interface" + COMPANION_PLACE_RULE;
 
     /** The package that holds every package of the StateGraph types a generated source writes by qualified name. */
     static final PackageName STATEGRAPH_PACKAGE = new PackageName("io.github.graphmaquina");
@@ -68,7 +65,7 @@ public final class MachineHeaders {
 
     /** Says that {@code owner} declares {@code peer} twice as its peer. */
     public static String describeRepeatedPeer(@NonNull TypeName peer, @NonNull SpelledName owner) {
-        return peer + REPEATED_PEER_STATEMENT + owner;
+        return peer + " is declared twice as a peer of " + owner;
     }
 
     /**

@@ -1,12 +1,20 @@
 package io.github.graphmaquina.processor.gen;
 
-import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
+import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.SpelledName;
+import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.VariableName;
+import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.CheckModel;
 import io.github.graphmaquina.processor.model.MachineModel;
 import io.github.graphmaquina.processor.model.OperationModel;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import javax.lang.model.element.Modifier;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Writes the selector every companion implements for {@code Machine}: {@code execute(entity, transition)} and
@@ -15,7 +23,25 @@ import java.util.List;
  */
 final class SelectorGenerator {
 
+    private static final VariableName ENTITY = CompanionVariable.ENTITY.usualName();
+    private static final VariableName TRANSITION = CompanionVariable.TRANSITION.usualName();
+
     private SelectorGenerator() { }
+
+    /**
+     * A method of the selector, named after its constant: what it answers, what its documentation calls the methods of
+     * the facade it selects from and says it returns, and what calling one of them does.
+     */
+    @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+    private enum Selector {
+        EXECUTE(CompanionTypes.OUTCOME, "operation", "the outcome of the operation", CallEffect.RUNS),
+        ELIGIBILITY(CompanionTypes.ELIGIBILITY, "check", "the answer of the check", CallEffect.ASKS);
+
+        private final TypeName result;
+        private final String label;
+        private final String returnedDescription;
+        private final CallEffect effect;
+    }
 
     /**
      * The selector of {@code Machine}: {@code execute(entity, transition)}, a switch over the identifiers of the
@@ -25,75 +51,58 @@ final class SelectorGenerator {
      * that names it and the facade, before anything runs.
      */
     static void write(MachineModel model, Names names, SpelledName objects, SourceWriter out) {
-        SpelledName e = names.of(model.types().entityElement());
-        SpelledName t = names.of(model.types().transitionsElement());
-        SimpleName facade = model.facadeName();
-        SpelledName refusal = names.of(CompanionTypes.ILLEGAL_ARGUMENT);
-        List<String> operations = new ArrayList<>();
+        Map<TransitionName, MemberName> operations = new LinkedHashMap<>();
         for (OperationModel operation : model.operations()) {
             if (operation.inputType().isEmpty()) {
-                operations.add("case " + operation.transitionId() + " -> " + operation.name() + "(entity);");
+                operations.put(operation.transitionId(), operation.name());
             }
         }
-        List<String> checks = new ArrayList<>();
+        Map<TransitionName, MemberName> checks = new LinkedHashMap<>();
         for (CheckModel check : model.checks()) {
             if (check.inputType().isEmpty()) {
-                checks.add("case " + check.transitionId() + " -> " + check.name() + "(entity);");
+                checks.put(check.transitionId(), check.name());
             }
         }
-        List<String> tags = List.of("@param entity the entity", "@param transition the identifier");
-        out.blank();
-        out.javadoc("Runs the operation without input that {@link " + facade + "} declares for {@code transition}, as"
-                + " calling it does." + MachineGenerator.NULL_REFUSAL_JAVADOC
-                + ", and any other identifier with an {@code IllegalArgumentException}, before anything runs.",
-                tagsWith(tags, "@return the outcome of the operation"));
-        out.line("@" + names.of(CompanionTypes.OVERRIDE));
-        String arguments = MachineGenerator.renderTypeArguments(model.types(), names);
-        out.open("public " + names.of(CompanionTypes.OUTCOME) + arguments + " execute(" + e + " entity, " + t
-                + " transition)");
-        switchOver(out, objects, refusal, operations, "\" has no operation without input on " + facade + "\"");
-        out.blank();
-        out.javadoc("Runs the check without input that {@link " + facade + "} declares for {@code transition}, as"
-                + " calling it does" + MachineGenerator.NO_EFFECT_JAVADOC + MachineGenerator.NULL_REFUSAL_JAVADOC
-                + ", and any other identifier"
-                + " with an {@code IllegalArgumentException}, before anything runs.",
-                tagsWith(tags, "@return the answer of the check"));
-        out.line("@" + names.of(CompanionTypes.OVERRIDE));
-        out.open("public " + names.of(CompanionTypes.ELIGIBILITY) + arguments + " eligibility(" + e + " entity, "
-                + t + " transition)");
-        switchOver(out, objects, refusal, checks, "\" has no check without input on " + facade + "\"");
-    }
-
-    /** {@code tagLines} followed by {@code lastLine}. */
-    private static List<String> tagsWith(List<String> tagLines, String lastLine) {
-        List<String> all = new ArrayList<>(tagLines);
-        all.add(lastLine);
-        return all;
+        method(Selector.EXECUTE, operations, model, names, objects, out);
+        method(Selector.ELIGIBILITY, checks, model, names, objects, out);
     }
 
     /**
-     * The body of a selector method, closed: the null checks of its two parameters, then a switch that returns what
-     * {@code armStatements} call and refuses any other identifier with a {@code refusal}, whose message is the
-     * identifier's name followed by what {@code reasonExpression} gives. Without arms, the refusal alone, since a
-     * switch expression needs one result.
+     * The method {@code selector}: the null checks of its two parameters, then a switch that returns what each method
+     * of the facade that {@code selected} holds for its identifier answers and refuses any other identifier. Without
+     * any, the refusal alone, since a switch expression needs one result.
      */
-    private static void switchOver(SourceWriter out, SpelledName objects, SpelledName refusal,
-                                   List<String> armStatements, String reasonExpression) {
-        out.line(objects + ".requireNonNull(entity, \"entity\");");
-        out.line(objects + ".requireNonNull(transition, \"transition\");");
-        String message = "        transition.name() + " + reasonExpression + ");";
-        if (armStatements.isEmpty()) {
-            out.line("throw new " + refusal + "(");
+    private static void method(Selector selector, Map<TransitionName, MemberName> selected, MachineModel model,
+                               Names names, SpelledName objects, SourceWriter out) {
+        SpelledName facade = new SpelledName(model.facadeName().value());
+        out.blank();
+        out.javadoc("Runs the " + selector.label + " without input that " + JavaSyntax.renderLink(facade)
+                + " declares for " + JavaSyntax.renderCode(TRANSITION.value()) + ", as calling it does"
+                + selector.effect.describe()
+                + ", and any other identifier with an {@code IllegalArgumentException}, before anything runs.",
+                List.of(new DocTag.Param(ENTITY, "the entity"), new DocTag.Param(TRANSITION, "the identifier"),
+                        new DocTag.Return(selector.returnedDescription)));
+        out.annotation(names.of(CompanionTypes.OVERRIDE));
+        out.open(names.of(selector.result)
+                + MachineGenerator.renderTypeArguments(model.types(), names) + " " + MemberName.of(selector) + "("
+                + names.of(model.types().entityElement()) + " " + ENTITY + ", "
+                + names.of(model.types().transitionsElement()) + " " + TRANSITION + ")", Modifier.PUBLIC);
+        out.line(JavaText.nonNullExpression(objects, ENTITY, ENTITY) + ";");
+        out.line(JavaText.nonNullExpression(objects, TRANSITION, TRANSITION) + ";");
+        String refusalSource = JavaText.throwSource(names.of(CompanionTypes.ILLEGAL_ARGUMENT));
+        String message = "        " + TRANSITION + ".name() + "
+                + new StringLiteral(" has no " + selector.label + " without input on " + facade) + ");";
+        if (selected.isEmpty()) {
+            out.line(refusalSource);
             out.line(message);
             out.close();
             return;
         }
-        out.line("return switch (transition) {");
+        out.line("return switch (" + TRANSITION + ") {");
         out.indent();
-        for (String arm : armStatements) {
-            out.line(arm);
-        }
-        out.line("default -> throw new " + refusal + "(");
+        selected.forEach((TransitionName identifier, MemberName called) ->
+                out.line("case " + identifier + " -> " + called + "(" + ENTITY + ");"));
+        out.line("default -> " + refusalSource);
         out.line(message);
         out.outdent();
         out.line("};");

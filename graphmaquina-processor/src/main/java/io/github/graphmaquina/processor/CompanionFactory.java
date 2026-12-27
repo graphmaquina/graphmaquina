@@ -39,7 +39,7 @@ record CompanionFactory(String signatureText, String companionText, String taken
         try {
             return "the generated " + SymbolNames.runtimeName(new SpelledName(declaration.value()));
         } catch (IllegalArgumentException unnamed) {
-            return "the companion of " + declaration;
+            return Refusals.describeCompanionOf(declaration);
         }
     }
 

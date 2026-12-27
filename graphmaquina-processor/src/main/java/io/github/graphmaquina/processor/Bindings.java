@@ -146,16 +146,25 @@ final class Bindings {
         SimpleName q = peer.map(MachineTypes::statesName).orElse(new SimpleName("Q"));
         SimpleName u = peer.map(MachineTypes::transitionsName).orElse(new SimpleName("U"));
         return switch (role) {
-            case ACTION -> "ActionOutcome " + name + "(TransitionContext<" + e + ", " + s + ", " + t
-                    + ">) or CompletionStage<ActionOutcome> " + name + "(TransitionContext<" + e + ", " + s + ", " + t
-                    + ">)";
-            case GUARD -> "GuardResult " + name + "(GuardContext<" + e + ", " + s + ", " + t
-                    + ">) or CompletionStage<GuardResult> " + name + "(GuardContext<" + e + ", " + s + ", " + t + ">)";
+            case ACTION -> describeVerdict(ActionOutcome.class, TransitionContext.class, name, machine);
+            case GUARD -> describeVerdict(GuardResult.class, GuardContext.class, name, machine);
             case HOOK -> "void " + name + "(" + e + ") or void " + name + "(" + e + ", CommitContext<" + s + ", " + t
                     + ">)";
             case CONDITION -> "boolean " + name + "(" + e + ", Collection<? extends " + p + ">, PeerView<"
                     + p + ", " + q + ", " + u + ">)";
-            case LOOKUP -> "Optional<" + e + "> " + name + "(" + p + ")";
+            case LOOKUP -> describeOptional(machine) + " " + name + "(" + p + ")";
         };
+    }
+
+    /** The two declarations that take {@code context} and answer {@code verdict}, now or once a stage completes. */
+    private static String describeVerdict(Class<?> verdict, Class<?> context, MemberName name, MachineTypes machine) {
+        String signature = name + "(" + context.getSimpleName() + Refusals.describeTypeArguments(machine) + ")";
+        return verdict.getSimpleName() + " " + signature + " or CompletionStage<" + verdict.getSimpleName() + "> "
+                + signature;
+    }
+
+    /** The {@code Optional} of the entity of {@code machine}, as a diagnostic asks for it. */
+    static String describeOptional(MachineTypes machine) {
+        return "Optional<" + machine.entityName() + ">";
     }
 }

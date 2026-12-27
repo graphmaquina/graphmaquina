@@ -79,13 +79,18 @@ final class Diagnostics {
         }
     }
 
+    /** {@code message} as javac prints it, after the code it is reported with. */
+    private static String describe(DiagnosticCode code, String message) {
+        return "[" + code.name() + "] " + message;
+    }
+
     /** Reported without an anchor, for a failure of the compilation itself rather than of a declaration. */
     void error(DiagnosticCode code, String message) {
         if (muted) {
             return;
         }
         errors++;
-        messager.printMessage(Diagnostic.Kind.ERROR, "[" + code.name() + "] " + message);
+        messager.printMessage(Diagnostic.Kind.ERROR, describe(code, message));
     }
 
     void error(DiagnosticCode code, String message, Element element) {
@@ -93,7 +98,7 @@ final class Diagnostics {
             return;
         }
         errors++;
-        messager.printMessage(Diagnostic.Kind.ERROR, "[" + code.name() + "] " + message, element);
+        messager.printMessage(Diagnostic.Kind.ERROR, describe(code, message), element);
     }
 
     void error(DiagnosticCode code, String message, Element element, AnnotationMirror mirror) {
@@ -101,7 +106,7 @@ final class Diagnostics {
             return;
         }
         errors++;
-        messager.printMessage(Diagnostic.Kind.ERROR, "[" + code.name() + "] " + message, element, mirror);
+        messager.printMessage(Diagnostic.Kind.ERROR, describe(code, message), element, mirror);
     }
 
     /** Reports once at the exact expression when bound, otherwise at Messager's best available anchor. */
@@ -110,7 +115,7 @@ final class Diagnostics {
             return;
         }
         errors++;
-        String formatted = "[" + code.name() + "] " + message;
+        String formatted = describe(code, message);
         Optional<AnnotationSources.Location> location = sources.find(element, mirror, value);
         if (location.isPresent()) {
             AnnotationSources.Location source = location.get();

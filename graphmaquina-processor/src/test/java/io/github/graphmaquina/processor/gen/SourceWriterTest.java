@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor.gen;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.codegen.name.PackageName;
+import io.github.graphmaquina.codegen.name.VariableName;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +23,8 @@ class SourceWriterTest {
                 .packageDeclaration(new PackageName("fx"))
                 .javadoc("A type.", List.of())
                 .open("interface Type")
-                .javadoc("An operation.", List.of("@param text the text", "@return the answer"))
+                .javadoc("An operation.", List.of(new DocTag.Param(new VariableName("text"), "the text"),
+                        new DocTag.Return("the answer")))
                 .line("String answer(String text);")
                 .close()
                 .blank()

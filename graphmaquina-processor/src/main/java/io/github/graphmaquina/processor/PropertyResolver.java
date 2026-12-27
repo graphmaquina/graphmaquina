@@ -93,14 +93,14 @@ final class PropertyResolver {
                 (TypeMirror returned) -> signatures.same(returned,
                         signatures.declared(Optional.class, machine.entity()))
                         || signatures.assignable(returned, machine.entity()),
-                "Optional<" + machine.entityName() + "> or " + machine.entityName(), anchor));
+                Bindings.describeOptional(machine) + " or " + machine.entityName(), anchor));
     }
 
     /** The reader of {@code parent} that returns the entity of its sub-machine {@code child} as an Optional. */
     Optional<Property> child(TypeMirror symbol, MachineTypes parent, MachineTypes child, DiagnosticAnchor anchor) {
         TypeMirror expected = signatures.declared(Optional.class, child.entity());
         return declaration(symbol, parent, anchor).flatMap((PropertyDescriptor property) -> read(property, parent,
-                (TypeMirror returned) -> signatures.same(returned, expected), "Optional<" + child.entityName() + ">",
+                (TypeMirror returned) -> signatures.same(returned, expected), Bindings.describeOptional(child),
                 anchor));
     }
 
@@ -108,7 +108,7 @@ final class PropertyResolver {
     Optional<Property> parent(TypeMirror symbol, MachineTypes parent, MachineTypes child, DiagnosticAnchor anchor) {
         TypeMirror expected = signatures.declared(Optional.class, parent.entity());
         return declaration(symbol, child, anchor).flatMap((PropertyDescriptor property) -> read(property, child,
-                (TypeMirror returned) -> signatures.same(returned, expected), "Optional<" + parent.entityName() + ">",
+                (TypeMirror returned) -> signatures.same(returned, expected), Bindings.describeOptional(parent),
                 anchor));
     }
 
@@ -278,7 +278,7 @@ final class PropertyResolver {
     /** Names the declaration the marker chose, so a reader that was not searched for is not looked for twice. */
     private static String describe(PropertyDescriptor property) {
         return property.directGetter()
-                ? ": the marker names " + property.declaringType() + '.' + property.declarationName() + "()"
+                ? ": the marker names " + OwnedMember.of(property) + "()"
                 : "";
     }
 }
