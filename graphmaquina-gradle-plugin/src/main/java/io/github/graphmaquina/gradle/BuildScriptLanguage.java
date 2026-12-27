@@ -49,7 +49,7 @@ enum BuildScriptLanguage {
      * comes from the build script and that block, so it can be pasted into the block as it is.
      */
     String generatedSourcesStatement(TaskName generation) {
-        return "java.source(objects.sourceDirectorySet(" + quote + "graphmaquina" + quote + ", " + quote
+        return "java.source(objects.sourceDirectorySet(" + quote + StateGraphPlugin.LABEL + quote + ", " + quote
                 + "StateGraph source" + quote + ").srcDir(tasks.named(" + quote + generation + quote + ", "
                 + GenerateGraphApi.class.getName() + classSuffix + ").flatMap { it.sourcesOutput }))";
     }

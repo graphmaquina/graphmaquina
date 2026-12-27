@@ -114,6 +114,20 @@ public final class Subject {
         return new Subject("the context of " + machine);
     }
 
+    /** {@code the state of <key>}: what the state getter of the machine answers. */
+    public static Subject stateOf(@NonNull MachineKey<?, ?, ?> machine) {
+        return stateOf(machine.toString());
+    }
+
+    /** {@code the state of <key>#<id>}: the one of a single entity, printed as {@link Texts#showEntity} does. */
+    public static Subject stateOf(@NonNull MachineKey<?, ?, ?> machine, @NonNull Object id) {
+        return stateOf(Texts.showEntity(machine, id));
+    }
+
+    private static Subject stateOf(String ownerText) {
+        return new Subject("the state of " + ownerText);
+    }
+
     /** {@code the flow of the hook <name>}: what a post-commit hook receives. */
     public static Subject flowOf(@NonNull HookName hook) {
         return new Subject("the flow of " + of(hook));

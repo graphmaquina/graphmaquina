@@ -31,7 +31,7 @@ enum SourceSetTask {
 
     /** Lists {@code task}, which is this task for {@code sourceSet}, under the heading of the plugin. */
     void describe(Task task, SourceSet sourceSet) {
-        task.setGroup("graphmaquina");
+        task.setGroup(StateGraphPlugin.LABEL);
         task.setDescription(description.formatted(sourceSet.getName()));
     }
 }

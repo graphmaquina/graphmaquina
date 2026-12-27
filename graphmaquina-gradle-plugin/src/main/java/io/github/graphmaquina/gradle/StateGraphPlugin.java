@@ -98,6 +98,9 @@ public final class StateGraphPlugin implements Plugin<Project> {
     /** Name of the resolvable, non-consumable configuration carrying the generator's runtime classpath. */
     public static final String GENERATOR_CONFIGURATION_NAME = "graphmaquinaGenerator";
 
+    /** The name of what the plugin adds to a build: its extension, its generated sources and the group of its tasks. */
+    static final String LABEL = "graphmaquina";
+
     /**
      * The sources of the package the generator emits the carrier of every compilation into. That package is a copy:
      * {@code GenerationFiles.CARRIER_PACKAGE}, in {@code graphmaquina-codegen}, owns it.
@@ -111,7 +114,7 @@ public final class StateGraphPlugin implements Plugin<Project> {
     }
 
     private void configure(Project project) {
-        StateGraphExtension extension = project.getExtensions().create("graphmaquina", StateGraphExtension.class);
+        StateGraphExtension extension = project.getExtensions().create(LABEL, StateGraphExtension.class);
         extension.getGeneratorVersion().convention(PluginVersion.own().toString());
 
         project.getConfigurations().register(GENERATOR_CONFIGURATION_NAME, configuration -> {
@@ -259,7 +262,7 @@ public final class StateGraphPlugin implements Plugin<Project> {
         FileCollection none = objects.fileCollection();
         ConfigurableFileCollection generated = objects.fileCollection();
         generated.from(project.provider(() -> Boolean.TRUE.equals(participates.get()) ? produced : none));
-        SourceDirectorySet generatedJava = objects.sourceDirectorySet("graphmaquina",
+        SourceDirectorySet generatedJava = objects.sourceDirectorySet(LABEL,
                 sourceSet.getName() + " StateGraph source");
         generatedJava.srcDir(generated);
         sourceSet.getJava().source(generatedJava);

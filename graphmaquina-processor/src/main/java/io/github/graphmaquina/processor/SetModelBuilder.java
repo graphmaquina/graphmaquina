@@ -63,6 +63,9 @@ final class SetModelBuilder {
     /** The types whose methods a set's companion implements whatever the set declares. */
     private static final List<Class<?>> BUILT_IN = List.of(Machines.class, AutoCloseable.class, Object.class);
 
+    /** What each accessor of a set returns, in the words of a message. */
+    private static final String MACHINE_DESCRIPTION = "@GenerateGraphApi interface";
+
     private final Annotations annotations;
     private final Signatures signatures;
     private final Diagnostics diagnostics;
@@ -97,8 +100,8 @@ final class SetModelBuilder {
         }
         if (!anyAccessor) {
             // An accessor that was declared and refused has said why already; only a set without one says this.
-            diagnostics.error(DiagnosticCode.SG510, type.getSimpleName() + " declares no machine: add one accessor per"
-                    + " @GenerateGraphApi interface", type, set);
+            diagnostics.error(DiagnosticCode.SG510, type.getSimpleName() + " declares no machine: add one accessor per "
+                    + MACHINE_DESCRIPTION, type, set);
         }
         checkPeersInSet(type, set, declared.accessors(), seen);
         SetModel model = new SetModel(type, ElementNames.packageOf(type), declared.accessors());
@@ -192,8 +195,8 @@ final class SetModelBuilder {
         }
         if (!method.getParameters().isEmpty() || machineType.isEmpty()) {
             diagnostics.error(DiagnosticCode.SG510,
-                    method.getSimpleName() + " must be a no-argument accessor returning a"
-                    + " @GenerateGraphApi interface", method);
+                    method.getSimpleName() + " must be a no-argument accessor returning a "
+                    + MACHINE_DESCRIPTION, method);
             return Optional.empty();
         }
         if (!seen.add(ElementNames.type(machineType.get()))) {

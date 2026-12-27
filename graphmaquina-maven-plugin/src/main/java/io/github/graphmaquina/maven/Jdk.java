@@ -36,6 +36,14 @@ final class Jdk {
     /** The feature release at the start of a {@code JAVA_VERSION}, past the {@code 1.} of Java 8 and earlier. */
     private static final Pattern FEATURE = Pattern.compile("^(?:1\\.)?(\\d{1,9})");
 
+    /** What this reads of a system and of a JDK, each constant named as they spell it. */
+    private enum Variable {
+        /** Of the environment: the directories a bare name is looked for in. */
+        PATH,
+        /** Of the {@code release} file of a JDK: its version. */
+        JAVA_VERSION
+    }
+
     private Jdk() {
     }
 
@@ -110,7 +118,8 @@ final class Jdk {
         } catch (IOException | IllegalArgumentException unreadable) {
             return 0;
         }
-        Matcher feature = FEATURE.matcher(release.getProperty("JAVA_VERSION", "").replace("\"", "").strip());
+        String version = release.getProperty(Variable.JAVA_VERSION.name(), "");
+        Matcher feature = FEATURE.matcher(version.replace("\"", "").strip());
         return feature.find() ? Integer.parseInt(feature.group(1)) : 0;
     }
 
@@ -136,7 +145,7 @@ final class Jdk {
      * name, an entry that is empty or relative taken from {@code directory}, where the process starts.
      */
     private static Optional<Path> onPath(Executable executable, Path directory, boolean windows) {
-        String search = System.getenv("PATH");
+        String search = System.getenv(Variable.PATH.name());
         if (search == null) {
             return Optional.empty();
         }

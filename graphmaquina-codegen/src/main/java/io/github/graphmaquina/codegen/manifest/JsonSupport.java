@@ -12,6 +12,7 @@ import com.google.gson.stream.JsonWriter;
 import com.google.gson.stream.MalformedJsonException;
 import io.github.graphmaquina.codegen.CodegenException;
 import io.github.graphmaquina.codegen.GenerationFiles;
+import io.github.graphmaquina.codegen.internal.JavaSyntax;
 import io.github.graphmaquina.codegen.name.FileKind;
 import io.github.graphmaquina.codegen.name.RelativePath;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -27,7 +28,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Function;
@@ -207,7 +207,7 @@ final class JsonSupport {
         StringBuilder escaped = new StringBuilder(text.length());
         text.codePoints().forEach((int codePoint) -> escaped.append(
                 Character.charCount(codePoint) == 1 && Character.isSurrogate((char) codePoint)
-                        ? String.format(Locale.ROOT, "\\u%04x", codePoint)
+                        ? JavaSyntax.escapeUnit((char) codePoint)
                         : Character.toString(codePoint)));
         return escaped.toString();
     }

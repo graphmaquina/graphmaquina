@@ -511,7 +511,7 @@ final class CompilerConfiguration {
         Optional<Setting> proc = settings.processing();
         if (proc.isPresent() && ProcessingMode.of(proc.get().value()).equals(Optional.of(ProcessingMode.ONLY))) {
             throw compilesNothing(proc.get(), proc.equals(configured)
-                ? "Leave " + CompilerParameter.PROC + " unset, or set it to " + ProcessingMode.FULL + "."
+                ? leave(CompilerParameter.PROC, "unset, or set it to " + ProcessingMode.FULL)
                 : ARGUMENT_REMOVAL_ADVICE);
         }
         Optional<Setting> failOnError = settings.setting(CompilerParameter.FAIL_ON_ERROR);
@@ -587,8 +587,7 @@ final class CompilerConfiguration {
             + " the SourceFile attribute, which javac writes only when it is given no -g: option or one that lists"
             + " source. StateGraph does not support that: the completion attributes each class file to the source it"
             + " was compiled from through that attribute, so it would find no class of this compilation to publish")
-            + " Remove "
-            + (one ? "that setting" : "those settings") + ", or have one -g: option list source, as"
+            + (one ? " Remove that setting" : " Remove those settings") + ", or have one -g: option list source, as"
             + " " + CompilerParameter.DEBUGLEVEL.describeElement(DebugItem.describeEvery()) + " does.");
     }
 
@@ -660,7 +659,12 @@ final class CompilerConfiguration {
 
     /** The advice to leave {@code parameter}, which is on by default, as it is. */
     private static String leaveOn(CompilerParameter parameter) {
-        return "Leave " + parameter + " at its default, true.";
+        return leave(parameter, "at its default, true");
+    }
+
+    /** The advice to leave {@code parameter} as {@code wayDescription} says. */
+    private static String leave(CompilerParameter parameter, String wayDescription) {
+        return "Leave " + parameter + " " + wayDescription + ".";
     }
 
     /**

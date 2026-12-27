@@ -44,6 +44,11 @@ final class JavaText {
                 + JavaSyntax.renderClassLiteral(names.of(types.transitionsElement())) + ")";
     }
 
+    /** What {@code builder} builds. */
+    static String buildExpression(VariableName builder) {
+        return builder + ".build()";
+    }
+
     static String returnStatement(String expression) {
         return "return " + expression + ";";
     }

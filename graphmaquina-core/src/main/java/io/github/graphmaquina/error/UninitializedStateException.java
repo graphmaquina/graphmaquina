@@ -1,6 +1,7 @@
 package io.github.graphmaquina.error;
 
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.internal.Subject;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.NonNull;
@@ -19,7 +20,7 @@ public final class UninitializedStateException extends StateMachineException {
     private final Object entity;
 
     public UninitializedStateException(MachineKey<?, ?, ?> key, @NonNull Object entity) {
-        super("the state of " + Objects.requireNonNull(key, "key")
+        super(Subject.stateOf(Objects.requireNonNull(key, "key"))
                 + " is null: set the state in the entity's constructor, for example with definition().initial()");
         this.key = key;
         this.entity = entity;

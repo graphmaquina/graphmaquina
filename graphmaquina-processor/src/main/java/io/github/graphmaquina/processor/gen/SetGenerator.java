@@ -533,7 +533,7 @@ public final class SetGenerator {
         out.open(names.of(model.type()) + " build()", Modifier.PUBLIC);
         out.line(CHECK_UNUSED + "();");
         out.line(companion + " " + built + " = "
-                + JavaText.newExpression(companion, variables.registryBuilder() + ".build()") + ";");
+                + JavaText.newExpression(companion, JavaText.buildExpression(variables.registryBuilder())) + ";");
         out.line(used + " = true;");
         out.returns(built.value());
         out.close();

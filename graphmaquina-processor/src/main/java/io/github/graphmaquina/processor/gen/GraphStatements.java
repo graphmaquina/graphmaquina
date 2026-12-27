@@ -167,7 +167,7 @@ final class GraphStatements {
         for (int part = 1; part <= parts; part++) {
             out.line(graph + " = " + variables.part().orElseThrow() + part + "(" + graph + arguments + ");");
         }
-        out.returns(graph + ".build()");
+        out.returns(JavaText.buildExpression(graph));
         out.close();
     }
 

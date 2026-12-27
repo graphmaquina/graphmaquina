@@ -4,6 +4,7 @@ import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.error.CommitFailedException;
 import io.github.graphmaquina.internal.Interrupts;
+import io.github.graphmaquina.internal.Subject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -99,8 +100,9 @@ final class Commit {
             Optional<Enum<?>> current = machine.peekState(change.ref().instance());
             Enum<?> expected = change.first().from();
             if (current.isEmpty() || current.get() != expected) {
-                return Optional.of("the state of " + change.ref() + " changed during the transaction: expected "
-                        + expected.name() + " but is " + current.map(Enum::name).orElse("null")
+                return Optional.of(Subject.stateOf(change.ref().key(), change.ref().id())
+                        + " changed during the transaction: expected " + expected.name()
+                        + " but is " + current.map(Enum::name).orElse("null")
                         + "; an action called the setter, or a concurrent transition on the same entity wrote it"
                         + " first");
             }
