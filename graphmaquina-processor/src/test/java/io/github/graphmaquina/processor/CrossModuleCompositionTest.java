@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.error.InvalidGraphException;
@@ -100,7 +101,7 @@ class CrossModuleCompositionTest {
 
     @Test
     void bothScenariosRunAcrossJars() throws Exception {
-        Path jar = published(CrossModuleSources.producer(), "producer.jar");
+        Path jar = producerJar();
 
         assertEquals(BOTH_SCENARIOS, run(compiled(CrossModuleSources.consumer(), List.of(jar)), List.of(jar),
                 SCENARIO));
@@ -138,7 +139,7 @@ class CrossModuleCompositionTest {
     /** The consumer's set without the producer's items, which its orders watch; the scenario is left out. */
     @Test
     void aSetWithoutThePeersOfAWatchIsRefused() throws Exception {
-        Path jar = published(CrossModuleSources.producer(), "producer.jar");
+        Path jar = producerJar();
         Map<TypeName, String> sources = CrossModuleSources.consumer();
         sources.remove(SCENARIO);
         sources.put(STORE, replaced(sources.get(STORE), "\n    Items items();\n", "\n"));
@@ -158,8 +159,8 @@ class CrossModuleCompositionTest {
      */
     @Test
     void aChildJarWithOtherTerminalsIsRefusedWhenTheSetIsBuilt() throws Exception {
-        Path compiledAgainst = published(CrossModuleSources.producer(), "producer.jar");
-        Path rebuilt = published(withVoidedPayments(CrossModuleSources.producer()), "rebuilt.jar");
+        Path compiledAgainst = producerJar();
+        Path rebuilt = rebuiltProducerJar();
         Path consumer = compiled(CrossModuleSources.consumer(), List.of(compiledAgainst));
 
         try (URLClassLoader loader = loader(consumer, List.of(rebuilt))) {
@@ -178,7 +179,7 @@ class CrossModuleCompositionTest {
     /** The exits of the consumer's binding are checked against the terminal states the child's jar declares. */
     @Test
     void exitsAreCheckedAgainstTheTerminalsOfTheChildJar() throws Exception {
-        Path jar = published(CrossModuleSources.producer(), "producer.jar");
+        Path jar = producerJar();
         Map<TypeName, String> sources = CrossModuleSources.consumer();
         sources.put(BOOKINGS, replaced(sources.get(BOOKINGS), DECLINED_EXIT,
                 DECLINED_EXIT.replace("DECLINED,", "PENDING,")));
@@ -194,7 +195,7 @@ class CrossModuleCompositionTest {
      */
     @Test
     void aConsumerRebuiltAgainstAChildWithAnotherTerminalNeedsItsExit() throws Exception {
-        Path rebuilt = published(withVoidedPayments(CrossModuleSources.producer()), "rebuilt.jar");
+        Path rebuilt = rebuiltProducerJar();
 
         Compilation.Result result =
                 Compilation.compilePrepared(Compilation.prepare(CrossModuleSources.consumer(), List.of(rebuilt)));
@@ -280,7 +281,7 @@ class CrossModuleCompositionTest {
         consumer.put(ShopTypes.ORDERS, replaced(consumer.get(ShopTypes.ORDERS),
                 "ownerLookup = OrderLookupsRefs.OrderOf.class,", "owner = ItemRefs.Order.class,"));
         consumer.put(ShopTypes.SCENARIO, replaced(consumer.get(ShopTypes.SCENARIO), "/* hosts */", ""));
-        Path jar = published(producer, "shop.jar");
+        Path jar = published(producer, Path.of("shop.jar"));
 
         assertEquals("PAID SHIPPED", run(compiled(consumer, List.of(jar)), List.of(jar), ShopTypes.SCENARIO));
     }
@@ -291,7 +292,7 @@ class CrossModuleCompositionTest {
      */
     private void assertReportedAsWithinOneCompilation(Map<TypeName, String> sources, List<String> expected)
             throws Exception {
-        Path jar = published(CrossModuleSources.producer(), "producer.jar");
+        Path jar = producerJar();
         Map<TypeName, String> together = new LinkedHashMap<>(CrossModuleSources.producer());
         together.putAll(sources);
 
@@ -304,8 +305,8 @@ class CrossModuleCompositionTest {
 
     /** The producer's jar of the payments alone, then the consumer's jar of the bookings, compiled against it. */
     private List<Path> bookAndPayJars() throws Exception {
-        Path pay = published(only(CrossModuleSources.producer(), "pay."), "pay.jar");
-        Path book = PublishedJars.publish(only(CrossModuleSources.consumer(), "book."), List.of(pay),
+        Path pay = published(only(CrossModuleSources.producer(), new PackageName("pay")), Path.of("pay.jar"));
+        Path book = PublishedJars.publish(only(CrossModuleSources.consumer(), new PackageName("book")), List.of(pay),
                 directory.resolve("book.jar"), UnaryOperator.identity());
         return List.of(pay, book);
     }
@@ -328,20 +329,33 @@ class CrossModuleCompositionTest {
         return rebuilt;
     }
 
-    /** The sources of {@code sources} whose type has a name that starts with {@code prefix}. */
-    private static Map<TypeName, String> only(Map<TypeName, String> sources, String prefix) {
+    /** The sources of {@code sources} whose type is of the package {@code home}. */
+    private static Map<TypeName, String> only(Map<TypeName, String> sources, PackageName home) {
         Map<TypeName, String> kept = new LinkedHashMap<>();
         sources.forEach((TypeName type, String source) -> {
-            if (type.value().startsWith(prefix)) {
+            if (type.topLevelPackage().equals(home)) {
                 kept.put(type, source);
             }
         });
         return kept;
     }
 
-    /** {@code sources} compiled on their own into {@code name}, a jar that carries the index they published. */
-    private Path published(Map<TypeName, String> sources, String name) throws Exception {
-        return PublishedJars.publish(sources, directory.resolve(name), UnaryOperator.identity());
+    /** The producer's jar. */
+    private Path producerJar() throws Exception {
+        return published(CrossModuleSources.producer(), Path.of("producer.jar"));
+    }
+
+    /** The jar of the producer rebuilt as {@link #withVoidedPayments} says. */
+    private Path rebuiltProducerJar() throws Exception {
+        return published(withVoidedPayments(CrossModuleSources.producer()), Path.of("rebuilt.jar"));
+    }
+
+    /**
+     * {@code sources} compiled on their own into {@code jar}, under the test's directory, which carries the index they
+     * published.
+     */
+    private Path published(Map<TypeName, String> sources, Path jar) throws Exception {
+        return PublishedJars.publish(sources, directory.resolve(jar), UnaryOperator.identity());
     }
 
     /** The class output of {@code sources} compiled over {@code classpath} through the whole lifecycle. */
@@ -370,7 +384,7 @@ class CrossModuleCompositionTest {
     }
 
     private static Object invoke(ClassLoader loader, TypeName type) throws Exception {
-        return loader.loadClass(type.value()).getMethod("run").invoke(null);
+        return Compilation.run(loader.loadClass(type.value()));
     }
 
     /** {@code text} with {@code target}, which it must contain, replaced by {@code replacement}. */

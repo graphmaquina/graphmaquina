@@ -22,13 +22,16 @@ final class GuideBlocks {
     private static final String FENCE = "```";
 
     /**
-     * One fenced block: its language, the first word of its opening fence's info string, empty for a bare fence; the
-     * line of that fence, counted from 1; and its code, the lines between the two fences, joined by newlines.
+     * One fenced block: its language; the line of its opening fence, counted from 1; and its code, the lines between
+     * the two fences, joined by newlines.
      */
-    record Block(String language, int line, String code) { }
+    record Block(Language language, int line, String code) { }
+
+    /** The first word of the info string of a block's opening fence, empty for a bare fence. */
+    record Language(String value) { }
 
     /** The text of the guide {@code page}, such as {@code coordination.md}. */
-    static String read(String page) throws IOException {
+    static String read(Path page) throws IOException {
         Path docs = Path.of(Objects.requireNonNull(System.getProperty(DOCS), DOCS + " is not set"));
         return Files.readString(docs.resolve(page), StandardCharsets.UTF_8);
     }
@@ -62,7 +65,7 @@ final class GuideBlocks {
     }
 
     /** The first word of the info string of {@code fence}. */
-    private static String language(String fence) {
-        return fence.substring(FENCE.length()).strip().split("\\s+", 2)[0];
+    private static Language language(String fence) {
+        return new Language(fence.substring(FENCE.length()).strip().split("\\s+", 2)[0]);
     }
 }
