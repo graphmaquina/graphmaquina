@@ -42,9 +42,9 @@ public record EntityId(@NonNull String text) {
 
     /** The entities of the machines that a single test class declares. */
     public static final EntityId GATED_PARCEL = new EntityId("p");
-    public static final EntityId PEER = new EntityId("p");
+    public static final EntityId PEER = new EntityId("peer");
     public static final EntityId TICKET = new EntityId("t");
-    public static final EntityId TWIN = new EntityId("t");
+    public static final EntityId TWIN = new EntityId("twin");
     public static final EntityId BOX = new EntityId("b1");
     public static final EntityId TAG = new EntityId("t1");
 
