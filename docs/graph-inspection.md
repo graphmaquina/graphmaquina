@@ -295,7 +295,7 @@ GraphvizTheme dark = GraphvizTheme.defaults()
 String diagram = GraphvizExporter.render(GraphView.of(tickets.definition()), dark);
 ```
 
-This is a fragment, like the one above. Each `with` method returns a copy with that one role changed, so change only
+This is a fragment, like the one above. Each `with` method returns the theme with that one role changed, so change only
 the roles you need. A `Color` is `#RRGGBB` or `#RRGGBBAA` in hexadecimal, in either case; an alpha of `00` makes the
 role transparent, such as `withCanvas(new Color("#ffffff00"))` for a diagram with no background. Any other text throws
 `IllegalArgumentException` where the `Color` is created, and `null` throws `NullPointerException`.

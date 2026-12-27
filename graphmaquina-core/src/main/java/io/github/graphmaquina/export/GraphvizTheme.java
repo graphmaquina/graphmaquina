@@ -1,10 +1,11 @@
 package io.github.graphmaquina.export;
 
 import lombok.NonNull;
+import lombok.With;
 
 /**
  * The colors {@link GraphvizExporter} draws with, by role. Start from {@link #defaults()} and change the roles
- * you need with their {@code with} methods, each of which returns a copy with that one role changed:
+ * you need with their {@code with} methods, each of which returns the theme with that one role changed:
  *
  * <pre>{@code
  * GraphvizTheme green = GraphvizTheme.defaults()
@@ -24,9 +25,35 @@ import lombok.NonNull;
  * @param watch the outline and text of a watch note, and its dashed line
  * @param watchFill the body of a watch note
  */
-public record GraphvizTheme(@NonNull Color canvas, @NonNull Color ink, @NonNull Color muted,
-                            @NonNull Color stateFill, @NonNull Color automatic, @NonNull Color clusterFill,
-                            @NonNull Color clusterBorder, @NonNull Color watch, @NonNull Color watchFill) {
+@With
+public record GraphvizTheme(
+        /** -- WITH --
+         * @return this theme with another background */
+        @NonNull Color canvas,
+        /** -- WITH --
+         * @return this theme with another ink */
+        @NonNull Color ink,
+        /** -- WITH --
+         * @return this theme with another muted color */
+        @NonNull Color muted,
+        /** -- WITH --
+         * @return this theme with another fill of states */
+        @NonNull Color stateFill,
+        /** -- WITH --
+         * @return this theme with another color of automatic edges */
+        @NonNull Color automatic,
+        /** -- WITH --
+         * @return this theme with another fill of sub-machine regions */
+        @NonNull Color clusterFill,
+        /** -- WITH --
+         * @return this theme with another outline of sub-machine regions */
+        @NonNull Color clusterBorder,
+        /** -- WITH --
+         * @return this theme with another color of watch notes */
+        @NonNull Color watch,
+        /** -- WITH --
+         * @return this theme with another fill of watch notes */
+        @NonNull Color watchFill) {
 
     private static final Color WHITE = new Color("#ffffff");
 
@@ -37,50 +64,5 @@ public record GraphvizTheme(@NonNull Color canvas, @NonNull Color ink, @NonNull 
     /** The light palette of graphmaquina.dev: indigo ink on white, blue automatic edges, amber watches. */
     public static GraphvizTheme defaults() {
         return DEFAULTS;
-    }
-
-    public GraphvizTheme withCanvas(Color canvas) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
-    }
-
-    public GraphvizTheme withInk(Color ink) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
-    }
-
-    public GraphvizTheme withMuted(Color muted) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
-    }
-
-    public GraphvizTheme withStateFill(Color stateFill) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
-    }
-
-    public GraphvizTheme withAutomatic(Color automatic) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
-    }
-
-    public GraphvizTheme withClusterFill(Color clusterFill) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
-    }
-
-    public GraphvizTheme withClusterBorder(Color clusterBorder) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
-    }
-
-    public GraphvizTheme withWatch(Color watch) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
-    }
-
-    public GraphvizTheme withWatchFill(Color watchFill) {
-        return new GraphvizTheme(canvas, ink, muted, stateFill, automatic, clusterFill, clusterBorder, watch,
-                watchFill);
     }
 }
