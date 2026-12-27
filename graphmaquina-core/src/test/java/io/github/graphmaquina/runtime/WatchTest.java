@@ -84,9 +84,6 @@ class WatchTest {
     /** A hook that ran, with the doc it ran for. */
     private record HookRun(HookName hook, Doc doc) { }
 
-    /** A state that the setter wrote on a doc. */
-    private record Write(Doc doc, DocStatus status) { }
-
     private static final HookName ON_REVIEW = new HookName("onReview");
     private static final HookName ON_DRAFT = new HookName("onDraft");
     private static final HookName ON_RETOUCH = new HookName("onRetouch");
@@ -108,7 +105,7 @@ class WatchTest {
     final StateMachine<Order, OrderStatus, OrderTransition> orders = registry.of(ORDERS);
     final StateMachine<Item, ItemStatus, ItemTransition> items = registry.of(ITEMS);
     final List<HookRun> hooks = new ArrayList<>();
-    final List<Write> writes = new ArrayList<>();
+    final List<DocWrite> writes = new ArrayList<>();
     /** The hook that throws, if the test named one. */
     Optional<HookName> failingHook = Optional.empty();
 
@@ -145,7 +142,7 @@ class WatchTest {
                 .build();
         return MachineRegistry.builder()
                 .add(StateMachines.from(graph).state(Doc::status, (Doc doc, DocStatus status) -> {
-                    writes.add(new Write(doc, status));
+                    writes.add(new DocWrite(doc, status));
                     doc.setStatus(status);
                 }).identity(Doc::id))
                 .build();
@@ -666,7 +663,7 @@ class WatchTest {
             assertEquals(3, applied.records().size());
             assertEquals(List.of(new HookRun(ON_REVIEW, root), new HookRun(ON_REVIEW, peer),
                     new HookRun(ON_DRAFT, peer)), hooks);
-            assertEquals(List.of(new Write(root, REVIEW), new Write(peer, DRAFT)), writes);
+            assertEquals(List.of(new DocWrite(root, REVIEW), new DocWrite(peer, DRAFT)), writes);
             assertEquals(DRAFT, peer.status());
             assertEquals(PUBLISHED, observer.status());
 
@@ -695,7 +692,7 @@ class WatchTest {
             assertEquals(List.of(), applied.reactions());
             assertEquals(1, applied.records().size());
             assertEquals(List.of(new HookRun(ON_RETOUCH, peer)), hooks);
-            assertEquals(List.of(new Write(peer, REVIEW)), writes);
+            assertEquals(List.of(new DocWrite(peer, REVIEW)), writes);
             assertEquals(REVIEW, peer.status());
             assertEquals(PUBLISHED, observer.status());
 
@@ -719,7 +716,7 @@ class WatchTest {
                     () -> docs.of(DOCS).execute(peer, SUBMIT));
             assertEquals(ON_REVIEW, error.hook());
             assertEquals(List.of(new HookRun(ON_REVIEW, peer)), hooks);
-            assertEquals(List.of(new Write(peer, REVIEW)), writes);
+            assertEquals(List.of(new DocWrite(peer, REVIEW)), writes);
             assertEquals(REVIEW, peer.status());
             assertEquals(PUBLISHED, observer.status());
         }
