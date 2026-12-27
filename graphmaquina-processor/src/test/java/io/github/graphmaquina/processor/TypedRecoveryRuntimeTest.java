@@ -113,6 +113,10 @@ class TypedRecoveryRuntimeTest {
             }
             """;
 
+    /** What {@link #SCENARIO} tells of a publication that the rule of {@code Unavailable} ended for a thrown type. */
+    private static final String RETRIED_WITH_ITS_CAUSE =
+            "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING";
+
     /** The companion the base of this change generates for {@link Fixtures#validDocs()}, which declares no rule. */
     private static final String VALID_DOCS_COMPANION = """
             package fx;
@@ -366,7 +370,7 @@ class TypedRecoveryRuntimeTest {
                 + ".endTransition()"), tickets);
         assertFalse(tickets.contains("java.util.List") || tickets.contains("List.of("), tickets);
         assertEquals(List.of("SCHEDULE_RETRY to RETRY_PENDING, Unavailable, no cause, RETRY_PENDING",
-                "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING",
+                RETRIED_WITH_ITS_CAUSE,
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, no cause, REJECTED_BY_PROVIDER",
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, its cause, REJECTED_BY_PROVIDER",
                 "MARK_INTEGRATION_FAILED to INTEGRATION_FAILED, no kind, no cause, INTEGRATION_FAILED",
@@ -419,8 +423,8 @@ class TypedRecoveryRuntimeTest {
                 + ".recover(fx.PublicationFailures.Rejected.class, TicketChange.RECORD_REJECTION)"
                 + ".afterCommit(new HookName(\"published\"), (ticket) -> ticketActions.published(ticket))"
                 + ".endTransition()"), tickets);
-        assertEquals(List.of("SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING",
-                "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING",
+        assertEquals(List.of(RETRIED_WITH_ITS_CAUSE,
+                RETRIED_WITH_ITS_CAUSE,
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, no cause, REJECTED_BY_PROVIDER",
                 "aborted by it, READY"), run(result));
     }
@@ -463,14 +467,14 @@ class TypedRecoveryRuntimeTest {
         assertTrue(importing.contains("import java.util.List;"), importing);
         assertTrue(importing.contains(" List.of(fx.ServiceUnavailableException.class,"
                 + " java.io.UncheckedIOException.class))"), importing);
-        assertEquals("SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING", run(imported));
+        assertEquals(RETRIED_WITH_ITS_CAUSE, run(imported));
         Compilation.Result qualified = compile(memberType, body);
         String qualifying = qualified.generated(FxTypes.TICKETS_RUNTIME);
         assertTrue(qualifying.contains(" java.util.List.of(fx.ServiceUnavailableException.class,"
                 + " java.io.UncheckedIOException.class))"), qualifying);
         assertFalse(qualifying.contains("import java.util.List;"), qualifying);
         assertFalse(qualifying.contains(" List.of("), qualifying);
-        assertEquals("SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING", run(qualified));
+        assertEquals(RETRIED_WITH_ITS_CAUSE, run(qualified));
     }
 
     /**
@@ -516,7 +520,7 @@ class TypedRecoveryRuntimeTest {
                 + " fx.RateLimitedException.class)";
         List<String> routed = List.of(
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, its cause, REJECTED_BY_PROVIDER",
-                "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING");
+                RETRIED_WITH_ITS_CAUSE);
 
         Compilation.Result superclass = compile(RecoveryFixtures.sources(superclassFirst), body);
         Compilation.Result subclass = compile(RecoveryFixtures.sources(subclassFirst), body);
@@ -553,7 +557,7 @@ class TypedRecoveryRuntimeTest {
         assertTrue(tickets.contains("catch (Exception failure) { throw rethrow(failure); }"), tickets);
         assertTrue(tickets.contains(".recover(fx.PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,"
                 + " java.io.IOException.class)"), tickets);
-        assertEquals("SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING", run(result));
+        assertEquals(RETRIED_WITH_ITS_CAUSE, run(result));
     }
 
     /**
@@ -599,7 +603,7 @@ class TypedRecoveryRuntimeTest {
 
         List<String> routed = List.of(
                 "RECORD_REJECTION to REJECTED_BY_PROVIDER, Rejected, no cause, REJECTED_BY_PROVIDER",
-                "SCHEDULE_RETRY to RETRY_PENDING, Unavailable, its cause, RETRY_PENDING");
+                RETRIED_WITH_ITS_CAUSE);
         assertTrue(asynchronous.generated(FxTypes.TICKETS_RUNTIME).contains(".asyncAction(new ActionName(\"publish\")"),
                 asynchronous.generated(FxTypes.TICKETS_RUNTIME));
         assertEquals(routed, run(synchronous));
@@ -719,8 +723,8 @@ class TypedRecoveryRuntimeTest {
     @Test
     void theVocabularyDocumentsHowARuleIsSelectedAndResolved() throws IOException {
         Compilation.Prepared prepared = Compilation.prepare(RecoveryFixtures.example());
-        String vocabulary = Files.readString(prepared.request().sourcesOutput().resolve("fx/TicketsGraph.java"),
-                StandardCharsets.UTF_8);
+        String vocabulary = Files.readString(Compilation.sourceFile(prepared.request().sourcesOutput(),
+                new TypeName("fx.TicketsGraph")), StandardCharsets.UTF_8);
 
         assertTrue(vocabulary.contains(RECOVERY_DOC + "    @io.github.graphmaquina.annotation.internal"
                 + ".GeneratedVocabulary(machine = fx.Tickets.class,"

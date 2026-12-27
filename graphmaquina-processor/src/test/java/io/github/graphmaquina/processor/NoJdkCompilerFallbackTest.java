@@ -101,7 +101,8 @@ class NoJdkCompilerFallbackTest {
             Compilation.Prepared valid = Compilation.prepare(RecoveryFixtures.example());
             DiagnosticCollector<JavaFileObject> validDiagnostics = new DiagnosticCollector<>();
             assertTrue(run(valid, loader, validDiagnostics), validDiagnostics.getDiagnostics().toString());
-            assertTrue(Files.exists(valid.request().processorSourcesOutput().resolve("fx/TicketsRuntime.java")));
+            assertTrue(Files.exists(Compilation.sourceFile(valid.request().processorSourcesOutput(),
+                    FxTypes.TICKETS_RUNTIME)));
             assertTrue(loader.refused.contains("com.sun.source.util.Trees"), loader.refused.toString());
         }
     }

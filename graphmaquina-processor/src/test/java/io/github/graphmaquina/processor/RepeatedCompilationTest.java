@@ -169,8 +169,8 @@ class RepeatedCompilationTest {
         for (Map.Entry<Path, byte[]> entry : before.entrySet()) {
             assertArrayEquals(entry.getValue(), Files.readAllBytes(entry.getKey()), entry.getKey().toString());
         }
-        assertFalse(Files.exists(request.processorSourcesOutput().resolve("fx/DocsRuntime.java")));
-        assertFalse(Files.exists(request.processorSourcesOutput().resolve("fx/LibraryRuntime.java")));
+        assertFalse(Files.exists(Compilation.sourceFile(request.processorSourcesOutput(), FxTypes.DOCS_RUNTIME)));
+        assertFalse(Files.exists(Compilation.sourceFile(request.processorSourcesOutput(), FxTypes.LIBRARY_RUNTIME)));
         assertFalse(Files.exists(request.workDirectory().resolve("owned-outputs.pending.json")));
     }
 

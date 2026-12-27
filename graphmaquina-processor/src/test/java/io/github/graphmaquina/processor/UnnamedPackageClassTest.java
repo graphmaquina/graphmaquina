@@ -69,6 +69,26 @@ class UnnamedPackageClassTest {
      */
     private static final String CHARGING = "    public static final class Charging { }\n";
 
+    /** The homonym {@code Charging} that extends {@code mid.Mid} and declares no member. */
+    private static final String CHARGING_THROUGH_MID = "    static class Charging extends mid.Mid { }\n";
+
+    /** That homonym with an overload of the action, which takes no parameter. */
+    private static final String OVERLOADED_CHARGING =
+            "    static class Charging extends mid.Mid { public void charge() { } }\n";
+
+    /** The homonym {@code Charging} that a host can extend and that extends nothing. */
+    private static final String BARE_CHARGING = "    static class Charging { }\n";
+
+    /** The type {@code shop.Statuses} of the package, whose enums have other constants than the machine's. */
+    private static final String OTHER_STATUSES = """
+            package shop;
+            public final class Statuses {
+                private Statuses() { }
+                public enum OrderStatus { OPEN, CLOSED }
+                public enum OrderTransition { CLOSE }
+            }
+            """;
+
     /** An override of {@code charge}, without a mark, as a host of the unnamed package declares it. */
     private static final String OVERRIDE = """
                 @Override
@@ -234,14 +254,7 @@ class UnnamedPackageClassTest {
                     }
                 }
                 """);
-        sources.put(STATUSES, """
-                package shop;
-                public final class Statuses {
-                    private Statuses() { }
-                    public enum OrderStatus { OPEN, CLOSED }
-                    public enum OrderTransition { CLOSE }
-                }
-                """);
+        sources.put(STATUSES, OTHER_STATUSES);
         sources.put(UnnamedTypes.ORDER, """
                 import io.github.graphmaquina.annotation.GraphProperty;
                 public final class Order {
@@ -429,7 +442,7 @@ class UnnamedPackageClassTest {
     @Test
     void theActionOfAHostThatExtendsAHomonymIsDeclaredByTheTypeOfThePackageTheHomonymExtends() {
         Map<TypeName, String> sources = inAnotherFile(throughHomonym(""), UnnamedTypes.SHOP,
-                "    static class Charging extends mid.Mid { }\n");
+                CHARGING_THROUGH_MID);
 
         assertCompiled(Compilation.compileTyped(sources), UnnamedTypes.ORDERS_RUNTIME);
     }
@@ -457,7 +470,7 @@ class UnnamedPackageClassTest {
     @Test
     void theActionOfAHostThatExtendsAHomonymIsDeclaredByTheImportedInterfaceItImplements() {
         Map<TypeName, String> sources =
-                inAnotherFile(implementing(""), UnnamedTypes.SHOP, "    static class Charging { }\n");
+                inAnotherFile(implementing(""), UnnamedTypes.SHOP, BARE_CHARGING);
 
         assertCompiled(Compilation.compileTyped(sources), UnnamedTypes.ORDERS_RUNTIME);
     }
@@ -471,9 +484,9 @@ class UnnamedPackageClassTest {
     @Test
     void theOverrideOfAHostThatExtendsAHomonymKeepsTheRoleOfTheActionItOverrides() {
         Compilation.Result throughIt = Compilation.compileTyped(inAnotherFile(throughHomonym(OVERRIDE),
-                UnnamedTypes.SHOP, "    static class Charging extends mid.Mid { }\n"));
+                UnnamedTypes.SHOP, CHARGING_THROUGH_MID));
         Compilation.Result besideIt = Compilation.compileTyped(inAnotherFile(implementing(OVERRIDE), UnnamedTypes.SHOP,
-                "    static class Charging { }\n"));
+                BARE_CHARGING));
 
         assertAll(() -> assertCompiled(throughIt, UnnamedTypes.ORDERS_RUNTIME),
                 () -> assertCompiled(besideIt, UnnamedTypes.ORDERS_RUNTIME));
@@ -490,9 +503,9 @@ class UnnamedPackageClassTest {
         Compilation.Result field = Compilation.compileTyped(inAnotherFile(throughHomonym(""), UnnamedTypes.SHOP,
                 "    static class Charging extends mid.Mid { int charge; }\n"));
         Compilation.Result overload = Compilation.compileTyped(inAnotherFile(throughHomonym(""), UnnamedTypes.SHOP,
-                "    static class Charging extends mid.Mid { public void charge() { } }\n"));
+                OVERLOADED_CHARGING));
         Compilation.Result overloadOverridden = Compilation.compileTyped(inAnotherFile(throughHomonym(OVERRIDE),
-                UnnamedTypes.SHOP, "    static class Charging extends mid.Mid { public void charge() { } }\n"));
+                UnnamedTypes.SHOP, OVERLOADED_CHARGING));
         Compilation.Result overloadBeside = Compilation.compileTyped(inAnotherFile(implementing(""), UnnamedTypes.SHOP,
                 "    static class Charging { public void charge() { } }\n"));
 
@@ -985,14 +998,7 @@ class UnnamedPackageClassTest {
 
     /** The package {@code shop}: types of the canonical names of {@link #putShopClass}, with other constants. */
     private static void putShopPackage(Map<TypeName, String> sources) {
-        sources.put(STATUSES, """
-                package shop;
-                public final class Statuses {
-                    private Statuses() { }
-                    public enum OrderStatus { OPEN, CLOSED }
-                    public enum OrderTransition { CLOSE }
-                }
-                """);
+        sources.put(STATUSES, OTHER_STATUSES);
         sources.put(MODEL, """
                 package shop;
                 public final class Model {

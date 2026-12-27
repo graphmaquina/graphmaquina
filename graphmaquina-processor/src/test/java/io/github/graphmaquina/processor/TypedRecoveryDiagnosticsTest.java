@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.File;
@@ -612,7 +613,7 @@ class TypedRecoveryDiagnosticsTest {
 
             assertFalse(result.success(), result.describe());
             assertEquals(2, result.errors().size(), result.describe());
-            assertEquals(1, unresolved(result, "class Missing"), result.describe());
+            assertEquals(1, unresolved(result, new SimpleName("Missing")), result.describe());
             assertEquals(List.of("[" + DiagnosticCode.SG302 + "] failsOn does not allow java.lang.RuntimeException"
                     + FORBIDDEN),
                     result.codedErrors(), result.describe());
@@ -664,7 +665,7 @@ class TypedRecoveryDiagnosticsTest {
                 """);
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success());
-        assertEquals(1, unresolved(result, "MissingKind"), result.describe());
+        assertEquals(1, unresolved(result, new SimpleName("MissingKind")), result.describe());
         assertEquals(2, result.errors().size(), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG302
                 + "] recover(fx.PublicationFailures$Rejected, RECORD_REJECTION) does not allow"
@@ -689,7 +690,7 @@ class TypedRecoveryDiagnosticsTest {
 
             assertFalse(result.success(), result.describe());
             assertEquals(2, result.errors().size(), result.describe());
-            assertEquals(1, unresolved(result, "class Missing"), result.describe());
+            assertEquals(1, unresolved(result, new SimpleName("Missing")), result.describe());
             assertEquals(List.of("[" + DiagnosticCode.SG302
                     + "] recover(fx.PublicationFailures$Unavailable, SCHEDULE_RETRY) does not allow"
                     + " java.lang.RuntimeException" + FORBIDDEN),
@@ -699,13 +700,13 @@ class TypedRecoveryDiagnosticsTest {
         }
     }
 
-    /** How many errors of {@code result} say that javac cannot resolve {@code name}. */
-    private static long unresolved(Compilation.Result result, String name) {
+    /** How many errors of {@code result} say that javac cannot resolve the class {@code name}. */
+    private static long unresolved(Compilation.Result result, SimpleName name) {
         return result.diagnostics().stream()
                 .filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
                         diagnostic.getKind() == Diagnostic.Kind.ERROR
                         && diagnostic.getCode().startsWith(CANNOT_RESOLVE)
-                        && diagnostic.getMessage(null).contains(name))
+                        && diagnostic.getMessage(null).contains("class " + name))
                 .count();
     }
 
