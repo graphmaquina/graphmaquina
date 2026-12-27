@@ -1,8 +1,6 @@
 package io.github.graphmaquina.runtime;
 
-import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
-import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
-import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,16 +12,10 @@ import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.WatchCondition;
 import io.github.graphmaquina.dsl.StateGraph;
-import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Cell;
 import io.github.graphmaquina.fixtures.CellChains;
 import io.github.graphmaquina.fixtures.CellStatus;
 import io.github.graphmaquina.fixtures.CellTransition;
-import io.github.graphmaquina.fixtures.Doc;
-import io.github.graphmaquina.fixtures.DocGraphs;
-import io.github.graphmaquina.fixtures.DocMachines;
-import io.github.graphmaquina.fixtures.DocStatus;
-import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.name.GuardName;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,10 +37,10 @@ class ReentrancyOverflowTest {
 
     private static final long STACK = 256 * 1024;
 
-    /** The first state of a ping and of a pong, then the second. */
+    /** The first state of the entities of this test, then the second. */
     enum Side { FIRST, SECOND }
 
-    /** The only transition of either machine. */
+    /** The only transition of their machines. */
     enum Flip { FLIP }
 
     /** An entity of the ping machine, paired with a pong. */
@@ -67,8 +59,16 @@ class ReentrancyOverflowTest {
         Ping ping;
     }
 
+    /** An entity whose guard checks one a level deeper. */
+    @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+    static final class Level {
+        final int depth;
+        Side side = Side.FIRST;
+    }
+
     static final MachineKey<Ping, Side, Flip> PINGS = MachineKey.of(Ping.class, Side.class, Flip.class);
     static final MachineKey<Pong, Side, Flip> PONGS = MachineKey.of(Pong.class, Side.class, Flip.class);
+    static final MachineKey<Level, Side, Flip> LEVELS = MachineKey.of(Level.class, Side.class, Flip.class);
 
     /**
      * Calls of the cell machine that start deeper and deeper on the thread, from where the call fits to where the call
@@ -126,10 +126,10 @@ class ReentrancyOverflowTest {
      */
     @Test
     void aCallWithNestedChecksThatOverflowsReleasesTheCellOfItsThread() throws InterruptedException {
-        StateMachine<Doc, DocStatus, DocTransition> nested = deeper(4);
-        StateMachine<Doc, DocStatus, DocTransition> bounded = deeper(2);
+        StateMachine<Level, Side, Flip> nested = deeper(4);
+        StateMachine<Level, Side, Flip> bounded = deeper(2);
         for (int call = 0; call < 300; call++) {
-            nested.execute(new Doc("0", DRAFT), SUBMIT);
+            nested.execute(new Level(0), Flip.FLIP);
         }
         List<String> stuck = new ArrayList<>();
         int overflowed = 0;
@@ -144,8 +144,8 @@ class ReentrancyOverflowTest {
     }
 
     /** Runs a call with nested checks at each depth of the band where it ends in an overflow, then a shallow one. */
-    private static void sweepTheNestedChecks(StateMachine<Doc, DocStatus, DocTransition> nested,
-                                             StateMachine<Doc, DocStatus, DocTransition> bounded, List<String> stuck,
+    private static void sweepTheNestedChecks(StateMachine<Level, Side, Flip> nested,
+                                             StateMachine<Level, Side, Flip> bounded, List<String> stuck,
                                              int[] overflows) {
         int threshold = firstPaddingThatDoesNotFit(nested);
         for (int frames = Math.max(0, threshold - 96); frames <= threshold + 200 && stuck.isEmpty(); frames++) {
@@ -157,8 +157,8 @@ class ReentrancyOverflowTest {
         }
     }
 
-    /** The first padding, in steps of 32 frames, under which SUBMIT for a doc of id 0 of {@code nested} overflows. */
-    private static int firstPaddingThatDoesNotFit(StateMachine<Doc, DocStatus, DocTransition> nested) {
+    /** The first padding, in steps of 32 frames, under which FLIP for a level of depth 0 overflows {@code nested}. */
+    private static int firstPaddingThatDoesNotFit(StateMachine<Level, Side, Flip> nested) {
         int threshold = 0;
         while (threshold < 1_000_000 && !(deepChain(threshold, nested) instanceof StackOverflowError)) {
             threshold += 32;
@@ -167,26 +167,34 @@ class ReentrancyOverflowTest {
     }
 
     /**
-     * A doc machine whose SUBMIT guard, for the doc of id {@code n}, checks SUBMIT for a new doc of id {@code n + 1}
-     * while that id is below {@code limit}.
+     * A machine whose FLIP guard, for a level of depth {@code n}, checks FLIP for a new level of depth {@code n + 1}
+     * while that depth is below {@code limit}.
      */
-    private static StateMachine<Doc, DocStatus, DocTransition> deeper(int limit) {
-        AtomicReference<StateMachine<Doc, DocStatus, DocTransition>> self = new AtomicReference<>();
-        self.set(DocMachines.registry(DocGraphs.docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) ->
-                submit.guard(new GuardName("deeper"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-                    int next = Integer.parseInt(ctx.entity().id()) + 1;
-                    if (next < limit) {
-                        self.get().eligibility(new Doc(String.valueOf(next), DRAFT), SUBMIT);
-                    }
-                    return GuardResult.pass();
-                }))).of(DOCS));
+    private static StateMachine<Level, Side, Flip> deeper(int limit) {
+        AtomicReference<StateMachine<Level, Side, Flip>> self = new AtomicReference<>();
+        GraphDefinition<Level, Side, Flip> levels = StateGraph.define(LEVELS)
+                .initial(Side.FIRST).terminal(Side.SECOND).statePolicy(Side.FIRST, WHY)
+                .transition(Flip.FLIP, Side.FIRST, Side.SECOND)
+                    .guard(new GuardName("deeper"), (GuardContext<Level, Side, Flip> ctx) -> {
+                        int next = ctx.entity().depth + 1;
+                        if (next < limit) {
+                            self.get().eligibility(new Level(next), Flip.FLIP);
+                        }
+                        return GuardResult.pass();
+                    }).endTransition()
+                .build();
+        self.set(MachineRegistry.builder()
+                .add(StateMachines.from(levels)
+                        .state((Level level) -> level.side, (Level level, Side side) -> level.side = side)
+                        .identity((Level level) -> level.depth))
+                .build().of(LEVELS));
         return self.get();
     }
 
-    /** What SUBMIT for a doc of id 0 of {@code docs} threw under {@code padding} frames, if anything. */
-    private static Throwable deepChain(int padding, StateMachine<Doc, DocStatus, DocTransition> docs) {
+    /** What FLIP for a level of depth 0 of {@code levels} threw under {@code padding} frames, if anything. */
+    private static Throwable deepChain(int padding, StateMachine<Level, Side, Flip> levels) {
         try {
-            CellChains.padded(padding, () -> docs.execute(new Doc("0", DRAFT), SUBMIT));
+            CellChains.padded(padding, () -> levels.execute(new Level(0), Flip.FLIP));
             return null;
         } catch (Throwable error) {
             return error;
@@ -197,14 +205,14 @@ class ReentrancyOverflowTest {
      * The thread's cell, which must be released, then a call whose guard starts one nested check, which must run; when
      * either is not so, {@code stuck} records why.
      */
-    private static void shallowNested(StateMachine<Doc, DocStatus, DocTransition> bounded, String before,
+    private static void shallowNested(StateMachine<Level, Side, Flip> bounded, String before,
                                       List<String> stuck) {
         Reentrancy.Cell cell = Reentrancy.cell();
         if (cell.active || cell.top.isPresent()) {
             stuck.add(before + " and left the cell claimed");
         }
         try {
-            bounded.execute(new Doc("0", DRAFT), SUBMIT);
+            bounded.execute(new Level(0), Flip.FLIP);
         } catch (RuntimeException refused) {
             stuck.add(before + ", then a call with a nested check on the same thread threw " + refused);
         }
@@ -291,7 +299,7 @@ class ReentrancyOverflowTest {
     private static MachineRegistry pingPong(int maxWatchChain) {
         GraphDefinition<Ping, Side, Flip> pings = StateGraph.define(PINGS)
                 .initial(Side.FIRST).allowsCycle(Side.FIRST)
-                .statePolicy(Side.FIRST, "x").statePolicy(Side.SECOND, "x")
+                .statePolicy(Side.FIRST, WHY).statePolicy(Side.SECOND, WHY)
                 .transition(Flip.FLIP, Side.FIRST, Side.SECOND).endTransition()
                 .transition(Flip.FLIP, Side.SECOND, Side.FIRST).endTransition()
                 .watch(Side.FIRST, PONGS, (Ping ping) -> List.of(ping.pong), (Pong pong) -> Optional.of(pong.ping))
@@ -301,7 +309,7 @@ class ReentrancyOverflowTest {
                 .build();
         GraphDefinition<Pong, Side, Flip> pongs = StateGraph.define(PONGS)
                 .initial(Side.FIRST).allowsCycle(Side.FIRST)
-                .statePolicy(Side.FIRST, "x").statePolicy(Side.SECOND, "x")
+                .statePolicy(Side.FIRST, WHY).statePolicy(Side.SECOND, WHY)
                 .transition(Flip.FLIP, Side.FIRST, Side.SECOND).endTransition()
                 .transition(Flip.FLIP, Side.SECOND, Side.FIRST).endTransition()
                 .watch(Side.FIRST, PINGS, (Pong pong) -> List.of(pong.ping), (Ping ping) -> Optional.of(ping.pong))
