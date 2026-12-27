@@ -37,13 +37,10 @@ class CommitCascadeTest {
     /** The callback of the commit that tries to stage a hop. */
     private enum CommitCallback { GETTER, SETTER }
 
-    /** How the hop is staged: by cascade, or by cascadeAll. */
-    private enum CascadeForm { SINGLE, ALL }
-
     @ParameterizedTest
     @CsvSource({"getter,single", "getter,all", "setter,single", "setter,all"})
     void aCommitCallbackCannotStageAnotherHop(@ConvertWith(EnumArgument.class) CommitCallback callback,
-                                              @ConvertWith(EnumArgument.class) CascadeForm cascade) {
+                                              @ConvertWith(EnumArgument.class) CascadeCall cascade) {
         Doc root = ROOT.doc(DRAFT);
         Doc child = CHILD.doc(DRAFT);
         AtomicReference<Optional<TransitionContext<Doc, DocStatus, DocTransition>>> retained =
@@ -64,11 +61,11 @@ class CommitCascadeTest {
     }
 
     private static void tryToCascadeFromTheRetainedContext(
-            AtomicReference<Optional<TransitionContext<Doc, DocStatus, DocTransition>>> retained, CascadeForm cascade,
+            AtomicReference<Optional<TransitionContext<Doc, DocStatus, DocTransition>>> retained, CascadeCall cascade,
             Doc child, List<IllegalStateException> refused) {
         try {
             TransitionContext<Doc, DocStatus, DocTransition> context = retained.get().orElseThrow();
-            if (cascade == CascadeForm.SINGLE) {
+            if (cascade == CascadeCall.SINGLE) {
                 context.cascade(DOCS, child, SUBMIT);
             } else {
                 context.cascadeAll(DOCS, List.of(child), SUBMIT, CascadePolicy.COLLECT);
