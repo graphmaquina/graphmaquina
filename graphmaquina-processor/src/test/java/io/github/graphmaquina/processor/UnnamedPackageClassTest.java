@@ -363,7 +363,7 @@ class UnnamedPackageClassTest {
         List<Path> dependency = List.of(published(nestedProducer()));
 
         assertCompiled(Compilation.compileTyped(unnamedOverDep(), dependency), UnnamedTypes.ORDERS_RUNTIME,
-                new TypeName("fx.ShelfRuntime"));
+                FxTypes.SHELF_RUNTIME);
     }
 
     /**

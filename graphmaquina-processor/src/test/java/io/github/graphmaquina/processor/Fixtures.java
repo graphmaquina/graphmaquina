@@ -304,6 +304,13 @@ final class Fixtures {
                 }
             }
             """;
+    /** A kind of failure that no edge of the shared facades names. */
+    static final String BUSY = """
+            public record Busy() implements io.github.graphmaquina.api.FailureKind { }
+
+    /** {@link #DOCS_WATCH} whose rule executes {@code ARCHIVE}, which its state declares no edge for. */
+    static final String WATCH_OF_AN_UNDECLARED_EDGE =
+            DOCS_WATCH.replace("transition = PUBLISH", "transition = ARCHIVE");
 
     private Fixtures() { }
 

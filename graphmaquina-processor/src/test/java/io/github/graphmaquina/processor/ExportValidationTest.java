@@ -288,7 +288,7 @@ class ExportValidationTest {
         assertEquals(2, result.errors().size(), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
-        assertFalse(result.hasGenerated(new TypeName("fx.ShelfRuntime")), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.SHELF_RUNTIME), result.describe());
     }
 
     /**

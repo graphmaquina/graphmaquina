@@ -1152,7 +1152,7 @@ class SubmachineGenerationTest {
                 + "public enum OrderStatus { NEW, REVIEW, PAYING, SETTLED, UNPAID }\n");
         sources.put(new TypeName("fx.OrderTransition"), "package fx;\n/** OrderTransition of the billing fixture. */\n"
                 + "public enum OrderTransition { SUBMIT, ACCEPT, SETTLE, FAIL }\n");
-        sources.put(new TypeName("fx.ReviewStatus"), "package fx;\n/** ReviewStatus of the billing fixture. */\n"
+        sources.put(FxTypes.REVIEW_STATUS, "package fx;\n/** ReviewStatus of the billing fixture. */\n"
                 + "public enum ReviewStatus { PENDING, APPROVED }\n");
         sources.put(FxTypes.REVIEW_TRANSITION, "package fx;\n/** ReviewTransition of the billing fixture. */\n"
                 + "public enum ReviewTransition { APPROVE }\n");

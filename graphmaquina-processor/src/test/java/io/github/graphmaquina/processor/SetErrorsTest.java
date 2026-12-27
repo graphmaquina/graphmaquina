@@ -162,7 +162,7 @@ class SetErrorsTest {
     @Test
     void sg510ASecondMachineOverTheSameStateIsNotAskedForItsPeers() {
         Map<TypeName, String> sources = TypedFixtures.watching();
-        sources.put(new TypeName("fx.Drafts"), """
+        sources.put(FxTypes.DRAFTS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;

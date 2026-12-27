@@ -23,9 +23,6 @@ class TypedBindingsTest {
     private static final TypeName OVERLOADS_RUN = new TypeName("fx.OverloadsRefs.Run");
     private static final TypeName OVERLOADS_READY = new TypeName("fx.OverloadsRefs.Ready");
     private static final TypeName FAKE = new TypeName("fx.Fake");
-    private static final TypeName NOTE = new TypeName("fx.Note");
-    private static final TypeName NOTE_STATUS = new TypeName("fx.NoteStatus");
-    private static final TypeName NOTE_TRANSITION = new TypeName("fx.NoteTransition");
 
     @Test
     void resolvesTheEffectiveOverrideOfAnInheritedConcreteHost() {
@@ -137,7 +134,7 @@ class TypedBindingsTest {
     void refusesACandidateThatDoesNotFitTheEntityOfTheMachineUsingIt() {
         TypedProcessors.Resolving.reset();
         TypedProcessors.Resolving.method(OVERLOADS_RUN, Bindings.Role.ACTION,
-                new TypedProcessors.MachineNames(NOTE, NOTE_STATUS, NOTE_TRANSITION));
+                new TypedProcessors.MachineNames(FxTypes.NOTE, FxTypes.NOTE_STATUS, FxTypes.NOTE_TRANSITION));
 
         Compilation.Result result = resolve(hosts());
 
@@ -295,15 +292,15 @@ class TypedBindingsTest {
                 package fx;
                 public final class Doc { }
                 """);
-        sources.put(NOTE_STATUS, """
+        sources.put(FxTypes.NOTE_STATUS, """
                 package fx;
                 public enum NoteStatus { OPEN, CLOSED }
                 """);
-        sources.put(NOTE_TRANSITION, """
+        sources.put(FxTypes.NOTE_TRANSITION, """
                 package fx;
                 public enum NoteTransition { FILE }
                 """);
-        sources.put(NOTE, """
+        sources.put(FxTypes.NOTE, """
                 package fx;
                 public final class Note { }
                 """);

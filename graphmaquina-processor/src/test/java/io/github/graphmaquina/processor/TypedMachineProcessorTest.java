@@ -69,7 +69,7 @@ class TypedMachineProcessorTest {
         Map<TypeName, String> sources = TypedFixtures.graph(TypedFixtures.REVIEW_HEADER.with(
                 "@DraftsGraph.StatePolicy(state = PUBLISHED, otherwise = \"borrowed from another machine\")\n"),
                 OPERATIONS);
-        sources.put(new TypeName("fx.Drafts"), """
+        sources.put(FxTypes.DRAFTS, """
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;

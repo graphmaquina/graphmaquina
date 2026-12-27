@@ -359,7 +359,7 @@ class TypedSubmachineTest {
         Map<TypeName, String> sources = bound(header);
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
                 .replace("@GraphPeers(Pages.class)", "@GraphPeers(Reviews.class)"));
-        sources.put(new TypeName("fx.ReviewStatus"), """
+        sources.put(FxTypes.REVIEW_STATUS, """
                 package fx;
                 /** States of the review fixture. */
                 public enum ReviewStatus { PENDING, APPROVED }

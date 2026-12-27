@@ -126,11 +126,7 @@ class TypedAutomaticChainTest {
                 /** Identifiers of the ladder. */
                 public enum DocTransition { SUBMIT, PUBLISH, RETURN, SLOW }
                 """);
-        sources.put(FxTypes.DOC_STATUS, """
-                package fx;
-                /** States of the ladder. */
-                public enum DocStatus { DRAFT, REVIEW, PUBLISHED, ARCHIVED }
-                """);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATUS);
         sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.SCENARIO, """
                 package fx;

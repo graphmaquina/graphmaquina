@@ -161,7 +161,7 @@ class TypedRecoveryDiagnosticsTest {
                 /** Fixture declaration for recovery diagnostics. */ \
                 public final class Throttled implements io.github.graphmaquina.api.FailureKind { }
                 """);
-        sources.put(new TypeName("fx.Limits"), """
+        sources.put(FxTypes.LIMITS, """
                 package fx;
                 /** Fixture declaration for recovery diagnostics. */ public final class Limits {
                     private Limits() { }

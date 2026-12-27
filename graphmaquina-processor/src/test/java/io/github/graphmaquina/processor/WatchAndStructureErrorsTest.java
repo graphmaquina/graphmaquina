@@ -83,11 +83,11 @@ class WatchAndStructureErrorsTest {
         assertTrue(terminalExits.hasError(DiagnosticCode.SG202), terminalExits.describe());
 
         Compilation.Result cycle = Compilation.compileTyped(Fixtures.withDocs(
-                Fixtures.DOCS_HEADER.replace(", allowsCycle = REVIEW", ""), Fixtures.DOCS_BODY));
+                Fixtures.DOCS_HEADER.replace(", " + FacadeTexts.REVIEW_CYCLE, ""), Fixtures.DOCS_BODY));
         assertTrue(cycle.hasError(DiagnosticCode.SG204), cycle.describe());
 
         Compilation.Result deadCycle = Compilation.compileTyped(Fixtures.withDocs(
-                Fixtures.DOCS_HEADER.replace("allowsCycle = REVIEW", "allowsCycle = {REVIEW, PUBLISHED}"),
+                Fixtures.DOCS_HEADER.replace(FacadeTexts.REVIEW_CYCLE, "allowsCycle = {REVIEW, PUBLISHED}"),
                 Fixtures.DOCS_BODY));
         assertTrue(deadCycle.hasError(DiagnosticCode.SG205), deadCycle.describe());
 
@@ -95,8 +95,7 @@ class WatchAndStructureErrorsTest {
                 Fixtures.DOCS_BODY.replace("onFailure = RETURN", "onFailure = ARCHIVE")));
         assertTrue(badRoute.hasError(DiagnosticCode.SG301), badRoute.describe());
 
-        assertTrue(watch(Fixtures.DOCS_WATCH.replace("transition = PUBLISH", "transition = ARCHIVE"))
-                .hasError(DiagnosticCode.SG401));
+        assertTrue(watch(Fixtures.WATCH_OF_AN_UNDECLARED_EDGE).hasError(DiagnosticCode.SG401));
         assertTrue(watch(Fixtures.DOCS_WATCH.replace("state = REVIEW",
                 "state = ARCHIVED")).hasError(DiagnosticCode.SG402));
     }

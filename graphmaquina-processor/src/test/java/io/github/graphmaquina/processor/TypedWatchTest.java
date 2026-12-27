@@ -256,15 +256,15 @@ class TypedWatchTest {
      */
     private static Map<TypeName, String> notes(Map<TypeName, String> sources) {
         Map<TypeName, String> extended = new LinkedHashMap<>(sources);
-        extended.put(new TypeName("fx.NoteStatus"), """
+        extended.put(FxTypes.NOTE_STATUS, """
                 package fx;
                 public enum NoteStatus { OPEN, FILED }
                 """);
-        extended.put(new TypeName("fx.NoteTransition"), """
+        extended.put(FxTypes.NOTE_TRANSITION, """
                 package fx;
                 public enum NoteTransition { FILE }
                 """);
-        extended.put(new TypeName("fx.Note"), """
+        extended.put(FxTypes.NOTE, """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
                 import java.util.Optional;

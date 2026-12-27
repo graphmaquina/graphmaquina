@@ -104,8 +104,7 @@ class TransitionValuesTest {
                 .replace(FacadeTexts.RETURN_EDGE,
                         "@DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT,\n"
                         + "    timeout = {@Timeout(seconds = 1), @Timeout(seconds = 2)})"), WRONG_VALUES);
-        sources.put(new TypeName("fx.Busy"),
-                "package fx;\npublic record Busy() implements io.github.graphmaquina.api.FailureKind { }\n");
+        sources.put(FxTypes.BUSY, Fixtures.BUSY);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 

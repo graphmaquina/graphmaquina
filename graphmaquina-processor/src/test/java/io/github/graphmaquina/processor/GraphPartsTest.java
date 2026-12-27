@@ -85,7 +85,7 @@ class GraphPartsTest {
         sources.put(FxTypes.DOC_TRANSITION,
                 "package fx;\npublic enum DocTransition { SUBMIT, PUBLISH, COMPLETE, RETURN, FAST, SLOW }\n");
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("id = DocRefs.Id.class)",
-                "id = DocRefs.Id.class, allowsCycle = REVIEW,\n"
+                "id = DocRefs.Id.class, " + FacadeTexts.REVIEW_CYCLE + ",\n"
                         + "    automaticChain = io.github.graphmaquina.api.AutomaticChain.ON_ADVANCE)"));
         sources.put(FxTypes.DOC_ACTIONS, sources.get(FxTypes.DOC_ACTIONS).replace("    @GraphAction", """
                     @io.github.graphmaquina.annotation.GraphGuard

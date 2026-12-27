@@ -43,11 +43,7 @@ class TypedAutomaticTest {
                 /** Identifiers of the automatic fixtures. */
                 public enum DocTransition { SUBMIT, PUBLISH, RETURN, FAST, SLOW }
                 """);
-        sources.put(new TypeName("fx.Busy"), """
-                package fx;
-                /** A failure kind of the automatic fixtures. */
-                public record Busy() implements io.github.graphmaquina.api.FailureKind { }
-                """);
+        sources.put(FxTypes.BUSY, Fixtures.BUSY);
         return sources;
     }
 
@@ -333,11 +329,7 @@ class TypedAutomaticTest {
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, automatic = true)
                 @DocsGraph.Transition(id = SLOW, from = PUBLISHED, to = ARCHIVED, automatic = true)
                 """), new FacadeMembers(SUBMIT_OPERATION));
-        sources.put(FxTypes.DOC_STATUS, """
-                package fx;
-                /** States of the ladder. */
-                public enum DocStatus { DRAFT, REVIEW, PUBLISHED, ARCHIVED }
-                """);
+        sources.put(FxTypes.DOC_STATUS, Fixtures.DOC_STATUS);
         sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(FxTypes.SCENARIO, """
                 package fx;

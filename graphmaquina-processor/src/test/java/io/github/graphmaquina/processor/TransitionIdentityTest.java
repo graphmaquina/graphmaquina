@@ -81,8 +81,8 @@ class TransitionIdentityTest {
 
     @Test
     void sg401AWatchThatExecutesAnIdentifierItsStateDoesNotDeclare() {
-        Compilation.Result result = Compilation.compileTyped(Fixtures.withPages(Fixtures.DOCS_HEADER.with(
-                Fixtures.DOCS_WATCH.replace("transition = PUBLISH", "transition = ARCHIVE")), BODY));
+        Compilation.Result result = Compilation.compileTyped(Fixtures.withPages(
+                Fixtures.DOCS_HEADER.with(Fixtures.WATCH_OF_AN_UNDECLARED_EDGE), BODY));
         assertTrue(result.hasError(DiagnosticCode.SG401), result.describe());
     }
 

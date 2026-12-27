@@ -280,7 +280,7 @@ class LaterRoundValuesTest {
         Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
                 Fixtures.DOCS_BODY.replace("@Timeout(seconds = 2)",
                         "@Timeout(seconds = Limits.SECONDS, nanos = Limits.NANOS)"), Fixtures.LIBRARY);
-        AnotherProcessor.generates(Map.of(new TypeName("fx.Limits"), """
+        AnotherProcessor.generates(Map.of(FxTypes.LIMITS, """
                 package fx;
                 public final class Limits {
                     public static final long SECONDS = 3;
