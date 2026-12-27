@@ -134,7 +134,7 @@ class CompanionNamesTest {
 
     /** Refuses {@code sources}, whose facade takes an {@code external.Verdict} beside a type {@code fx.external}. */
     private static void assertHidden(Map<TypeName, String> sources) {
-        sources.put(FxTypes.VERDICT, "package external;\npublic record Verdict(boolean accepted) { }\n");
+        sources.put(FxTypes.VERDICT, Fixtures.VERDICT);
         sources.put(new TypeName("fx.external"), "package fx;\npublic final class external { }\n");
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replaceFirst("import static",
                 "import external.Verdict;\nimport static"));

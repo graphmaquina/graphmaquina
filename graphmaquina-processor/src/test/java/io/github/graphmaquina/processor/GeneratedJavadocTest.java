@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.GenerationRequest;
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.name.TransitionName;
 import java.io.IOException;
@@ -59,7 +60,8 @@ class GeneratedJavadocTest {
     @ParameterizedTest
     @EnumSource
     void aMachineWithChecksDocumentsTheMethodsThatImplementThem(Doclint doclint) {
-        Map<TypeName, String> sources = TypedCheckGenerationTest.withCheck("Doc doc, external.Verdict value");
+        Map<TypeName, String> sources = TypedCheckGenerationTest.withCheck(
+                RenderedType.of(FxTypes.VERDICT));
 
         assertEquals("", javadoc(sources, doclint));
     }

@@ -144,10 +144,8 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkWithAnotherReturnMismatchesItsOperation() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY, """
-                    @DocsGraph.Check(id = PUBLISH)
-                    Outcome<Doc, DocStatus, DocTransition> canPublish(Doc doc);
-                """));
+        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+                FacadeTexts.PUBLISH_CHECK + "    " + FacadeTexts.OUTCOME + " canPublish(Doc doc);\n"));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
     }
@@ -168,7 +166,7 @@ class TypedCheckDiagnosticsTest {
     @Test
     void checkWithAMethodTypeParameterMismatchesItsOperation() {
         Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
-                "    @DocsGraph.Check(id = PUBLISH)\n    <X> " + FacadeTexts.ELIGIBILITY + " canPublish(Doc doc);\n"));
+                FacadeTexts.PUBLISH_CHECK + "    <X> " + FacadeTexts.ELIGIBILITY + " canPublish(Doc doc);\n"));
 
         assertTrue(result.hasError(DiagnosticCode.SG513), result.describe());
     }
@@ -190,7 +188,7 @@ class TypedCheckDiagnosticsTest {
     void transitionAndCheckOnOneMethodAreRefused() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE,
-                "    @DocsGraph.Check(id = PUBLISH)\n" + FacadeTexts.PUBLISH_LINE));
+                FacadeTexts.PUBLISH_CHECK + FacadeTexts.PUBLISH_LINE));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
@@ -202,8 +200,7 @@ class TypedCheckDiagnosticsTest {
 
     @Test
     void checkOnADefaultMethodIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY, """
-                    @DocsGraph.Check(id = PUBLISH)
+        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY, FacadeTexts.PUBLISH_CHECK + """
                     default io.github.graphmaquina.api.Eligibility<Doc, DocStatus, DocTransition> canPublish(Doc doc) {
                         throw new UnsupportedOperationException();
                     }
@@ -218,10 +215,8 @@ class TypedCheckDiagnosticsTest {
     /** A method of {@code Machine} is implemented by the companion already, so it can be no check. */
     @Test
     void checkOnARedeclarationOfAMachineMethodIsRefused() {
-        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY, """
-                    @DocsGraph.Check(id = PUBLISH)
-                    Outcome<Doc, DocStatus, DocTransition> reevaluate(Doc doc);
-                """));
+        Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
+                FacadeTexts.PUBLISH_CHECK + "    " + FacadeTexts.OUTCOME + " reevaluate(Doc doc);\n"));
 
         assertEquals(List.of("[" + DiagnosticCode.SG504
                 + "] reevaluate overrides Machine.reevaluate, which the generated companion"

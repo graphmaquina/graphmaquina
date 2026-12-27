@@ -312,6 +312,18 @@ final class Fixtures {
     static final String WATCH_OF_AN_UNDECLARED_EDGE =
             DOCS_WATCH.replace("transition = PUBLISH", "transition = ARCHIVE");
 
+    /** The input that several tests give an operation, a type of another package. */
+    static final String VERDICT = """
+            package external;
+            public record Verdict(boolean accepted) { }
+            """;
+
+    /** The class whose nested type {@code Nested} is an input too. */
+    static final String TYPES = """
+            package external;
+            public final class Types { public record Nested(int n) { } }
+            """;
+
     private Fixtures() { }
 
     /** The fx domain: entities, enums and DocActions. */

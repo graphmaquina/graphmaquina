@@ -66,6 +66,9 @@ final class FacadeTexts {
     /** The element by which a definition allows the cycle its reviews take part in. */
     static final String REVIEW_CYCLE = "allowsCycle = REVIEW";
 
+    /** The line that makes the method below it the check of the operation that publishes. */
+    static final String PUBLISH_CHECK = "    @DocsGraph.Check(id = PUBLISH)\n";
+
     private FacadeTexts() { }
 
     /** {@link #PUBLISH_OPERATION} with an input of the type {@code input}. */

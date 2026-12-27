@@ -33,6 +33,9 @@ class TypedSubmachineTest {
                 exits = @DocsPages.Exit(on = PageStatus.DONE, transition = COMPLETE))
             """;
 
+    /** {@link #BOUND} whose exit is {@code PUBLISH}, which an operation of {@code Docs} executes. */
+    static final String BOUND_TO_PUBLISH = BOUND.replace("transition = COMPLETE", "transition = PUBLISH");
+
     /** An edge from {@code REVIEW} that no operation executes, so it can be the exit of a sub-machine there. */
     static final String COMPLETE = "@DocsGraph.Transition(id = COMPLETE, from = REVIEW, to = PUBLISHED)\n";
 

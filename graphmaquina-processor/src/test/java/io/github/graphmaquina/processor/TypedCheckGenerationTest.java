@@ -4,13 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.TypeName;
+import io.github.graphmaquina.codegen.name.VariableName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -24,9 +25,6 @@ import org.junit.jupiter.params.provider.ValueSource;
  * is what the facade answers.</p>
  */
 class TypedCheckGenerationTest {
-
-    /** The result of a check over the machine of {@link TypedFixtures#minimal()}, as its facade imports it. */
-    private static final String ELIGIBILITY = "Eligibility<Doc, DocStatus, DocTransition>";
 
     /**
      * The facade of {@link #verdicts()}: three states, and a check of {@code PUBLISH}, whose guard reads the
@@ -169,7 +167,7 @@ class TypedCheckGenerationTest {
 
     @Test
     void generatedCheckDelegatesToEligibility() {
-        Compilation.Result result = Compilation.compileTyped(withCheck(FacadeTexts.Parameters.ENTITY.toString()));
+        Compilation.Result result = Compilation.compileTyped(withCheck());
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -184,7 +182,7 @@ class TypedCheckGenerationTest {
 
     @Test
     void generatedCheckWithInputPassesIt() {
-        Compilation.Result result = Compilation.compileTyped(withCheck("Doc doc, external.Verdict value"));
+        Compilation.Result result = Compilation.compileTyped(withCheck(RenderedType.of(FxTypes.VERDICT)));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -201,8 +199,8 @@ class TypedCheckGenerationTest {
     @ParameterizedTest
     @ValueSource(strings = {"external.Verdict", "external.Types.Nested", "String", "java.util.List<external.Verdict>",
             "java.util.List<? extends external.Verdict>", "external.Verdict[]", "int[]"})
-    void eachReferenceInputTypeIsCheckedForNull(String type) {
-        Compilation.Result result = Compilation.compileTyped(withCheck("Doc doc, " + type + " value"));
+    void eachReferenceInputTypeIsCheckedForNull(RenderedType type) {
+        Compilation.Result result = Compilation.compileTyped(withCheck(type));
 
         assertTrue(result.success(), type + "\n" + result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -228,8 +226,8 @@ class TypedCheckGenerationTest {
     /** A parameter the companion already names takes a new name, and the message still gives the declared one. */
     @Test
     void checkParametersFollowTheNamingRulesOfOperations() {
-        Compilation.Result result = Compilation.compileTyped(withCheck(FacadeTexts.PUBLISH_OPERATION,
-                "canPublish(Doc stateMachine)"));
+        Compilation.Result result = Compilation.compileTyped(
+                withCheckOf(new VariableName("stateMachine")));
 
         assertTrue(result.success(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
@@ -247,7 +245,7 @@ class TypedCheckGenerationTest {
                 name.equals(FxTypes.DOC) ? new TypeName("fx.Eligibility") : name,
                 text.replaceAll("\\bDoc\\b", "Eligibility").replace("DocRefs", "EligibilityRefs")));
         sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("publish(Eligibility doc);",
-                "publish(Eligibility doc);\n    @DocsGraph.Check(id = PUBLISH)\n"
+                "publish(Eligibility doc);\n" + FacadeTexts.PUBLISH_CHECK
                         + "    io.github.graphmaquina.api.Eligibility<fx.Eligibility, DocStatus, DocTransition>"
                         + " canPublish(Eligibility doc);"));
 
@@ -264,14 +262,14 @@ class TypedCheckGenerationTest {
      */
     @Test
     void aValidCheckCompilesAndIsNoOperation() {
-        Compilation.Result result = Compilation.compileTyped(withCheck(FacadeTexts.Parameters.ENTITY.toString()));
+        Compilation.Result result = Compilation.compileTyped(withCheck());
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of(), result.errors(), result.describe());
         String generated = result.generated(FxTypes.DOCS_RUNTIME);
-        assertEquals(1, occurrences(generated, "stateMachine.execute("), generated);
-        assertEquals(1, occurrences(generated, "stateMachine.eligibility("), generated);
-        assertEquals(1, occurrences(result.beforeStructure(FxTypes.DOCS_RUNTIME),
+        assertEquals(1, CompanionMembers.occurrences(generated, "stateMachine.execute("), generated);
+        assertEquals(1, CompanionMembers.occurrences(generated, "stateMachine.eligibility("), generated);
+        assertEquals(1, CompanionMembers.occurrences(result.beforeStructure(FxTypes.DOCS_RUNTIME),
                 ".action(new ActionName(\"publish\")"), generated);
     }
 
@@ -287,10 +285,7 @@ class TypedCheckGenerationTest {
     /** The exits are validated as before: the operation that executes one is the only error, its check adds none. */
     @Test
     void aCheckAddsNoExitIdentifierClashToTheOperationThatExecutesAnExit() {
-        Compilation.Result result = Compilation.compileTyped(bound("""
-                @DocsPages.Submachine(state = REVIEW, child = DocRefs.Current.class, parent = PageRefs.Doc.class,
-                    exits = @DocsPages.Exit(on = PageStatus.DONE, transition = PUBLISH))
-                """));
+        Compilation.Result result = Compilation.compileTyped(bound(TypedSubmachineTest.BOUND_TO_PUBLISH));
 
         assertEquals(List.of("[" + DiagnosticCode.SG804
                 + "] Docs.REVIEW: PUBLISH is an exit of its sub-machine and cannot be the operation"
@@ -317,33 +312,42 @@ class TypedCheckGenerationTest {
                 "DRAFT REVIEW ran=false"), result.run(FxTypes.CONSUMER));
     }
 
-    /** {@link #withCheck(String, String)} whose operation and whose check both take {@code parameters}. */
-    static Map<TypeName, String> withCheck(String parameters) {
-        return withCheck("publish(" + parameters + ")", "canPublish(" + parameters + ")");
+    /** The minimal fixture with a check of its operation, both over the document alone. */
+    private static Map<TypeName, String> withCheck() {
+        return withCheckOf(new VariableName("doc"));
+    }
+
+    /** {@link #withCheck()} whose check names its document {@code entity}. */
+    private static Map<TypeName, String> withCheckOf(VariableName entity) {
+        return withMembers(FacadeTexts.PUBLISH_LINE + check("Doc " + entity));
+    }
+
+    /** The minimal fixture with a check of its operation, both with an input of the type {@code input}. */
+    static Map<TypeName, String> withCheck(RenderedType input) {
+        return withMembers("    " + FacadeTexts.OUTCOME + " " + FacadeTexts.publishTaking(input) + ";\n"
+                + check("Doc doc, " + input + " value"));
+    }
+
+    /** The check of {@code PUBLISH} that takes {@code parametersText}, with its result named in full. */
+    private static String check(String parametersText) {
+        return FacadeTexts.PUBLISH_CHECK + "    " + FacadeTexts.ELIGIBILITY + " canPublish(" + parametersText + ");\n";
     }
 
     /**
-     * The minimal fixture with {@code operation} in place of its own and {@code check} declared after it, the check
-     * of {@code PUBLISH}, over the payload types an operation may take. The facade names the result in full, as it
-     * would import it.
+     * The minimal fixture with {@code membersSource} in place of the declaration of its operation, over the payload
+     * types an operation may take.
      */
-    private static Map<TypeName, String> withCheck(String operation, String check) {
+    private static Map<TypeName, String> withMembers(String membersSource) {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.VERDICT, "package external; public record Verdict(boolean accepted) { }");
-        sources.put(new TypeName("external.Types"),
-                "package external; public final class Types { public record Nested(int n) { } }");
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
-                .replace("import io.github.graphmaquina.api.Machine;",
-                        "import io.github.graphmaquina.api.Eligibility;\nimport io.github.graphmaquina.api.Machine;")
-                .replace("Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);\n",
-                        "Outcome<Doc, DocStatus, DocTransition> " + operation + ";\n"
-                                + "    @DocsGraph.Check(id = PUBLISH)\n    " + ELIGIBILITY + " " + check + ";\n"));
+        sources.put(FxTypes.VERDICT, Fixtures.VERDICT);
+        sources.put(FxTypes.TYPES, Fixtures.TYPES);
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_LINE, membersSource));
         return sources;
     }
 
     /** The fixture of {@link #primitiveInputIsPassedBoxedWithoutNullCheck}: an operation and a check over an int. */
     private static Map<TypeName, String> primitive() {
-        Map<TypeName, String> sources = withCheck("Doc doc, int value");
+        Map<TypeName, String> sources = withCheck(new RenderedType("int"));
         sources.put(FxTypes.DOCS, Fixtures.withPublishElements(sources.get(FxTypes.DOCS),
                 EdgeElements.GUARD_OBSERVE));
         sources.put(FxTypes.DOC_ACTIONS, INPUT_HOST);
@@ -354,7 +358,7 @@ class TypedCheckGenerationTest {
     /** Three states, an operation with a guard that reads a {@code Verdict}, its check, and a consumer. */
     private static Map<TypeName, String> verdicts() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.VERDICT, "package external; public record Verdict(boolean accepted) { }");
+        sources.put(FxTypes.VERDICT, Fixtures.VERDICT);
         sources.put(FxTypes.DOC_STATUS, Fixtures.THREE_DOC_STATES);
         sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { SUBMIT, APPROVE, PUBLISH }\n");
         sources.put(FxTypes.DOC_ACTIONS, VERDICT_HOST);
@@ -369,14 +373,8 @@ class TypedCheckGenerationTest {
      */
     private static Map<TypeName, String> bound(String header) {
         Map<TypeName, String> sources = TypedSubmachineTest.bound(header);
-        String operation = "Outcome<Doc, DocStatus, DocTransition> publish(Doc doc);\n";
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace(operation, operation
-                + "    @DocsGraph.Check(id = PUBLISH)\n    io.github.graphmaquina.api." + ELIGIBILITY
-                + " canPublish(Doc doc);\n"));
+        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS)
+                .replace(FacadeTexts.PUBLISH_LINE, FacadeTexts.PUBLISH_LINE + check("Doc doc")));
         return sources;
-    }
-
-    private static int occurrences(String text, String part) {
-        return text.split(Pattern.quote(part), -1).length - 1;
     }
 }

@@ -8,7 +8,6 @@ import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.name.TransitionName;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -167,7 +166,7 @@ class TypedChoiceGenerationTest {
         assertTrue(generated.contains("return stateMachine.execute(doc, DocTransition.PUBLISH);"), generated);
         assertTrue(generated.contains(
                 "return stateMachine.choose(doc, List.of(DocTransition.PUBLISH, DocTransition.APPROVE));"), generated);
-        assertEquals(1, occurrences(result.beforeStructure(FxTypes.DOCS_RUNTIME),
+        assertEquals(1, CompanionMembers.occurrences(result.beforeStructure(FxTypes.DOCS_RUNTIME),
                 ".action(new ActionName(\"publish\")"), generated);
     }
 
@@ -240,7 +239,7 @@ class TypedChoiceGenerationTest {
      */
     static Map<TypeName, String> choosing(String members) {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.VERDICT, "package external; public record Verdict(boolean accepted) { }");
+        sources.put(FxTypes.VERDICT, Fixtures.VERDICT);
         sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED, REJECTED }\n");
         sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH, REJECT, APPROVE }\n");
         sources.put(FxTypes.DOC_ACTIONS, HOST);
@@ -264,9 +263,5 @@ class TypedChoiceGenerationTest {
             return candidates[0].value();
         }
         return Stream.of(candidates).map(TransitionName::value).collect(Collectors.joining(", ", "{", "}"));
-    }
-
-    private static int occurrences(String text, String part) {
-        return text.split(Pattern.quote(part), -1).length - 1;
     }
 }

@@ -76,5 +76,7 @@ final class FxTypes {
     static final TypeName BUSY = new TypeName("fx.Busy");
     static final TypeName LIMITS = new TypeName("fx.Limits");
 
+    static final TypeName TYPES = new TypeName("external.Types");
+
     private FxTypes() { }
 }

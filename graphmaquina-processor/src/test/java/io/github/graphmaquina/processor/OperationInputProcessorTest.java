@@ -143,9 +143,8 @@ class OperationInputProcessorTest {
     private Map<TypeName, String> source(String declaration) {
         Map<TypeName, String> src = TypedFixtures.minimal();
         src.put(FxTypes.DOC_TRANSITION, "package fx; public enum DocTransition { PUBLISH, AUTO_PUBLISH }");
-        src.put(FxTypes.VERDICT, "package external; public record Verdict(boolean accepted) {} ");
-        src.put(new TypeName("external.Types"),
-                "package external; public final class Types { public record Nested(int n) {} }");
+        src.put(FxTypes.VERDICT, Fixtures.VERDICT);
+        src.put(FxTypes.TYPES, Fixtures.TYPES);
         src.put(FxTypes.DOCS, src.get(FxTypes.DOCS).replace(FacadeTexts.PUBLISH_OPERATION, declaration));
         return src;
     }

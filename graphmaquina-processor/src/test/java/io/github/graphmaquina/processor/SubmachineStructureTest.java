@@ -128,10 +128,8 @@ class SubmachineStructureTest {
 
     @Test
     void sg804NoOperationExecutesAnExit() {
-        Compilation.Result result = Compilation.compileTyped(TypedSubmachineTest.bound("""
-                @DocsPages.Submachine(state = REVIEW, child = DocRefs.Current.class, parent = PageRefs.Doc.class,
-                    exits = @DocsPages.Exit(on = PageStatus.DONE, transition = PUBLISH))
-                """));
+        Compilation.Result result = Compilation.compileTyped(
+                TypedSubmachineTest.bound(TypedSubmachineTest.BOUND_TO_PUBLISH));
 
         assertEquals(List.of("[" + DiagnosticCode.SG804
                 + "] Docs.REVIEW: PUBLISH is an exit of its sub-machine and cannot be the operation"

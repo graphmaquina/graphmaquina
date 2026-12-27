@@ -4,6 +4,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import java.lang.reflect.Method;
+import java.util.regex.Pattern;
 
 /**
  * The methods by which a test reaches a generated companion it loads. The name of each is written out: the tests pin
@@ -42,5 +43,10 @@ final class CompanionMembers {
     /** The method of the companion of {@code Docs} that publishes a document with an input of {@code input}. */
     static Method publishing(Compilation.Result result, Class<?> input) throws ReflectiveOperationException {
         return result.load(FxTypes.DOCS_RUNTIME).getMethod("publish", result.load(FxTypes.DOC), input);
+    }
+
+    /** How many times {@code part} is written in {@code source}, that of a generated type. */
+    static int occurrences(String source, String part) {
+        return source.split(Pattern.quote(part), -1).length - 1;
     }
 }

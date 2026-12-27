@@ -100,8 +100,8 @@ class TypedChoiceDiagnosticsTest {
     void aChoiceOnACheckIsRefused() {
         Compilation.Result result = Compilation.compileTyped(minimal(Parameters.ENTITY,
                 "    @DocsGraph.Choice(PUBLISH)\n"
-                + "    @DocsGraph.Check(id = PUBLISH)\n"
-                + "    io.github.graphmaquina.api.Eligibility<Doc, DocStatus, DocTransition> canPublish(Doc doc);\n"));
+                + FacadeTexts.PUBLISH_CHECK
+                + "    " + FacadeTexts.ELIGIBILITY + " canPublish(Doc doc);\n"));
 
         assertEquals(List.of("[" + DiagnosticCode.SG516 + "] canPublish carries a Choice and a Check: a Choice is"
                 + " declared on a method of its own, without a Transition or a Check"), result.errors(),

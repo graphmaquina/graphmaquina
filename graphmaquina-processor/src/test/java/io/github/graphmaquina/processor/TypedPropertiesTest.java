@@ -197,7 +197,7 @@ class TypedPropertiesTest {
         assertTrue(result.success(), result.describe());
         assertEquals("status(): fx.DocStatus / setStatus(fx.DocStatus): void",
                 answer(result, STATUS, Use.STATE));
-        assertEquals(1, occurrences(exported(prepared, DOC_REFS), "class Status"),
+        assertEquals(1, CompanionMembers.occurrences(exported(prepared, DOC_REFS), "class Status"),
                 exported(prepared, DOC_REFS));
     }
 
@@ -348,13 +348,5 @@ class TypedPropertiesTest {
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
-    }
-
-    private static int occurrences(String text, String token) {
-        int count = 0;
-        for (int at = text.indexOf(token); at >= 0; at = text.indexOf(token, at + token.length())) {
-            count++;
-        }
-        return count;
     }
 }
