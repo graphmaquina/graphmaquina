@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.sun.source.tree.AnnotationTree;
 import com.sun.source.tree.CompilationUnitTree;
 import com.sun.source.tree.ExpressionTree;
+import com.sun.source.tree.LambdaExpressionTree;
 import com.sun.source.tree.LiteralTree;
 import com.sun.source.tree.MethodInvocationTree;
 import com.sun.source.util.JavacTask;
@@ -14,11 +15,13 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -32,8 +35,10 @@ import org.junit.jupiter.api.Test;
 /**
  * Keeps every text of the production code in one file of its module. A text that two files need is the constant of an
  * enum, or what a method of the type it is about answers, so that no two copies can part. The rule RepeatedString of
- * {@code config/checkstyle/main.xml} refuses the copies inside one file; this test, those between files. Reads the
- * repository that the build names in {@code graphmaquina.repository}, and pins in its own tests what it finds.
+ * {@code config/checkstyle/main.xml} refuses the copies inside one file; this test, those between files. In the test
+ * code it refuses the third copy of a text in one file, but for the texts of an assertion, which say what is expected
+ * and stay written out. Reads the repository that the build names in {@code graphmaquina.repository}, and pins in its
+ * own tests what it finds.
  */
 class RepeatedTextTest {
 
@@ -57,19 +62,43 @@ class RepeatedTextTest {
             "null", "an identity that prints as null, and a state that is not set",
             "watch", "a node of a DOT diagram, and a word of the log"));
 
+    /** How often a test file may write one text outside its assertions. */
+    private static final int COPIES_IN_A_TEST = 2;
+
     @Test
     void noTextIsInTwoFilesOfAModule() throws IOException {
         Set<String> found = new TreeSet<>();
-        Path repository = Path.of(System.getProperty("graphmaquina.repository"));
-        try (Stream<Path> modules = Files.list(repository)) {
-            for (Path sources : modules.map((Path module) -> module.resolve("src/main/java"))
-                    .filter(Files::isDirectory).sorted().toList()) {
-                repeated(parse(sources)).forEach((String text, Set<String> files) ->
-                        found.add(ADMITTED.containsKey(text) ? text : "'" + text + "' is in " + files));
-            }
+        for (Path sources : modules(Path.of("src", "main", "java"))) {
+            Map<String, Set<String>> written = new TreeMap<>();
+            parse(sources).forEach((String file, TextReader texts) -> written.put(file, texts.written));
+            repeated(written).forEach((String text, Set<String> files) ->
+                    found.add(ADMITTED.containsKey(text) ? text : "'" + text + "' is in " + files));
         }
         assertEquals(ADMITTED.keySet(), found, "write the text once, or, if the files mean different things by it, say"
                 + " so in ADMITTED; a text there that is no longer in two files has to go");
+    }
+
+    @Test
+    void noTestFileWritesATextThreeTimesOutsideItsAssertions() throws IOException {
+        List<String> found = new ArrayList<>();
+        for (Path sources : modules(Path.of("src", "test", "java"))) {
+            parse(sources).forEach((String file, TextReader texts) ->
+                    texts.copied().forEach((String text) -> found.add("'" + text + "' in " + file)));
+        }
+        assertEquals(List.of(), found, "write the text once, as a constant of an enum or as a typed name");
+    }
+
+    @Test
+    void theThirdCopyOutsideTheAssertionsIsFound() throws IOException {
+        assertEquals(Set.of("given"), read("""
+                class A {
+                    void run(String text) {
+                        run("given"); run("given"); run("twice"); run("twice");
+                        assertEquals("expected", "expected"); assertEquals("expected", "twice");
+                        assertThrows(Error.class, () -> run("given"));
+                    }
+                }
+                """).copied());
     }
 
     @Test
@@ -83,13 +112,13 @@ class RepeatedTextTest {
         Set<String> glue = Set.of("", ": ", "\n", "->", " in ", " twice", ", and ", "the ",
                 "' is '", "a");
         assertEquals(Map.of(), repeated(Map.of("A.java", glue, "B.java", glue)));
-        Set<String> texts = Set.of("the machine ", "NEW", " is not ", "key");
+        Set<String> texts = Set.of("the machine ", "New", " is not ", "key");
         assertEquals(texts, repeated(Map.of("A.java", texts, "B.java", texts)).keySet());
     }
 
     @Test
     void theNameOfANullCheckedVariableAndTheArgumentOfAnAnnotationAreNotRead() throws IOException {
-        assertEquals(Set.of("other", "read"), texts("""
+        assertEquals(Set.of("other", "read"), read("""
                 @Deprecated(since = "annotated")
                 class A {
                     void run(Object key, Object value) {
@@ -98,7 +127,14 @@ class RepeatedTextTest {
                         run("read", null);
                     }
                 }
-                """));
+                """).written);
+    }
+
+    /** The folder {@code sources} of every module that has one. */
+    private static List<Path> modules(Path sources) throws IOException {
+        try (Stream<Path> modules = Files.list(Path.of(System.getProperty("graphmaquina.repository")))) {
+            return modules.map((Path module) -> module.resolve(sources)).filter(Files::isDirectory).sorted().toList();
+        }
     }
 
     /** The texts that more than one file of {@code textsByFile} holds, each with those files. */
@@ -113,18 +149,19 @@ class RepeatedTextTest {
     }
 
     /** The texts of every source below {@code sources}, by the name of its file. */
-    private static Map<String, Set<String>> parse(Path sources) throws IOException {
+    private static Map<String, TextReader> parse(Path sources) throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         try (Stream<Path> files = Files.walk(sources);
              StandardJavaFileManager manager = compiler.getStandardFileManager(null, null, UTF_8)) {
             List<Path> java = files.filter((Path file) -> file.toString().endsWith(".java")).toList();
             return read(compiler, manager.getJavaFileObjectsFromPaths(java)).entrySet().stream()
-                    .collect(Collectors.toMap((Map.Entry<URI, Set<String>> file) ->
-                            sources.relativize(Path.of(file.getKey())).toString(), Map.Entry::getValue));
+                    .collect(Collectors.toMap((Map.Entry<URI, TextReader> file) ->
+                            sources.relativize(Path.of(file.getKey())).toString(), Map.Entry::getValue,
+                            (TextReader first, TextReader second) -> first, TreeMap::new));
         }
     }
 
-    private static Set<String> texts(String source) throws IOException {
+    private static TextReader read(String source) throws IOException {
         JavaFileObject file = new SimpleJavaFileObject(URI.create("string:///A.java"), JavaFileObject.Kind.SOURCE) {
             @Override
             public CharSequence getCharContent(boolean ignoreEncodingErrors) {
@@ -134,14 +171,14 @@ class RepeatedTextTest {
         return read(ToolProvider.getSystemJavaCompiler(), List.of(file)).get(file.toUri());
     }
 
-    private static Map<URI, Set<String>> read(JavaCompiler compiler, Iterable<? extends JavaFileObject> files)
+    private static Map<URI, TextReader> read(JavaCompiler compiler, Iterable<? extends JavaFileObject> files)
             throws IOException {
         JavacTask task = (JavacTask) compiler.getTask(null, null, null, List.of("-proc:none"), null, files);
-        Map<URI, Set<String>> textsByFile = new TreeMap<>();
+        Map<URI, TextReader> textsByFile = new TreeMap<>();
         for (CompilationUnitTree unit : task.parse()) {
             TextReader reader = new TextReader();
             reader.scan(unit, null);
-            textsByFile.put(unit.getSourceFile().toUri(), reader.texts);
+            textsByFile.put(unit.getSourceFile().toUri(), reader);
         }
         return textsByFile;
     }
@@ -149,12 +186,25 @@ class RepeatedTextTest {
     /** Collects the String literals of a source, but for those of an annotation and the name a null check repeats. */
     private static final class TextReader extends TreeScanner<Void, Void> {
 
-        private final Set<String> texts = new TreeSet<>();
+        private final Set<String> written = new TreeSet<>();
+        private final Map<String, Integer> countsOutsideAssertions = new TreeMap<>();
+        private boolean asserting;
+
+        /** The texts that the source writes more often outside its assertions than a test may. */
+        private Set<String> copied() {
+            return countsOutsideAssertions.entrySet().stream()
+                    .filter((Map.Entry<String, Integer> text) -> text.getValue() > COPIES_IN_A_TEST)
+                    .map(Map.Entry::getKey).filter((String text) -> !GLUE.matcher(text).matches())
+                    .collect(Collectors.toCollection(TreeSet::new));
+        }
 
         @Override
         public Void visitLiteral(LiteralTree literal, Void unused) {
             if (literal.getValue() instanceof String text) {
-                texts.add(text);
+                written.add(text);
+                if (!asserting) {
+                    countsOutsideAssertions.merge(text, 1, Integer::sum);
+                }
             }
             return null;
         }
@@ -166,13 +216,38 @@ class RepeatedTextTest {
 
         @Override
         public Void visitMethodInvocation(MethodInvocationTree call, Void unused) {
-            List<? extends ExpressionTree> arguments = call.getArguments();
-            boolean nullCheck = call.getMethodSelect().toString().endsWith("requireNonNull") && arguments.size() == 2;
-            if (nullCheck && arguments.get(1) instanceof LiteralTree name
-                    && arguments.get(0).toString().equals(name.getValue())) {
+            if (isNullCheckOfItsName(call)) {
                 return null;
             }
-            return super.visitMethodInvocation(call, unused);
+            return scanning(asserting || isAssertion(call), () -> super.visitMethodInvocation(call, unused));
+        }
+
+        /** Whether {@code call} is {@code requireNonNull(key, "key")}, for a variable of any name. */
+        private static boolean isNullCheckOfItsName(MethodInvocationTree call) {
+            List<? extends ExpressionTree> arguments = call.getArguments();
+            return call.getMethodSelect().toString().endsWith("requireNonNull") && arguments.size() == 2
+                    && arguments.get(1) instanceof LiteralTree name
+                    && arguments.get(0).toString().equals(name.getValue());
+        }
+
+        private static boolean isAssertion(MethodInvocationTree call) {
+            String method = call.getMethodSelect().toString();
+            return method.substring(method.lastIndexOf('.') + 1).startsWith("assert");
+        }
+
+        /** What an assertion runs is no text that it expects. */
+        @Override
+        public Void visitLambdaExpression(LambdaExpressionTree lambda, Void unused) {
+            return scanning(false, () -> super.visitLambdaExpression(lambda, unused));
+        }
+
+        /** Runs {@code scan} on the inside of an assertion, or of none. */
+        private Void scanning(boolean insideAssertion, Supplier<Void> scan) {
+            boolean outer = asserting;
+            asserting = insideAssertion;
+            scan.get();
+            asserting = outer;
+            return null;
         }
     }
 }
