@@ -1,5 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.Publications.RETRY_ACTION;
+import static io.github.graphmaquina.runtime.Publications.writtenTicket;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -11,14 +13,13 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
-import io.github.graphmaquina.dsl.GraphBuilder;
-import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.fixtures.RecoveryFixtures;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.Ticket;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketChange;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.TicketState;
+import io.github.graphmaquina.name.ActionName;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -57,8 +58,11 @@ abstract class AsyncRecoveryHarness {
     final List<CompletableFuture<?>> calls = new CopyOnWriteArrayList<>();
     private final List<ForkJoinPool> pools = new CopyOnWriteArrayList<>();
 
-    /** The input each recovery action received, by ticket id and recovery identifier, as in "a SCHEDULE_RETRY". */
-    final Map<String, Object> received = new ConcurrentHashMap<>();
+    /** A recovery that ran: {@code change} on the ticket whose id is {@code ticketId}. */
+    record Recovery(String ticketId, TicketChange change) { }
+
+    /** The input each recovery action received. */
+    final Map<Recovery, Object> received = new ConcurrentHashMap<>();
 
     /** Bounds the entire test independently of engine deadlines and releases every owned resource in finally. */
     void bounded(Executable test) {
@@ -143,51 +147,30 @@ abstract class AsyncRecoveryHarness {
     }
 
     /**
-     * The publication graph of {@link RecoveryFixtures#graph} with an action on every recovery edge: PUBLISH is
-     * configured by {@code publish} and SCHEDULE_RETRY by {@code retry}, while RECORD_REJECTION and
-     * MARK_INTEGRATION_FAILED run a {@link #recording} action.
+     * {@link Publications#tickets} with PUBLISH configured by {@code publish}, SCHEDULE_RETRY by {@code retry}, and a
+     * {@link #recording} action on RECORD_REJECTION and MARK_INTEGRATION_FAILED.
      */
     GraphDefinition<Ticket, TicketState, TicketChange> tickets(
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> publish,
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> retry) {
-        GraphBuilder<Ticket, TicketState, TicketChange> builder = StateGraph.define(RecoveryFixtures.KEY)
-                .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
-                .allowsCycle(TicketState.READY)
-                .statePolicy(TicketState.READY, "publish the ticket")
-                .statePolicy(TicketState.RETRY_PENDING, "retry the publication explicitly")
-                .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
-                .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review");
-        GraphBuilder<Ticket, TicketState, TicketChange> published =
-                publish.apply(builder.transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED))
-                        .endTransition();
-        return retry.apply(published.transition(TicketChange.SCHEDULE_RETRY, TicketState.READY,
-                        TicketState.RETRY_PENDING))
-                .endTransition()
-                .transition(TicketChange.RECORD_REJECTION, TicketState.READY, TicketState.REJECTED_BY_PROVIDER)
-                        .action("record rejection", recording("record rejection")).endTransition()
-                .transition(TicketChange.MARK_INTEGRATION_FAILED, TicketState.READY, TicketState.INTEGRATION_FAILED)
-                        .action("mark integration failed", recording("mark integration failed")).endTransition()
-                .transition(TicketChange.RETRY, TicketState.RETRY_PENDING, TicketState.READY).endTransition()
-                .transition(TicketChange.CLOSE, TicketState.REJECTED_BY_PROVIDER, TicketState.CLOSED).endTransition()
-                .transition(TicketChange.CLOSE, TicketState.INTEGRATION_FAILED, TicketState.CLOSED).endTransition()
-                .build();
+        return Publications.tickets(publish, retry, this::recording);
     }
 
     /** {@link #tickets(UnaryOperator, UnaryOperator)} with a {@link #recording} action on SCHEDULE_RETRY. */
     GraphDefinition<Ticket, TicketState, TicketChange> tickets(
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> publish) {
         return tickets(publish, (TransitionBuilder<Ticket, TicketState, TicketChange> retry) ->
-                retry.action("schedule retry", recording("schedule retry")));
+                retry.action(RETRY_ACTION.value(), recording(RETRY_ACTION)));
     }
 
     /**
      * A synchronous recovery action that logs {@code name} on the ticket and keeps in {@link #received} the input it
      * got, or {@link #NO_INPUT}.
      */
-    TransitionAction<Ticket, TicketState, TicketChange> recording(String name) {
+    TransitionAction<Ticket, TicketState, TicketChange> recording(ActionName name) {
         return (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-            ctx.entity().calls.add(name);
-            received.put(ctx.entity().id + " " + ctx.transition(), ctx.input(Object.class).orElse(NO_INPUT));
+            ctx.entity().calls.add(name.value());
+            received.put(new Recovery(ctx.entity().id, ctx.transition()), ctx.input(Object.class).orElse(NO_INPUT));
             return ActionOutcome.ok();
         };
     }
@@ -223,7 +206,7 @@ abstract class AsyncRecoveryHarness {
      * kind and whether its cause is {@code thrown}; then the ticket's state and how many times it was written.
      */
     static String routed(Ticket ticket, Throwable thrown, Outcome<Ticket, TicketState, TicketChange> outcome) {
-        String state = "; ticket " + ticket.state + " after " + ticket.stateWrites + " write(s)";
+        String state = "; " + writtenTicket(ticket);
         Optional<Outcome.Failed<Ticket, TicketState, TicketChange>> failed = outcome.asFailed();
         if (failed.isEmpty()) {
             return outcome.code() + state;

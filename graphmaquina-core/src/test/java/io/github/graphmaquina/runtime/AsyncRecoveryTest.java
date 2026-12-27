@@ -1,5 +1,13 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.runtime.Publications.CONNECTION_RESET;
+import static io.github.graphmaquina.runtime.Publications.CONTENT_REFUSED;
+import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
+import static io.github.graphmaquina.runtime.Publications.PUBLISH_ACTION;
+import static io.github.graphmaquina.runtime.Publications.REJECTION_ACTION;
+import static io.github.graphmaquina.runtime.Publications.RETRY_ACTION;
+import static io.github.graphmaquina.runtime.Publications.logged;
+import static io.github.graphmaquina.runtime.Publications.writtenTicket;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -46,6 +54,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -94,8 +103,8 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         RegisteredStage<ActionOutcome> stage = registeredStage();
         StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> rules.apply(publish.asyncAction(
-                        "publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                            ctx.entity().calls.add("publish");
+                        PUBLISH_ACTION.value(), (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                            ctx.entity().calls.add(PUBLISH_ACTION.value());
                             return stage;
                         }))));
         CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> call =
@@ -110,7 +119,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                              Outcome<Ticket, TicketState, TicketChange> outcome) {
         Object got = outcome.asFailed()
                 .map((Outcome.Failed<Ticket, TicketState, TicketChange> failed) ->
-                        received.get(ticket.id + " " + failed.failureTransition()))
+                        received.get(new Recovery(ticket.id, failed.failureTransition())))
                 .orElse(null);
         return routed(ticket, thrown, outcome) + "; its recovery got "
                 + (got == input ? "the call's input" : String.valueOf(got));
@@ -129,7 +138,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             how = failure.getClass().getSimpleName() + " caused by "
                     + (failure.getCause() == cause ? "the expected cause" : String.valueOf(failure.getCause()));
         }
-        return how + "; ticket " + ticket.state + " after " + ticket.stateWrites + " write(s)";
+        return how + "; " + writtenTicket(ticket);
     }
 
     /**
@@ -137,12 +146,12 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
      * cancelled nor complete; completing it now, late, writes nothing either.
      */
     private static void assertNothingRoutedAndTheStageLeftAlive(Ticket ticket, CompletableFuture<ActionOutcome> stage) {
-        assertEquals(List.of("publish"), ticket.calls);
+        assertEquals(logged(PUBLISH_ACTION), ticket.calls);
         assertEquals(TicketState.READY, ticket.state);
         assertEquals(0, ticket.stateWrites);
         assertFalse(stage.isDone(), "the engine completed or cancelled the action's stage");
         stage.complete(ActionOutcome.failed(PublicationFailures.Unavailable.class, "late answer"));
-        assertEquals(List.of("publish"), ticket.calls);
+        assertEquals(logged(PUBLISH_ACTION), ticket.calls);
         assertEquals(TicketState.READY, ticket.state);
         assertEquals(0, ticket.stateWrites);
     }
@@ -172,6 +181,17 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         }
     }
 
+    /** What a failure of the returned-failure routing table says, whatever its kind. */
+    private static final String PROVIDER_REFUSED = "provider refused";
+
+    /** How PUBLISH hands over the failure of a row, through the async facade. */
+    @RequiredArgsConstructor
+    private enum StagePath {
+        SYNC_FACADE("sync facade"), COMPLETED_STAGE("completed stage"), PENDING_STAGE("pending stage");
+
+        private final String label;
+    }
+
     /**
      * One literal row of the returned-failure routing table, with the state and route expected independently of the
      * selector implementation.
@@ -187,7 +207,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     void everyReturnedFailureRowKeepsItsRouteKindAndInputOnEveryAsyncPath() throws Exception {
         bounded(() -> {
             for (ReturnedCase row : returnedCases()) {
-                for (String path : List.of("sync facade", "completed stage", "pending stage")) {
+                for (StagePath path : StagePath.values()) {
                     assertTheRowOnThePath(row, path);
                 }
             }
@@ -209,16 +229,16 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                         null, TicketState.READY));
     }
 
-    private void assertTheRowOnThePath(ReturnedCase row, String path) throws Exception {
-        String scenario = row.name() + ", " + path;
+    private void assertTheRowOnThePath(ReturnedCase row, StagePath path) throws Exception {
+        String scenario = row.name() + ", " + path.label;
         Ticket ticket = new Ticket(scenario);
         Request input = new Request(scenario);
-        ActionOutcome result = row.kind() == null ? ActionOutcome.failed("provider refused")
-                : ActionOutcome.failed(row.kind(), "provider refused");
+        ActionOutcome result = row.kind() == null ? ActionOutcome.failed(PROVIDER_REFUSED)
+                : ActionOutcome.failed(row.kind(), PROVIDER_REFUSED);
         RegisteredStage<ActionOutcome> stage = registeredStage();
         CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> call = start(
                 machine(tickets(returningTheFailure(row, path, input, result, stage))), ticket, input);
-        if (path.equals("pending stage")) {
+        if (path == StagePath.PENDING_STAGE) {
             stage.awaitPendingRegistration();
             stage.complete(result);
         }
@@ -236,22 +256,23 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
      * is complete, or one whose {@code stage} is pending.
      */
     private static UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> returningTheFailure(
-            ReturnedCase row, String path, Request input, ActionOutcome result, RegisteredStage<ActionOutcome> stage) {
+            ReturnedCase row, StagePath path, Request input, ActionOutcome result,
+            RegisteredStage<ActionOutcome> stage) {
         return (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> {
             TransitionBuilder<Ticket, TicketState, TicketChange> configured;
-            if (path.equals("sync facade")) {
-                configured = publish.action("publish",
+            if (path == StagePath.SYNC_FACADE) {
+                configured = publish.action(PUBLISH_ACTION.value(),
                         (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                             assertSame(input, ctx.input(Request.class).orElseThrow());
-                            ctx.entity().calls.add("publish");
+                            ctx.entity().calls.add(PUBLISH_ACTION.value());
                             return result;
                         });
             } else {
-                configured = publish.asyncAction("publish",
+                configured = publish.asyncAction(PUBLISH_ACTION.value(),
                         (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                             assertSame(input, ctx.input(Request.class).orElseThrow());
-                            ctx.entity().calls.add("publish");
-                            return path.equals("completed stage")
+                            ctx.entity().calls.add(PUBLISH_ACTION.value());
+                            return path == StagePath.COMPLETED_STAGE
                                     ? CompletableFuture.completedFuture(result) : stage;
                         });
             }
@@ -267,10 +288,10 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                 () -> call.get(WAIT_SECONDS, TimeUnit.SECONDS), scenario);
         UnhandledFailureException error = assertInstanceOf(UnhandledFailureException.class,
                 transport.getCause(), scenario);
-        assertEquals("provider refused", error.reason(), scenario);
+        assertEquals(PROVIDER_REFUSED, error.reason(), scenario);
         assertSame(null, error.getCause(), scenario);
         assertEquals(List.of("publish FAILED"), journal(error), scenario);
-        assertEquals(List.of("publish"), ticket.calls, scenario);
+        assertEquals(logged(PUBLISH_ACTION), ticket.calls, scenario);
         assertEquals(0, ticket.stateWrites, scenario);
     }
 
@@ -284,8 +305,8 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         assertEquals(row.state(), failed.movedTo(), scenario);
         assertEquals(Optional.ofNullable(row.kind()), failed.failureKind(), scenario);
         assertEquals(Optional.empty(), failed.cause(), scenario);
-        assertEquals("provider refused", failed.reason(), scenario);
-        assertSame(input, received.get(ticket.id + " " + row.route()), scenario);
+        assertEquals(PROVIDER_REFUSED, failed.reason(), scenario);
+        assertSame(input, received.get(new Recovery(ticket.id, row.route())), scenario);
         assertEquals(1, ticket.stateWrites, scenario);
         assertEquals(1, outcome.records().size(), scenario);
         assertEquals(row.route(), outcome.records().getFirst().transition(), scenario);
@@ -325,22 +346,23 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         CompletableFuture<TransitionAbortedException> poisoned = pending();
         StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
                 (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                        .asyncAction("publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                            ctx.entity().calls.add("publish");
-                            if (ctx.entity() == peer) {
-                                throw Sneaky.raise(new IOException("peer failed"));
-                            }
-                            try {
-                                ctx.cascade(RecoveryFixtures.KEY, peer, TicketChange.PUBLISH);
-                            } catch (TransitionAbortedException poison) {
-                                poisoned.complete(poison);
-                                if (alreadyCompleted) {
-                                    stage.completeExceptionally(unreadable);
-                                }
-                                return stage;
-                            }
-                            throw new AssertionError("the peer must abort");
-                        })
+                        .asyncAction(PUBLISH_ACTION.value(),
+                                (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                                    ctx.entity().calls.add(PUBLISH_ACTION.value());
+                                    if (ctx.entity() == peer) {
+                                        throw Sneaky.raise(new IOException("peer failed"));
+                                    }
+                                    try {
+                                        ctx.cascade(RecoveryFixtures.KEY, peer, TicketChange.PUBLISH);
+                                    } catch (TransitionAbortedException poison) {
+                                        poisoned.complete(poison);
+                                        if (alreadyCompleted) {
+                                            stage.completeExceptionally(unreadable);
+                                        }
+                                        return stage;
+                                    }
+                                    throw new AssertionError("the peer must abort");
+                                })
                         .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                 UnreadableFailure.class)
                         .onFailure(TicketChange.MARK_INTEGRATION_FAILED)));
@@ -357,7 +379,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         assertEquals(TicketState.READY, root.state);
         assertEquals(TicketState.READY, peer.state);
         assertEquals(0, root.stateWrites + peer.stateWrites);
-        assertEquals(List.of("publish"), root.calls);
+        assertEquals(logged(PUBLISH_ACTION), root.calls);
     }
 
     /**
@@ -371,13 +393,15 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         bounded(() -> {
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> sync =
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.action("publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
-                                    ActionOutcome.failed(PublicationFailures.Rejected.class, "content rejected")));
+                            publish.action(PUBLISH_ACTION.value(),
+                                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
+                                    ActionOutcome.failed(PublicationFailures.Rejected.class, CONTENT_REFUSED)));
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> async =
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.asyncAction("publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
+                            publish.asyncAction(PUBLISH_ACTION.value(),
+                                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                     CompletableFuture.completedFuture(ActionOutcome.failed(
-                                            PublicationFailures.Rejected.class, "content rejected"))));
+                                            PublicationFailures.Rejected.class, CONTENT_REFUSED))));
             Map<String, Publication> paths = new LinkedHashMap<>();
             paths.put("sync action, direct call", (Ticket ticket, Request input) ->
                     machine(tickets(sync)).execute(ticket, TicketChange.PUBLISH, input));
@@ -388,7 +412,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             paths.put("async action completed while the facade's call waits", (Ticket ticket, Request input) ->
                     publishLater(ticket, input, RecoveryFixtures::exampleRules,
                             (CompletableFuture<ActionOutcome> stage) -> stage.complete(
-                                    ActionOutcome.failed(PublicationFailures.Rejected.class, "content rejected"))));
+                                    ActionOutcome.failed(PublicationFailures.Rejected.class, CONTENT_REFUSED))));
             List<String> ends = new ArrayList<>();
             List<String> expected = new ArrayList<>();
             for (Map.Entry<String, Publication> path : paths.entrySet()) {
@@ -412,21 +436,23 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void aThrownTypeSelectsTheSameRecoveryOnEveryPath() throws Exception {
         bounded(() -> {
-            ProviderRejectedException rejected = new ProviderRejectedException("content rejected");
+            ProviderRejectedException rejected = new ProviderRejectedException(CONTENT_REFUSED);
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> syncThrows =
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.action("publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                                throw rejected;
-                            }));
+                            publish.action(PUBLISH_ACTION.value(),
+                                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                                        throw rejected;
+                                    }));
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> asyncThrows =
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.asyncAction("publish",
+                            publish.asyncAction(PUBLISH_ACTION.value(),
                                     (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
                                         throw rejected;
                                     }));
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> asyncFails =
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.asyncAction("publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
+                            publish.asyncAction(PUBLISH_ACTION.value(),
+                                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                     CompletableFuture.<ActionOutcome>failedFuture(rejected)));
             Map<String, Publication> paths = new LinkedHashMap<>();
             paths.put("sync action throws, direct call", (Ticket ticket, Request input) ->
@@ -464,7 +490,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void aCheckedExceptionCompletingTheStageIsRoutedByItsRule() throws Exception {
         bounded(() -> {
-            IOException reset = new IOException("connection reset");
+            IOException reset = new IOException(CONNECTION_RESET);
             UnaryOperator<TransitionBuilder<Ticket, TicketState, TicketChange>> rules =
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
                             publish.recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
@@ -477,7 +503,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             for (Map.Entry<String, Throwable> completion : completions.entrySet()) {
                 paths.put(completion.getKey() + ", direct call", (Ticket ticket, Request input) ->
                         machine(tickets((TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                                rules.apply(publish.asyncAction("publish",
+                                rules.apply(publish.asyncAction(PUBLISH_ACTION.value(),
                                         (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                                 CompletableFuture.<ActionOutcome>failedFuture(completion.getValue())))))
                                 .execute(ticket, TicketChange.PUBLISH, input));
@@ -511,10 +537,11 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             CompletableFuture<ActionOutcome> stage = pending();
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(RecoveryFixtures.graph(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                            .asyncAction("publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                                ctx.entity().calls.add("publish");
-                                return stage;
-                            })
+                            .asyncAction(PUBLISH_ACTION.value(),
+                                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                                        ctx.entity().calls.add(PUBLISH_ACTION.value());
+                                        return stage;
+                                    })
                             .timeout(Duration.ofMillis(100))
                             .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                     TimeoutException.class)));
@@ -534,7 +561,8 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             TimeoutException clientTimeout = new TimeoutException("the provider did not answer in time");
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(RecoveryFixtures.graph(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                            .asyncAction("publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
+                            .asyncAction(PUBLISH_ACTION.value(),
+                                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                                     CompletableFuture.<ActionOutcome>failedFuture(clientTimeout))
                             .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                     TimeoutException.class)));
@@ -556,11 +584,12 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             CompletableFuture<ActionOutcome> stage = pending();
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(RecoveryFixtures.graph(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                            .asyncAction("publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                                ctx.entity().calls.add("publish");
-                                Thread.currentThread().interrupt();
-                                return stage;
-                            })
+                            .asyncAction(PUBLISH_ACTION.value(),
+                                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                                        ctx.entity().calls.add(PUBLISH_ACTION.value());
+                                        Thread.currentThread().interrupt();
+                                        return stage;
+                                    })
                             .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                     InterruptedException.class)));
             Ticket ticket = new Ticket("t1");
@@ -585,10 +614,11 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             CompletableFuture<ActionOutcome> stage = pending();
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(RecoveryFixtures.graph(
                     (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> publish
-                            .asyncAction("publish", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                                ctx.entity().calls.add("publish");
-                                return stage;
-                            })
+                            .asyncAction(PUBLISH_ACTION.value(),
+                                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                                        ctx.entity().calls.add(PUBLISH_ACTION.value());
+                                        return stage;
+                                    })
                             .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
                                     RejectedExecutionException.class)));
             Ticket ticket = new Ticket("t1");
@@ -614,6 +644,47 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         });
     }
 
+    /** How an asynchronous action lets a throwable out. */
+    @RequiredArgsConstructor
+    private enum Delivery {
+        THROWN("thrown before the stage"), COMPLETING("completing the stage");
+
+        private final String label;
+
+        /** An action that lets {@code failure} out this way. */
+        private AsyncTransitionAction<Ticket, TicketState, TicketChange> action(Throwable failure) {
+            return (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                if (this == COMPLETING) {
+                    return CompletableFuture.failedFuture(failure);
+                }
+                throw Sneaky.raise(failure);
+            };
+        }
+    }
+
+    /** One throwable, called {@code name}, and how the action of PUBLISH lets it out. */
+    private record Escape(String name, Throwable failure, Delivery delivery) {
+
+        String scenario() {
+            return name + " " + delivery.label;
+        }
+    }
+
+    /** Each of {@code escapes} aborts the publication with the very throwable as cause, and writes nothing. */
+    private void assertEachAbortsWithItselfAsCause(List<Escape> escapes) {
+        List<String> ends = new ArrayList<>();
+        List<String> expected = new ArrayList<>();
+        for (Escape escape : escapes) {
+            StateMachine<Ticket, TicketState, TicketChange> machine =
+                    machine(RecoveryFixtures.exampleAsyncGraph(escape.delivery().action(escape.failure())));
+            ends.add(escape.scenario() + ": " + aborted(new Ticket(escape.scenario()), escape.failure(),
+                    (Ticket ticket, Request input) -> machine.execute(ticket, TicketChange.PUBLISH)));
+            expected.add(escape.scenario() + ": TransitionAbortedException caused by the expected cause;"
+                    + " ticket READY after 0 write(s)");
+        }
+        assertEquals(expected, ends);
+    }
+
     /**
      * The exact wrapper classes are unwrapped on every asynchronous path, nested or not, thrown before the stage or
      * completing it: the exception a rule lists is what selects the recovery and what the outcome carries.
@@ -621,35 +692,23 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void exactWrappersAreUnwrappedBeforeTheRulesAreRead() {
         bounded(() -> {
-            ServiceUnavailableException down = new ServiceUnavailableException("provider down");
-            Map<String, AsyncTransitionAction<Ticket, TicketState, TicketChange>> actions = new LinkedHashMap<>();
-            actions.put("a CompletionException thrown before the stage",
-                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                        throw new CompletionException(down);
-                    });
-            actions.put("an ExecutionException thrown before the stage",
-                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                        throw Sneaky.raise(new ExecutionException(down));
-                    });
-            actions.put("a CompletionException completing the stage",
-                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
-                            CompletableFuture.failedFuture(new CompletionException(down)));
-            actions.put("an ExecutionException completing the stage",
-                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
-                            CompletableFuture.failedFuture(new ExecutionException(down)));
-            actions.put("nested wrappers completing the stage",
-                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
-                            CompletableFuture.failedFuture(new CompletionException(new ExecutionException(down))));
+            ServiceUnavailableException down = new ServiceUnavailableException(PROVIDER_DOWN);
+            List<Escape> escapes = List.of(
+                    new Escape("a CompletionException", new CompletionException(down), Delivery.THROWN),
+                    new Escape("an ExecutionException", new ExecutionException(down), Delivery.THROWN),
+                    new Escape("a CompletionException", new CompletionException(down), Delivery.COMPLETING),
+                    new Escape("an ExecutionException", new ExecutionException(down), Delivery.COMPLETING),
+                    new Escape("nested wrappers", new CompletionException(new ExecutionException(down)),
+                            Delivery.COMPLETING));
             List<String> ends = new ArrayList<>();
             List<String> expected = new ArrayList<>();
-            for (Map.Entry<String, AsyncTransitionAction<Ticket, TicketState, TicketChange>> action
-                    : actions.entrySet()) {
-                Ticket ticket = new Ticket(action.getKey());
-                Outcome<Ticket, TicketState, TicketChange> outcome = machine(
-                        RecoveryFixtures.exampleAsyncGraph(action.getValue())).execute(ticket, TicketChange.PUBLISH);
-                ends.add(action.getKey() + ": " + routed(ticket, down, outcome));
-                expected.add(action.getKey() + ": FAILURE_ROUTED SCHEDULE_RETRY to RETRY_PENDING, kind Unavailable, the"
-                        + " thrown exception; ticket RETRY_PENDING after 1 write(s)");
+            for (Escape escape : escapes) {
+                Ticket ticket = new Ticket(escape.scenario());
+                Outcome<Ticket, TicketState, TicketChange> outcome = machine(RecoveryFixtures.exampleAsyncGraph(
+                        escape.delivery().action(escape.failure()))).execute(ticket, TicketChange.PUBLISH);
+                ends.add(escape.scenario() + ": " + routed(ticket, down, outcome));
+                expected.add(escape.scenario() + ": FAILURE_ROUTED SCHEDULE_RETRY to RETRY_PENDING, kind Unavailable,"
+                        + " the thrown exception; ticket RETRY_PENDING after 1 write(s)");
             }
             assertEquals(expected, ends);
         });
@@ -663,29 +722,11 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void wrapperSubclassesAreNotUnwrapped() {
         bounded(() -> {
-            ServiceUnavailableException down = new ServiceUnavailableException("provider down");
-            Map<String, Throwable> wrappers = new LinkedHashMap<>();
-            wrappers.put("a CompletionException subclass thrown before the stage", new WrappedCompletion(down));
-            wrappers.put("an ExecutionException subclass thrown before the stage", new WrappedExecution(down));
-            wrappers.put("an ExecutionException subclass completing the stage", new WrappedExecution(down));
-            List<String> ends = new ArrayList<>();
-            List<String> expected = new ArrayList<>();
-            for (Map.Entry<String, Throwable> wrapper : wrappers.entrySet()) {
-                AsyncTransitionAction<Ticket, TicketState, TicketChange> action =
-                        wrapper.getKey().endsWith("completing the stage")
-                                ? (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
-                                        CompletableFuture.failedFuture(wrapper.getValue())
-                                : (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                                    throw Sneaky.raise(wrapper.getValue());
-                                };
-                StateMachine<Ticket, TicketState, TicketChange> machine =
-                        machine(RecoveryFixtures.exampleAsyncGraph(action));
-                ends.add(wrapper.getKey() + ": " + aborted(new Ticket(wrapper.getKey()), wrapper.getValue(),
-                        (Ticket ticket, Request input) -> machine.execute(ticket, TicketChange.PUBLISH)));
-                expected.add(wrapper.getKey() + ": TransitionAbortedException caused by the expected cause;"
-                        + " ticket READY after 0 write(s)");
-            }
-            assertEquals(expected, ends);
+            ServiceUnavailableException down = new ServiceUnavailableException(PROVIDER_DOWN);
+            assertEachAbortsWithItselfAsCause(List.of(
+                    new Escape("a CompletionException subclass", new WrappedCompletion(down), Delivery.THROWN),
+                    new Escape("an ExecutionException subclass", new WrappedExecution(down), Delivery.THROWN),
+                    new Escape("an ExecutionException subclass", new WrappedExecution(down), Delivery.COMPLETING)));
         });
     }
 
@@ -697,7 +738,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void aCompletionExceptionSubclassCompletingTheStageIsNotUnwrapped() {
         bounded(() -> {
-            WrappedCompletion wrapper = new WrappedCompletion(new ServiceUnavailableException("provider down"));
+            WrappedCompletion wrapper = new WrappedCompletion(new ServiceUnavailableException(PROVIDER_DOWN));
             StateMachine<Ticket, TicketState, TicketChange> machine = machine(
                     RecoveryFixtures.exampleAsyncGraph((TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
                             CompletableFuture.failedFuture(wrapper)));
@@ -714,29 +755,13 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void anExactWrapperWithoutACauseIsTheCauseOfTheAbort() {
         bounded(() -> {
-            Map<String, Throwable> wrappers = new LinkedHashMap<>();
-            wrappers.put("a CompletionException completing the stage", new CompletionException("no cause", null));
-            wrappers.put("an ExecutionException completing the stage", new ExecutionException("no cause", null));
-            wrappers.put("a CompletionException thrown before the stage", new CompletionException("no cause", null));
-            wrappers.put("an ExecutionException thrown before the stage", new ExecutionException("no cause", null));
-            List<String> ends = new ArrayList<>();
-            List<String> expected = new ArrayList<>();
-            for (Map.Entry<String, Throwable> wrapper : wrappers.entrySet()) {
-                AsyncTransitionAction<Ticket, TicketState, TicketChange> action =
-                        wrapper.getKey().endsWith("completing the stage")
-                                ? (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
-                                        CompletableFuture.failedFuture(wrapper.getValue())
-                                : (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                                    throw Sneaky.raise(wrapper.getValue());
-                                };
-                StateMachine<Ticket, TicketState, TicketChange> machine =
-                        machine(RecoveryFixtures.exampleAsyncGraph(action));
-                ends.add(wrapper.getKey() + ": " + aborted(new Ticket(wrapper.getKey()), wrapper.getValue(),
-                        (Ticket ticket, Request input) -> machine.execute(ticket, TicketChange.PUBLISH)));
-                expected.add(wrapper.getKey() + ": TransitionAbortedException caused by the expected cause;"
-                        + " ticket READY after 0 write(s)");
-            }
-            assertEquals(expected, ends);
+            CompletionException completion = new CompletionException("nothing to unwrap", null);
+            ExecutionException execution = new ExecutionException("nothing to unwrap", null);
+            assertEachAbortsWithItselfAsCause(List.of(
+                    new Escape("a CompletionException", completion, Delivery.COMPLETING),
+                    new Escape("an ExecutionException", execution, Delivery.COMPLETING),
+                    new Escape("a CompletionException", completion, Delivery.THROWN),
+                    new Escape("an ExecutionException", execution, Delivery.THROWN)));
         });
     }
 
@@ -751,7 +776,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void aLoopInTheCauseChainEndsTheUnwrap() throws Exception {
         bounded(() -> {
-            ServiceUnavailableException looped = new ServiceUnavailableException("provider down");
+            ServiceUnavailableException looped = new ServiceUnavailableException(PROVIDER_DOWN);
             CompletionException wrapper = new CompletionException(looped);
             looped.initCause(wrapper);
             StateMachine<Ticket, TicketState, TicketChange> routing = machine(
@@ -764,25 +789,18 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                     + " ticket RETRY_PENDING after 1 write(s)", routed(routedTicket, looped, outcome));
             CompletionException loop = cycle();
             assertSame(loop, loop.getCause().getCause(), "the two wrappers must be each other's cause");
-            Map<String, AsyncTransitionAction<Ticket, TicketState, TicketChange>> actions = new LinkedHashMap<>();
-            actions.put("thrown before the stage", (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                throw loop;
-            });
-            actions.put("completing the stage", (TransitionContext<Ticket, TicketState, TicketChange> ctx) ->
-                    CompletableFuture.failedFuture(loop));
             List<String> ends = new ArrayList<>();
-            for (Map.Entry<String, AsyncTransitionAction<Ticket, TicketState, TicketChange>> action
-                    : actions.entrySet()) {
+            for (Delivery delivery : Delivery.values()) {
                 StateMachine<Ticket, TicketState, TicketChange> machine =
-                        machine(RecoveryFixtures.exampleAsyncGraph(action.getValue()));
-                Ticket ticket = new Ticket(action.getKey());
+                        machine(RecoveryFixtures.exampleAsyncGraph(delivery.action(loop)));
+                Ticket ticket = new Ticket(delivery.label);
                 TransitionAbortedException error = assertTimeoutPreemptively(Duration.ofSeconds(WAIT_SECONDS),
                         () -> assertThrows(TransitionAbortedException.class,
                                 () -> machine.execute(ticket, TicketChange.PUBLISH)));
                 Throwable cause = error.getCause();
-                ends.add(action.getKey() + ": aborted by "
+                ends.add(delivery.label + ": aborted by "
                         + (cause == loop || cause == loop.getCause() ? "a wrapper of the loop" : String.valueOf(cause))
-                        + "; ticket " + ticket.state + " after " + ticket.stateWrites + " write(s)");
+                        + "; " + writtenTicket(ticket));
             }
             assertEquals(List.of(
                     "thrown before the stage: aborted by a wrapper of the loop; ticket READY after 0 write(s)",
@@ -799,30 +817,30 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
     @Test
     void twoPublicationsCompletedInReverseOrderKeepTheirOwnRecovery() throws Exception {
         bounded(() -> {
-            Map<String, RegisteredStage<ActionOutcome>> stages =
-                    Map.of("first", registeredStage(), "second", registeredStage());
-            StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
-                    (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
-                            publish.asyncAction("publish",
-                                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                                        ctx.entity().calls.add("publish");
-                                        return stages.get(ctx.entity().id);
-                                    }))), Duration.ofMinutes(1));
             Ticket first = new Ticket("first");
             Ticket second = new Ticket("second");
+            RegisteredStage<ActionOutcome> firstStage = registeredStage();
+            RegisteredStage<ActionOutcome> secondStage = registeredStage();
+            StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
+                    (TransitionBuilder<Ticket, TicketState, TicketChange> publish) -> RecoveryFixtures.exampleRules(
+                            publish.asyncAction(PUBLISH_ACTION.value(),
+                                    (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
+                                        ctx.entity().calls.add(PUBLISH_ACTION.value());
+                                        return ctx.entity() == first ? firstStage : secondStage;
+                                    }))), Duration.ofMinutes(1));
             Request firstInput = new Request("first request");
             Request secondInput = new Request("second request");
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> firstCall =
                     start(machine, first, firstInput);
-            stages.get("first").awaitPendingRegistration();
+            firstStage.awaitPendingRegistration();
             CompletableFuture<Outcome<Ticket, TicketState, TicketChange>> secondCall =
                     start(machine, second, secondInput);
-            stages.get("second").awaitPendingRegistration();
-            stages.get("second").complete(ActionOutcome.failed(PublicationFailures.Rejected.class, "content rejected"));
+            secondStage.awaitPendingRegistration();
+            secondStage.complete(ActionOutcome.failed(PublicationFailures.Rejected.class, CONTENT_REFUSED));
             Outcome<Ticket, TicketState, TicketChange> secondOutcome = secondCall.get(WAIT_SECONDS, TimeUnit.SECONDS);
             assertFalse(firstCall.isDone(), "the first publication must still be waiting for its own stage");
-            ServiceUnavailableException down = new ServiceUnavailableException("provider down");
-            stages.get("first").completeExceptionally(down);
+            ServiceUnavailableException down = new ServiceUnavailableException(PROVIDER_DOWN);
+            firstStage.completeExceptionally(down);
             Outcome<Ticket, TicketState, TicketChange> firstOutcome = firstCall.get(WAIT_SECONDS, TimeUnit.SECONDS);
             assertEquals("FAILURE_ROUTED SCHEDULE_RETRY to RETRY_PENDING, kind Unavailable, the thrown exception;"
                             + " ticket RETRY_PENDING after 1 write(s); its recovery got the call's input",
@@ -830,8 +848,8 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
             assertEquals("FAILURE_ROUTED RECORD_REJECTION to REJECTED_BY_PROVIDER, kind Rejected, no cause;"
                             + " ticket REJECTED_BY_PROVIDER after 1 write(s); its recovery got the call's input",
                     recovered(second, secondInput, null, secondOutcome));
-            assertEquals(List.of("publish", "schedule retry"), first.calls);
-            assertEquals(List.of("publish", "record rejection"), second.calls);
+            assertEquals(logged(PUBLISH_ACTION, RETRY_ACTION), first.calls);
+            assertEquals(logged(PUBLISH_ACTION, REJECTION_ACTION), second.calls);
         });
     }
 
@@ -860,7 +878,7 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
         TransitionAbortedException aborted =
                 assertInstanceOf(TransitionAbortedException.class, failure.getCause(), scenario);
         assertInstanceOf(CancellationException.class, aborted.getCause(), scenario);
-        assertEquals(List.of("publish"), ticket.calls, scenario);
+        assertEquals(logged(PUBLISH_ACTION), ticket.calls, scenario);
         assertEquals(TicketState.READY, ticket.state, scenario);
         assertEquals(0, ticket.stateWrites, scenario);
     }
@@ -876,9 +894,9 @@ class AsyncRecoveryTest extends AsyncRecoveryHarness {
                     : overIllegalState().entrySet()) {
                 StateMachine<Ticket, TicketState, TicketChange> machine = machine(tickets(
                         (TransitionBuilder<Ticket, TicketState, TicketChange> publish) ->
-                                scenario.getValue().apply(publish.asyncAction("publish",
+                                scenario.getValue().apply(publish.asyncAction(PUBLISH_ACTION.value(),
                                         (TransitionContext<Ticket, TicketState, TicketChange> ctx) -> {
-                                            ctx.entity().calls.add("publish");
+                                            ctx.entity().calls.add(PUBLISH_ACTION.value());
                                             CompletableFuture<ActionOutcome> cancelled = new CompletableFuture<>();
                                             cancelled.cancel(true);
                                             return cancelled;
