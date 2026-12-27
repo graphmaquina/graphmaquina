@@ -1,5 +1,6 @@
 package io.github.graphmaquina.error;
 
+import static io.github.graphmaquina.dsl.DocSamples.doc;
 import static io.github.graphmaquina.fixtures.DocGraphs.docs;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
@@ -67,7 +68,7 @@ class GuardFailureAccessorTest {
     @Test
     void aSyncGuardThatThrowsGivesItsThrowable() {
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> throwingGuard().execute(new Doc("1", DRAFT), SUBMIT));
+                () -> throwingGuard().execute(doc(DRAFT), SUBMIT));
 
         assertEquals(CallPhase.GUARD, abort.phase());
         assertSame(KYC_DOWN, abort.guardFailure().orElseThrow());
@@ -83,7 +84,7 @@ class GuardFailureAccessorTest {
                 Duration.ofSeconds(10));
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(doc(DRAFT), SUBMIT));
 
         assertSame(KYC_DOWN, abort.guardFailure().orElseThrow());
     }
@@ -91,7 +92,7 @@ class GuardFailureAccessorTest {
     @Test
     void aCheckWhoseGuardThrowsGivesItsThrowable() {
         EligibilityCheckException failure = assertThrows(EligibilityCheckException.class,
-                () -> throwingGuard().eligibility(new Doc("1", DRAFT), SUBMIT));
+                () -> throwingGuard().eligibility(doc(DRAFT), SUBMIT));
 
         assertSame(KYC_DOWN, failure.guardFailure().orElseThrow());
         assertEquals(KYC_READY, failure.guard().orElseThrow());
@@ -122,7 +123,7 @@ class GuardFailureAccessorTest {
         StateMachine<Doc, DocStatus, DocTransition> machine = DocMachines.registry(graph).of(DOCS);
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(doc(DRAFT), SUBMIT));
 
         assertSame(KYC_DOWN, abort.guardFailure().orElseThrow());
     }
@@ -143,11 +144,11 @@ class GuardFailureAccessorTest {
                 Duration.ofMillis(50));
 
         assertTrue(assertThrows(TransitionAbortedException.class,
-                () -> nullVerdict.execute(new Doc("1", DRAFT), SUBMIT)).guardFailure().isEmpty());
+                () -> nullVerdict.execute(doc(DRAFT), SUBMIT)).guardFailure().isEmpty());
         assertTrue(assertThrows(TransitionAbortedException.class,
-                () -> nullStage.execute(new Doc("1", DRAFT), SUBMIT)).guardFailure().isEmpty());
+                () -> nullStage.execute(doc(DRAFT), SUBMIT)).guardFailure().isEmpty());
         assertTrue(assertThrows(TransitionAbortedException.class,
-                () -> pending.execute(new Doc("1", DRAFT), SUBMIT)).guardFailure().isEmpty());
+                () -> pending.execute(doc(DRAFT), SUBMIT)).guardFailure().isEmpty());
         StateMachine<Doc, DocStatus, DocTransition> interrupted = timed(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .asyncGuard("pending", (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
@@ -156,7 +157,7 @@ class GuardFailureAccessorTest {
         Thread.currentThread().interrupt();
         try {
             assertTrue(assertThrows(TransitionAbortedException.class,
-                    () -> interrupted.execute(new Doc("1", DRAFT), SUBMIT)).guardFailure().isEmpty());
+                    () -> interrupted.execute(doc(DRAFT), SUBMIT)).guardFailure().isEmpty());
         } finally {
             Thread.interrupted();
         }
@@ -171,7 +172,7 @@ class GuardFailureAccessorTest {
                         }));
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
-                () -> machine.execute(new Doc("1", DRAFT), SUBMIT));
+                () -> machine.execute(doc(DRAFT), SUBMIT));
 
         assertEquals(CallPhase.ACTION, abort.phase());
         assertTrue(abort.guardFailure().isEmpty());

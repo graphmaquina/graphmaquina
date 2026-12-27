@@ -1,5 +1,6 @@
 package io.github.graphmaquina.dsl;
 
+import static io.github.graphmaquina.dsl.DocSamples.doc;
 import static io.github.graphmaquina.fixtures.DocStatus.ARCHIVED;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.PUBLISHED;
@@ -343,7 +344,7 @@ class GraphBuilderTest {
                 graph.findTransition(REVIEW, PUBLISH).orElseThrow().afterCommit().orElseThrow().name());
         assertTrue(graph.findTransition(PUBLISHED, ARCHIVE).orElseThrow().afterCommit().isEmpty());
         graph.findTransition(DRAFT, SUBMIT).orElseThrow().afterCommit().orElseThrow()
-                .run(new Doc("1", DRAFT), new CommitContext<>(DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, false));
+                .run(doc(DRAFT), new CommitContext<>(DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, false));
         assertEquals(List.of("review"), seen);
     }
 

@@ -1,5 +1,6 @@
 package io.github.graphmaquina.internal;
 
+import static io.github.graphmaquina.dsl.DocSamples.doc;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
@@ -45,7 +46,7 @@ class CallFailureFlowsTest {
 
     @Test
     void aFailureStartsWithTheEmptyFlowAndTheBridgeAttachesAnother() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = doc(DRAFT);
         TransitionAbortedException failure = abortOf(doc);
         assertSame(FlowView.empty(), failure.flow());
         FlowView flow = new FrozenFlow(Optional.of(doc), Map.of(BATCH, BATCH_ID));
@@ -61,7 +62,7 @@ class CallFailureFlowsTest {
     /** {@code CallFailedException} registered first, so any later registration fails and the bridge stays its own. */
     @Test
     void aSecondRegistrationIsRefusedAndKeepsTheBridge() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = doc(DRAFT);
         TransitionAbortedException failure = abortOf(doc);
         List<String> replaced = new ArrayList<>();
         IllegalStateException refused = assertThrows(IllegalStateException.class, () -> CallFailureFlows.register(
@@ -81,7 +82,7 @@ class CallFailureFlowsTest {
      */
     @Test
     void aCallFailureCannotBeSerialized() {
-        Doc doc = new Doc("1", DRAFT);
+        Doc doc = doc(DRAFT);
         TransitionAbortedException failure = abortOf(doc);
         CallFailureFlows.attach(failure, new FrozenFlow(Optional.of(doc), Map.of(BATCH, BATCH_ID)));
         assertEquals(MachineCall.class.getName(), refusedToWrite(failure).getMessage());

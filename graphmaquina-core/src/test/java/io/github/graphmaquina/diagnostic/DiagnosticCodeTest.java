@@ -47,7 +47,7 @@ class DiagnosticCodeTest {
     private static final Pattern COMMENT = Pattern.compile("^\\s*(//|/\\*(?!.*\\*/\\s*\\S)|(?!.*\\*/\\s*\\S)\\*)");
     private static final String TEXT_BLOCK_DELIMITER = "\"\"\"";
     /** The source that the offending lines of these tests are said to come from. */
-    private static final String HERE = "here";
+    private static final Place HERE = new Place("here");
     private static final String SPELLS = " spells a code: take it from its DiagnosticCode constant";
     /** Numbers once used and then removed, from the repository's history; they have no constant to name. */
     private static final Set<Integer> RETIRED = Set.of(101, 104, 501, 506, 609);
@@ -82,7 +82,8 @@ class DiagnosticCodeTest {
     void everyJavaSourceNamesCodesOnlyThroughTheEnumAndMentionsOnlyRegisteredOnes() throws IOException {
         List<String> offences = new ArrayList<>();
         for (Path source : javaSources()) {
-            offences.addAll(offences(repository().relativize(source).toString(), Files.readAllLines(source, UTF_8)));
+            offences.addAll(offences(new Place(repository().relativize(source).toString()),
+                    Files.readAllLines(source, UTF_8)));
         }
         assertEquals(List.of(), offences);
     }
@@ -145,12 +146,12 @@ class DiagnosticCodeTest {
      * The offences of the {@code lines} of the source that {@code source} names: a line inside a text block is code,
      * and a source that ends inside one is an offence too, since its comment lines could not be told from its code.
      */
-    private static List<String> offences(String source, List<String> lines) {
+    private static List<String> offences(Place source, List<String> lines) {
         List<String> found = new ArrayList<>();
         boolean insideTextBlock = false;
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index);
-            found.addAll(offences(source + ":" + (index + 1), line, insideTextBlock));
+            found.addAll(offences(new Place(source + ":" + (index + 1)), line, insideTextBlock));
             insideTextBlock ^= togglesTextBlock(line, insideTextBlock);
         }
         if (insideTextBlock) {
@@ -159,7 +160,7 @@ class DiagnosticCodeTest {
         return found;
     }
 
-    private static List<String> offences(String where, String line, boolean insideTextBlock) {
+    private static List<String> offences(Place where, String line, boolean insideTextBlock) {
         List<String> found = new ArrayList<>();
         boolean comment = !insideTextBlock && COMMENT.matcher(line).find();
         if (!comment && CODE.matcher(FROM_ENUM.matcher(line).replaceAll("")).find()) {
@@ -215,5 +216,14 @@ class DiagnosticCodeTest {
 
     private static Path repository() {
         return Path.of(System.getProperty("graphmaquina.repository"));
+    }
+
+    /** Where a line is: a source, or a source and the number of one of its lines. It prints as its text alone. */
+    private record Place(String text) {
+
+        @Override
+        public String toString() {
+            return text;
+        }
     }
 }
