@@ -21,7 +21,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.spi.FileSystemProvider;
-import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -65,10 +64,10 @@ public final class GoldenStore {
      */
     public static void assertMatches(GoldenResource resource, String actualText, GoldenOptions options,
             Difference diff) {
-        Objects.requireNonNull(resource, "resource");
-        Objects.requireNonNull(actualText, "actual");
-        Objects.requireNonNull(options, "options");
-        Objects.requireNonNull(diff, "diff");
+        Argument.RESOURCE.require(resource);
+        Argument.ACTUAL.require(actualText);
+        Argument.OPTIONS.require(options);
+        Argument.DIFF.require(diff);
         if (options.update()) {
             update(resource, actualText, options);
         } else {

@@ -1,6 +1,7 @@
 package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.GraphDefinition;
+import io.github.graphmaquina.test.internal.Argument;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.GoldenResource;
 import io.github.graphmaquina.test.internal.GoldenStore;
@@ -9,7 +10,6 @@ import io.github.graphmaquina.test.internal.Wording.Wanted;
 import io.github.graphmaquina.test.snapshot.GoldenOptions;
 import io.github.graphmaquina.test.snapshot.GraphDiff;
 import io.github.graphmaquina.test.snapshot.GraphSnapshot;
-import java.util.Objects;
 
 /**
  * Compares the structural snapshot of a graph against a checked-in golden resource, and rewrites that
@@ -59,7 +59,7 @@ public final class GraphSnapshots {
 
     private static void assertMatches(GraphDefinition<?, ?, ?> definition, GoldenResource resource,
             GoldenOptions options) {
-        Objects.requireNonNull(options, "options");
+        Argument.OPTIONS.require(options);
         GraphDefinition<?, ?, ?> graph = Checks.subject(
                 resource.context(), FixedProperty.CONTENT, Wanted.MATCHING_GOLDEN, definition);
         GoldenStore.assertMatches(resource, GraphSnapshot.capture(graph).serialize(), options,

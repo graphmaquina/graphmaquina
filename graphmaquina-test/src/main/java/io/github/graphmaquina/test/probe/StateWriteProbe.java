@@ -2,12 +2,12 @@ package io.github.graphmaquina.test.probe;
 
 import io.github.graphmaquina.test.FixedProperty;
 import io.github.graphmaquina.test.GraphAssertionError;
+import io.github.graphmaquina.test.internal.Argument;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.RootView;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentSkipListMap;
@@ -53,7 +53,7 @@ public final class StateWriteProbe<E, S extends Enum<S>> implements BiConsumer<E
 
     public static <E, S extends Enum<S>> StateWriteProbe<E, S> wrapping(
             BiConsumer<? super E, ? super S> delegate) {
-        return new StateWriteProbe<E, S>(Objects.requireNonNull(delegate, "delegate"));
+        return new StateWriteProbe<E, S>(Argument.DELEGATE.require(delegate));
     }
 
     /**

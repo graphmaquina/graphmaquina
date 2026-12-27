@@ -1,5 +1,6 @@
 package io.github.graphmaquina.test;
 
+import io.github.graphmaquina.test.internal.Argument;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.InputTypes;
 import io.github.graphmaquina.test.internal.RootView;
@@ -57,7 +58,7 @@ public final class CallInputAssert {
      */
     public <I> CallInputAssert inputSatisfies(Class<I> type, Consumer<? super I> assertions) {
         InputTypes.referenceType(type);
-        Objects.requireNonNull(assertions, "assertions");
+        Argument.ASSERTIONS.require(assertions);
         Object value = Checks.subject(context, FixedProperty.INPUT_TYPE, type, input).orElse(null);
         if (!type.isInstance(value)) {
             Checks.fail(context, FixedProperty.INPUT_TYPE, type, value == null ? null : value.getClass());

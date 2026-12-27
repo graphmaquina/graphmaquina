@@ -10,10 +10,10 @@ import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.api.WatchRule;
 import io.github.graphmaquina.api.WatchSpec;
+import io.github.graphmaquina.test.internal.Argument;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.TreeMap;
 import lombok.Getter;
 
@@ -72,7 +72,7 @@ public final class GraphSnapshot {
 
     /** Reads the definition's own accessors only: no callback of the graph is ever invoked. */
     public static GraphSnapshot capture(GraphDefinition<?, ?, ?> definition) {
-        return captureTyped(Objects.requireNonNull(definition, "definition"));
+        return captureTyped(Argument.DEFINITION.require(definition));
     }
 
     /**
@@ -81,7 +81,7 @@ public final class GraphSnapshot {
      * @throws IllegalArgumentException if the text is not a well-formed snapshot of the current version
      */
     public static GraphSnapshot parse(String text) {
-        return new GraphSnapshot(new TreeMap<>(SnapshotCodec.parseFieldTexts(Objects.requireNonNull(text, "text"))));
+        return new GraphSnapshot(new TreeMap<>(SnapshotCodec.parseFieldTexts(Argument.TEXT.require(text))));
     }
 
     public String serialize() {

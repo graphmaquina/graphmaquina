@@ -3,7 +3,6 @@ package io.github.graphmaquina.test.internal;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Objects;
 
 /**
  * A unified, line-oriented difference between two texts, meant to be read inside an assertion message:
@@ -34,8 +33,8 @@ public final class LineDiff {
     private LineDiff() { }
 
     public static String render(String expectedText, String actualText) {
-        Text left = Text.of(normalizedText(Objects.requireNonNull(expectedText, "expected")));
-        Text right = Text.of(normalizedText(Objects.requireNonNull(actualText, "actual")));
+        Text left = Text.of(normalizedText(Argument.EXPECTED.require(expectedText)));
+        Text right = Text.of(normalizedText(Argument.ACTUAL.require(actualText)));
         return Script.of(left, right).render(left, right);
     }
 
