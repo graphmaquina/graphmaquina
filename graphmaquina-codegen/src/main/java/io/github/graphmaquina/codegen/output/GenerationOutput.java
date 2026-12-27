@@ -390,7 +390,7 @@ public final class GenerationOutput {
             Path underGeneratedName = original.file().resolveSibling(fileName.value());
             if (Files.exists(underGeneratedName) && Files.isSameFile(underGeneratedName, original.file())) {
                 throw new CodegenException(DiagnosticCode.SG603, sharedPath(qualifiedName, relative,
-                    original.file().toRealPath()) + " on a volume that" + CaseFolding.BLIND_VOLUME_TEXT);
+                    original.file().toRealPath()) + CaseFolding.describeBlindVolume());
             }
         }
         for (Declared declared : declaring) {

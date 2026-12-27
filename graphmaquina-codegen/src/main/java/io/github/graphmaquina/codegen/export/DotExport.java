@@ -144,7 +144,7 @@ public final class DotExport {
             RelativePath other = folded.putIfAbsent(name.folded(), name);
             if (other != null) {
                 throw new CodegenException(DiagnosticCode.SG603, "the diagrams " + other + " and " + name
-                    + " would take one file in " + output + ", whose volume" + CaseFolding.BLIND_VOLUME_TEXT
+                    + CaseFolding.describeSharedFile(output)
                     + ": rename one of the two machines' facades");
             }
         }

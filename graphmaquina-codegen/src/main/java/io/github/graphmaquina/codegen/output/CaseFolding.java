@@ -16,9 +16,6 @@ import lombok.NonNull;
  */
 public final class CaseFolding {
 
-    /** Says of a volume that it would take two names for one file. */
-    public static final String BLIND_VOLUME_TEXT = " does not tell names apart by case";
-
     /** Names the output of the generated sources, before its directory. */
     public static final String SOURCE_OUTPUT_PREFIX = Subject.Place.GENERATED_SOURCES.describe() + " ";
 
@@ -45,6 +42,20 @@ public final class CaseFolding {
     /** Opens both, up to what the volume of {@code outputText} does not tell apart. */
     private static String describeVolume(String outputText) {
         return ", and the volume of " + outputText + " does not tell their ";
+    }
+
+    /** Says of two names, already written, that they would take one file in {@code directory}, on such a volume. */
+    public static String describeSharedFile(@NonNull Path directory) {
+        return " would take one file in " + directory + ", whose volume " + describeBlindness();
+    }
+
+    /** Says of a file, already named, that its volume is blind. */
+    static String describeBlindVolume() {
+        return " on a volume that " + describeBlindness();
+    }
+
+    private static String describeBlindness() {
+        return "does not tell names apart by case";
     }
 
     /**
