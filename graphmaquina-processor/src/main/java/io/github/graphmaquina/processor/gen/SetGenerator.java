@@ -331,7 +331,7 @@ public final class SetGenerator {
             out.line(Modifiers.PRIVATE_FINAL, machineBuilder(accessor.machine(), names) + " "
                     + variables.builders().get(accessor.method()) + ";");
         }
-        out.line(Modifiers.PRIVATE, "boolean " + variables.used() + ";");
+        out.line(Modifiers.PRIVATE, RenderedType.of(boolean.class) + " " + variables.used() + ";");
         out.blank();
     }
 
@@ -536,7 +536,7 @@ public final class SetGenerator {
         out.close();
         out.blank();
         out.line("/** Refuses any use once build() has succeeded: a built set is neither rebuilt nor reconfigured. */");
-        out.open(Modifiers.PRIVATE, "void " + CHECK_UNUSED + "()");
+        out.open(Modifiers.PRIVATE, RenderedType.of(void.class) + " " + CHECK_UNUSED + "()");
         out.open("if (" + used + ")");
         out.throwsNew(names.of(CompanionTypes.ILLEGAL_STATE), new StringLiteral("this "
                 + qualifiedName(model).simpleName() + ".Builder was already used").toString());
