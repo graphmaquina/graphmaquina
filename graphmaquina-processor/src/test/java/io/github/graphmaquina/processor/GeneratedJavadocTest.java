@@ -5,24 +5,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.name.TypeName;
-import java.io.File;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import javax.tools.Diagnostic;
 import javax.tools.DiagnosticCollector;
 import javax.tools.DocumentationTool;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The generated sources document every member a {@code javadoc} run documents: the author cannot add a comment to a
@@ -32,9 +30,19 @@ import org.junit.jupiter.params.provider.ValueSource;
  */
 class GeneratedJavadocTest {
 
+    /** What the run checks of the comments, by the options that ask for it. */
+    @RequiredArgsConstructor
+    private enum Doclint {
+
+        DEFAULT(List.of()),
+        ALL(List.of("-Xdoclint:all"));
+
+        private final List<String> options;
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"", "-Xdoclint:all"})
-    void aMachineItsPairAndItsSetDocumentEveryMemberTheyDeclare(String doclint) {
+    @EnumSource
+    void aMachineItsPairAndItsSetDocumentEveryMemberTheyDeclare(Doclint doclint) {
         Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY, Fixtures.LIBRARY);
 
@@ -42,14 +50,14 @@ class GeneratedJavadocTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "-Xdoclint:all"})
-    void parentsTheirChildrenAndTheirSetDocumentEveryMemberTheyDeclare(String doclint) {
+    @EnumSource
+    void parentsTheirChildrenAndTheirSetDocumentEveryMemberTheyDeclare(Doclint doclint) {
         assertEquals("", javadoc(SubmachineGenerationTest.billing(), doclint));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "-Xdoclint:all"})
-    void aMachineWithChecksDocumentsTheMethodsThatImplementThem(String doclint) {
+    @EnumSource
+    void aMachineWithChecksDocumentsTheMethodsThatImplementThem(Doclint doclint) {
         Map<TypeName, String> sources = TypedCheckGenerationTest.withCheck("publish(Doc doc, external.Verdict value)",
                 "canPublish(Doc doc, external.Verdict value)");
 
@@ -57,8 +65,8 @@ class GeneratedJavadocTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "-Xdoclint:all"})
-    void aMachineWithChoicesDocumentsTheMethodsThatImplementThem(String doclint) {
+    @EnumSource
+    void aMachineWithChoicesDocumentsTheMethodsThatImplementThem(Doclint doclint) {
         Map<TypeName, String> sources = TypedChoiceGenerationTest.choosing(
                 TypedChoiceGenerationTest.choice("{REJECT, APPROVE}", "Outcome<Doc, DocStatus, DocTransition>",
                         "review(Doc doc, external.Verdict verdict)")
@@ -70,22 +78,21 @@ class GeneratedJavadocTest {
 
     /**
      * Compiles {@code sources} as a consumer build does, then runs {@code javadoc} over the generated sources alone
-     * with {@code doclint}, when not empty, and answers every warning and error it reports, one per line.
+     * with the options of {@code doclint}, and answers every warning and error it reports, one per line.
      */
-    private static String javadoc(Map<TypeName, String> sources, String doclint) {
+    private static String javadoc(Map<TypeName, String> sources, Doclint doclint) {
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Compilation.Result compiled = Compilation.compilePrepared(prepared);
         assertTrue(compiled.success(), compiled.describe());
         GenerationRequest request = prepared.request();
-        List<Path> generated = new ArrayList<>(javaFiles(request.sourcesOutput()));
-        generated.addAll(javaFiles(request.processorSourcesOutput()));
+        List<Path> generated = new ArrayList<>(Compilation.javaFiles(request.sourcesOutput()));
+        generated.addAll(Compilation.javaFiles(request.processorSourcesOutput()));
         assertTrue(generated.size() > 1, generated.toString());
-        List<String> classpath = classpath(request);
         DocumentationTool tool = ToolProvider.getSystemDocumentationTool();
         DiagnosticCollector<JavaFileObject> collector = new DiagnosticCollector<>();
         StringWriter output = new StringWriter();
         try (StandardJavaFileManager manager = tool.getStandardFileManager(collector, null, request.encoding())) {
-            List<String> options = options(request, classpath, doclint);
+            List<String> options = options(request, doclint);
             boolean success = Boolean.TRUE.equals(tool.getTask(output, manager, collector, null, options,
                     manager.getJavaFileObjectsFromPaths(generated)).call());
             StringBuilder reported = reported(collector);
@@ -97,22 +104,17 @@ class GeneratedJavadocTest {
     }
 
     /** The classpath the consumer compiled with, and the classes it produced. */
-    private static List<String> classpath(GenerationRequest request) {
-        List<String> classpath = new ArrayList<>();
-        for (Path entry : request.classpath()) {
-            classpath.add(entry.toString());
-        }
-        classpath.add(request.classesOutput().toString());
+    private static List<Path> classpath(GenerationRequest request) {
+        List<Path> classpath = new ArrayList<>(request.classpath());
+        classpath.add(request.classesOutput());
         return classpath;
     }
 
-    private static List<String> options(GenerationRequest request, List<String> classpath, String doclint) {
-        List<String> options = new ArrayList<>(List.of("-d", Compilation.temporaryDirectory().toString(),
-                "-classpath", String.join(File.pathSeparator, classpath), "-encoding",
+    private static List<String> options(GenerationRequest request, Doclint doclint) {
+        List<String> options = new ArrayList<>(Compilation.classpathOption(classpath(request)));
+        options.addAll(List.of("-d", Compilation.temporaryDirectory().toString(), "-encoding",
                 request.encoding().name(), "-quiet", "-Xmaxwarns", "10000"));
-        if (!doclint.isEmpty()) {
-            options.add(doclint);
-        }
+        options.addAll(doclint.options);
         return options;
     }
 
@@ -128,19 +130,5 @@ class GeneratedJavadocTest {
             }
         }
         return reported;
-    }
-
-    private static List<Path> javaFiles(Path root) {
-        if (!Files.isDirectory(root)) {
-            return List.of();
-        }
-        try (Stream<Path> walk = Files.walk(root)) {
-            return walk.filter(Files::isRegularFile)
-                    .filter((Path file) -> file.getFileName().toString().endsWith(".java"))
-                    .sorted()
-                    .toList();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 }

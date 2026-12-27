@@ -69,8 +69,8 @@ class GenericTypesTest {
     @Test
     void sg601AnEntityParameterizedThroughTheClassItIsAnInnerClassOf() {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(FxTypes.DOC_STATUS, "package fx;\npublic enum DocStatus { DRAFT, PUBLISHED }\n");
-        sources.put(FxTypes.DOC_TRANSITION, "package fx;\npublic enum DocTransition { PUBLISH }\n");
+        sources.put(FxTypes.DOC_STATUS, Fixtures.TWO_DOC_STATES);
+        sources.put(FxTypes.DOC_TRANSITION, Fixtures.ONE_DOC_TRANSITION);
         sources.put(new TypeName("fx.Store"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -143,7 +143,7 @@ class GenericTypesTest {
 
     @Test
     void sg505AnInstanceMemberOfAGenericHost() {
-        Compilation.Result result = Compilation.compileTyped(ledger(""));
+        Compilation.Result result = Compilation.compileTyped(ledger(Membership.INSTANCE));
 
         assertEquals(1, result.countError(DiagnosticCode.SG505), result.describe());
         assertTrue(result.errors().get(0).contains("shop.Ledger") && result.errors().get(0).contains("generic"),
@@ -158,7 +158,7 @@ class GenericTypesTest {
      */
     @Test
     void sg505AnInstanceMemberOfAnInnerClassOfAGenericClass() {
-        Compilation.Result result = Compilation.compileTyped(book(""));
+        Compilation.Result result = Compilation.compileTyped(book(Membership.INSTANCE));
 
         assertEquals(1, result.countError(DiagnosticCode.SG505), result.describe());
         assertTrue(result.errors().get(0).contains("shop.Ledger.Book")
@@ -170,7 +170,7 @@ class GenericTypesTest {
     /** A static nested class of a generic class is not parameterized by it, so its instance members are bound. */
     @Test
     void anInstanceMemberOfAStaticNestedClassOfAGenericClassIsBound() {
-        Compilation.Result result = Compilation.compileTyped(book("static "));
+        Compilation.Result result = Compilation.compileTyped(book(Membership.STATIC));
 
         assertTrue(result.success(), result.describe());
     }
@@ -178,17 +178,17 @@ class GenericTypesTest {
     /** A static member is called through the class itself, whose raw name is all the call needs. */
     @Test
     void aStaticMemberOfAGenericHostIsBound() {
-        Compilation.Result result = Compilation.compileTyped(ledger("static "));
+        Compilation.Result result = Compilation.compileTyped(ledger(Membership.STATIC));
 
         assertTrue(result.success(), result.describe());
     }
 
     /**
      * The shop domain paid through {@code post}, an instance member of {@code Book}, a class nested in
-     * {@code Ledger<X>} and declared with {@code modifier} after {@code public}.
+     * {@code Ledger<X>} as {@code nesting} says.
      */
-    private static Map<TypeName, String> book(String modifier) {
-        Map<TypeName, String> sources = ledger("");
+    private static Map<TypeName, String> book(Membership nesting) {
+        Map<TypeName, String> sources = ledger(Membership.INSTANCE);
         sources.put(LEDGER, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -203,26 +203,17 @@ class GenericTypesTest {
                     }
                     public X last() { return null; }
                 }
-                """.formatted(modifier));
+                """.formatted(nesting.modifier()));
         sources.put(ShopTypes.ORDERS, sources.get(ShopTypes.ORDERS).replace("LedgerRefs.Post", "LedgerBookRefs.Post"));
         return sources;
     }
 
-    /** The shop domain paid through {@code Ledger<X>.post}, declared with {@code modifier} after {@code public}. */
-    private static Map<TypeName, String> ledger(String modifier) {
+    /** The shop domain paid through {@code Ledger<X>.post}, a member of {@code membership}. */
+    private static Map<TypeName, String> ledger(Membership membership) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(ShopTypes.ORDER_STATUS, "package shop;\npublic enum OrderStatus { NEW, PAID }\n");
         sources.put(ShopTypes.ORDER_TRANSITION, "package shop;\npublic enum OrderTransition { PAY }\n");
-        sources.put(ShopTypes.ORDER, """
-                package shop;
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Order {
-                    @GraphProperty private OrderStatus status = OrderStatus.NEW;
-                    @GraphProperty public String id() { return "o1"; }
-                    public OrderStatus status() { return status; }
-                    public void status(OrderStatus value) { status = value; }
-                }
-                """);
+        sources.put(ShopTypes.ORDER, Fixtures.SHOP_ORDER);
         sources.put(LEDGER, """
                 package shop;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -235,7 +226,7 @@ class GenericTypesTest {
                     }
                     public X last() { return null; }
                 }
-                """.formatted(modifier));
+                """.formatted(membership.modifier()));
         sources.put(ShopTypes.ORDERS, """
                 package shop;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;

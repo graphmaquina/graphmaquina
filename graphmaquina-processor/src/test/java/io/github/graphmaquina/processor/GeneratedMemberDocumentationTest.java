@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.name.MemberName;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -42,19 +43,22 @@ class GeneratedMemberDocumentationTest {
         assertTrue(result.success(), result.describe());
         String companion = result.generated(FxTypes.DOCS_RUNTIME);
         assertEquals("@param doc the entity to check @param text the input of the operation"
-                + " @return the answer: eligible, or ineligible with the reason", tags(companion, "canSubmit"));
+                + " @return the answer: eligible, or ineligible with the reason",
+                tags(companion, new MemberName("canSubmit")));
         assertEquals("@param doc the entity to check @param text the input the gate's guards read"
-                + " @return the answer: eligible, or ineligible with the reason", tags(companion, "canReturn"));
+                + " @return the answer: eligible, or ineligible with the reason",
+                tags(companion, new MemberName("canReturn")));
         assertEquals("@param doc the entity of the choice @param text the input of the choice"
                 + " @return the outcome: applied or failed, with the candidate that ran as its requested transition,"
-                + " or ignored with the refusal of every candidate when none is admitted", tags(companion, "move"));
+                + " or ignored with the refusal of every candidate when none is admitted",
+                tags(companion, new MemberName("move")));
         assertEquals("@param doc the entity of the choice @param text the input of the choice"
                 + " @return the answer: the candidate chosen, with the refusals of the candidates before it, or the"
-                + " refusal of every candidate", tags(companion, "canMove"));
+                + " refusal of every candidate", tags(companion, new MemberName("canMove")));
     }
 
     /** The block tags of the comment over {@code method}, on one line. */
-    private static String tags(String companion, String method) {
+    private static String tags(String companion, MemberName method) {
         int declaration = companion.indexOf(" " + method + "(Doc doc, java.lang.String text)");
         assertTrue(declaration > 0, companion);
         String comment = companion.substring(companion.lastIndexOf("/**", declaration),

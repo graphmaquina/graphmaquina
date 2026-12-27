@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import java.io.IOException;
@@ -14,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import javax.tools.Diagnostic;
 import javax.tools.JavaFileObject;
 import org.junit.jupiter.api.Test;
@@ -33,13 +35,13 @@ class GeneratedNamingTest {
 
     private static final TypeName UNDERSCORE_LIBRARY = new TypeName("fx._Library");
     private static final TypeName HOSTS = new TypeName("Hosts");
+    private static final TypeName SHOP_RUNTIME = new TypeName("ShopRuntime");
 
-    private static final String LIBRARY = """
-            package fx;
-            import io.github.graphmaquina.annotation.StateGraphs;
-            import io.github.graphmaquina.api.Machines;
-            @StateGraphs public interface Library extends Machines { Docs docs(); }
-            """;
+    /** The class of the markers of {@link #UNNAMED_HOSTS}. */
+    private static final SimpleName HOSTS_PAYMENTS_REFS = new SimpleName("HostsPaymentsRefs");
+
+    /** A written class that has the name of the companion of {@code fx.Pages}. */
+    private static final String WRITTEN_PAGES_RUNTIME = "package fx;\npublic final class PagesRuntime { }\n";
 
     /** {@code Hosts.Payments}, a host of the unnamed package whose instance action {@code charge} pays an order. */
     private static final String UNNAMED_HOSTS = """
@@ -56,17 +58,27 @@ class GeneratedNamingTest {
             }
             """;
 
+    /** The parameters of the operation that pays an order of the unnamed package. */
+    @RequiredArgsConstructor
+    private enum PayParameters {
+
+        ORDER("Order order"),
+        ORDER_AND_PAYMENT("Order order, Payment payment");
+
+        private final String declared;
+    }
+
     @Test
     void machineAndSetNamesNormalizeWithoutChangingTheirHandwrittenInterfaces() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
         sources.put(new TypeName("fx._Docs"), sources.remove(FxTypes.DOCS)
                 .replace("interface Docs ", "interface _Docs "));
         sources.put(UNDERSCORE_LIBRARY,
-                LIBRARY.replace("interface Library ", "interface _Library ").replace("Docs docs()", "_Docs docs()"));
+                libraryNamed(UNDERSCORE_LIBRARY.simpleName()).replace("Docs docs()", "_Docs docs()"));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated(new TypeName("fx.DocsRuntime")).contains("implements _Docs"));
-        assertTrue(result.generated(new TypeName("fx.LibraryRuntime")).contains("implements _Library"));
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains("implements _Docs"));
+        assertTrue(result.generated(FxTypes.LIBRARY_RUNTIME).contains("implements _Library"));
         assertFalse(result.hasGenerated(new TypeName("fx._Docs_")));
     }
 
@@ -78,8 +90,8 @@ class GeneratedNamingTest {
     @Test
     void normalizedSetsCannotSilentlyShareOneRuntime() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.LIBRARY, LIBRARY);
-        sources.put(UNDERSCORE_LIBRARY, LIBRARY.replace("interface Library ", "interface _Library "));
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
+        sources.put(UNDERSCORE_LIBRARY, libraryNamed(UNDERSCORE_LIBRARY.simpleName()));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success(), result.describe());
         assertEquals(List.of("[" + DiagnosticCode.SG603
@@ -101,8 +113,8 @@ class GeneratedNamingTest {
     @Test
     void aNameTwoSetsClaimIsReportedAsTakenOnlyToTheFirst() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.LIBRARY, LIBRARY);
-        sources.put(UNDERSCORE_LIBRARY, LIBRARY.replace("interface Library ", "interface _Library "));
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
+        sources.put(UNDERSCORE_LIBRARY, libraryNamed(UNDERSCORE_LIBRARY.simpleName()));
         sources.put(FxTypes.LIBRARY_RUNTIME, "package fx;\npublic final class LibraryRuntime { }\n");
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -124,7 +136,7 @@ class GeneratedNamingTest {
     void setsWhoseRuntimesDifferOnlyInCaseAreRefusedOnACaseInsensitiveVolume() throws IOException {
         assumeTrue(caseInsensitiveTemporaryVolume(), "only a case-insensitive volume holds two such files as one");
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.LIBRARY, LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(new TypeName("fx.Sets"), """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
@@ -149,7 +161,7 @@ class GeneratedNamingTest {
     void aSetRefusedForTheCaseOfItsRuntimeIsNotRefusedForAnExistingTypeToo() throws IOException {
         assumeTrue(caseInsensitiveTemporaryVolume(), "only a case-insensitive volume holds two such files as one");
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.LIBRARY, LIBRARY);
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
         sources.put(new TypeName("fx.Sets"), """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
@@ -172,13 +184,13 @@ class GeneratedNamingTest {
     void setsWhoseRuntimesDifferOnlyInCaseBothCompileOnACaseSensitiveVolume() throws IOException {
         assumeFalse(caseInsensitiveTemporaryVolume(), "only a case-sensitive volume tells both names apart");
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(FxTypes.LIBRARY, LIBRARY);
-        sources.put(new TypeName("fx.LIBRARY"), LIBRARY.replace("interface Library ", "interface LIBRARY "));
+        sources.put(FxTypes.LIBRARY, Fixtures.DOCS_LIBRARY);
+        sources.put(new TypeName("fx.LIBRARY"), libraryNamed(new SimpleName("LIBRARY")));
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        assertEquals("fx.LibraryRuntime", result.load(new TypeName("fx.LibraryRuntime")).getName());
+        assertEquals("fx.LibraryRuntime", result.load(FxTypes.LIBRARY_RUNTIME).getName());
         assertEquals("fx.LIBRARYRuntime", result.load(new TypeName("fx.LIBRARYRuntime")).getName());
     }
 
@@ -190,7 +202,7 @@ class GeneratedNamingTest {
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG603), result.describe());
         assertTrue(result.describe().contains("fx.DocsRuntime"), result.describe());
-        assertFalse(result.hasGenerated(new TypeName("fx.DocsRuntime")));
+        assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME));
     }
 
     /**
@@ -201,9 +213,8 @@ class GeneratedNamingTest {
     @Test
     void aRefusedRuntimeNameDoesNotHideTheOtherProblemsOfItsRound() {
         Map<TypeName, String> sources = Fixtures.withPages(
-                Fixtures.DOCS_HEADER.replace("otherwise = \"a draft is sent to review\"", "otherwise = \" \""),
-                Fixtures.DOCS_BODY);
-        sources.put(FxTypes.PAGES_RUNTIME, "package fx;\npublic final class PagesRuntime { }\n");
+                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON, Fixtures.DOCS_BODY);
+        sources.put(FxTypes.PAGES_RUNTIME, WRITTEN_PAGES_RUNTIME);
         sources.put(FxTypes.SHELF, """
                 package fx;
                 import io.github.graphmaquina.annotation.StateGraphs;
@@ -231,31 +242,31 @@ class GeneratedNamingTest {
     void aRefusedRuntimeNameWithholdsOnlyWhatDependsOnIt() {
         Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER + Fixtures.DOCS_WATCH,
                 Fixtures.DOCS_BODY, Fixtures.LIBRARY);
-        sources.put(FxTypes.PAGES_RUNTIME, "package fx;\npublic final class PagesRuntime { }\n");
+        sources.put(FxTypes.PAGES_RUNTIME, WRITTEN_PAGES_RUNTIME);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(List.of("[" + DiagnosticCode.SG603
                 + "] the generated runtime fx.PagesRuntime for fx.Pages conflicts with existing type"
                 + " fx.PagesRuntime"), result.errors(), result.describe());
-        assertTrue(result.hasGenerated(new TypeName("fx.DocsRuntime")), result.describe());
-        assertFalse(result.hasGenerated(new TypeName("fx.PagesRuntime")), result.describe());
-        assertFalse(result.hasGenerated(new TypeName("fx.LibraryRuntime")), result.describe());
+        assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
+        assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
     }
 
     /** The machine whose companion name is refused is still checked, so its other problems are reported with it. */
     @Test
     void aMachineWhoseRuntimeNameIsRefusedIsStillChecked() {
         Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put(FxTypes.PAGES, Fixtures.PAGES.replace("otherwise = \"a page is finished\"", "otherwise = \" \""));
-        sources.put(FxTypes.PAGES_RUNTIME, "package fx;\npublic final class PagesRuntime { }\n");
+        sources.put(FxTypes.PAGES, Fixtures.PAGES_WITH_A_BLANK_REASON);
+        sources.put(FxTypes.PAGES_RUNTIME, WRITTEN_PAGES_RUNTIME);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG103), result.describe());
         assertEquals(2, result.errors().size(), result.describe());
-        assertTrue(result.hasGenerated(new TypeName("fx.DocsRuntime")), result.describe());
+        assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
 
     /**
@@ -291,18 +302,7 @@ class GeneratedNamingTest {
      */
     @Test
     void aMachineAndASetInTheUnnamedPackageCompileAndRun() throws Exception {
-        Map<TypeName, String> sources = new java.util.LinkedHashMap<>();
-        sources.put(UnnamedTypes.ORDER_STATUS, "public enum OrderStatus { NEW, PAID }\n");
-        sources.put(UnnamedTypes.ORDER_TRANSITION, "public enum OrderTransition { PAY }\n");
-        sources.put(UnnamedTypes.ORDER, """
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Order {
-                    @GraphProperty private OrderStatus status = OrderStatus.NEW;
-                    @GraphProperty public String id() { return "o1"; }
-                    public OrderStatus status() { return status; }
-                    public void status(OrderStatus value) { status = value; }
-                }
-                """);
+        Map<TypeName, String> sources = unnamedDomain();
         sources.put(UnnamedTypes.ORDERS, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -325,13 +325,14 @@ class GeneratedNamingTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        assertFalse(result.generated(new TypeName("OrdersRuntime")).contains("package "),
-                result.generated(new TypeName("OrdersRuntime")));
-        assertFalse(result.generated(new TypeName("ShopRuntime")).contains("package "),
-                result.generated(new TypeName("ShopRuntime")));
-        Object builder = result.load(new TypeName("ShopRuntime")).getMethod("builder").invoke(null);
+        assertFalse(result.generated(UnnamedTypes.ORDERS_RUNTIME).contains("package "),
+                result.generated(UnnamedTypes.ORDERS_RUNTIME));
+        assertFalse(result.generated(SHOP_RUNTIME).contains("package "),
+                result.generated(SHOP_RUNTIME));
+        Object builder = result.load(SHOP_RUNTIME).getMethod(CompanionMembers.BUILDER.value()).invoke(null);
         try (io.github.graphmaquina.api.Machines shop =
-                (io.github.graphmaquina.api.Machines) builder.getClass().getMethod("build").invoke(builder)) {
+                (io.github.graphmaquina.api.Machines) builder.getClass()
+                        .getMethod(CompanionMembers.BUILD.value()).invoke(builder)) {
             Object orders = shop.getClass().getMethod("orders").invoke(shop);
             Object order = result.load(UnnamedTypes.ORDER).getConstructor().newInstance();
             orders.getClass().getMethod("pay", result.load(UnnamedTypes.ORDER)).invoke(orders, order);
@@ -475,16 +476,16 @@ class GeneratedNamingTest {
      */
     @Test
     void anInputTypeAndANestedHostOfTheUnnamedPackageCompile() {
-        Map<TypeName, String> sources = unnamedOrders("    interface Payments { }\n", "HostsPaymentsRefs.Charge.class",
-                "Order order, Payment payment");
+        Map<TypeName, String> sources = unnamedOrders("    interface Payments { }\n", HOSTS_PAYMENTS_REFS,
+                PayParameters.ORDER_AND_PAYMENT);
         sources.put(new TypeName("Payment"), "public record Payment(long cents) { }\n");
         sources.put(HOSTS, UNNAMED_HOSTS);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertTrue(result.success(), result.describe());
-        assertTrue(result.generated(new TypeName("OrdersRuntime")).contains("graph(Hosts.Payments payments)"),
-                result.generated(new TypeName("OrdersRuntime")));
+        assertTrue(result.generated(UnnamedTypes.ORDERS_RUNTIME).contains("graph(Hosts.Payments payments)"),
+                result.generated(UnnamedTypes.ORDERS_RUNTIME));
     }
 
     /**
@@ -493,7 +494,7 @@ class GeneratedNamingTest {
      */
     @Test
     void aTypeOfTheUnnamedPackageNamedLikeATypeTheCompanionImportsCompiles() {
-        Map<TypeName, String> sources = unnamedOrders("", "ObjectsRefs.Charge.class", "Order order");
+        Map<TypeName, String> sources = unnamedOrders("", new SimpleName("ObjectsRefs"), PayParameters.ORDER);
         sources.put(new TypeName("Objects"), """
                 import io.github.graphmaquina.annotation.GraphAction;
                 import io.github.graphmaquina.api.ActionOutcome;
@@ -521,8 +522,8 @@ class GeneratedNamingTest {
      */
     @Test
     void sg603AMemberTypeOfTheFacadeHidesATypeOfTheUnnamedPackageTheCompanionWrites() {
-        Map<TypeName, String> sources = unnamedOrders("    interface Hosts { }\n", "HostsPaymentsRefs.Charge.class",
-                "Order order");
+        Map<TypeName, String> sources = unnamedOrders("    interface Hosts { }\n", HOSTS_PAYMENTS_REFS,
+                PayParameters.ORDER);
         sources.put(HOSTS, UNNAMED_HOSTS);
 
         Compilation.Result result = Compilation.compileTyped(sources);
@@ -531,7 +532,7 @@ class GeneratedNamingTest {
         assertTrue(result.errors().get(0).contains("the companion OrdersRuntime of Orders writes Hosts.Payments, but in"
                 + " its scope Hosts names the member type Orders.Hosts, not the type Hosts of the unnamed package:"
                 + " rename that member type or the type Hosts"), result.describe());
-        assertFalse(result.hasGenerated(new TypeName("OrdersRuntime")), result.describe());
+        assertFalse(result.hasGenerated(UnnamedTypes.ORDERS_RUNTIME), result.describe());
     }
 
     /**
@@ -541,8 +542,8 @@ class GeneratedNamingTest {
      */
     @Test
     void sg603AConstantOfTheFacadeHidesATypeOfTheUnnamedPackageAnExpressionOfTheCompanionWrites() {
-        Map<TypeName, String> sources = unnamedOrders("    String Hosts = \"x\";\n", "HostsPaymentsRefs.Charge.class",
-                "Order order");
+        Map<TypeName, String> sources = unnamedOrders("    String Hosts = \"x\";\n", HOSTS_PAYMENTS_REFS,
+                PayParameters.ORDER);
         sources.put(HOSTS, UNNAMED_HOSTS);
 
         Compilation.Result instance = Compilation.compileTyped(sources);
@@ -553,14 +554,16 @@ class GeneratedNamingTest {
         assertEquals(List.of("ERROR Orders.java:8:8 [" + DiagnosticCode.SG603 + "] the companion OrdersRuntime of"
                 + " Orders writes Hosts.Payments, but in its expressions Hosts names the constant Orders.Hosts, not the"
                 + " type Hosts of the unnamed package: rename that constant or the type Hosts"), called.located());
-        assertFalse(called.hasGenerated(new TypeName("OrdersRuntime")), called.describe());
+        assertFalse(called.hasGenerated(UnnamedTypes.ORDERS_RUNTIME), called.describe());
     }
 
-    /**
-     * Orders in the unnamed package, whose facade declares {@code members} and pays an order with the action
-     * {@code action} through the operation {@code pay(parameters)}; the action's host is left to the caller.
-     */
-    private static Map<TypeName, String> unnamedOrders(String members, String action, String parameters) {
+    /** The set {@link Fixtures#DOCS_LIBRARY}, whose interface is named {@code name}. */
+    private static String libraryNamed(SimpleName name) {
+        return Fixtures.DOCS_LIBRARY.replace("interface Library ", "interface " + name + " ");
+    }
+
+    /** The entity of the unnamed package, an order, with its states and its transitions. */
+    private static Map<TypeName, String> unnamedDomain() {
         Map<TypeName, String> sources = new java.util.LinkedHashMap<>();
         sources.put(UnnamedTypes.ORDER_STATUS, "public enum OrderStatus { NEW, PAID }\n");
         sources.put(UnnamedTypes.ORDER_TRANSITION, "public enum OrderTransition { PAY }\n");
@@ -573,6 +576,16 @@ class GeneratedNamingTest {
                     public void status(OrderStatus value) { status = value; }
                 }
                 """);
+        return sources;
+    }
+
+    /**
+     * Orders in the unnamed package, whose facade declares {@code members} and pays an order with the action
+     * {@code Charge} of the markers {@code refs} through the operation {@code pay}, which takes {@code parameters};
+     * the action's host is left to the caller.
+     */
+    private static Map<TypeName, String> unnamedOrders(String members, SimpleName refs, PayParameters parameters) {
+        Map<TypeName, String> sources = unnamedDomain();
         sources.put(UnnamedTypes.ORDERS, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
@@ -583,10 +596,10 @@ class GeneratedNamingTest {
                 @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = "a new order is paid")
                 public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
                 %s    @OrdersGraph.Transition(id = OrderTransition.PAY, from = OrderStatus.NEW, to = OrderStatus.PAID,
-                        action = %s)
+                        action = %s.Charge.class)
                     Outcome<Order, OrderStatus, OrderTransition> pay(%s);
                 }
-                """.formatted(members, action, parameters));
+                """.formatted(members, refs, parameters.declared));
         return sources;
     }
 
@@ -608,7 +621,7 @@ class GeneratedNamingTest {
     @Test
     void setWithEmptyNormalizedNameReportsDiagnosticRatherThanCrashingProcessor() {
         Map<TypeName, String> sources = TypedFixtures.minimal();
-        sources.put(new TypeName("fx.__"), LIBRARY.replace("interface Library ", "interface __ "));
+        sources.put(new TypeName("fx.__"), libraryNamed(new SimpleName("__")));
         Compilation.Result result = Compilation.compileTyped(sources);
         assertFalse(result.success(), result.describe());
         assertTrue(result.hasError(DiagnosticCode.SG603), result.describe());

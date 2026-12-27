@@ -23,7 +23,7 @@ class AccessibilityTest {
     /** A package-private host in another package: its member is public, the class is not. */
     @Test
     void sg505AHostTheCompanionsPackageCannotAccess() {
-        Map<TypeName, String> sources = shop("billing.ChargesRefs.Charge.class");
+        Map<TypeName, String> sources = Fixtures.shop("billing.ChargesRefs.Charge.class");
         sources.put(CHARGES, """
                 package billing;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -51,7 +51,7 @@ class AccessibilityTest {
     /** A public host nested in a package-private class of another package is just as unreachable. */
     @Test
     void sg505AHostWhoseEnclosingClassTheCompanionsPackageCannotAccess() {
-        Map<TypeName, String> sources = shop("billing.OuterInnerRefs.Charge.class");
+        Map<TypeName, String> sources = Fixtures.shop("billing.OuterInnerRefs.Charge.class");
         sources.put(new TypeName("billing.Outer"), """
                 package billing;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -83,7 +83,7 @@ class AccessibilityTest {
      */
     @Test
     void sg510ASetWhosePackageCannotAccessWhatItsMachinesAreBuiltWith() {
-        Map<TypeName, String> sources = shop("PaymentsRefs.Charge.class");
+        Map<TypeName, String> sources = Fixtures.shop();
         sources.put(ShopTypes.ORDER, sources.get(ShopTypes.ORDER)
                 .replace("public final class Order", "final class Order"));
         sources.put(ShopTypes.PAYMENTS,
@@ -185,7 +185,7 @@ class AccessibilityTest {
      */
     @Test
     void sg505AnInaccessibleHostIsTheOnlyProblemOfAnEdgeWithATimeout() {
-        Map<TypeName, String> sources = shop("billing.ChargesRefs.Charge.class,\n"
+        Map<TypeName, String> sources = Fixtures.shop("billing.ChargesRefs.Charge.class,\n"
                 + "        timeout = @io.github.graphmaquina.annotation.Timeout(seconds = 5)");
         sources.put(CHARGES, """
                 package billing;
@@ -259,54 +259,5 @@ class AccessibilityTest {
                     Outcome<Page, PageStatus, PageTransition> finish(Page page);
                 }
                 """);
-    }
-
-    /** The shop domain, every type public, with the facade's payment bound to {@code action}. */
-    private static Map<TypeName, String> shop(String action) {
-        Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(ShopTypes.ORDER_STATUS, "package shop;\npublic enum OrderStatus { NEW, PAID, CANCELLED }\n");
-        sources.put(ShopTypes.ORDER_TRANSITION, "package shop;\npublic enum OrderTransition { PAY, CANCEL }\n");
-        sources.put(ShopTypes.ORDER, """
-                package shop;
-                import io.github.graphmaquina.annotation.GraphProperty;
-                public final class Order {
-                    @GraphProperty private OrderStatus status = OrderStatus.NEW;
-                    @GraphProperty public String id() { return "o1"; }
-                    public OrderStatus status() { return status; }
-                    public void status(OrderStatus value) { status = value; }
-                }
-                """);
-        sources.put(ShopTypes.PAYMENTS, """
-                package shop;
-                import io.github.graphmaquina.annotation.GraphAction;
-                import io.github.graphmaquina.api.ActionOutcome;
-                import io.github.graphmaquina.api.TransitionContext;
-                public final class Payments {
-                    @GraphAction public ActionOutcome charge(TransitionContext<Order, OrderStatus, OrderTransition> \
-                context) {
-                        return ActionOutcome.ok();
-                    }
-                }
-                """);
-        sources.put(ShopTypes.ORDERS, """
-                package shop;
-                import io.github.graphmaquina.annotation.GenerateGraphApi;
-                import io.github.graphmaquina.api.Machine;
-                import io.github.graphmaquina.api.Outcome;
-                import static shop.OrderStatus.*;
-                import static shop.OrderTransition.*;
-                @GenerateGraphApi
-                @OrdersGraph.Definition(initial = NEW, terminals = {PAID, CANCELLED}, state = OrderRefs.Status.class,
-                    id = OrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = NEW, otherwise = "a new order is paid or cancelled")
-                public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
-                    @OrdersGraph.Transition(id = PAY, from = NEW, to = PAID, action = %s)
-                    Outcome<Order, OrderStatus, OrderTransition> pay(Order order);
-
-                    @OrdersGraph.Transition(id = CANCEL, from = NEW, to = CANCELLED)
-                    Outcome<Order, OrderStatus, OrderTransition> cancel(Order order);
-                }
-                """.formatted(action));
-        return sources;
     }
 }
