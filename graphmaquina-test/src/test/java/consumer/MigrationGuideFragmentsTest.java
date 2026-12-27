@@ -3,7 +3,6 @@ package consumer;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -920,11 +919,11 @@ class MigrationGuideFragmentsTest {
 
     @BeforeAll
     static void buildThePatternsAndRunTheirTests() throws IOException, InterruptedException {
-        List<String> patterns = page(PATTERNS);
+        List<String> patterns = GuideProject.page(PATTERNS);
         for (Section section : SECTIONS) {
             assertBlockCount(patterns, section.heading(), section.blocks());
         }
-        writeBuildScripts(page("installation.md"), page("quickstart.md"));
+        guideProject().writeBuildScripts();
         write(Example.LIFECYCLE, blockAfter(patterns, ENTRY_EXIT, 1));
         write(Example.WIZARD, blockAfter(patterns, RESUME, 1) + blockAfter(patterns, RESUME, 2));
         write(Example.RESTORE, blockAfter(patterns, RESTORE, 1));
@@ -936,8 +935,8 @@ class MigrationGuideFragmentsTest {
 
     @Test
     void everyJavaBlockIsCompiled() throws IOException {
-        int onThePages = MarkdownPage.allBlocks(page(CONCEPTS), Language.JAVA).size()
-                + MarkdownPage.allBlocks(page(PATTERNS), Language.JAVA).size();
+        int onThePages = MarkdownPage.allBlocks(GuideProject.page(CONCEPTS), Language.JAVA).size()
+                + MarkdownPage.allBlocks(GuideProject.page(PATTERNS), Language.JAVA).size();
         int built = SECTIONS.stream().mapToInt(Section::blocks).sum();
         assertEquals(MIGRATION_BLOCKS, onThePages, "the migration pages hold " + onThePages
                 + " java blocks; this test builds exactly " + MIGRATION_BLOCKS + ": update it to match the pages");
@@ -1044,15 +1043,14 @@ class MigrationGuideFragmentsTest {
         return types;
     }
 
+    private static GuideProject guideProject() {
+        return new GuideProject(project);
+    }
+
     /** Runs the project's {@code test} task and keeps its exit value; the transcript is kept in the project. */
     private static void runGradle() throws IOException, InterruptedException {
-        transcript = project.resolve("gradle-output.txt");
-        ProcessBuilder builder = new ProcessBuilder(
-                PublishedProperty.GRADLE_EXECUTABLE.value(), "--no-daemon", "--offline",
-                "--console=plain", "--max-workers=2", "test")
-                .directory(project.toFile()).redirectErrorStream(true).redirectOutput(transcript.toFile());
-        ChildProcesses.useTheJdkOfTheTests(builder);
-        Process process = builder.start();
+        transcript = guideProject().transcript();
+        Process process = guideProject().start("test");
         Optional<Throwable> originalFailure = Optional.empty();
         try {
             if (!process.waitFor(5, TimeUnit.MINUTES)) {
@@ -1103,33 +1101,6 @@ class MigrationGuideFragmentsTest {
         return messages.toString();
     }
 
-    /**
-     * Writes the installation page's settings and build scripts, the build script followed by the quickstart's test
-     * dependencies, and {@code gradle.properties} with the staged version, the way {@link ReadmeQuickstartTest} does.
-     */
-    private static void writeBuildScripts(List<String> installation, List<String> quickstart) throws IOException {
-        String repository = Path.of(PublishedProperty.ARTIFACT_REPOSITORY.value()).toUri().toASCIIString();
-        String settings = fenceAfter(installation, "### settings.gradle.kts", Language.KOTLIN)
-                .replace("mavenCentral()", "maven { url = uri(\"" + repository + "\") }\n        mavenCentral()");
-        Files.writeString(project.resolve("settings.gradle.kts"), settings, UTF_8);
-        Files.writeString(project.resolve("gradle.properties"),
-                "graphmaquinaVersion=" + PublishedProperty.ARTIFACT_VERSION.value() + "\n", UTF_8);
-        String build = fenceAfter(installation, "### build.gradle.kts", Language.KOTLIN);
-        String testDependencies = fenceAfter(quickstart, "## Test your machines", Language.KOTLIN);
-        Files.writeString(project.resolve("build.gradle.kts"), build + "\n" + testDependencies, UTF_8);
-    }
-
-    /** Returns the first {@code language} fence of the section that the line {@code context} opens. */
-    private static String fenceAfter(List<String> lines, String context, Language language) {
-        int section = MarkdownPage.lineAfter(lines, context);
-        assertTrue(section >= 0, "build script context missing: " + context);
-        MarkdownPage.Block block = MarkdownPage.blocksFrom(lines, section, (String line) -> line.startsWith("#"),
-                language).stream().findFirst().orElse(null);
-        assertNotNull(block, "build script missing in section: " + context);
-        assertTrue(block.closed(), "build script not closed after: " + context);
-        return block.content();
-    }
-
     /** Fails unless the section under {@code heading} holds exactly {@code expected} java blocks. */
     private static void assertBlockCount(List<String> page, String heading, int expected) {
         MarkdownPage.assertJavaBlocks(page, heading, expected, MarkdownPage.Title.PATTERNS_PAGE);
@@ -1141,10 +1112,5 @@ class MigrationGuideFragmentsTest {
      */
     private static String blockAfter(List<String> page, String heading, int n) {
         return MarkdownPage.javaBlock(page, heading, n, MarkdownPage.Title.PATTERNS_PAGE);
-    }
-
-    /** Reads the guide's page {@code name} from the directory the {@code docsPath} property names. */
-    private static List<String> page(String name) throws IOException {
-        return MarkdownPage.read(Path.of(PublishedProperty.DOCS_PATH.value()), name);
     }
 }

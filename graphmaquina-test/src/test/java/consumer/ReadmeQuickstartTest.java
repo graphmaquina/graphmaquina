@@ -1,10 +1,8 @@
 package consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -25,26 +23,24 @@ import org.w3c.dom.NodeList;
 class ReadmeQuickstartTest {
 
     @Test
-    void documentedTicketQuickstartCompilesAndRunsItsJUnitTest(@TempDir Path project) throws Exception {
-        List<String> quickstart = page("quickstart.md");
-        writeBuildScripts(project, page("installation.md"), quickstart);
+    void documentedTicketQuickstartCompilesAndRunsItsJUnitTest(@TempDir Path directory) throws Exception {
+        GuideProject project = new GuideProject(directory);
+        List<String> quickstart = GuideProject.quickstart();
+        project.writeBuildScripts();
 
-        Path mainSources = Files.createDirectories(project.resolve("src/main/java/com/example/tickets"));
+        Path mainSources = Files.createDirectories(directory.resolve("src/main/java/com/example/tickets"));
         for (String file : List.of("TicketState.java", "TicketTransition.java", "Ticket.java",
                 "TicketActions.java", "Tickets.java", "TicketMachines.java", "App.java")) {
-            Files.writeString(mainSources.resolve(file), fenceAfter(quickstart, "## " + file, Language.JAVA));
+            Files.writeString(mainSources.resolve(file),
+                    GuideProject.fenceAfter(quickstart, "## " + file, Language.JAVA));
         }
-        Path testSources = Files.createDirectories(project.resolve("src/test/java/com/example/tickets"));
+        Path testSources = Files.createDirectories(directory.resolve("src/test/java/com/example/tickets"));
         Files.writeString(testSources.resolve("TicketsTest.java"),
-                fenceAfter(quickstart, "Create `src/test/java/com/example/tickets/TicketsTest.java`:", Language.JAVA));
+                GuideProject.fenceAfter(quickstart,
+                        "Create `src/test/java/com/example/tickets/TicketsTest.java`:", Language.JAVA));
 
-        Path transcript = project.resolve("gradle-output.txt");
-        ProcessBuilder builder = new ProcessBuilder(
-                PublishedProperty.GRADLE_EXECUTABLE.value(), "--no-daemon", "--offline",
-                "--console=plain", "--max-workers=2", "test", "run")
-                .directory(project.toFile()).redirectErrorStream(true).redirectOutput(transcript.toFile());
-        ChildProcesses.useTheJdkOfTheTests(builder);
-        Process process = builder.start();
+        Path transcript = project.transcript();
+        Process process = project.start("test", "run");
         try {
             assertTrue(process.waitFor(3, TimeUnit.MINUTES),
                     () -> "README consumer timed out; transcript: " + transcript);
@@ -52,7 +48,7 @@ class ReadmeQuickstartTest {
             assertEquals(0, process.exitValue(), output);
             assertTrue(output.lines().toList().contains("> Task :test"), output);
             assertTrue(output.contains("All ticket scenarios passed."), output);
-            assertTicketTestResult(project.resolve(
+            assertTicketTestResult(directory.resolve(
                     "build/test-results/test/TEST-com.example.tickets.TicketsTest.xml"));
         } finally {
             if (process.isAlive()) {
@@ -62,28 +58,6 @@ class ReadmeQuickstartTest {
                 System.out.println(Files.readString(transcript));
             }
         }
-    }
-
-    /**
-     * Writes the installation page's settings and build scripts, the build script followed by the quickstart's test
-     * dependencies, and {@code gradle.properties} with the staged version.
-     */
-    private static void writeBuildScripts(Path project, List<String> installation, List<String> quickstart)
-            throws IOException {
-        String repository = Path.of(PublishedProperty.ARTIFACT_REPOSITORY.value()).toUri().toASCIIString();
-        String settings = fenceAfter(installation, "### settings.gradle.kts", Language.KOTLIN)
-                .replace("mavenCentral()", "maven { url = uri(\"" + repository + "\") }\n        mavenCentral()");
-        Files.writeString(project.resolve("settings.gradle.kts"), settings);
-        Files.writeString(project.resolve("gradle.properties"),
-                "graphmaquinaVersion=" + PublishedProperty.ARTIFACT_VERSION.value() + "\n");
-        String build = fenceAfter(installation, "### build.gradle.kts", Language.KOTLIN);
-        String testDependencies = fenceAfter(quickstart, "## Test your machines", Language.KOTLIN);
-        Files.writeString(project.resolve("build.gradle.kts"), build + "\n" + testDependencies);
-    }
-
-    /** Reads the guide's page {@code name} from the directory the {@code docsPath} property names. */
-    private static List<String> page(String name) throws IOException {
-        return MarkdownPage.read(Path.of(PublishedProperty.DOCS_PATH.value()), name);
     }
 
     private static void assertTicketTestResult(Path report) throws Exception {
@@ -100,23 +74,5 @@ class ReadmeQuickstartTest {
         Element test = (Element) cases.item(0);
         assertEquals("com.example.tickets.TicketsTest", test.getAttribute("classname"));
         assertEquals("aDomainFailureCommitsItsDeclaredFailureState()", test.getAttribute("name"));
-    }
-
-    /**
-     * Returns the content of the first fence whose first info word is {@code language}, in the section that the first
-     * line equal to {@code context} outside any fence opens. The section runs until the next line outside a fence
-     * that starts with {@code #}, of any heading level, or until the end of the page. A fence of another language is
-     * skipped up to its own closing line. Each content line is returned as written, followed by a newline. Fails
-     * when no line outside a fence equals the context, when the section holds no such fence, or when that fence is
-     * never closed.
-     */
-    private static String fenceAfter(List<String> lines, String context, Language language) {
-        int section = MarkdownPage.lineAfter(lines, context);
-        assertTrue(section >= 0, "README context missing: " + context);
-        MarkdownPage.Block block = MarkdownPage.blocksFrom(lines, section, (String line) -> line.startsWith("#"),
-                language).stream().findFirst().orElse(null);
-        assertNotNull(block, "README source missing in section: " + context);
-        assertTrue(block.closed(), "README source not closed after: " + context);
-        return block.content();
     }
 }

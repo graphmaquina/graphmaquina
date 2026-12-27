@@ -561,7 +561,7 @@ class GuideOutcomeFragmentsTest {
 
     @Test
     void everyOutcomeFragmentOfTheGuideCompilesAgainstThePublishedCore(@TempDir Path workDir) throws IOException {
-        List<String> guide = page("outcomes.md");
+        List<String> guide = GuideProject.page("outcomes.md");
         ClassPath core = publishedCore();
 
         assertJavaBlockCount(guide, SECTION_HEADING, 5);
@@ -579,10 +579,11 @@ class GuideOutcomeFragmentsTest {
         source.append(blockAfter(guide, SECTION_HEADING, 5)).append('\n');
         source.append("    // --- the async completion callback block, wrapped in a method\n").append(STUBS);
         source.append("    static void handle(StubTickets tickets, Ticket ticket) {\n");
-        source.append(blockStarting(page("async.md"), FUTURE_PREFIX)).append("    }\n\n");
+        source.append(blockStarting(GuideProject.page("async.md"), FUTURE_PREFIX)).append("    }\n\n");
         source.append("    // --- the observer example, wrapped in a method\n");
         source.append("    static void observeTheSet() {\n");
-        source.append(blockStarting(page("commit-and-persistence.md"), OBSERVER_PREFIX)).append("    }\n}\n");
+        source.append(blockStarting(GuideProject.page("commit-and-persistence.md"), OBSERVER_PREFIX))
+                .append("    }\n}\n");
 
         List<String> diagnostics = compile(workDir, "GuideFragments", source, core);
         assertTrue(diagnostics.isEmpty(), "the guide's outcome fragments must compile against the published core:\n"
@@ -592,7 +593,7 @@ class GuideOutcomeFragmentsTest {
     /** Compiles the recovery section's five Java blocks against the staged core jar. */
     @Test
     void everyRecoveryFragmentOfTheGuideCompilesAgainstThePublishedCore(@TempDir Path workDir) throws IOException {
-        List<String> guide = page("actions-and-failures.md");
+        List<String> guide = GuideProject.page("actions-and-failures.md");
         ClassPath core = publishedCore();
 
         assertJavaBlockCount(guide, RECOVERY_HEADING, 5);
@@ -624,7 +625,7 @@ class GuideOutcomeFragmentsTest {
     /** Compiles the composition section's eight Java blocks against the staged core jar. */
     @Test
     void everyCompositionFragmentOfTheGuideCompilesAgainstThePublishedCore(@TempDir Path workDir) throws IOException {
-        List<String> guide = page("composition.md");
+        List<String> guide = GuideProject.page("composition.md");
         ClassPath core = publishedCore();
 
         assertJavaBlockCount(guide, COMPOSITION_HEADING, 8);
@@ -671,7 +672,7 @@ class GuideOutcomeFragmentsTest {
     /** Compiles the flow section's seven Java blocks against the staged core jar. */
     @Test
     void everyFlowFragmentOfTheGuideCompilesAgainstThePublishedCore(@TempDir Path workDir) throws IOException {
-        List<String> guide = page("call-flow.md");
+        List<String> guide = GuideProject.page("call-flow.md");
         ClassPath core = publishedCore();
 
         assertJavaBlockCount(guide, FLOW_HEADING, 7);
@@ -714,7 +715,7 @@ class GuideOutcomeFragmentsTest {
     @Test
     void everyEligibilityFragmentOfTheGuideCompilesAgainstThePublishedCore(@TempDir Path workDir)
             throws IOException {
-        List<String> guide = page("eligibility.md");
+        List<String> guide = GuideProject.page("eligibility.md");
         ClassPath core = publishedCore();
 
         assertEquals(ELIGIBILITY_BLOCKS, MarkdownPage.allBlocks(guide, Language.JAVA).size(), "the eligibility page's"
@@ -755,11 +756,6 @@ class GuideOutcomeFragmentsTest {
      */
     private static String blockAfter(List<String> guide, String heading, int n) {
         return MarkdownPage.javaBlock(guide, heading, n, MarkdownPage.Title.GUIDE);
-    }
-
-    /** Reads the guide's page {@code name} from the directory the {@code docsPath} property names. */
-    private static List<String> page(String name) throws IOException {
-        return MarkdownPage.read(Path.of(PublishedProperty.DOCS_PATH.value()), name);
     }
 
     /** Returns the first java block whose first line starts with the prefix. Fails when there is none. */
