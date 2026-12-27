@@ -2,7 +2,11 @@ package consumer;
 
 import java.time.Duration;
 
-/** The fixed phrases a failed assertion reports in place of a value, written out as a user reads them. */
+/**
+ * The fixed phrases of the library that several tests expect, written out as a user reads them: what a failed assertion
+ * reports in place of a value, what refuses an argument or a snapshot, and the part of a longer message that never
+ * changes.
+ */
 final class Reported {
 
     static final String NONE = "none";

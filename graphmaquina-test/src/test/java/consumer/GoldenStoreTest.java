@@ -96,7 +96,7 @@ class GoldenStoreTest {
             assertEquals(Property.CONTENT.text(), error.property().label());
             assertEquals(Reported.MATCHING_GOLDEN, error.expected());
             assertEquals(CHANGED_DIFF, error.actual());
-            assertEquals("golden/x.dot" + Reported.CONTENT_DIFFERS + "<a\nb\n|a\nc\n>>"
+            assertEquals(Golden.GOLDEN_X.path() + Reported.CONTENT_DIFFERS + "<a\nb\n|a\nc\n>>"
                     + Reported.REGENERATE, error.getMessage());
         }
     }
