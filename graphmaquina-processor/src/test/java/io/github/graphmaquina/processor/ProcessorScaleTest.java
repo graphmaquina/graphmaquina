@@ -156,10 +156,10 @@ class ProcessorScaleTest {
     }
 
     private static void machine(Map<TypeName, String> sources, int i, int transitions) {
-        sources.put(ofMachine(i, "Status"),
-                EnumSources.numbered("scale", "M" + i + "Status", 'S', STATES));
-        sources.put(ofMachine(i, "Transition"),
-                EnumSources.numbered("scale", "M" + i + "Transition", 'T', transitions));
+        TypeName states = ofMachine(i, "Status");
+        TypeName ids = ofMachine(i, "Transition");
+        sources.put(states, EnumSources.numbered(states, 'S', STATES));
+        sources.put(ids, EnumSources.numbered(ids, 'T', transitions));
         sources.put(new TypeName("scale.E" + i), entity(i));
         sources.put(new TypeName("scale.H" + i), host(i, transitions));
         sources.put(ofMachine(i, ""), facade(i, transitions));

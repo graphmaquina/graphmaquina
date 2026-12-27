@@ -35,6 +35,7 @@ import org.junit.jupiter.api.io.TempDir;
 class CrossModuleCharacterizationTest {
 
     private static final TypeName PAYMENTS = new TypeName("pay.Payments");
+    private static final TypeName PAYMENT_STATUS = new TypeName("pay.PaymentStatus");
 
     private static final String RESOURCES = "/cross-module-characterization";
     private static final UnaryOperator<String> RENAMES_A_STATE =
@@ -163,13 +164,14 @@ class CrossModuleCharacterizationTest {
      */
     @Test
     void aStateEnumAJarOffTheClasspathHoldsIsReportedAsMissing() throws Exception {
-        assertMissingEnum(tree("producer"), "pay/PaymentStatus.class", "the state enum pay.PaymentStatus");
+        assertMissingEnum(tree("producer"), PAYMENT_STATUS, "the state enum pay.PaymentStatus");
     }
 
     /** So is a transition enum another jar holds. */
     @Test
     void aTransitionEnumAJarOffTheClasspathHoldsIsReportedAsMissing() throws Exception {
-        assertMissingEnum(tree("producer"), "pay/PaymentTransition.class", "the transition enum pay.PaymentTransition");
+        assertMissingEnum(tree("producer"), new TypeName("pay.PaymentTransition"),
+                "the transition enum pay.PaymentTransition");
     }
 
     /** So is an enum the facade passes to {@code Machine} through a generic supertype of its own jar. */
@@ -183,7 +185,7 @@ class CrossModuleCharacterizationTest {
         producer.put(PAYMENTS, producer.get(PAYMENTS).replace(supertype,
                 "extends Base<Payment, PaymentStatus, PaymentTransition>"));
 
-        assertMissingEnum(producer, "pay/PaymentStatus.class", "the state enum pay.PaymentStatus");
+        assertMissingEnum(producer, PAYMENT_STATUS, "the state enum pay.PaymentStatus");
     }
 
     /** A peer literal that names no class is a different refusal from a peer that names a machine of a jar. */
@@ -242,12 +244,12 @@ class CrossModuleCharacterizationTest {
 
     /**
      * The consumer that uses nothing of the producer is refused by the processor, over the jar of {@code producer}
-     * from which the class file {@code entry} of {@code enumType}, named by its role, moved into a jar of its own, as a
-     * missing type; with both jars it compiles.
+     * from which the class file of {@code moved} moved into a jar of its own, as the missing type {@code enumType}
+     * describes by its role; with both jars it compiles.
      */
-    private void assertMissingEnum(Map<TypeName, String> producer, String entry, String enumType) throws Exception {
+    private void assertMissingEnum(Map<TypeName, String> producer, TypeName moved, String enumType) throws Exception {
         Path jar = PublishedJars.publish(producer, directory.resolve("split.jar"), UnaryOperator.identity());
-        Path enums = PublishedJars.moved(jar, entry, directory.resolve("enums.jar"));
+        Path enums = PublishedJars.moved(jar, moved, directory.resolve("enums.jar"));
         assertCompiles(tree("unused"), List.of(jar, enums));
 
         assertManifestRefused(jar, "describes the machine pay.Payments over " + enumType + ", which that machine passes"

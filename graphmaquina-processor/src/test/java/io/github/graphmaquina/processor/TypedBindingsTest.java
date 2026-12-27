@@ -18,35 +18,43 @@ import org.junit.jupiter.api.Test;
  */
 class TypedBindingsTest {
 
+    private static final TypeName CONCRETE_PUBLISH = new TypeName("fx.ConcreteActionsRefs.Publish");
+    private static final TypeName CONDITIONS_READY = new TypeName("fx.ConditionsRefs.Ready");
+    private static final TypeName OVERLOADS_RUN = new TypeName("fx.OverloadsRefs.Run");
+    private static final TypeName OVERLOADS_READY = new TypeName("fx.OverloadsRefs.Ready");
+    private static final TypeName FAKE = new TypeName("fx.Fake");
+    private static final TypeName NOTE = new TypeName("fx.Note");
+    private static final TypeName NOTE_STATUS = new TypeName("fx.NoteStatus");
+    private static final TypeName NOTE_TRANSITION = new TypeName("fx.NoteTransition");
+
     @Test
     void resolvesTheEffectiveOverrideOfAnInheritedConcreteHost() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.method("fx.ConcreteActionsRefs.Publish", Bindings.Role.ACTION,
-                "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.method(CONCRETE_PUBLISH, Bindings.Role.ACTION, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(hosts());
 
         assertTrue(result.success(), result.describe());
         assertEquals("fx.ConcreteActions#fx.ConcreteActions.publish"
                         + "(io.github.graphmaquina.api.TransitionContext<fx.Doc,fx.DocStatus,fx.DocTransition>)",
-                TypedProcessors.Resolving.resolved("fx.ConcreteActionsRefs.Publish", Bindings.Role.ACTION)
+                TypedProcessors.Resolving.resolved(CONCRETE_PUBLISH, Bindings.Role.ACTION)
                         .orElseThrow(() -> new AssertionError(result.describe())));
         assertEquals("host.publish(context)",
-                TypedProcessors.Resolving.emitted("fx.ConcreteActionsRefs.Publish", Bindings.Role.ACTION)
+                TypedProcessors.Resolving.emitted(CONCRETE_PUBLISH, Bindings.Role.ACTION)
                         .orElseThrow(() -> new AssertionError(result.describe())));
     }
 
     @Test
     void writesTheParameterTypeThatKeepsTheSelectedOverloadAndNothingMore() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.method("fx.ConditionsRefs.Ready", Bindings.Role.CONDITION,
-                "fx.Doc/fx.DocStatus/fx.DocTransition", "fx.Page/fx.PageStatus/fx.PageTransition");
+        TypedProcessors.Resolving.method(CONDITIONS_READY, Bindings.Role.CONDITION, TypedProcessors.DOCS,
+                TypedProcessors.PAGES);
         Map<TypeName, String> sources = competing();
 
         Compilation.Result result = resolve(sources);
 
         assertTrue(result.success(), result.describe());
-        String call = TypedProcessors.Resolving.emitted("fx.ConditionsRefs.Ready", Bindings.Role.CONDITION)
+        String call = TypedProcessors.Resolving.emitted(CONDITIONS_READY, Bindings.Role.CONDITION)
                 .orElseThrow(() -> new AssertionError(result.describe()));
         assertEquals("host.ready(entity, (java.lang.Iterable<? extends fx.Page>) peers, view)", call);
 
@@ -68,34 +76,31 @@ class TypedBindingsTest {
     @Test
     void picksTheOverloadOfTheRequestedRoleAndKeepsAStaticOneOffTheBuilder() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.method("fx.OverloadsRefs.Run", Bindings.Role.ACTION,
-                "fx.Doc/fx.DocStatus/fx.DocTransition");
-        TypedProcessors.Resolving.method("fx.OverloadsRefs.Run", Bindings.Role.GUARD,
-                "fx.Doc/fx.DocStatus/fx.DocTransition");
-        TypedProcessors.Resolving.method("fx.OverloadsRefs.Ready", Bindings.Role.GUARD,
-                "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.method(OVERLOADS_RUN, Bindings.Role.ACTION, TypedProcessors.DOCS);
+        TypedProcessors.Resolving.method(OVERLOADS_RUN, Bindings.Role.GUARD, TypedProcessors.DOCS);
+        TypedProcessors.Resolving.method(OVERLOADS_READY, Bindings.Role.GUARD, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(hosts());
 
         assertTrue(result.success(), result.describe());
         assertEquals("fx.Overloads#fx.Overloads.run"
                         + "(io.github.graphmaquina.api.TransitionContext<fx.Doc,fx.DocStatus,fx.DocTransition>)",
-                TypedProcessors.Resolving.resolved("fx.OverloadsRefs.Run", Bindings.Role.ACTION)
+                TypedProcessors.Resolving.resolved(OVERLOADS_RUN, Bindings.Role.ACTION)
                         .orElseThrow(() -> new AssertionError(result.describe())));
         assertEquals("fx.Overloads#fx.Overloads.run"
                         + "(io.github.graphmaquina.api.GuardContext<fx.Doc,fx.DocStatus,fx.DocTransition>)",
-                TypedProcessors.Resolving.resolved("fx.OverloadsRefs.Run", Bindings.Role.GUARD)
+                TypedProcessors.Resolving.resolved(OVERLOADS_RUN, Bindings.Role.GUARD)
                         .orElseThrow(() -> new AssertionError(result.describe())));
         assertEquals("fx.Overloads#fx.Overloads.ready"
                         + "(io.github.graphmaquina.api.GuardContext<fx.Doc,fx.DocStatus,fx.DocTransition>) static",
-                TypedProcessors.Resolving.resolved("fx.OverloadsRefs.Ready", Bindings.Role.GUARD)
+                TypedProcessors.Resolving.resolved(OVERLOADS_READY, Bindings.Role.GUARD)
                         .orElseThrow(() -> new AssertionError(result.describe())));
     }
 
     @Test
     void refusesASymbolThisCompilationDoesNotExport() {
         Map<TypeName, String> sources = hosts();
-        sources.put(new TypeName("fx.Fake"), """
+        sources.put(FAKE, """
                 package fx;
                 import io.github.graphmaquina.annotation.internal.GeneratedSymbol;
                 import io.github.graphmaquina.annotation.internal.SymbolKind;
@@ -104,7 +109,7 @@ class TypedBindingsTest {
                 public final class Fake implements ActionSymbol { }
                 """);
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.method("fx.Fake", Bindings.Role.ACTION, "fx.Doc/fx.DocStatus/fx.DocTransition");
+        TypedProcessors.Resolving.method(FAKE, Bindings.Role.ACTION, TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(sources);
 
@@ -132,8 +137,8 @@ class TypedBindingsTest {
     @Test
     void refusesACandidateThatDoesNotFitTheEntityOfTheMachineUsingIt() {
         TypedProcessors.Resolving.reset();
-        TypedProcessors.Resolving.method("fx.OverloadsRefs.Run", Bindings.Role.ACTION,
-                "fx.Note/fx.NoteStatus/fx.NoteTransition");
+        TypedProcessors.Resolving.method(OVERLOADS_RUN, Bindings.Role.ACTION,
+                new TypedProcessors.MachineNames(NOTE, NOTE_STATUS, NOTE_TRANSITION));
 
         Compilation.Result result = resolve(hosts());
 
@@ -170,9 +175,10 @@ class TypedBindingsTest {
                 }
                 """);
         TypedProcessors.Resolving.reset();
-        String machine = "fx.Doc/fx.DocStatus/fx.DocTransition";
-        TypedProcessors.Resolving.method("fx.StagesRefs.Publish", Bindings.Role.ACTION, machine);
-        TypedProcessors.Resolving.method("fx.StagesRefs.Approved", Bindings.Role.GUARD, machine);
+        TypedProcessors.Resolving.method(new TypeName("fx.StagesRefs.Publish"), Bindings.Role.ACTION,
+                TypedProcessors.DOCS);
+        TypedProcessors.Resolving.method(new TypeName("fx.StagesRefs.Approved"), Bindings.Role.GUARD,
+                TypedProcessors.DOCS);
 
         Compilation.Result result = resolve(sources);
 
@@ -308,15 +314,15 @@ class TypedBindingsTest {
                 package fx;
                 public final class Doc { }
                 """);
-        sources.put(new TypeName("fx.NoteStatus"), """
+        sources.put(NOTE_STATUS, """
                 package fx;
                 public enum NoteStatus { OPEN, CLOSED }
                 """);
-        sources.put(new TypeName("fx.NoteTransition"), """
+        sources.put(NOTE_TRANSITION, """
                 package fx;
                 public enum NoteTransition { FILE }
                 """);
-        sources.put(new TypeName("fx.Note"), """
+        sources.put(NOTE, """
                 package fx;
                 public final class Note { }
                 """);

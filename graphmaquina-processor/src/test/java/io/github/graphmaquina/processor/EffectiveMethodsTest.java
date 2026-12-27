@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.processor.model.Binding;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -36,7 +37,7 @@ class EffectiveMethodsTest {
                     kept[0] = new EffectiveMethods(new Signatures(environment.getElementUtils(),
                             environment.getTypeUtils()));
                     listed.add(roles(kept[0], environment));
-                    generate(environment, "fx.Contract", """
+                    generate(environment, new TypeName("fx.Contract"), """
                             package fx;
                             import io.github.graphmaquina.annotation.GraphHook;
                             public class Contract {
@@ -96,8 +97,8 @@ class EffectiveMethodsTest {
         return (DeclaredType) environment.getElementUtils().getTypeElement("fx.Host").asType();
     }
 
-    private static void generate(ProcessingEnvironment environment, String name, String source) {
-        try (Writer writer = environment.getFiler().createSourceFile(name).openWriter()) {
+    private static void generate(ProcessingEnvironment environment, TypeName type, String source) {
+        try (Writer writer = environment.getFiler().createSourceFile(type.value()).openWriter()) {
             writer.write(source);
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);

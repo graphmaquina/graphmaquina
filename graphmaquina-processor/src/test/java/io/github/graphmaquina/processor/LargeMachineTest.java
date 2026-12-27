@@ -129,8 +129,8 @@ class LargeMachineTest {
      */
     private static Map<TypeName, String> machine(int edges, String modifier) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        sources.put(ITEM_STATUS, EnumSources.numbered("big", "ItemStatus", 'S', STATES));
-        sources.put(ITEM_TRANSITION, EnumSources.numbered("big", "ItemTransition", 'T', edges));
+        sources.put(ITEM_STATUS, EnumSources.numbered(ITEM_STATUS, 'S', STATES));
+        sources.put(ITEM_TRANSITION, EnumSources.numbered(ITEM_TRANSITION, 'T', edges));
         sources.put(new TypeName("big.Item"), """
                 package big;
                 import io.github.graphmaquina.annotation.GraphProperty;
