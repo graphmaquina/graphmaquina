@@ -16,30 +16,19 @@ import lombok.NonNull;
  */
 public final class CaseFolding {
 
-    /** Names the output of the generated sources, before its directory. */
-    public static final String SOURCE_OUTPUT_PREFIX = Subject.Place.GENERATED_SOURCES.describe() + " ";
-
-    /** Names the output of the classes, before its directory. */
-    public static final String CLASS_OUTPUT_PREFIX = Subject.Place.CLASS_OUTPUT.describe() + " ";
-
     private CaseFolding() {
     }
 
     /**
-     * Ends the refusal of two names that differ only in case: the volume of {@code outputText}, which names an output
-     * and its directory, does not tell the files of the two apart.
+     * Ends the refusal of two types that differ only in case, whose class files javac writes into
+     * {@code classesOutput}: the volume of that output does not tell the files of the two apart.
      */
-    public static String describeBlindVolume(@NonNull String outputText) {
-        return describeVolume(outputText) + "files apart";
-    }
-
-    /** The same for two types whose class files javac writes into {@code classesOutput}. */
     static String describeBlindClassOutput(Path classesOutput) {
         return describeVolume(Subject.Place.CLASS_OUTPUT.describe(classesOutput)) + FileKind.CLASS_FILE.description()
             + "s apart";
     }
 
-    /** Opens both, up to what the volume of {@code outputText} does not tell apart. */
+    /** Opens the refusal of either output, up to what the volume of {@code outputText} does not tell apart. */
     private static String describeVolume(String outputText) {
         return ", and the volume of " + outputText + " does not tell their ";
     }
@@ -63,7 +52,7 @@ public final class CaseFolding {
      * the directory {@code directory}, on a volume that does not tell them apart.
      */
     public static String describeFoldedNames(@NonNull Subject.Place output, @NonNull Path directory) {
-        return describeFolded(describeBlindVolume(output.describe(directory)));
+        return describeFolded(describeVolume(output.describe(directory)) + "files apart");
     }
 
     /** The same for two types whose class files javac writes into {@code classesOutput}. */
