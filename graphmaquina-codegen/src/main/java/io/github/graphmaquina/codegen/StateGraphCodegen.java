@@ -48,7 +48,8 @@ public final class StateGraphCodegen {
         Bootstrap.Inspection inspection =
             Bootstrap.read(request, DependencyExports.read(dependencyClasspath(request)));
         GenerationModel model = inspection.model();
-        List<GeneratedSource> sources = ApiEmitter.emit(model, inspection.dependencyPeers(), request.compilationId());
+        List<GeneratedSource> sources = ApiEmitter.emit(model, inspection.reasonTypes(),
+            inspection.dependencyPeers(), request.compilationId());
         CompileManifest manifest = ManifestAssembler.assemble(request, model, inspection.dependencyPeers(), sources,
             inspection.dependencies().stream().map(PublishedIndex::index).toList());
         return GenerationOutput.publish(request, sources, manifest, inspection.sources());

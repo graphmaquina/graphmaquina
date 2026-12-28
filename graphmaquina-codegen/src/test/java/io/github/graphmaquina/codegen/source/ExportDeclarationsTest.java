@@ -1378,7 +1378,7 @@ class ExportDeclarationsTest {
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Pages extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """,
                 Fx.DOCS, """
@@ -1386,7 +1386,7 @@ class ExportDeclarationsTest {
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     @GraphPeers(Pages.class)
                     public interface Docs extends Machine<Doc, Doc.Status, Doc.Step> {
                         @interface GenerateGraphApi {}

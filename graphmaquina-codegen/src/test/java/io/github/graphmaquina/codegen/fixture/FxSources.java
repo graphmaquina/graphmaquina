@@ -32,7 +32,7 @@ public final class FxSources {
         package fx;
         import io.github.graphmaquina.annotation.GenerateGraphApi;
         import io.github.graphmaquina.api.Machine;
-        @GenerateGraphApi
+        @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
         public interface Orders extends Machine<Order, Status, DocTransition> {}
         """;
 
@@ -40,7 +40,7 @@ public final class FxSources {
     public static final String ORDERS_THROUGH_BASE = """
         package fx;
         import io.github.graphmaquina.annotation.GenerateGraphApi;
-        @GenerateGraphApi
+        @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
         public interface Orders extends Base<Order, Status, DocTransition> {}
         """;
 
@@ -59,7 +59,7 @@ public final class FxSources {
         package fx;
         import io.github.graphmaquina.annotation.GenerateGraphApi;
         import io.github.graphmaquina.api.Machine;
-        @GenerateGraphApi
+        @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
         public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
         """;
 
@@ -84,7 +84,8 @@ public final class FxSources {
         package fx;
         import io.github.graphmaquina.annotation.GenerateGraphApi;
         import io.github.graphmaquina.api.Machine;
-        /** The Docs machine, whose vocabulary the tests generate. */ @GenerateGraphApi
+        /** The Docs machine, whose vocabulary the tests generate. */
+        @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
         public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
         """;
 
@@ -94,7 +95,7 @@ public final class FxSources {
         import io.github.graphmaquina.annotation.GenerateGraphApi;
         import io.github.graphmaquina.annotation.GraphPeers;
         import io.github.graphmaquina.api.Machine;
-        @GenerateGraphApi
+        @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
         @GraphPeers(Pages.class)
         public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
         """;
@@ -120,7 +121,7 @@ public final class FxSources {
         package fx;
         import io.github.graphmaquina.annotation.GenerateGraphApi;
         import io.github.graphmaquina.api.Machine;
-        @GenerateGraphApi
+        @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
         public interface Pages extends Machine<Page, PageStatus, PageTransition> {}
         """;
 
@@ -135,7 +136,7 @@ public final class FxSources {
         package fx;
         import io.github.graphmaquina.annotation.GenerateGraphApi;
         import io.github.graphmaquina.api.Machine;
-        @GenerateGraphApi
+        @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
         public interface _1machine extends Machine<String, Thread.State, java.time.DayOfWeek> {}
         """;
 

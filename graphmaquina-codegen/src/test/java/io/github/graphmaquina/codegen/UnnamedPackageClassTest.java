@@ -296,7 +296,7 @@ class UnnamedPackageClassTest {
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import lib.Base;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 public interface Orders extends Base<Order> { }
                 """);
 
@@ -319,7 +319,7 @@ class UnnamedPackageClassTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import shop.Statuses;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 public interface Orders extends Machine<Order, Statuses.OrderStatus, %s> { }
                 """;
         List<Executable> checks = new ArrayList<>();
@@ -407,7 +407,7 @@ class UnnamedPackageClassTest {
                     public enum S { A }
                     public enum T { GO }
                     public static final class E { }
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Orders extends Machine<E, S, T> { }
                 }
                 """);
@@ -415,7 +415,7 @@ class UnnamedPackageClassTest {
                 package shop;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 public interface Orders extends Machine<Orders.E, Orders.S, Orders.T> {
                     enum S { X, Y }
                     enum T { MOVE }
@@ -555,7 +555,7 @@ class UnnamedPackageClassTest {
         sources.put(Unnamed.ORDERS, """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import shop.B;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 public interface Orders extends B, shop.C { }
                 """);
 
@@ -671,7 +671,7 @@ class UnnamedPackageClassTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import shop.model.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 public interface Orders extends Machine<Order, OrderStatus, OrderTransition> { }
                 """);
         String detail = "    public static final class Detail { }\n";
@@ -763,7 +763,7 @@ class UnnamedPackageClassTest {
                 package fx;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 public interface Orders extends Machine<Order, Status, Move> { }
                 """);
         Map<TypeName, String> state = new LinkedHashMap<>(entity);
@@ -1030,7 +1030,7 @@ class UnnamedPackageClassTest {
             CodegenException machine = assertThrows(CodegenException.class, () -> generate("binary-machine",
                     Map.of(Unnamed.ORDERS, """
                             import io.github.graphmaquina.annotation.GenerateGraphApi;
-                            @GenerateGraphApi
+                            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                             public interface Orders extends Base { }
                             """), List.of(classpath)));
             assertEquals(DiagnosticCode.SG603, machine.code());
@@ -1098,7 +1098,7 @@ class UnnamedPackageClassTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.annotation.GraphPeers;
                 import io.github.graphmaquina.api.Machine;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 @GraphPeers(Docs.class)
                 public interface Orders extends Machine<Order, Statuses.OrderStatus, Statuses.OrderTransition> { }
                 """);
@@ -1106,7 +1106,8 @@ class UnnamedPackageClassTest {
                     public enum S { A }
                     public enum T { GO }
                     public static final class E { }
-                    @io.github.graphmaquina.annotation.GenerateGraphApi
+                    @io.github.graphmaquina.annotation.GenerateGraphApi(
+                        reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Docs extends io.github.graphmaquina.api.Machine<E, S, T> { }
                 """;
         List<Executable> checks = new ArrayList<>();
@@ -1178,7 +1179,7 @@ class UnnamedPackageClassTest {
         sources.put(packageName.type(Unnamed.ORDERS.simpleName()), header + """
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 public interface Orders extends Machine<Order, %1$s.OrderStatus, %1$s.OrderTransition> { }
                 """.formatted(statuses));
         return sources;
@@ -1199,7 +1200,7 @@ class UnnamedPackageClassTest {
                 package shop;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 public interface Orders extends Machine<Order, Status, Move> { }
                 """);
         return sources;
@@ -1244,10 +1245,11 @@ class UnnamedPackageClassTest {
                 import shop.Statuses.OrderTransition;
                 import static shop.Statuses.OrderStatus.*;
                 import static shop.Statuses.OrderTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 @OrdersGraph.Definition(initial = NEW, terminals = {PAID, CANCELLED},
                     state = ModelOrderRefs.Status.class, id = ModelOrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = NEW, otherwise = "a new order is paid or cancelled")
+                @OrdersGraph.StatePolicy(state = NEW,
+                    otherwise = io.github.graphmaquina.codegen.fixture.Refusal.OUT_OF_ORDER)
                 public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
                     @OrdersGraph.Transition(id = PAY, from = NEW, to = PAID, action = HostsPaymentsRefs.Charge.class)
                     Outcome<Order, OrderStatus, OrderTransition> pay(Order order);
@@ -1380,12 +1382,12 @@ class UnnamedPackageClassTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 @OrdersGraph.Definition(initial = shop.Statuses.OrderStatus.NEW,
                     terminals = {shop.Statuses.OrderStatus.PAID, shop.Statuses.OrderStatus.CANCELLED},
                     state = ShopModelOrderRefs.Status.class, id = ShopModelOrderRefs.Id.class)
                 @OrdersGraph.StatePolicy(state = shop.Statuses.OrderStatus.NEW,
-                    otherwise = "a new order is paid or cancelled")
+                    otherwise = io.github.graphmaquina.codegen.fixture.Refusal.OUT_OF_ORDER)
                 public interface Orders
                         extends Machine<shop.Model.Order, shop.Statuses.OrderStatus, shop.Statuses.OrderTransition> {
                     @OrdersGraph.Transition(id = shop.Statuses.OrderTransition.PAY,
@@ -1399,7 +1401,7 @@ class UnnamedPackageClassTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.annotation.GraphPeers;
                 import io.github.graphmaquina.api.Machine;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 @GraphPeers(Orders.class)
                 public interface Docs
                         extends Machine<shop.Model.Order, shop.Statuses.OrderStatus, shop.Statuses.OrderTransition> { }

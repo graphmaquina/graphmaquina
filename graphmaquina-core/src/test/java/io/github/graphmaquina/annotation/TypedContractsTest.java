@@ -2,6 +2,7 @@ package io.github.graphmaquina.annotation;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.github.graphmaquina.annotation.internal.GeneratedCompanion;
 import io.github.graphmaquina.annotation.internal.GeneratedSymbol;
@@ -9,6 +10,7 @@ import io.github.graphmaquina.annotation.internal.GeneratedVocabulary;
 import io.github.graphmaquina.annotation.internal.GraphCompilation;
 import io.github.graphmaquina.annotation.internal.SymbolKind;
 import io.github.graphmaquina.annotation.internal.VocabularyKind;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.symbol.ActionSymbol;
 import io.github.graphmaquina.symbol.ConditionSymbol;
 import io.github.graphmaquina.symbol.GuardSymbol;
@@ -46,7 +48,6 @@ class TypedContractsTest {
     @Test
     void stableMarkersExposeOnlyTheirDeclaredRoles() {
         List<Class<? extends Annotation>> emptyMarkers = List.of(
-                GenerateGraphApi.class,
                 GraphAction.class,
                 GraphHook.class,
                 GraphCondition.class,
@@ -61,6 +62,11 @@ class TypedContractsTest {
 
         assertArrayEquals(new ElementType[] {ElementType.TYPE},
                 GenerateGraphApi.class.getAnnotation(Target.class).value());
+        assertEquals(RetentionPolicy.CLASS, GenerateGraphApi.class.getAnnotation(Retention.class).value());
+        assertEquals(List.of("public abstract java.lang.Class<? extends " + RejectionReason.class.getName() + "> "
+                + GenerateGraphApi.class.getName() + ".reasons()"),
+                Arrays.stream(GenerateGraphApi.class.getDeclaredMethods()).map(Method::toGenericString).toList());
+        assertNull(GenerateGraphApi.class.getDeclaredMethods()[0].getDefaultValue());
         assertArrayEquals(new ElementType[] {ElementType.TYPE},
                 GraphPeers.class.getAnnotation(Target.class).value());
         assertArrayEquals(new ElementType[] {ElementType.METHOD},

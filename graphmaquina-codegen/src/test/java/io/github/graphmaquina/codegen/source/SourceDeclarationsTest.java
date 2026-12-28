@@ -49,7 +49,7 @@ class SourceDeclarationsTest {
                     import fx.OrdersGraph.Definition;
                     import fx.OrdersGraph.*;
                     import static fx.PaymentActionsRefs.*;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     @Definition(state = PaymentOrderRefs.Status.class, id = PaymentOrderRefs.Id.class)
                     public interface Orders extends Base<Order, Status> {
                         default void probe() { MissingGeneratedType.run(Authorize.class); }

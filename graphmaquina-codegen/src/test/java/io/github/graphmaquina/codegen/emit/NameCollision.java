@@ -28,7 +28,8 @@ final class NameCollision {
                 Unnamed.TICKETS, """
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    /** Machine fixture using a deliberately conflicting %1$s transition enum. */ @GenerateGraphApi
+                    /** Machine fixture using a deliberately conflicting %1$s transition enum. */
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Tickets extends Machine<Doc, Phase, %1$s> {}
                     """.formatted(annotation));
     }

@@ -9,8 +9,10 @@ import io.github.graphmaquina.codegen.GenerationFiles;
 import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.ToolVersion;
 import io.github.graphmaquina.codegen.emit.ApiEmitter;
+import io.github.graphmaquina.codegen.fixture.Emission;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.OtherPackages;
+import io.github.graphmaquina.codegen.fixture.Refusal;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.manifest.DependencyExports;
 import io.github.graphmaquina.codegen.manifest.ExportIndex;
@@ -162,7 +164,8 @@ class DependencyPeersTest {
         Map<TypeName, String> sources = new LinkedHashMap<>(bookings());
         sources.put(new TypeName("pay"), """
             public class pay {
-                @io.github.graphmaquina.annotation.GenerateGraphApi
+                @io.github.graphmaquina.annotation.GenerateGraphApi(
+                    reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                 public interface Payments
                         extends io.github.graphmaquina.api.Machine<Object, Thread.State, java.time.DayOfWeek> {}
             }
@@ -327,6 +330,29 @@ class DependencyPeersTest {
         assertEquals(BOOKINGS_PATH, failure.location().orElseThrow().path());
     }
 
+    /**
+     * The reason enum of a peer is its producer's: no pair vocabulary names it, so a classpath that lacks it, as one
+     * that does not pass on the dependency of the producer that holds it, resolves the peer all the same.
+     */
+    @Test
+    void resolvesAPeerWhoseReasonEnumTheClasspathLacks() throws IOException {
+        TypeName refusal = new TypeName("pay.PaymentRefusal");
+        Map<TypeName, String> sources = new LinkedHashMap<>(producer());
+        sources.put(refusal, "package pay;\n"
+                + "public enum PaymentRefusal implements io.github.graphmaquina.api.RejectionReason { NO_FUNDS }\n");
+        sources.put(OtherPackages.PAYMENTS, sources.get(OtherPackages.PAYMENTS)
+                .replace("io.github.graphmaquina.codegen.fixture.Refusal", refusal.value()));
+        Path lacking = published("reasonless", sources, DESCRIPTOR);
+        try (FileSystem archive = FileSystems.newFileSystem(lacking)) {
+            Files.delete(SourceFiles.classFile(archive.getPath(""), refusal));
+        }
+
+        Bootstrap.Inspection inspection = read(bookings(), lacking);
+
+        assertEquals(List.of(DESCRIPTOR), inspection.dependencyPeers());
+        assertEquals(Map.of(BOOKINGS, TypeName.of(Refusal.class)), inspection.reasonTypes());
+    }
+
     /** Each owner has the pair vocabulary over the peer, while the peer itself is resolved once. */
     @Test
     void twoOwnersShareOnePeerFromAJar() throws IOException {
@@ -428,7 +454,7 @@ class DependencyPeersTest {
         sources.put(OtherPackages.PAYMENTS, """
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             public interface Payments {}
             """);
         Path stale = published("unmachined", sources, DESCRIPTOR);
@@ -446,7 +472,7 @@ class DependencyPeersTest {
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             public interface Payments<S extends Enum<S>> extends Machine<Payment, S, PaymentTransition> {}
             """);
         Path stale = published("generic", sources, DESCRIPTOR);
@@ -464,7 +490,7 @@ class DependencyPeersTest {
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             @SuppressWarnings("rawtypes")
             public interface Payments extends Machine {}
             """);
@@ -559,7 +585,8 @@ class DependencyPeersTest {
                 + "public interface Base extends Machine<Payment, PaymentStatus, PaymentTransition> {}\n");
         sources.put(new TypeName("pay.Middle"), "package pay;\npublic interface Middle extends Base {}\n");
         sources.put(OtherPackages.PAYMENTS, "package pay;\nimport io.github.graphmaquina.annotation.GenerateGraphApi;\n"
-                + "@GenerateGraphApi\npublic interface Payments extends Middle {}\n");
+                + "@GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)\n"
+                + "public interface Payments extends Middle {}\n");
         Path lacking = published("middled", sources, DESCRIPTOR);
         try (FileSystem archive = FileSystems.newFileSystem(lacking)) {
             Files.delete(SourceFiles.classFile(archive.getPath(""), PAYMENT_BASE));
@@ -600,9 +627,7 @@ class DependencyPeersTest {
         Bootstrap.Inspection inspection = read(bookings(), producer);
 
         assertEquals(List.of(nested), inspection.dependencyPeers());
-        String vocabulary = ApiEmitter.emit(inspection.model(), inspection.dependencyPeers(),
-                COMPILATION)
-                .stream()
+        String vocabulary = Emission.of(inspection, COMPILATION).stream()
                 .filter((GeneratedSource source) ->
                         source.qualifiedName().equals(new TypeName("book.BookingsPayments")))
                 .findFirst().orElseThrow().content();
@@ -821,7 +846,7 @@ class DependencyPeersTest {
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.annotation.GraphPeers;
             import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             @GraphPeers(%s.class)
             public interface %s extends Machine<Object, Thread.State, java.time.DayOfWeek> {}
             """.formatted(type.topLevelPackage(), peer, type.simpleName());
@@ -838,7 +863,7 @@ class DependencyPeersTest {
             import io.github.graphmaquina.annotation.GraphPeers;
             import io.github.graphmaquina.api.Machine;
             import pay.Payments;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             @GraphPeers(Payments.class)
             public interface %s extends Machine<Object, Thread.State, java.time.DayOfWeek> {}
             """.formatted(type.topLevelPackage(), type.simpleName());
@@ -856,7 +881,7 @@ class DependencyPeersTest {
                     package pay;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Payments extends Machine<Payment, Payment.Status, Payment.Step> {}
                     """);
     }
@@ -875,7 +900,7 @@ class DependencyPeersTest {
         sources.put(OtherPackages.PAYMENTS, """
             package pay;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             @SuppressWarnings("rawtypes")
             public interface Payments extends %s {}
             """.formatted(supertype));
@@ -892,7 +917,7 @@ class DependencyPeersTest {
                     package pay;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {}
                     """);
     }

@@ -4,12 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.fixture.Emission;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.OtherPackages;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
-import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.source.Bootstrap;
 import io.github.graphmaquina.codegen.source.SourceFiles;
@@ -116,7 +116,7 @@ class SubmachineVocabularyTest {
             import io.github.graphmaquina.annotation.GraphPeers;
             import io.github.graphmaquina.api.Machine;
             /** Fixture type for the sub-machine vocabulary compilation. */
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             @GraphPeers(Payments.class)
             public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {}
             """);
@@ -125,7 +125,7 @@ class SubmachineVocabularyTest {
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
             /** Fixture type for the sub-machine vocabulary compilation. */
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {}
             """);
     }
@@ -209,7 +209,7 @@ class SubmachineVocabularyTest {
 
     @Test
     void emitsTheSubmachineAnnotationsOfThePairAndTheyCompile() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
+        List<GeneratedSource> emitted = Emission.of(inspection(), Requests.COMPILATION);
 
         String pair = content(emitted, new TypeName("fx.OrdersPayments"));
         assertTrue(pair.endsWith(SUBMACHINE_ANNOTATIONS), pair);
@@ -226,7 +226,7 @@ class SubmachineVocabularyTest {
      */
     @Test
     void leavesAConstantOfTheWrongSideToJavac() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
+        List<GeneratedSource> emitted = Emission.of(inspection(), Requests.COMPILATION);
         SourceFiles.Compilation correct =
                 compile(emitted, usage(Constant.PAYING, Constant.CAPTURED, Constant.PAID));
         assertTrue(correct.success(), () -> String.valueOf(correct.messages()));
@@ -276,7 +276,7 @@ class SubmachineVocabularyTest {
     /** An exit has no target of its own: it is written inside the {@code exits} of a {@code Submachine} only. */
     @Test
     void refusesAnExitWrittenOutsideASubmachine() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
+        List<GeneratedSource> emitted = Emission.of(inspection(), Requests.COMPILATION);
 
         SourceFiles.Compilation compilation = compile(emitted, Map.of(new TypeName("use.LooseExit"), """
             package use;
@@ -289,10 +289,10 @@ class SubmachineVocabularyTest {
         assertEquals(List.of(JavacCode.ANNOTATION_NOT_APPLICABLE), compilation.codes());
     }
 
-    private GenerationModel model() {
+    private Bootstrap.Inspection inspection() {
         Path sources = Folder.SOURCES.in(directory);
         SourceFiles.write(sources, ORIGINALS);
-        return Bootstrap.inspect(Requests.of(directory, sources, Requests.COMPILATION));
+        return Bootstrap.read(Requests.of(directory, sources, Requests.COMPILATION));
     }
 
     private SourceFiles.Compilation compile(List<GeneratedSource> emitted, Map<TypeName, String> usage) {

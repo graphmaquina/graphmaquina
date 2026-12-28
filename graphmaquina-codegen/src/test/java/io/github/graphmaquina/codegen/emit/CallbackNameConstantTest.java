@@ -4,12 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.graphmaquina.codegen.fixture.Emission;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
-import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.MemberName;
 import io.github.graphmaquina.codegen.name.SimpleName;
@@ -203,8 +203,7 @@ class CallbackNameConstantTest {
     private List<GeneratedSource> emit(String members) {
         Path sources = Folder.SOURCES.in(directory);
         SourceFiles.write(sources, originals(members));
-        GenerationModel model = Bootstrap.inspect(Requests.of(directory, sources, COMPILATION));
-        return ApiEmitter.emit(model, COMPILATION);
+        return Emission.of(Bootstrap.read(Requests.of(directory, sources, COMPILATION)), COMPILATION);
     }
 
     private static Map<TypeName, String> originals(String members) {

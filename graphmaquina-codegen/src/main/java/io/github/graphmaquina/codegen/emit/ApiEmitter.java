@@ -45,29 +45,25 @@ public final class ApiEmitter {
     }
 
     /**
-     * The compilation units of {@code model} without dependency peers, as {@link #emit(GenerationModel, List,
-     * CompilationId)} emits them: every declared peer must be a machine of the model.
-     */
-    public static List<GeneratedSource> emit(@NonNull GenerationModel model, @NonNull CompilationId compilationId) {
-        return emit(model, List.of(), compilationId);
-    }
-
-    /**
      * The compilation units of {@code model}, whose machines may declare peers of {@code dependencyPeers}, ending with
      * the carrier of {@code compilationId}, which is emitted even when the model declares no machine and no symbol.
      *
+     * @param reasonTypes the enum of the rejection reasons of every machine of {@code model}, by its facade
      * @throws CodegenException {@code SG608} if a declared peer is neither a machine of the model nor one of
      *     {@code dependencyPeers}, as {@link #unknownPeer} words it; {@code SG603} if two declarations claim one
      *     generated type, a machine's name does not normalize to a valid type name or a generated unit cannot name a
      *     type it must name
+     * @throws NullPointerException if {@code reasonTypes} lacks a machine of {@code model}
      */
     public static List<GeneratedSource> emit(@NonNull GenerationModel model,
-            @NonNull List<GraphDescriptor> dependencyPeers, @NonNull CompilationId compilationId) {
+            @NonNull Map<TypeName, TypeName> reasonTypes, @NonNull List<GraphDescriptor> dependencyPeers,
+            @NonNull CompilationId compilationId) {
         Map<PackageName, Set<SimpleName>> generated = generatedTypes(model, dependencyPeers);
         Map<TypeName, Claim> claims = new LinkedHashMap<>();
         List<GeneratedSource> sources = new ArrayList<>();
         for (GraphDescriptor graph : model.graphs()) {
-            sources.add(claim(claims, MachineVocabularyEmitter.emit(graph, generated),
+            sources.add(claim(claims,
+                MachineVocabularyEmitter.emit(graph, reasonTypes.get(graph.facade()), generated),
                 new Claim(Subject.Type.MACHINE.describe(graph.facade()), Optional.of(graph.origin()))));
             for (GraphDescriptor peer : peers(model, dependencyPeers, graph)) {
                 sources.add(claim(claims, WatchVocabularyEmitter.emit(graph, peer, generated),

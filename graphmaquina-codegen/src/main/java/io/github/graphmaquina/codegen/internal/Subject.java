@@ -27,7 +27,7 @@ public sealed interface Subject {
     /** A type an application declares or the generator creates. */
     enum Type implements Subject {
         MACHINE, MACHINE_INTERFACE, PEER, PEER_MACHINE, HOST, TYPE, GENERATED_TYPE, GENERATED_SYMBOL, VOCABULARY,
-        PAIR_VOCABULARY, REFERENCES_CONTAINER;
+        PAIR_VOCABULARY, REASON_ENUM, REFERENCES_CONTAINER;
 
         public String describe(@NonNull TypeName name) {
             return describe() + " " + name;

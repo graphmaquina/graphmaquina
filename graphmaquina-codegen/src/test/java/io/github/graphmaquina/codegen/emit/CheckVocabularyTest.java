@@ -6,12 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.fixture.Emission;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
-import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
@@ -160,10 +160,10 @@ class CheckVocabularyTest {
      */
     @Test
     void checkFollowsTheRejectsInTheInventory() {
-        GenerationModel model = inspect(Requests.SOURCES, ORIGINALS);
-        List<TypeName> inventory = ApiEmitter.annotationTypes(model);
+        Bootstrap.Inspection inspection = inspect(Requests.SOURCES, ORIGINALS);
+        List<TypeName> inventory = ApiEmitter.annotationTypes(inspection.model());
         List<TypeName> declared =
-                AnnotationHeader.declaredBy(unit(ApiEmitter.emit(model, Requests.SOURCES), Fx.DOCS_GRAPH));
+                AnnotationHeader.declaredBy(unit(Emission.of(inspection, Requests.SOURCES), Fx.DOCS_GRAPH));
 
         assertEquals(Fx.AUTOMATIC_ORDERS, inventory.get(inventory.size() - 1));
         assertEquals(Fx.AUTOMATIC_ORDER, inventory.get(inventory.size() - 2));
@@ -179,11 +179,11 @@ class CheckVocabularyTest {
      */
     @Test
     void aNameCheckWouldTakeOverIsAGeneratedNameCollision() {
-        GenerationModel unnamed =
+        Bootstrap.Inspection unnamed =
                 inspect(NameCollision.COMPILATION, NameCollision.ofTickets(Fx.CHECK.simpleName()));
 
         CodegenException failure =
-                assertThrows(CodegenException.class, () -> ApiEmitter.emit(unnamed, NameCollision.COMPILATION));
+                assertThrows(CodegenException.class, () -> Emission.of(unnamed, NameCollision.COMPILATION));
 
         assertEquals(DiagnosticCode.SG603, failure.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Check of Tickets: inside it,"
@@ -193,14 +193,14 @@ class CheckVocabularyTest {
 
     /** The units emitted for {@link #ORIGINALS}. */
     private List<GeneratedSource> emitted() {
-        return ApiEmitter.emit(inspect(Requests.SOURCES, ORIGINALS), Requests.SOURCES);
+        return Emission.of(inspect(Requests.SOURCES, ORIGINALS), Requests.SOURCES);
     }
 
     /** Writes {@code originals} under a source root named after {@code compilation} and inspects them. */
-    private GenerationModel inspect(CompilationId compilation, Map<TypeName, String> originals) {
+    private Bootstrap.Inspection inspect(CompilationId compilation, Map<TypeName, String> originals) {
         Path sources = directory.resolve(compilation.value());
         SourceFiles.write(sources, originals);
-        return Bootstrap.inspect(Requests.of(directory, sources, compilation));
+        return Bootstrap.read(Requests.of(directory, sources, compilation));
     }
 
     /** Compiles {@link #ORIGINALS}, {@code usage} and {@code emitted} together under the strict options. */

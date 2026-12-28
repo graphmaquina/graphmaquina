@@ -24,6 +24,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -96,8 +97,8 @@ public final class Bootstrap {
      *
      * @param request the request to read
      * @param dependencies the export indexes the dependencies of the request publish, each with its classpath entry
-     * @return the model, the original sources it was read from, {@code dependencies} and the descriptors of the
-     *     dependency peers
+     * @return the model, the enum of the rejection reasons of each of its machines, the original sources it was read
+     *     from, {@code dependencies} and the descriptors of the dependency peers
      * @throws CodegenException {@code SG602} for a machine of the request that an index of {@code dependencies}
      *     describes too, before any machine or peer is resolved, for a declared peer that is a
      *     {@code @GenerateGraphApi} machine read from a dependency on the classpath, not from the class output of the
@@ -111,6 +112,7 @@ public final class Bootstrap {
     public static Inspection read(@NonNull GenerationRequest request, @NonNull List<PublishedIndex> dependencies) {
         Parsed parsed = parse(request);
         GenerationModel model;
+        Map<TypeName, TypeName> reasonTypes = new LinkedHashMap<>();
         List<GraphDescriptor> dependencyPeers;
         try (DeclarationIndex index = DeclarationIndex.open(parsed.distinctUnits(), request.classpath(),
                 request.release(), request.encoding())) {
@@ -122,13 +124,14 @@ public final class Bootstrap {
                 MachineHeaders.Resolved machine = MachineHeaders.resolveDeclaration(index, facade);
                 resolved.add(machine);
                 graphs.add(machine.graph());
+                reasonTypes.put(machine.graph().facade(), machine.reasons().canonicalName());
             }
             MachineHeaders.requireWatchablePeers(index, resolved);
             dependencyPeers = DependencyPeers.resolve(index, resolved, dependencies,
                     request.classesOutput().toAbsolutePath().normalize());
             model = new GenerationModel(graphs, ExportDeclarations.collect(index));
         }
-        return new Inspection(model, parsed.originals(), dependencies, dependencyPeers);
+        return new Inspection(model, reasonTypes, parsed.originals(), dependencies, dependencyPeers);
     }
 
     /**
@@ -344,20 +347,25 @@ public final class Bootstrap {
     }
 
     /**
-     * What one reading of a request found: its model, every original source the walk reached to read it, in the
-     * order the walk reached them, the dependency indexes it was read against and the peers they describe.
+     * What one reading of a request found: its model, the enum of the rejection reasons of each machine, every original
+     * source the walk reached to read it, in the order the walk reached them, the dependency indexes it was read
+     * against and the peers they describe.
      *
      * @param model the graphs and symbols the request declares
+     * @param reasonTypes the enum of the rejection reasons of each machine of {@code model}, by its facade: only the
+     *     generated vocabulary names it, so the model, which the manifest and the export index write, leaves it out
      * @param sources the original sources the model was read from
      * @param dependencies the export indexes of the dependencies the request was read against
      * @param dependencyPeers the descriptors, from {@code dependencies}, of the machines some {@code @GraphPeers} of
      *     the request declares that the request does not generate, each once, in the order of their first declaration
      */
-    public record Inspection(@NonNull GenerationModel model, List<OriginalSource> sources,
-            @NonNull List<PublishedIndex> dependencies, @NonNull List<GraphDescriptor> dependencyPeers) {
+    public record Inspection(@NonNull GenerationModel model, @NonNull Map<TypeName, TypeName> reasonTypes,
+            List<OriginalSource> sources, @NonNull List<PublishedIndex> dependencies,
+            @NonNull List<GraphDescriptor> dependencyPeers) {
 
-        /** Copies the lists, so an inspection never reflects a later change of the lists it was built from. */
+        /** Copies the map and the lists, so an inspection never reflects a later change of what it was built from. */
         public Inspection {
+            reasonTypes = Map.copyOf(reasonTypes);
             sources = List.copyOf(sources);
             dependencies = List.copyOf(dependencies);
             dependencyPeers = List.copyOf(dependencyPeers);
