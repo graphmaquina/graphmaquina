@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.SharedReasons.NO_REVIEWER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -49,7 +50,7 @@ class TrailMarksTest {
     }
 
     private static FlowEntry.Recovery recovery() {
-        return new FlowEntry.Recovery(T.GO, GivenReasons.NO_REVIEWER, Optional.empty(), Optional.empty());
+        return new FlowEntry.Recovery(T.GO, NO_REVIEWER.text(), Optional.empty(), Optional.empty());
     }
 
     /** A unit of work recording its trail on a new {@link TickingClock}, with a root entity of its own. */

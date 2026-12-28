@@ -12,6 +12,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.Reaction;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
@@ -46,6 +47,17 @@ import org.junit.jupiter.api.Test;
  * watch, show the levels.
  */
 class AutomaticChainLevelsTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        BALL_GOES_UP("a ball goes up"),
+        RELAY_ANSWERS("a relay answers"),
+        RELAY_BOUNCES("a relay bounces");
+
+        private final String text;
+    }
 
     /** The heights of a ball, from H0 to the top H8. */
     enum Height { H0, H1, H2, H3, H4, H5, H6, H7, H8 }
@@ -120,7 +132,7 @@ class AutomaticChainLevelsTest {
             Height from = Height.values()[step - 1];
             Height to = Height.values()[step];
             Bounce push = Bounce.push(step);
-            graph = graph.statePolicy(from, "a ball goes up")
+            graph = graph.statePolicy(from, Reason.BALL_GOES_UP)
                     .transition(Bounce.up(step), from, to).automatic()
                         .action(new ActionName("pushPartners"), (TransitionContext<Ball, Height, Bounce> ctx) -> {
                             for (Ball partner : ctx.entity().partners()) {
@@ -147,7 +159,7 @@ class AutomaticChainLevelsTest {
             Level waiting = Level.values()[2 * round];
             Level answered = Level.values()[2 * round + 1];
             Hop answer = Hop.answer(round);
-            graph = graph.statePolicy(waiting, "a relay answers").statePolicy(answered, "a relay bounces")
+            graph = graph.statePolicy(waiting, Reason.RELAY_ANSWERS).statePolicy(answered, Reason.RELAY_BOUNCES)
                     .transition(answer, waiting, answered).endTransition()
                     .transition(Hop.bounce(round), answered, Level.values()[2 * round + 2]).automatic()
                         .endTransition()

@@ -13,7 +13,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
+import static io.github.graphmaquina.fixtures.SharedReasons.NOT_READY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -23,13 +23,13 @@ import io.github.graphmaquina.api.Eligibility;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.internal.EngineReason;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -47,8 +47,8 @@ class ChoiceEligibilityTest {
     /** A NO_TRANSITION refusal of {@code transition} for {@code doc} in {@code from}, for the reason given. */
     private static Eligibility.Ineligible<Doc, DocStatus, DocTransition> noEdge(Doc doc, DocStatus from,
                                                                                DocTransition transition,
-                                                                               String reason) {
-        return new Eligibility.Ineligible<>(doc, from, transition, EngineReason.of(reason), Optional.empty(),
+                                                                               RejectionReason reason) {
+        return new Eligibility.Ineligible<>(doc, from, transition, reason, Optional.empty(),
                 RejectionKind.NO_TRANSITION, Optional.empty());
     }
 
@@ -61,7 +61,7 @@ class ChoiceEligibilityTest {
                 .of(DOCS).chooseEligibility(doc, List.of(PUBLISH, SUBMIT, DISCARD));
         assertEquals(new ChoiceEligibility.Chosen<>(doc, DRAFT, DISCARD, List.of(
                 noEdge(doc, DRAFT, PUBLISH, DRAFT_SUBMITTED_OR_DISCARDED),
-                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, EngineReason.of(GivenReasons.NOT_READY),
+                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, NOT_READY,
                         Optional.empty(), RejectionKind.GUARD, Optional.of(READY_GUARD)))), answer);
         assertEquals(List.of(doc, DRAFT, Optional.of(DISCARD)), List.of(answer.entity(), answer.from(),
                 answer.chosen()));

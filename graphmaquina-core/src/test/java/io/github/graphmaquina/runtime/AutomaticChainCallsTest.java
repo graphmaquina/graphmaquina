@@ -10,11 +10,13 @@ import io.github.graphmaquina.api.CascadePolicy;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +26,19 @@ import org.junit.jupiter.api.Test;
  * involved: the chains read the commit and the post-commit scope, which compare identities as the commit log does.
  */
 class AutomaticChainCallsTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        ADVANCES("a advances"),
+        B_GOES_ON("b goes on"),
+        GOES("a goes"),
+        B_ADVANCES("b advances"),
+        PARENT_COMPLETES("a parent completes");
+
+        private final String text;
+    }
 
     /** States of the entity: A advances to B on its own; B goes on to C on its own in the chained machine. */
     enum Status { A, B, C }
@@ -144,7 +159,7 @@ class AutomaticChainCallsTest {
     /** The items' graph in which A advances to B on its own, and B goes on to C only when asked. */
     private static GraphDefinition<Item, Status, Step> advancing() {
         return StateGraph.define(ITEMS).initial(Status.A).terminal(Status.C)
-                .statePolicy(Status.A, "a advances").statePolicy(Status.B, "b goes on")
+                .statePolicy(Status.A, Reason.ADVANCES).statePolicy(Status.B, Reason.B_GOES_ON)
                 .transition(Step.AUTO, Status.A, Status.B).automatic().endTransition()
                 .transition(Step.GO, Status.B, Status.C).endTransition().build();
     }
@@ -152,7 +167,7 @@ class AutomaticChainCallsTest {
     /** The items' graph in which A goes to B when asked, and B goes on to C on its own. */
     private static GraphDefinition<Item, Status, Step> chained() {
         return StateGraph.define(ITEMS).initial(Status.A).terminal(Status.C)
-                .statePolicy(Status.A, "a goes").statePolicy(Status.B, "b advances")
+                .statePolicy(Status.A, Reason.GOES).statePolicy(Status.B, Reason.B_ADVANCES)
                 .transition(Step.GO, Status.A, Status.B).endTransition()
                 .transition(Step.AUTO, Status.B, Status.C).automatic().endTransition().build();
     }
@@ -161,7 +176,7 @@ class AutomaticChainCallsTest {
     private static MachineRegistry registry(GraphDefinition<Item, Status, Step> items) {
         GraphDefinition<Parent, ParentStatus, ParentStep> parents = StateGraph.define(PARENTS)
                 .initial(ParentStatus.OPEN).terminal(ParentStatus.DONE)
-                .statePolicy(ParentStatus.OPEN, "a parent completes")
+                .statePolicy(ParentStatus.OPEN, Reason.PARENT_COMPLETES)
                 .transition(ParentStep.COMPLETE, ParentStatus.OPEN, ParentStatus.DONE)
                 .action(CASCADES_ACTION, (TransitionContext<Parent, ParentStatus, ParentStep> ctx) -> {
                     ctx.cascadeAll(ITEMS, ctx.entity().items, Step.GO, CascadePolicy.FAIL_FAST);

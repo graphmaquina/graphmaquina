@@ -29,7 +29,9 @@ import static io.github.graphmaquina.fixtures.FlowSamples.NOTE_TEXT;
 import static io.github.graphmaquina.fixtures.FlowSamples.RESERVED;
 import static io.github.graphmaquina.fixtures.FlowSamples.SECOND_BATCH;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.fixtures.SharedTexts.CLOSED;
+import static io.github.graphmaquina.fixtures.SharedReasons.CLOSED;
+import static io.github.graphmaquina.fixtures.SharedReasons.NOTHING_TO_REVIEW;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO_REVIEWER;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static io.github.graphmaquina.runtime.FlowKeys.CHILD;
 import static io.github.graphmaquina.runtime.FlowKeys.CHILD_TEXT;
@@ -41,8 +43,6 @@ import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED;
 import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED_TEXT;
 import static io.github.graphmaquina.runtime.GivenReasons.CONDITION_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
-import static io.github.graphmaquina.runtime.GivenReasons.NOTHING_TO_REVIEW;
-import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static io.github.graphmaquina.runtime.GivenReasons.PERSISTENCE_UNAVAILABLE;
 import static io.github.graphmaquina.runtime.GivenReasons.UNREADABLE;
 import static io.github.graphmaquina.runtime.Role.OTHER;
@@ -86,7 +86,6 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Fatal;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.internal.FrozenFlow;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
@@ -178,7 +177,7 @@ class FlowDeliveryTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(PARENT, PARENT_TEXT);
-                            return ActionOutcome.failed(NO_REVIEWER);
+                            return ActionOutcome.failed(NO_REVIEWER.text());
                         })
                         .onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
@@ -220,7 +219,7 @@ class FlowDeliveryTest {
             assertSame(FlowView.empty(), first.flow());
             assertEquals(first, second);
             assertEquals(first.hashCode(), second.hashCode());
-            assertEquals(new Outcome.Rejected<>(doc, DRAFT, SUBMIT, EngineReason.of("nothing to review"),
+            assertEquals(new Outcome.Rejected<>(doc, DRAFT, SUBMIT, NOTHING_TO_REVIEW,
                     RejectionKind.GUARD, Optional.of(READY_GUARD)), first);
             Outcome<Doc, DocStatus, DocTransition> unread = machine.execute(doc, DISCARD);
             assertEquals(RejectionKind.GUARD, unread.asRejected().orElseThrow().kind());
@@ -471,7 +470,7 @@ class FlowDeliveryTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(BATCH, BATCH_ID);
-                            return ActionOutcome.failed(NO_REVIEWER);
+                            return ActionOutcome.failed(NO_REVIEWER.text());
                         })));
         UnhandledFailureException root = assertThrows(UnhandledFailureException.class,
                 () -> machine.execute(doc, SUBMIT));
@@ -495,7 +494,7 @@ class FlowDeliveryTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(CHILD, CHILD_TEXT);
-                            return ActionOutcome.failed(NO_REVIEWER);
+                            return ActionOutcome.failed(NO_REVIEWER.text());
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
                         .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -556,7 +555,8 @@ class FlowDeliveryTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.action(REVIEW_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(CHILD, ctx.entity().id());
-                            return ctx.entity() == failing ? ActionOutcome.failed(NO_REVIEWER) : ActionOutcome.ok();
+                            return ctx.entity() == failing
+                                    ? ActionOutcome.failed(NO_REVIEWER.text()) : ActionOutcome.ok();
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {

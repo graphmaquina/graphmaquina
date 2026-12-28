@@ -25,6 +25,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.error.TransitionAbortedException;
@@ -36,6 +37,8 @@ import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -46,6 +49,15 @@ import org.junit.jupiter.api.Test;
  */
 class GateEdgeTest {
 
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        DOC_IS_LOCKED("the doc is locked");
+
+        private final String text;
+    }
+
     /** The doc that the guard of the gate rejects. */
     private final Doc locked = new Doc("locked", REVIEW);
 
@@ -55,7 +67,7 @@ class GateEdgeTest {
                 .transition(DISCARD, DRAFT, ARCHIVED).endTransition()
                 .transition(RETOUCH, REVIEW, REVIEW).gate()
                 .guard(new GuardName("unlocked"), (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
-                        ctx.entity() == locked ? GuardResult.reject("the doc is locked") : GuardResult.pass())
+                        ctx.entity() == locked ? GuardResult.reject(Reason.DOC_IS_LOCKED) : GuardResult.pass())
                 .endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).endTransition()
@@ -81,7 +93,7 @@ class GateEdgeTest {
         Eligibility.Ineligible<Doc, DocStatus, DocTransition> refused =
                 machine.eligibility(locked, RETOUCH).asIneligible().orElseThrow();
         assertEquals(RejectionKind.GUARD, refused.kind());
-        assertEquals("the doc is locked", refused.reason().text());
+        assertEquals(Reason.DOC_IS_LOCKED, refused.reason());
         Eligibility.Ineligible<Doc, DocStatus, DocTransition> draft =
                 machine.eligibility(new Doc(1, DRAFT), RETOUCH).asIneligible().orElseThrow();
         assertEquals(RejectionKind.NO_TRANSITION, draft.kind());
@@ -95,7 +107,7 @@ class GateEdgeTest {
                 machine().execute(doc, RETOUCH).asRejected().orElseThrow();
 
         assertEquals(RejectionKind.NO_TRANSITION, rejected.kind());
-        assertEquals(REVIEW_PUBLISHED, rejected.reason().text());
+        assertEquals(REVIEW_PUBLISHED, rejected.reason());
         assertEquals(REVIEW, doc.status());
     }
 

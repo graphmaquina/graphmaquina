@@ -13,7 +13,7 @@ import static io.github.graphmaquina.fixtures.Billing.SETTLED_GUARD;
 import static io.github.graphmaquina.fixtures.Billing.SETTLE_ACTION;
 import static io.github.graphmaquina.fixtures.Billing.TAKE_DEPOSIT_ACTION;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
-import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
+import static io.github.graphmaquina.fixtures.SharedReasons.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -28,6 +28,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionAction;
@@ -67,6 +68,8 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -84,6 +87,19 @@ import org.junit.jupiter.api.Test;
  * of an hour.
  */
 class SubmachineAsyncTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        AUTHORIZATION_IS_HELD_CAPTURED_OR_DECLINED("an authorization is held, captured or declined"),
+        HOLD_IS_CAPTURED_OR_VOIDED("a hold is captured or voided"),
+        REQUEST_IS_BOOKED("a request is booked"),
+        DEPOSIT_IS_PAID_OR_CANCELLED("a deposit is paid or cancelled"),
+        BALANCE_IS_PAID_OR_FAILS("a balance is paid or fails");
+
+        private final String text;
+    }
 
     private static final HookName TRACE_HOOK = new HookName("Trace");
 
@@ -180,8 +196,8 @@ class SubmachineAsyncTest {
         GraphBuilder<Payment, PaymentStatus, PaymentTransition> graph = StateGraph.define(PAYMENTS)
                 .initial(PaymentStatus.AUTHORIZING)
                 .terminal(PaymentStatus.CAPTURED).terminal(PaymentStatus.DECLINED).terminal(PaymentStatus.VOIDED)
-                .statePolicy(PaymentStatus.AUTHORIZING, "an authorization is held, captured or declined")
-                .statePolicy(PaymentStatus.HELD, "a hold is captured or voided");
+                .statePolicy(PaymentStatus.AUTHORIZING, Reason.AUTHORIZATION_IS_HELD_CAPTURED_OR_DECLINED)
+                .statePolicy(PaymentStatus.HELD, Reason.HOLD_IS_CAPTURED_OR_VOIDED);
         TransitionBuilder<Payment, PaymentStatus, PaymentTransition> holding =
                 graph.transition(PaymentTransition.HOLD, PaymentStatus.AUTHORIZING, PaymentStatus.HELD);
         TransitionBuilder<Payment, PaymentStatus, PaymentTransition> capturing =
@@ -224,9 +240,9 @@ class SubmachineAsyncTest {
         GraphBuilder<Booking, BookingStatus, BookingTransition> graph = StateGraph.define(BOOKINGS)
                 .initial(BookingStatus.REQUESTED)
                 .terminal(BookingStatus.CONFIRMED).terminal(BookingStatus.CANCELLED)
-                .statePolicy(BookingStatus.REQUESTED, "a request is booked")
-                .statePolicy(BookingStatus.DEPOSIT, "a deposit is paid or cancelled")
-                .statePolicy(BookingStatus.BALANCE, "a balance is paid or fails");
+                .statePolicy(BookingStatus.REQUESTED, Reason.REQUEST_IS_BOOKED)
+                .statePolicy(BookingStatus.DEPOSIT, Reason.DEPOSIT_IS_PAID_OR_CANCELLED)
+                .statePolicy(BookingStatus.BALANCE, Reason.BALANCE_IS_PAID_OR_FAILS);
         book.apply(graph.transition(BookingTransition.BOOK, BookingStatus.REQUESTED, BookingStatus.DEPOSIT))
                 .endTransition();
         depositPaid.apply(graph.transition(BookingTransition.DEPOSIT_PAID, BookingStatus.DEPOSIT,

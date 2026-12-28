@@ -3,9 +3,9 @@ package io.github.graphmaquina.runtime;
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.fixtures.SharedReasons.WAIT_FOR_THE_CHILD;
+import static io.github.graphmaquina.fixtures.SharedReasons.WHY;
 import static io.github.graphmaquina.fixtures.SharedTexts.ONLY_ID;
-import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
-import static io.github.graphmaquina.runtime.SubmachineAsyncDescendantTest.WAIT_FOR_THE_CHILD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -16,6 +16,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.SubmachineStart;
 import io.github.graphmaquina.api.TransitionContext;
@@ -41,6 +42,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -53,6 +55,28 @@ import org.junit.jupiter.api.Test;
  * node.
  */
 class SubmachineExitReentryTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        STAMP_IT("stamp it"),
+        WAIT_FOR_THE_STAMP("wait for the stamp"),
+        MOVE("move"),
+        START("start"),
+        RESUME("resume"),
+        WAIT_FOR_THE_TOKEN("wait for the token"),
+        OPEN_UP("open up"),
+        WAIT_FOR_THE_DESK("wait for the desk"),
+        RELAY_THE_RENEWAL("relay the renewal"),
+        SETTLE_LATER("settle later"),
+        ENTER_THE_MEMBER("enter the member"),
+        RENEW_OR_WAIT_FOR_THE_MEMBER("renew or wait for the member"),
+        WAIT_FOR_COMPLETION("wait for completion"),
+        WAIT_FOR_THE_RESTARTED_CHILD("wait for the restarted child");
+
+        private final String text;
+    }
 
     private static final HookName EXIT_AUDIT_HOOK = new HookName("ExitAudit");
 
@@ -399,7 +423,7 @@ class SubmachineExitReentryTest {
     private static GraphDefinition<Stamp, StampState, StampId> stampGraph() {
         return StateGraph.define(STAMPS)
                 .initial(StampState.BLANK).terminal(StampState.STAMPED)
-                .statePolicy(StampState.BLANK, "stamp it")
+                .statePolicy(StampState.BLANK, Reason.STAMP_IT)
                 .transition(StampId.STAMP, StampState.BLANK, StampState.STAMPED).endTransition()
                 .build();
     }
@@ -413,8 +437,8 @@ class SubmachineExitReentryTest {
             Consumer<TransitionContext<Token, TokenState, TokenId>> firstServe) {
         return StateGraph.define(TOKENS)
                 .initial(TokenState.QUEUED).terminal(TokenState.SERVED)
-                .statePolicy(TokenState.QUEUED, "wait for the stamp")
-                .statePolicy(TokenState.CALLED, "move")
+                .statePolicy(TokenState.QUEUED, Reason.WAIT_FOR_THE_STAMP)
+                .statePolicy(TokenState.CALLED, Reason.MOVE)
                 .transition(TokenId.CALL, TokenState.QUEUED, TokenState.CALLED).endTransition()
                 .transition(TokenId.MOVE, TokenState.CALLED, TokenState.SERVED)
                     .action(new ActionName("Move"), (TransitionContext<Token, TokenState, TokenId> ctx) -> {
@@ -440,9 +464,9 @@ class SubmachineExitReentryTest {
             GraphDefinition<Token, TokenState, TokenId> tokens, Token token) {
         return StateGraph.define(DESKS)
                 .initial(DeskState.SERVING).terminal(DeskState.DONE).allowsCycle(DeskState.SERVING)
-                .statePolicy(DeskState.NEW, "start")
-                .statePolicy(DeskState.WAITING, "resume")
-                .statePolicy(DeskState.SERVING, "wait for the token")
+                .statePolicy(DeskState.NEW, Reason.START)
+                .statePolicy(DeskState.WAITING, Reason.RESUME)
+                .statePolicy(DeskState.SERVING, Reason.WAIT_FOR_THE_TOKEN)
                 .transition(DeskId.START, DeskState.NEW, DeskState.WAITING)
                     .action(CallbackNames.START, (TransitionContext<Desk, DeskState, DeskId> ctx) -> {
                         ctx.cascade(TOKENS, token, TokenId.MOVE);
@@ -464,8 +488,8 @@ class SubmachineExitReentryTest {
             GraphDefinition<Desk, DeskState, DeskId> desks) {
         return StateGraph.define(OFFICES)
                 .initial(OfficeState.IDLE).terminal(OfficeState.CLOSED)
-                .statePolicy(OfficeState.IDLE, "open up")
-                .statePolicy(OfficeState.OPEN, "wait for the desk")
+                .statePolicy(OfficeState.IDLE, Reason.OPEN_UP)
+                .statePolicy(OfficeState.OPEN, Reason.WAIT_FOR_THE_DESK)
                 .transition(OfficeId.OPEN_UP, OfficeState.IDLE, OfficeState.OPEN).endTransition()
                 .transition(OfficeId.SHUT, OfficeState.OPEN, OfficeState.CLOSED).endTransition()
                 .submachine(OfficeState.OPEN, desks, (Office value) -> Optional.of(value.desk),
@@ -478,7 +502,7 @@ class SubmachineExitReentryTest {
     private static GraphDefinition<Relay, StampState, StampId> relayGraph(Desk desk) {
         return StateGraph.define(RELAYS)
                 .initial(StampState.BLANK).terminal(StampState.STAMPED)
-                .statePolicy(StampState.BLANK, "relay the renewal")
+                .statePolicy(StampState.BLANK, Reason.RELAY_THE_RENEWAL)
                 .transition(StampId.STAMP, StampState.BLANK, StampState.STAMPED)
                     .action(new ActionName("RenewDesk"), (TransitionContext<Relay, StampState, StampId> ctx) -> {
                         ctx.cascade(DESKS, desk, DeskId.RENEW);
@@ -534,7 +558,7 @@ class SubmachineExitReentryTest {
         return StateGraph.define(MEMBERS)
                 .initial(MemberState.READY).terminal(MemberState.SETTLED)
                 .statePolicy(MemberState.READY, WHY)
-                .statePolicy(MemberState.PARKED, "settle later")
+                .statePolicy(MemberState.PARKED, Reason.SETTLE_LATER)
                 .transition(MemberId.SETTLE, MemberState.READY, MemberState.SETTLED)
                     .action(new ActionName("SettleMember"), (TransitionContext<Member, MemberState, MemberId> ctx) -> {
                         if (ctx.entity() != first) {
@@ -555,8 +579,8 @@ class SubmachineExitReentryTest {
             GraphDefinition<Member, MemberState, MemberId> members) {
         return StateGraph.define(HOLDINGS)
                 .initial(HoldingState.OPEN).terminal(HoldingState.DONE).allowsCycle(HoldingState.BOUND)
-                .statePolicy(HoldingState.OPEN, "enter the member")
-                .statePolicy(HoldingState.BOUND, "renew or wait for the member")
+                .statePolicy(HoldingState.OPEN, Reason.ENTER_THE_MEMBER)
+                .statePolicy(HoldingState.BOUND, Reason.RENEW_OR_WAIT_FOR_THE_MEMBER)
                 .transition(HoldingId.ENTER, HoldingState.OPEN, HoldingState.BOUND).endTransition()
                 .transition(HoldingId.RENEW, HoldingState.BOUND, HoldingState.BOUND).endTransition()
                 .transition(HoldingId.CLOSE, HoldingState.BOUND, HoldingState.DONE).endTransition()
@@ -826,7 +850,7 @@ class SubmachineExitReentryTest {
             CompletableFuture<ActionOutcome> release, RacingRuns runs) {
         return StateGraph.define(children)
                 .initial(RacingChildState.PENDING).terminal(RacingChildState.END)
-                .statePolicy(RacingChildState.PENDING, "wait for completion")
+                .statePolicy(RacingChildState.PENDING, Reason.WAIT_FOR_COMPLETION)
                 .transition(RacingChildId.COMPLETE, RacingChildState.PENDING, RacingChildState.END)
                     .asyncAction(new ActionName("Park"),
                             (TransitionContext<Racing, RacingChildState, RacingChildId> ctx) -> {
@@ -848,7 +872,7 @@ class SubmachineExitReentryTest {
         return StateGraph.define(parents)
                 .initial(RacingParentState.BOUND).terminal(RacingParentState.DONE)
                 .statePolicy(RacingParentState.BOUND, WAIT_FOR_THE_CHILD)
-                .statePolicy(RacingParentState.NEXT, "wait for the restarted child")
+                .statePolicy(RacingParentState.NEXT, Reason.WAIT_FOR_THE_RESTARTED_CHILD)
                 .transition(RacingParentId.INTERRUPT, RacingParentState.BOUND, RacingParentState.NEXT)
                     .afterCommitWith(new HookName("InterruptionAudit"),
                             (Racing value, CommitContext<RacingParentState, RacingParentId> hop) ->

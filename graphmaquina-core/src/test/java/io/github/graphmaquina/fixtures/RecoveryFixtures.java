@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -30,6 +32,19 @@ import lombok.RequiredArgsConstructor;
  */
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RecoveryFixtures {
+
+    /** The reasons of the policies of the machine of this fixture. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        PUBLISH_THE_TICKET("publish the ticket"),
+        RETRY_THE_PUBLICATION_EXPLICITLY("retry the publication explicitly"),
+        CLOSE_THE_REJECTED_TICKET("close the rejected ticket"),
+        CLOSE_AFTER_MANUAL_REVIEW("close after manual review");
+
+        private final String text;
+    }
+
     /** States of the publication machine. */
     public enum TicketState { READY, PUBLISHED, RETRY_PENDING, REJECTED_BY_PROVIDER, INTEGRATION_FAILED, CLOSED }
 
@@ -95,10 +110,10 @@ public final class RecoveryFixtures {
         return StateGraph.define(KEY)
                 .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
                 .allowsCycle(TicketState.READY)
-                .statePolicy(TicketState.READY, "publish the ticket")
-                .statePolicy(TicketState.RETRY_PENDING, "retry the publication explicitly")
-                .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
-                .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review");
+                .statePolicy(TicketState.READY, Reason.PUBLISH_THE_TICKET)
+                .statePolicy(TicketState.RETRY_PENDING, Reason.RETRY_THE_PUBLICATION_EXPLICITLY)
+                .statePolicy(TicketState.REJECTED_BY_PROVIDER, Reason.CLOSE_THE_REJECTED_TICKET)
+                .statePolicy(TicketState.INTEGRATION_FAILED, Reason.CLOSE_AFTER_MANUAL_REVIEW);
     }
 
     /**

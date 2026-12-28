@@ -17,14 +17,14 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedReasons.NOTHING_TO_REVIEW;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO_REVIEWER;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static io.github.graphmaquina.fixtures.TrailFixtures.hopOf;
 import static io.github.graphmaquina.fixtures.TrailFixtures.recording;
 import static io.github.graphmaquina.runtime.GivenReasons.CLOCK_BROKEN;
 import static io.github.graphmaquina.runtime.GivenReasons.CLOCK_STOPPED;
 import static io.github.graphmaquina.runtime.GivenReasons.CONDITION_BROKEN;
-import static io.github.graphmaquina.runtime.GivenReasons.NOTHING_TO_REVIEW;
-import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static io.github.graphmaquina.runtime.GivenReasons.STORE_UNREACHABLE;
 import static io.github.graphmaquina.runtime.GivenReasons.UNREADABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -64,11 +64,11 @@ import io.github.graphmaquina.fixtures.Billing.BookingTransition;
 import io.github.graphmaquina.fixtures.Billing.Payment;
 import io.github.graphmaquina.fixtures.Billing.PaymentStatus;
 import io.github.graphmaquina.fixtures.Doc;
+import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Fatal;
 import io.github.graphmaquina.fixtures.TickingClock;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.internal.FrozenFlow;
 import java.time.Duration;
 import java.time.InstantSource;
@@ -114,7 +114,7 @@ class TrailFailureTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
-                                ActionOutcome.failed(NO_REVIEWER)),
+                                ActionOutcome.failed(NO_REVIEWER.text())),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
                         .action(COLLECT_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.cascade(DOCS, child, SUBMIT);
@@ -279,12 +279,12 @@ class TrailFailureTest {
         Outcome<Doc, DocStatus, DocTransition> guarded = machine.execute(doc, SUBMIT);
         Outcome<Doc, DocStatus, DocTransition> noEdge = machine.execute(doc, PUBLISH);
         assertEquals(new FrozenFlow(Optional.of(doc), Map.of(), List.of(new FlowEntry.Rejected(DOCS, doc, DRAFT,
-                SUBMIT, RejectionKind.GUARD, EngineReason.of("nothing to review"), Optional.empty(),
+                SUBMIT, RejectionKind.GUARD, NOTHING_TO_REVIEW, Optional.empty(),
                 Optional.of(READY_GUARD),
                 TickingClock.at(1)))),
                 guarded.flow());
         assertEquals(List.of(new FlowEntry.Rejected(DOCS, doc, DRAFT, PUBLISH, RejectionKind.NO_TRANSITION,
-                EngineReason.of("a draft is submitted or discarded"), Optional.empty(), Optional.empty(),
+                DocReasons.DRAFT_SUBMITTED_OR_DISCARDED, Optional.empty(), Optional.empty(),
                 TickingClock.at(2))), noEdge.flow().trail());
         assertEquals(2, clock.reads());
     }

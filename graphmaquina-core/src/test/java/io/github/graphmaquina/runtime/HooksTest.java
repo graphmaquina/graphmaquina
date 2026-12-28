@@ -15,9 +15,9 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.fixtures.OrderReasons.PACKING_FIRST;
+import static io.github.graphmaquina.fixtures.SharedReasons.NOT_READY;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO_REVIEWER;
 import static io.github.graphmaquina.runtime.GivenReasons.LEDGER_DOWN;
-import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
-import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -29,6 +29,7 @@ import io.github.graphmaquina.api.CallPhase;
 import io.github.graphmaquina.api.CascadePolicy;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
@@ -53,6 +54,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -61,6 +64,15 @@ import org.junit.jupiter.api.Test;
  * hook that throws surfaces an AfterCommitException and keeps the state; and a hook may open a new root transaction.
  */
 class HooksTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        NEW_ORDER_IS_CHARGED_OR_CANCELLED("a new order is charged or cancelled");
+
+        private final String text;
+    }
 
     private static final HookName ON_ARCHIVED = new HookName("onArchived");
 
@@ -76,7 +88,7 @@ class HooksTest {
                 .transition(SUBMIT, DRAFT, REVIEW).afterCommit(CallbackNames.ON_REVIEW, onReview).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
                     .action(PUBLISH_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
-                            ActionOutcome.failed(NOT_READY))
+                            ActionOutcome.failed(NOT_READY.text()))
                     .onFailure(SEND_BACK).afterCommit(new HookName("onPublished"), onPublished).endTransition()
                 .transition(SEND_BACK, REVIEW, DRAFT)
                     .afterCommit(new HookName("onBackToDraft"), (Doc doc) -> log.add("back:" + doc.id()))
@@ -168,7 +180,7 @@ class HooksTest {
         GraphDefinition<Order, OrderStatus, OrderTransition> orders = StateGraph.define(ORDERS)
                 .initial(OrderStatus.NEW).terminal(OrderStatus.SHIPPED).terminal(OrderStatus.CANCELLED)
                 .terminal(OrderStatus.PAID).terminal(OrderStatus.PAYMENT_DECLINED)
-                .statePolicy(OrderStatus.NEW, "a new order is charged or cancelled")
+                .statePolicy(OrderStatus.NEW, Reason.NEW_ORDER_IS_CHARGED_OR_CANCELLED)
                 .transition(OrderTransition.CANCEL, OrderStatus.NEW, OrderStatus.CANCELLED)
                     .action(new ActionName("cancel"), (TransitionContext<Order, OrderStatus, OrderTransition> ctx) -> {
                         ctx.cascadeAll(ITEMS, ctx.entity().items(), ItemTransition.CANCEL, CascadePolicy.COLLECT);
@@ -201,7 +213,7 @@ class HooksTest {
         StateMachine<Doc, DocStatus, DocTransition> docs = machine(DocGraphs.docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(new ActionName("send"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
-                            throw new IllegalStateException(NO_REVIEWER);
+                            throw new IllegalStateException(NO_REVIEWER.text());
                         })
                         .failsOn(IllegalStateException.class).onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard

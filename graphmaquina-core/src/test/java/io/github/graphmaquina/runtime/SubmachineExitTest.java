@@ -4,12 +4,12 @@ import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
 import static io.github.graphmaquina.fixtures.Billing.PAYMENTS;
 import static io.github.graphmaquina.fixtures.Billing.RISKS;
 import static io.github.graphmaquina.fixtures.RecordTexts.described;
+import static io.github.graphmaquina.fixtures.SharedReasons.ENTER_THE_CHILD;
+import static io.github.graphmaquina.fixtures.SharedReasons.WAIT_FOR_THE_CHILD;
+import static io.github.graphmaquina.fixtures.SharedReasons.WHY;
 import static io.github.graphmaquina.fixtures.SharedTexts.ONLY_ID;
-import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static io.github.graphmaquina.runtime.GivenReasons.AUDIT_DOWN;
 import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
-import static io.github.graphmaquina.runtime.SubmachineAsyncDescendantTest.ENTER_THE_CHILD;
-import static io.github.graphmaquina.runtime.SubmachineAsyncDescendantTest.WAIT_FOR_THE_CHILD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -25,6 +25,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.StatePolicy;
 import io.github.graphmaquina.api.StatesWritten;
@@ -71,6 +72,17 @@ import org.junit.jupiter.api.Test;
  * enters it again changes which exit runs is read in {@link SubmachineExitReentryTest}.
  */
 class SubmachineExitTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        TICKET_IS_ISSUED("a ticket is issued"),
+        TICKET_FINISHES_ONCE_ITS_RECEIPT_IS_SENT("a ticket finishes once its receipt is sent"),
+        DEPOSIT_IS_NOT_SETTLED("the deposit is not settled");
+
+        private final String text;
+    }
 
     /** States of a ticket: issuing it starts its receipt, which is sent as soon as it starts. */
     enum TicketStatus { OPEN, ISSUING, DONE }
@@ -335,7 +347,7 @@ class SubmachineExitTest {
         Booking booking = new Booking(1, BookingStatus.DEPOSIT).attachDeposit(deposit)
                 .attachBalance(new Payment(2, PaymentStatus.AUTHORIZING));
         billing.settled.verdict = (GuardContext<Booking, BookingStatus, BookingTransition> ctx) ->
-                GuardResult.reject("the deposit is not settled");
+                GuardResult.reject(Reason.DEPOSIT_IS_NOT_SETTLED);
         try (MachineRegistry registry = billing.registry()) {
             StateMachine<Payment, PaymentStatus, PaymentTransition> payments = registry.of(PAYMENTS);
             TransitionAbortedException error = assertThrows(TransitionAbortedException.class,
@@ -546,8 +558,8 @@ class SubmachineExitTest {
                 .initial(ReceiptStatus.SENT).terminal(ReceiptStatus.SENT).build();
         GraphDefinition<Ticket, TicketStatus, TicketTransition> tickets = StateGraph.define(TICKETS)
                 .initial(TicketStatus.OPEN).terminal(TicketStatus.DONE)
-                .statePolicy(TicketStatus.OPEN, "a ticket is issued")
-                .statePolicy(TicketStatus.ISSUING, "a ticket finishes once its receipt is sent")
+                .statePolicy(TicketStatus.OPEN, Reason.TICKET_IS_ISSUED)
+                .statePolicy(TicketStatus.ISSUING, Reason.TICKET_FINISHES_ONCE_ITS_RECEIPT_IS_SENT)
                 .transition(TicketTransition.ISSUE, TicketStatus.OPEN, TicketStatus.ISSUING).endTransition()
                 .transition(TicketTransition.FINISH, TicketStatus.ISSUING, TicketStatus.DONE).endTransition()
                 .submachine(TicketStatus.ISSUING, receipts)

@@ -1,7 +1,7 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedReasons.NO;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
-import static io.github.graphmaquina.fixtures.SharedTexts.NO;
 import static io.github.graphmaquina.fixtures.SharedTexts.NOT_HELD_IN_MONDAY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
  */
 class SubmachineRejectionsTest {
 
-    private static Outcome.Rejected<String, DayOfWeek, Month> rejected(RejectionKind kind, String reason) {
-        return new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, EngineReason.of(reason), kind,
+    private static Outcome.Rejected<String, DayOfWeek, Month> rejected(RejectionKind kind, RejectionReason reason) {
+        return new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, reason, kind,
                 Optional.empty());
     }
 
@@ -42,7 +42,7 @@ class SubmachineRejectionsTest {
     @Test
     void aDetachedRejectionReportsItsCodeAndReason() {
         Outcome.Rejected<String, DayOfWeek, Month> detached =
-                rejected(RejectionKind.DETACHED, NOT_HELD_IN_MONDAY);
+                rejected(RejectionKind.DETACHED, EngineReason.detached(List.of(DayOfWeek.MONDAY)));
         assertEquals(OutcomeCode.DETACHED, detached.code());
         assertEquals(OutcomeStatus.REJECTED, detached.status());
         assertEquals(Optional.of(NOT_HELD_IN_MONDAY), detached.explanation());
@@ -52,7 +52,7 @@ class SubmachineRejectionsTest {
     @Test
     void aReservedExitRejectionReportsItsCodeAndReason() {
         Outcome.Rejected<String, DayOfWeek, Month> reserved =
-                rejected(RejectionKind.RESERVED_EXIT, "JANUARY leaves MONDAY only when its sub-machine ends");
+                rejected(RejectionKind.RESERVED_EXIT, EngineReason.reservedExit(Month.JANUARY, DayOfWeek.MONDAY));
         assertEquals(OutcomeCode.RESERVED_EXIT, reserved.code());
         assertEquals(OutcomeStatus.REJECTED, reserved.status());
         assertEquals(Optional.of("JANUARY leaves MONDAY only when its sub-machine ends"), reserved.explanation());
@@ -65,7 +65,7 @@ class SubmachineRejectionsTest {
                 RejectionKind.RESERVED_EXIT)) {
             IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                     () -> new Outcome.Rejected<String, DayOfWeek, Month>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
-                            EngineReason.of(NO), kind, Optional.of(CallbackNames.GUARD)));
+                            NO, kind, Optional.of(CallbackNames.GUARD)));
             assertEquals("a " + kind + " rejection carries no guard", error.getMessage());
         }
     }

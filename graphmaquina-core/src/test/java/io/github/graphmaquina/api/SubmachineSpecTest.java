@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -21,6 +23,15 @@ import org.junit.jupiter.api.Test;
  * It refuses a null component, and a null terminal or identifier among the exits, by name.
  */
 class SubmachineSpecTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        LAMP_THAT_IS_ON_ONLY_SWITCHES_OFF_OR_BREAKS("a lamp that is on only switches off or breaks");
+
+        private final String text;
+    }
 
     /** The child entity of these tests. */
     static final class Lamp { }
@@ -35,7 +46,7 @@ class SubmachineSpecTest {
 
     private static final GraphDefinition<Lamp, Light, Flip> CHILD = StateGraph.define(LAMPS)
             .initial(Light.ON).terminal(Light.OFF).terminal(Light.BROKEN)
-            .statePolicy(Light.ON, "a lamp that is on only switches off or breaks")
+            .statePolicy(Light.ON, Reason.LAMP_THAT_IS_ON_ONLY_SWITCHES_OFF_OR_BREAKS)
             .transition(Flip.SWITCH_OFF, Light.ON, Light.OFF).endTransition()
             .transition(Flip.BREAK, Light.ON, Light.BROKEN).endTransition()
             .build();

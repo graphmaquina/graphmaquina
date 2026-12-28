@@ -30,6 +30,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.OutcomeStatus;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -58,8 +59,19 @@ import org.junit.jupiter.api.Test;
  */
 class AutomaticChainTest {
 
-    private static final String OPEN_TASK_POLICY = "an open task is finished";
-    private static final String BLOCKED_TASK_POLICY = "a blocked task is escalated";
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        OPEN_TASK_POLICY("an open task is finished"),
+        BLOCKED_TASK_POLICY("a blocked task is escalated"),
+        PARCEL_IS_LABELLED("a parcel is labelled"),
+        LABELLED_PARCEL_AWAITS_ITS_RECEIPT("a labelled parcel awaits its receipt"),
+        PARCEL_IS_RELEASED_ONCE_ITS_RECEIPT_IS_SENT("a parcel is released once its receipt is sent"),
+        RELEASED_PARCEL_IS_SHIPPED("a released parcel is shipped");
+
+        private final String text;
+    }
 
     /** States of a parcel: once labelled, it awaits its receipt, then it is released and shipped. */
     enum ParcelStatus { PACKED, LABELLED, AWAITING, RELEASED, SHIPPED }
@@ -274,8 +286,8 @@ class AutomaticChainTest {
     void aManualEdgeFailedByAContinuingRouteChainsFromTheRecoveryState() {
         GraphDefinition<Task, TaskStatus, TaskTransition> tasks = StateGraph.define(TASKS)
                 .initial(TaskStatus.OPEN).terminal(TaskStatus.DONE).terminal(TaskStatus.ESCALATED)
-                .statePolicy(TaskStatus.OPEN, OPEN_TASK_POLICY)
-                .statePolicy(TaskStatus.BLOCKED, BLOCKED_TASK_POLICY)
+                .statePolicy(TaskStatus.OPEN, Reason.OPEN_TASK_POLICY)
+                .statePolicy(TaskStatus.BLOCKED, Reason.BLOCKED_TASK_POLICY)
                 .transition(TaskTransition.FINISH, TaskStatus.OPEN, TaskStatus.DONE)
                     .action(CallbackNames.FINISH, (TransitionContext<Task, TaskStatus, TaskTransition> ctx) ->
                             ActionOutcome.failed("the task is blocked"))
@@ -302,8 +314,8 @@ class AutomaticChainTest {
     private StateMachine<Task, TaskStatus, TaskTransition> counted(Calls calls) {
         GraphDefinition<Task, TaskStatus, TaskTransition> tasks = StateGraph.define(TASKS)
                 .initial(TaskStatus.OPEN).terminal(TaskStatus.DONE).terminal(TaskStatus.ESCALATED)
-                .statePolicy(TaskStatus.OPEN, OPEN_TASK_POLICY)
-                .statePolicy(TaskStatus.BLOCKED, BLOCKED_TASK_POLICY)
+                .statePolicy(TaskStatus.OPEN, Reason.OPEN_TASK_POLICY)
+                .statePolicy(TaskStatus.BLOCKED, Reason.BLOCKED_TASK_POLICY)
                 .transition(TaskTransition.FINISH, TaskStatus.OPEN, TaskStatus.DONE)
                     .afterCommit(new HookName("finished"), (Task task) -> onFinish.accept(task)).endTransition()
                 .transition(TaskTransition.BLOCK, TaskStatus.OPEN, TaskStatus.BLOCKED).endTransition()
@@ -354,10 +366,10 @@ class AutomaticChainTest {
                 .initial(ReceiptStatus.SENT).terminal(ReceiptStatus.SENT).build();
         GraphDefinition<Parcel, ParcelStatus, ParcelTransition> parcels = StateGraph.define(PARCELS)
                 .initial(ParcelStatus.PACKED).terminal(ParcelStatus.SHIPPED)
-                .statePolicy(ParcelStatus.PACKED, "a parcel is labelled")
-                .statePolicy(ParcelStatus.LABELLED, "a labelled parcel awaits its receipt")
-                .statePolicy(ParcelStatus.AWAITING, "a parcel is released once its receipt is sent")
-                .statePolicy(ParcelStatus.RELEASED, "a released parcel is shipped")
+                .statePolicy(ParcelStatus.PACKED, Reason.PARCEL_IS_LABELLED)
+                .statePolicy(ParcelStatus.LABELLED, Reason.LABELLED_PARCEL_AWAITS_ITS_RECEIPT)
+                .statePolicy(ParcelStatus.AWAITING, Reason.PARCEL_IS_RELEASED_ONCE_ITS_RECEIPT_IS_SENT)
+                .statePolicy(ParcelStatus.RELEASED, Reason.RELEASED_PARCEL_IS_SHIPPED)
                 .transition(ParcelTransition.LABEL, ParcelStatus.PACKED, ParcelStatus.LABELLED).endTransition()
                 .transition(ParcelTransition.AWAIT, ParcelStatus.LABELLED, ParcelStatus.AWAITING).automatic()
                     .endTransition()

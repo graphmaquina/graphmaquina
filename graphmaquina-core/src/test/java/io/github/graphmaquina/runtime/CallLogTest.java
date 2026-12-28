@@ -38,7 +38,6 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LogLines;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.internal.Texts;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
@@ -326,7 +325,7 @@ class CallLogTest {
         Backend backend = new Backend(Level.DEBUG);
         Doc doc = new Doc(1, REVIEW);
         CallLog rejected = CallLog.open(backend, Optional.empty());
-        rejected.end(new Outcome.Rejected<>(doc, REVIEW, SUBMIT, EngineReason.of(REVIEW_PUBLISHED),
+        rejected.end(new Outcome.Rejected<>(doc, REVIEW, SUBMIT, REVIEW_PUBLISHED,
                 RejectionKind.NO_TRANSITION, Optional.empty()));
         CallLog applied = CallLog.open(backend, Optional.empty());
         applied.entity(ref(doc));

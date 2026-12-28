@@ -13,7 +13,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
+import static io.github.graphmaquina.fixtures.SharedReasons.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -29,6 +29,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardRef;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.PeerView;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
@@ -43,6 +44,7 @@ import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.PublicationFailures;
+import io.github.graphmaquina.fixtures.SharedReasons;
 import io.github.graphmaquina.graph.DirectedEdge;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
@@ -56,6 +58,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -65,6 +69,17 @@ import org.junit.jupiter.api.function.Executable;
  * {@code build()}.
  */
 class GraphBuilderTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        DRAFT_ONLY_GOES_TO_REVIEW("a draft only goes to review"),
+        IN_REVIEW_IT_IS_ONLY_PUBLISHED_OR_SENT_BACK("in review it is only published or sent back"),
+        ARCHIVED("archived");
+
+        private final String text;
+    }
 
     private static final GuardName PASSES = new GuardName("pass");
 
@@ -115,8 +130,8 @@ class GraphBuilderTest {
                 .initial(DRAFT)
                 .terminal(ARCHIVED)
                 .allowsCycle(REVIEW)
-                .statePolicy(DRAFT, "a draft only goes to review")
-                .statePolicy(REVIEW, "in review it is only published or sent back")
+                .statePolicy(DRAFT, Reason.DRAFT_ONLY_GOES_TO_REVIEW)
+                .statePolicy(REVIEW, Reason.IN_REVIEW_IT_IS_ONLY_PUBLISHED_OR_SENT_BACK)
                 .statePolicy(PUBLISHED, DocReasons.PUBLISHED_ONLY_ARCHIVES)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).action(new Publish()).endTransition()
@@ -135,7 +150,7 @@ class GraphBuilderTest {
         assertEquals(PUBLISH_ACTION,
                 graph.findTransition(REVIEW, PUBLISH).orElseThrow().action().orElseThrow().name());
         assertTrue(graph.findTransition(DRAFT, PUBLISH).isEmpty());
-        assertEquals("a draft only goes to review", graph.policy(DRAFT).reasonFor(PUBLISH).text());
+        assertEquals(Reason.DRAFT_ONLY_GOES_TO_REVIEW, graph.policy(DRAFT).reasonFor(PUBLISH));
         assertEquals(List.of(PUBLISH, SEND_BACK),
                 graph.outgoingFrom(REVIEW).stream()
                         .map((TransitionSpec<Doc, DocStatus, DocTransition> spec) -> spec.transition()).toList());
@@ -279,7 +294,7 @@ class GraphBuilderTest {
                 () -> builder.initial(REVIEW),
                 () -> builder.terminal(PUBLISHED),
                 () -> builder.allowsCycle(DRAFT),
-                () -> builder.statePolicy(ARCHIVED, "archived"),
+                () -> builder.statePolicy(ARCHIVED, Reason.ARCHIVED),
                 () -> builder.reject(DRAFT, PUBLISH, DocReasons.NOT_YET),
                 () -> builder.transition(RETOUCH, DRAFT, ARCHIVED),
                 () -> builder.watch(DRAFT, DOCS, (Doc doc) -> List.of(), (Doc doc) -> Optional.empty()),
@@ -320,7 +335,7 @@ class GraphBuilderTest {
         assertTrue(error.getMessage().startsWith("key"), error.getMessage());
         assertTrue(assertThrows(NullPointerException.class, () -> base().transition(SUBMIT, DRAFT, null))
                 .getMessage().startsWith("to"));
-        assertTrue(assertThrows(NullPointerException.class, () -> base().statePolicy(DRAFT, (String) null))
+        assertTrue(assertThrows(NullPointerException.class, () -> base().statePolicy(DRAFT, (SharedReasons) null))
                 .getMessage().startsWith("otherwise"));
         assertTrue(assertThrows(NullPointerException.class, () -> base().reject(DRAFT, null, WHY))
                 .getMessage().startsWith("transition"));

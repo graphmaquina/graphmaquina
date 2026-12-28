@@ -1,18 +1,14 @@
 package io.github.graphmaquina.runtime;
 
 /**
- * What the failures and refusals that the tests of this package cause on purpose say. Each text is only given: a test
+ * What the failures that the tests of this package cause on purpose say. Each text is only given: a test
  * that expects a message or a log line with one of them writes that whole line out.
  */
 final class GivenReasons {
 
     static final String DOWN = "down";
-    static final String NOT_READY = "not ready";
     static final String ROUTE_IT = "route it";
-    static final String REFUSAL = "refused";
     static final String NO_CONTENT = "no content";
-    static final String NO_REVIEWER = "no reviewer";
-    static final String NOTHING_TO_REVIEW = "nothing to review";
     static final String PERSISTENCE_UNAVAILABLE = "persistence unavailable";
     static final String LEDGER_DOWN = "the ledger is down";
     static final String METRICS_DOWN = "metrics down";
@@ -53,10 +49,7 @@ final class GivenReasons {
     static final String PEER_UNREADABLE = "the peer cannot be read";
     static final String CONDITION_BROKEN = "broken condition";
     static final String GUARD_FAILED = "the guard failed";
-    static final String CHILD_ONLY_GOES = "a child only goes";
-    static final String PARENT_ONLY_COMPLETES = "a parent only completes";
     static final String FLUSH_FAILED = "flush failed";
-    static final String OUT_OF_STOCK = "out of stock";
     static final String RETRY_REFUSED = "retry refused";
     static final String ACTION_FAILED = "the action failed";
     static final String ELEMENT_FAILED = "the element failed";

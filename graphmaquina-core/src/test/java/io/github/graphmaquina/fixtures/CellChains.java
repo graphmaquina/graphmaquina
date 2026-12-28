@@ -3,6 +3,7 @@ package io.github.graphmaquina.fixtures;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -11,6 +12,8 @@ import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The cell machine, {@code IDLE -GO-> DONE}, whose action cascades GO into the next cell of its chain, and what the
@@ -18,6 +21,15 @@ import java.util.function.Supplier;
  * stack size.
  */
 public final class CellChains {
+
+    /** The reasons of the policies of the machines of this fixture. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        CELL_GOES("a cell goes");
+
+        private final String text;
+    }
 
     public static final MachineKey<Cell, CellStatus, CellTransition> CELLS =
             MachineKey.of(Cell.class, CellStatus.class, CellTransition.class);
@@ -46,7 +58,7 @@ public final class CellChains {
         GraphDefinition<Cell, CellStatus, CellTransition> graph = StateGraph.define(CELLS)
                 .initial(CellStatus.IDLE)
                 .terminal(CellStatus.DONE)
-                .statePolicy(CellStatus.IDLE, "a cell goes")
+                .statePolicy(CellStatus.IDLE, Reason.CELL_GOES)
                 .transition(CellTransition.GO, CellStatus.IDLE, CellStatus.DONE)
                     .action(new ActionName("Go"), (TransitionContext<Cell, CellStatus, CellTransition> ctx) -> {
                         Cell cell = ctx.entity();

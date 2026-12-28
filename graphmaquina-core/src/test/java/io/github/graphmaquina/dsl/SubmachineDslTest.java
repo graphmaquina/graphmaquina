@@ -23,6 +23,7 @@ import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StatePolicy;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionContext;
@@ -48,6 +49,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -58,6 +60,21 @@ import org.junit.jupiter.api.function.Executable;
  * {@code build()} reports for a binding, SG801 to SG805, with the machine keys as names.
  */
 class SubmachineDslTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        AUTHORIZATION_IS_CAPTURED_DECLINED_OR_VOIDED("an authorization is captured, declined or voided"),
+        CHECK_CLEARS_OR_FLAGS_THE_ORDER("a check clears or flags the order"),
+        ITEM_IS_PAID_BEFORE_IT_IS_PACKED("an item is paid before it is packed"),
+        ITEM_BEING_PACKED_IS_PACKED_OR_CANCELLED("an item being packed is packed or cancelled"),
+        STEP_GOES_TO_B_OR_C("a step goes to B or C"),
+        B_GOES_TO_D("B goes to D"),
+        C_GOES_TO_D("C goes to D");
+
+        private final String text;
+    }
 
     /** The child entity of these tests; no lookup ever runs here, so it holds nothing. */
     static final class Payment { }
@@ -92,7 +109,7 @@ class SubmachineDslTest {
         return StateGraph.define(PAYMENTS)
                 .initial(PaymentStatus.AUTHORIZING)
                 .terminal(PaymentStatus.CAPTURED).terminal(PaymentStatus.DECLINED).terminal(PaymentStatus.VOIDED)
-                .statePolicy(PaymentStatus.AUTHORIZING, "an authorization is captured, declined or voided")
+                .statePolicy(PaymentStatus.AUTHORIZING, Reason.AUTHORIZATION_IS_CAPTURED_DECLINED_OR_VOIDED)
                 .transition(PaymentTransition.CAPTURE, PaymentStatus.AUTHORIZING, PaymentStatus.CAPTURED)
                     .endTransition()
                 .transition(PaymentTransition.DECLINE, PaymentStatus.AUTHORIZING, PaymentStatus.DECLINED)
@@ -108,7 +125,7 @@ class SubmachineDslTest {
     private static GraphBuilder<Order, CheckStatus, CheckTransition> checksHead() {
         return StateGraph.define(CHECKS)
                 .initial(CheckStatus.CHECKING).terminal(CheckStatus.CLEARED).terminal(CheckStatus.FLAGGED)
-                .statePolicy(CheckStatus.CHECKING, "a check clears or flags the order")
+                .statePolicy(CheckStatus.CHECKING, Reason.CHECK_CLEARS_OR_FLAGS_THE_ORDER)
                 .transition(CheckTransition.CLEAR, CheckStatus.CHECKING, CheckStatus.CLEARED).endTransition()
                 .transition(CheckTransition.FLAG, CheckStatus.CHECKING, CheckStatus.FLAGGED).endTransition();
     }
@@ -211,8 +228,8 @@ class SubmachineDslTest {
                 .build();
         GraphDefinition<Item, ItemStatus, ItemTransition> items = StateGraph.define(ITEMS)
                 .initial(ItemStatus.PENDING).terminal(ItemStatus.PACKED).terminal(ItemStatus.CANCELLED)
-                .statePolicy(ItemStatus.PENDING, "an item is paid before it is packed")
-                .statePolicy(ItemStatus.PACKING, "an item being packed is packed or cancelled")
+                .statePolicy(ItemStatus.PENDING, Reason.ITEM_IS_PAID_BEFORE_IT_IS_PACKED)
+                .statePolicy(ItemStatus.PACKING, Reason.ITEM_BEING_PACKED_IS_PACKED_OR_CANCELLED)
                 .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()
                 .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED).endTransition()
@@ -668,8 +685,8 @@ class SubmachineDslTest {
             Optional<GraphDefinition<?, Rung, RungMove>> atB, Optional<GraphDefinition<?, Rung, RungMove>> atC) {
         GraphBuilder<E, Rung, RungMove> graph = StateGraph.define(MachineKey.of(entity, Rung.class, RungMove.class))
                 .initial(Rung.A).terminal(Rung.D)
-                .statePolicy(Rung.A, "a step goes to B or C").statePolicy(Rung.B, "B goes to D")
-                .statePolicy(Rung.C, "C goes to D")
+                .statePolicy(Rung.A, Reason.STEP_GOES_TO_B_OR_C).statePolicy(Rung.B, Reason.B_GOES_TO_D)
+                .statePolicy(Rung.C, Reason.C_GOES_TO_D)
                 .transition(RungMove.GO_B, Rung.A, Rung.B).endTransition()
                 .transition(RungMove.GO_C, Rung.A, Rung.C).endTransition()
                 .transition(RungMove.X, Rung.B, Rung.D).endTransition()

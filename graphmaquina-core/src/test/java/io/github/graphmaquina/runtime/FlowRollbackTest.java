@@ -13,6 +13,8 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.FlowSamples.RESERVED;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO_REVIEWER;
+import static io.github.graphmaquina.fixtures.SharedReasons.OUT_OF_STOCK;
 import static io.github.graphmaquina.runtime.FlowKeys.CHILD;
 import static io.github.graphmaquina.runtime.FlowKeys.CHILD_TEXT;
 import static io.github.graphmaquina.runtime.FlowKeys.LINES;
@@ -20,8 +22,6 @@ import static io.github.graphmaquina.runtime.FlowKeys.PARENT;
 import static io.github.graphmaquina.runtime.FlowKeys.PARENT_TEXT;
 import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED;
 import static io.github.graphmaquina.runtime.FlowKeys.RECOVERED_TEXT;
-import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
-import static io.github.graphmaquina.runtime.GivenReasons.OUT_OF_STOCK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -71,7 +71,7 @@ class FlowRollbackTest {
                             ctx.flow().put(PARENT, PARENT_TEXT);
                             ctx.flow().put(CHILD, CHILD_TEXT);
                             ctx.flow().remove(CHILD);
-                            return ActionOutcome.failed(NO_REVIEWER);
+                            return ActionOutcome.failed(NO_REVIEWER.text());
                         })
                         .onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
@@ -102,7 +102,7 @@ class FlowRollbackTest {
                         .action(new ActionName("Reserve"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(LINES, lines);
                             lines.add(RESERVED);
-                            return ActionOutcome.failed(OUT_OF_STOCK);
+                            return ActionOutcome.failed(OUT_OF_STOCK.text());
                         })
                         .onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
@@ -133,7 +133,8 @@ class FlowRollbackTest {
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.entity() + " sees " + ctx.flow().keys());
                             ctx.flow().put(CHILD, ctx.entity().id());
-                            return ctx.entity() == failing ? ActionOutcome.failed(NO_REVIEWER) : ActionOutcome.ok();
+                            return ctx.entity() == failing
+                                    ? ActionOutcome.failed(NO_REVIEWER.text()) : ActionOutcome.ok();
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -167,7 +168,7 @@ class FlowRollbackTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             ctx.flow().put(CHILD, CHILD_TEXT);
-                            return ActionOutcome.failed(NO_REVIEWER);
+                            return ActionOutcome.failed(NO_REVIEWER.text());
                         })
                         .onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
@@ -212,7 +213,7 @@ class FlowRollbackTest {
                             ctx.flow().put(PARENT, PARENT_TEXT);
                             ctx.cascade(DOCS, child, SUBMIT);
                             seen.add("failing sees " + ctx.flow().keys());
-                            return ActionOutcome.failed(NO_REVIEWER);
+                            return ActionOutcome.failed(NO_REVIEWER.text());
                         })
                         .onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,

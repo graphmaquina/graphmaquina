@@ -10,6 +10,7 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StatePolicy;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionAction;
@@ -42,6 +43,18 @@ import org.junit.jupiter.api.Test;
  * would otherwise lose.
  */
 class SubmachineRecoveryTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        JOB_RUNS_FAILS_OR_KICKS_ANOTHER("a job runs, fails or kicks another"),
+        BATCH_STARTS_OR_IS_SEALED("a batch starts or is sealed"),
+        BATCH_ENDS("a batch ends"),
+        BATCH_IS_SEALED("a batch is sealed");
+
+        private final String text;
+    }
 
     /** States of a job, which waits and ends done or failed. */
     enum JobState { WAITING, DONE, FAILED }
@@ -136,7 +149,7 @@ class SubmachineRecoveryTest {
     /** RUN throws {@link #original}, which its failsOn routes to FAIL; KICK runs RUN on the job its input names. */
     private GraphDefinition<Job, JobState, JobChange> jobs() {
         return StateGraph.define(JOBS).initial(JobState.WAITING).terminal(JobState.DONE).terminal(JobState.FAILED)
-                .statePolicy(JobState.WAITING, "a job runs, fails or kicks another")
+                .statePolicy(JobState.WAITING, Reason.JOB_RUNS_FAILS_OR_KICKS_ANOTHER)
                 .transition(JobChange.RUN, JobState.WAITING, JobState.DONE).action(new ActionName("Run"), failing())
                     .failsOn(IllegalStateException.class).onFailure(JobChange.FAIL).endTransition()
                 .transition(JobChange.FAIL, JobState.WAITING, JobState.FAILED).endTransition()
@@ -156,8 +169,9 @@ class SubmachineRecoveryTest {
      */
     private GraphDefinition<Batch, BatchState, BatchChange> batchGraph() {
         return StateGraph.define(BATCHES).initial(BatchState.OPEN).terminal(BatchState.COMPLETE)
-                .statePolicy(BatchState.OPEN, "a batch starts or is sealed")
-                .statePolicy(BatchState.WORKING, "a batch ends").statePolicy(BatchState.SEALING, "a batch is sealed")
+                .statePolicy(BatchState.OPEN, Reason.BATCH_STARTS_OR_IS_SEALED)
+                .statePolicy(BatchState.WORKING, Reason.BATCH_ENDS)
+                .statePolicy(BatchState.SEALING, Reason.BATCH_IS_SEALED)
                 .transition(BatchChange.START, BatchState.OPEN, BatchState.COMPLETE)
                     .action(CallbackNames.START, failing())
                     .failsOn(IllegalStateException.class).onFailure(BatchChange.RETRY).endTransition()

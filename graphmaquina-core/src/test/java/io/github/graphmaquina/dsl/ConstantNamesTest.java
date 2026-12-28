@@ -1,7 +1,8 @@
 package io.github.graphmaquina.dsl;
 
-import static io.github.graphmaquina.fixtures.SharedTexts.NO;
-import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
+import static io.github.graphmaquina.fixtures.SharedReasons.BLANK;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO;
+import static io.github.graphmaquina.fixtures.SharedReasons.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -14,6 +15,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.NamedCondition;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.RecoveryRule;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StatePolicy;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionSpec;
@@ -22,7 +24,6 @@ import io.github.graphmaquina.api.WatchSpec;
 import io.github.graphmaquina.error.InvalidGraphException;
 import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.DisplayTexts;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
 import java.time.Duration;
@@ -30,6 +31,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -39,8 +42,17 @@ import org.junit.jupiter.api.Test;
  */
 class ConstantNamesTest {
 
-    private static final String START_REASON = "start moves on";
-    private static final String NOTHING_TO_FINISH = "nothing to finish yet";
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        START_REASON("start moves on"),
+        NOTHING_TO_FINISH("nothing to finish yet"),
+        WAITS_FOR_ITS_CHILD("waits for its child"),
+        STILL_NO("still no");
+
+        private final String text;
+    }
 
     /** The entity of these graphs; nothing ever reads it. */
     static final class Box { }
@@ -122,8 +134,8 @@ class ConstantNamesTest {
         MachineKey<Box, Opaque, OpaqueMove> key = MachineKey.of(Box.class, Opaque.class, OpaqueMove.class);
         GraphDefinition<Box, Opaque, OpaqueMove> graph = StateGraph.define(key)
                 .initial(Opaque.START).terminal(Opaque.END)
-                .statePolicy(Opaque.START, START_REASON).statePolicy(Opaque.WAIT, "waits for its child")
-                .reject(Opaque.START, OpaqueMove.FINISH, NOTHING_TO_FINISH)
+                .statePolicy(Opaque.START, Reason.START_REASON).statePolicy(Opaque.WAIT, Reason.WAITS_FOR_ITS_CHILD)
+                .reject(Opaque.START, OpaqueMove.FINISH, Reason.NOTHING_TO_FINISH)
                 .transition(OpaqueMove.GO, Opaque.START, Opaque.WAIT)
                     .guard(CallbackNames.OPEN,
                             (GuardContext<Box, Opaque, OpaqueMove> ctx) -> GuardResult.pass())
@@ -152,8 +164,8 @@ class ConstantNamesTest {
         RecoveryRule<OpaqueMove> rule = new RecoveryRule<>(Jammed.class, OpaqueMove.BACK, List.of(), false);
         TransitionSpec<Box, Opaque, OpaqueMove> spec = new TransitionSpec<>(Opaque.START, OpaqueMove.GO, Opaque.END,
                 Optional.empty(), List.of(), Optional.empty(), List.of(), Optional.empty(), Optional.empty());
-        StatePolicy<Opaque, OpaqueMove> policy = new StatePolicy<>(Opaque.START, EngineReason.of(START_REASON),
-                Map.of(OpaqueMove.FINISH, EngineReason.of(NOTHING_TO_FINISH)));
+        StatePolicy<Opaque, OpaqueMove> policy = new StatePolicy<>(Opaque.START, Reason.START_REASON,
+                Map.of(OpaqueMove.FINISH, Reason.NOTHING_TO_FINISH));
         WatchSpec<Box, Opaque, OpaqueMove, Box, Opaque, OpaqueMove> watch = new WatchSpec<>(Opaque.START,
                 MachineKey.of(Box.class, Opaque.class, OpaqueMove.class), (Box box) -> List.of(),
                 (Box peer) -> Optional.<Box>empty(),
@@ -162,7 +174,7 @@ class ConstantNamesTest {
                                 PeerView<Box, Opaque, OpaqueMove> view) -> false), OpaqueMove.GO)));
         assertEquals(OpaqueMove.BACK, rule.transition());
         assertEquals(OpaqueMove.GO, spec.transition());
-        assertEquals(START_REASON, policy.reasonFor(OpaqueMove.GO).text());
+        assertEquals(Reason.START_REASON, policy.reasonFor(OpaqueMove.GO));
         assertEquals(Opaque.START, watch.state());
     }
 
@@ -170,8 +182,8 @@ class ConstantNamesTest {
     void draftProblemsNameConstantsByName() {
         GraphBuilder<Box, Shown, ShownMove> builder = StateGraph.define(SHOWN)
                 .initial(Shown.START).terminal(Shown.END)
-                .statePolicy(Shown.START, START_REASON).statePolicy(Shown.START, WHY)
-                .reject(Shown.START, ShownMove.BACK, NO).reject(Shown.START, ShownMove.BACK, "still no")
+                .statePolicy(Shown.START, Reason.START_REASON).statePolicy(Shown.START, WHY)
+                .reject(Shown.START, ShownMove.BACK, NO).reject(Shown.START, ShownMove.BACK, Reason.STILL_NO)
                 .transition(ShownMove.GO, Shown.START, Shown.END).onFailure(ShownMove.BACK).endTransition();
         // A condition left without its execute(...): the chain is dropped and the graph built from its builder.
         builder.watch(Shown.START, SHOWN, (Box box) -> List.of(), (Box peer) -> Optional.<Box>empty())
@@ -192,7 +204,7 @@ class ConstantNamesTest {
     @Test
     void lateCallsNameConstantsByName() {
         GraphBuilder<Box, Shown, ShownMove> builder = StateGraph.define(SHOWN).initial(Shown.START)
-                .terminal(Shown.END).statePolicy(Shown.START, START_REASON);
+                .terminal(Shown.END).statePolicy(Shown.START, Reason.START_REASON);
         TransitionBuilder<Box, Shown, ShownMove> edge = builder.transition(ShownMove.GO, Shown.START, Shown.END);
         WatchBuilder<Box, Shown, ShownMove, Box, Shown, ShownMove> watch = builder.watch(Shown.START, SHOWN,
                 (Box box) -> List.of(), (Box peer) -> Optional.<Box>empty());
@@ -221,7 +233,7 @@ class ConstantNamesTest {
                         List.of(IllegalStateException.class, IllegalStateException.class), false)).getMessage());
         assertEquals("the policy of START has a blank reason",
                 assertThrows(IllegalArgumentException.class, () -> new StatePolicy<Shown, ShownMove>(Shown.START,
-                        EngineReason.of(" "), Map.of())).getMessage());
+                        BLANK, Map.of())).getMessage());
         assertEquals("the watch of START has no rules",
                 assertThrows(IllegalArgumentException.class, () -> new WatchSpec<Box, Shown, ShownMove, Box, Shown,
                         ShownMove>(Shown.START, SHOWN, (Box box) -> List.of(), (Box peer) -> Optional.<Box>empty(),

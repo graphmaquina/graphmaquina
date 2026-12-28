@@ -21,10 +21,10 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.fixtures.SharedReasons.NOT_READY;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.runtime.AskedCall.SUBMIT_OF_A_DOC;
 import static io.github.graphmaquina.runtime.GivenReasons.METRICS_DOWN;
-import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static io.github.graphmaquina.runtime.GivenReasons.OBSERVER_INVARIANT;
 import static io.github.graphmaquina.runtime.Role.OBSERVER;
 import static io.github.graphmaquina.runtime.Role.WATCHED;
@@ -470,7 +470,7 @@ class ObserverTest {
     @Test
     void anObserverWhoseOnStartedThrewStillReceivesItsEndEvent() {
         List<Heard> seen = new ArrayList<>();
-        IllegalStateException notReady = new IllegalStateException(NOT_READY);
+        IllegalStateException notReady = new IllegalStateException(NOT_READY.text());
         MachineObserver observer = new MachineObserver() {
             @Override
             public void onStarted(MachineCall call) {

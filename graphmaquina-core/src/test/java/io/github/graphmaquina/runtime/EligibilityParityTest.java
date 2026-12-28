@@ -26,6 +26,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.dsl.TransitionBuilder;
@@ -36,7 +37,9 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
 import io.github.graphmaquina.fixtures.Refusal;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.GuardName;
+import io.github.graphmaquina.name.StateName;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +47,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -58,16 +63,22 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class EligibilityParityTest {
 
+    /** What the guards a, b and c, the asynchronous one and the one that needs a note reject with. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        NO_A("no a"),
+        NO_B("no b"),
+        NO_C("no c"),
+        REMOTE_SAID_NO("remote said no"),
+        NOTE_REQUIRED("a note is required");
+
+        private final String text;
+    }
+
     private static final Duration ASYNC_TIMEOUT = Duration.ofSeconds(10);
 
     private static final GuardName NEEDS_NOTE = new GuardName("needsNote");
-
-    /** What the guards a, b and c, the asynchronous one and the one that needs a note reject with. */
-    private static final String NO_A = "no a";
-    private static final String NO_B = "no b";
-    private static final String NO_C = "no c";
-    private static final String REMOTE_SAID_NO = "remote said no";
-    private static final String NOTE_REQUIRED = "a note is required";
 
     /**
      * One question to {@code machine}: the identifier {@code id} for a doc in {@code state}, with {@code input} when
@@ -128,7 +139,7 @@ class EligibilityParityTest {
     }
 
     /** A guard of its own that rejects with {@code reason}. */
-    private static TransitionGuard<Doc, DocStatus, DocTransition> rejecting(String reason) {
+    private static TransitionGuard<Doc, DocStatus, DocTransition> rejecting(Reason reason) {
         GuardProbe<Doc, DocStatus, DocTransition> probe = new GuardProbe<>();
         probe.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(reason);
         return probe;
@@ -148,7 +159,7 @@ class EligibilityParityTest {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .guard(new GuardName("local"), passing())
                 .asyncGuard(REMOTE_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
-                        CompletableFuture.completedFuture(GuardResult.reject(REMOTE_SAID_NO)));
+                        CompletableFuture.completedFuture(GuardResult.reject(Reason.REMOTE_SAID_NO)));
     }
 
     /** SUBMIT with a guard that rejects unless the input is a String. */
@@ -156,7 +167,7 @@ class EligibilityParityTest {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                 .guard(NEEDS_NOTE, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         ctx.input(String.class).map((String note) -> GuardResult.pass())
-                                .orElseGet(() -> GuardResult.reject(NOTE_REQUIRED)));
+                                .orElseGet(() -> GuardResult.reject(Reason.NOTE_REQUIRED)));
     }
 
     static Stream<Case> edgeCases() {
@@ -170,41 +181,41 @@ class EligibilityParityTest {
                 question("otherwise", reasoned, REVIEW, DISCARD,
                         Refusal.of(REVIEW, DISCARD, NO_TRANSITION, DocReasons.REVIEW_PUBLISHED)),
                 question("terminal state with no policy", bare, ARCHIVED, SUBMIT,
-                        Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, ARCHIVED_IS_TERMINAL)),
+                        Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, EngineReason.terminal(StateName.of(ARCHIVED)))),
                 question("edge of a registry machine", bare, DRAFT, SUBMIT, Optional.empty()));
     }
 
     static Stream<Case> guardCases() {
         StateMachine<Doc, DocStatus, DocTransition> first = registered(docs(
-                three(rejecting(NO_A), passing(), rejecting(NO_C))));
+                three(rejecting(Reason.NO_A), passing(), rejecting(Reason.NO_C))));
         StateMachine<Doc, DocStatus, DocTransition> last = registered(docs(
-                three(passing(), passing(), rejecting(NO_C))));
+                three(passing(), passing(), rejecting(Reason.NO_C))));
         StateMachine<Doc, DocStatus, DocTransition> allPass = registered(docs(
                 three(passing(), passing(), passing())));
         StateMachine<Doc, DocStatus, DocTransition> note = registered(docs(needsNote()));
         return Stream.of(
                 question("first synchronous guard rejects", first, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, A_GUARD, NO_A)),
+                        Refusal.byGuard(DRAFT, SUBMIT, A_GUARD, Reason.NO_A)),
                 question("last synchronous guard rejects", last, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, C_GUARD, NO_C)),
+                        Refusal.byGuard(DRAFT, SUBMIT, C_GUARD, Reason.NO_C)),
                 question("every guard passes", allPass, DRAFT, SUBMIT, Optional.empty()),
                 question("asynchronous guard rejects", registered(docs(remoteRejects())), DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, REMOTE_GUARD, REMOTE_SAID_NO)),
+                        Refusal.byGuard(DRAFT, SUBMIT, REMOTE_GUARD, Reason.REMOTE_SAID_NO)),
                 questionWith("input present", note, "urgent", Optional.empty()),
                 question("input absent", note, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, NEEDS_NOTE, NOTE_REQUIRED)));
+                        Refusal.byGuard(DRAFT, SUBMIT, NEEDS_NOTE, Reason.NOTE_REQUIRED)));
     }
 
     static Stream<Case> standaloneCases() {
         StateMachine<Doc, DocStatus, DocTransition> bare = standalone(plain());
         StateMachine<Doc, DocStatus, DocTransition> rejecting = standalone(docs(
-                three(passing(), rejecting(NO_B), passing())));
+                three(passing(), rejecting(Reason.NO_B), passing())));
         return Stream.of(
                 question("standalone edge", bare, DRAFT, SUBMIT, Optional.empty()),
                 question("standalone terminal state with no policy", bare, ARCHIVED, SUBMIT,
-                        Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, ARCHIVED_IS_TERMINAL)),
+                        Refusal.of(ARCHIVED, SUBMIT, NO_TRANSITION, EngineReason.terminal(StateName.of(ARCHIVED)))),
                 question("standalone guard rejects", rejecting, DRAFT, SUBMIT,
-                        Refusal.byGuard(DRAFT, SUBMIT, B_GUARD, NO_B)));
+                        Refusal.byGuard(DRAFT, SUBMIT, B_GUARD, Reason.NO_B)));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -214,9 +225,22 @@ class EligibilityParityTest {
         Outcome<Doc, DocStatus, DocTransition> outcome = each.run(new Doc(1, each.state()));
         assertEquals(each.expected(), Refusal.ofCheck(answer));
         assertEquals(each.expected(), Refusal.ofExecute(outcome));
+        assertEquals(each.state() == ARCHIVED, answer.explanation().equals(Optional.of(ARCHIVED_IS_TERMINAL)));
         assertEquals(outcome.asRejected().isEmpty(), answer.isEligible());
         assertEquals(outcome.asApplied().isPresent(), answer.isEligible());
         assertEquals(List.of(each.state(), each.id()), List.of(answer.from(), answer.transition()));
+    }
+
+    /** The reason of a noting guard, whose words are the name of the guard. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Noted implements RejectionReason {
+        a("a"),
+        b("b"),
+        c("c"),
+        d("d");
+
+        private final String text;
     }
 
     /** A guard that notes its name in {@code seen} and rejects when {@code rejecting} is its name. */
@@ -225,7 +249,8 @@ class EligibilityParityTest {
         GuardProbe<Doc, DocStatus, DocTransition> probe = new GuardProbe<>();
         probe.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
             seen.add(name);
-            return rejecting.filter(name::equals).map(GuardName::value).map(GuardResult::reject)
+            return rejecting.filter(name::equals).map(GuardName::value)
+                    .map(Noted::valueOf).map(GuardResult::reject)
                     .orElseGet(GuardResult::pass);
         };
         return probe;

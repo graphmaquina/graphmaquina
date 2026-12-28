@@ -15,7 +15,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.OrderReasons.PACKING_FIRST;
-import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
+import static io.github.graphmaquina.fixtures.SharedReasons.NOT_READY;
 import static io.github.graphmaquina.runtime.GivenReasons.PERSISTENCE_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -27,6 +27,7 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.dsl.GraphBuilder;
@@ -48,6 +49,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -56,6 +59,15 @@ import org.junit.jupiter.api.Test;
  * failing hook leaves, and the declaration rules for hook names and for the one hook an edge may carry.
  */
 class CommitContextHooksTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        DRAFT_MOVES_FORWARD("a draft moves forward");
+
+        private final String text;
+    }
 
     private static final ActionName PACK_ACTION = new ActionName("pack");
     private static final ActionName CLOSE_ACTION = new ActionName("close");
@@ -77,7 +89,7 @@ class CommitContextHooksTest {
     void snapshotsTerminalDeclarationsMadeAfterTheHookAndBeforeBuild() {
         List<SeenHop<DocStatus, DocTransition>> seen = new ArrayList<>();
         GraphBuilder<Doc, DocStatus, DocTransition> builder = StateGraph.define(DOCS).initial(DRAFT)
-                .statePolicy(DRAFT, "a draft moves forward");
+                .statePolicy(DRAFT, Reason.DRAFT_MOVES_FORWARD);
         builder.transition(SUBMIT, DRAFT, REVIEW)
                 .afterCommitWith(new HookName("review"),
                         (doc, context) -> seen.add(SeenHop.of(context, doc.status())))
@@ -174,7 +186,7 @@ class CommitContextHooksTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docStates()
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED)
-                    .action(PUBLISH_ACTION, context -> ActionOutcome.failed(NOT_READY))
+                    .action(PUBLISH_ACTION, context -> ActionOutcome.failed(NOT_READY.text()))
                     .onFailure(DISCARD).endTransition()
                 .transition(DISCARD, REVIEW, ARCHIVED).action(CLOSE_ACTION, context -> ActionOutcome.ok())
                     .afterCommitWith(CLOSED_HOOK, hook).endTransition()
@@ -261,7 +273,7 @@ class CommitContextHooksTest {
                 .transition(SUBMIT, DRAFT, REVIEW).afterCommitWith(COMMITTED_HOOK, hook).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).asyncAction(PUBLISH_ACTION, context ->
                         CompletableFuture.completedFuture(
-                                fail ? ActionOutcome.failed(NOT_READY) : ActionOutcome.ok()))
+                                fail ? ActionOutcome.failed(NOT_READY.text()) : ActionOutcome.ok()))
                     .afterCommitWith(COMMITTED_HOOK, hook).onFailure(SEND_BACK).endTransition()
                 .transition(SEND_BACK, REVIEW, ARCHIVED).afterCommitWith(COMMITTED_HOOK, hook).endTransition()
                 .transition(ARCHIVE, PUBLISHED, ARCHIVED).afterCommitWith(COMMITTED_HOOK, hook).endTransition()

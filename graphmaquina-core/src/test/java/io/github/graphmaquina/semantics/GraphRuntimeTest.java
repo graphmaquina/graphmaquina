@@ -1,7 +1,7 @@
 package io.github.graphmaquina.semantics;
 
+import static io.github.graphmaquina.fixtures.SharedReasons.NOT_AUTOMATIC;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
-import static io.github.graphmaquina.fixtures.SharedTexts.NOT_AUTOMATIC;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.FAIL;
@@ -23,6 +23,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.IgnoreReason;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.fixtures.TicketMachineFixture.Id;
@@ -38,6 +39,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -45,6 +48,15 @@ import org.junit.jupiter.api.Test;
  * input of an invocation, moves and their records, reevaluation without a watch, and structural inspection.
  */
 class GraphRuntimeTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        TRANSITIONSFROM_EVALUATED_A_GUARD("transitionsFrom evaluated a guard");
+
+        private final String text;
+    }
 
     @Test void invokesTheSelectedParallelTransition() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder().transition(AUTO_APPROVE, REVIEW, DONE)
@@ -115,7 +127,7 @@ class GraphRuntimeTest {
             assertInstanceOf(Outcome.Rejected.class, result);
             Outcome.Rejected<Ticket,State,Id> rejected = (Outcome.Rejected<Ticket,State,Id>) result;
             assertEquals(RejectionKind.NO_TRANSITION, rejected.kind());
-            assertEquals(TicketMachineFixture.SUBMIT_FIRST, rejected.reason().text());
+            assertEquals(TicketMachineFixture.Reason.SUBMIT_FIRST, rejected.reason());
             assertEquals(Optional.empty(), rejected.guard());
             assertEquals(Optional.of(APPROVE), rejected.requestedTransition());
         }
@@ -124,12 +136,14 @@ class GraphRuntimeTest {
     /** A specific reason overrides the state's default one, and only for identifiers with no edge. */
     @Test void aDeclaredRejectionReasonWinsOverThePolicyDefault() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
-            .reject(OPEN, APPROVE, TicketMachineFixture.APPROVAL_REQUIRES_REVIEW).build();
+            .reject(OPEN, APPROVE, TicketMachineFixture.Reason.APPROVAL_REQUIRES_REVIEW).build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Outcome<Ticket,State,Id> approve = registry.of(KEY).execute(new Ticket(1, OPEN), APPROVE);
-            assertEquals("approval requires review", ((Outcome.Rejected<Ticket,State,Id>) approve).reason().text());
+            assertEquals(TicketMachineFixture.Reason.APPROVAL_REQUIRES_REVIEW,
+                    ((Outcome.Rejected<Ticket,State,Id>) approve).reason());
             Outcome<Ticket,State,Id> auto = registry.of(KEY).execute(new Ticket(2, OPEN), AUTO_APPROVE);
-            assertEquals(TicketMachineFixture.SUBMIT_FIRST, ((Outcome.Rejected<Ticket,State,Id>) auto).reason().text());
+            assertEquals(TicketMachineFixture.Reason.SUBMIT_FIRST,
+                    ((Outcome.Rejected<Ticket,State,Id>) auto).reason());
         }
     }
 
@@ -164,7 +178,7 @@ class GraphRuntimeTest {
             Outcome.Rejected<Ticket,State,Id> rejected = (Outcome.Rejected<Ticket,State,Id>) result;
             assertEquals(RejectionKind.GUARD, rejected.kind());
             assertEquals(Optional.of(Names.NEVER_ADMITS), rejected.guard());
-            assertEquals(NOT_AUTOMATIC, rejected.reason().text());
+            assertEquals(NOT_AUTOMATIC, rejected.reason());
             assertTrue(ticket.calls.isEmpty());
             assertEquals(REVIEW, ticket.state);
         }
@@ -192,7 +206,7 @@ class GraphRuntimeTest {
             .transition(AUTO_APPROVE, REVIEW, DONE)
                 .guard(Names.NEVER_ADMITS, (GuardContext<Ticket, State, Id> ctx) -> {
                     evaluated.add(Names.NEVER_ADMITS.value());
-                    return GuardResult.reject("transitionsFrom evaluated a guard");
+                    return GuardResult.reject(Reason.TRANSITIONSFROM_EVALUATED_A_GUARD);
                 })
                 .endTransition().build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {

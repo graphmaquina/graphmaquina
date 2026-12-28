@@ -24,6 +24,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -38,6 +39,7 @@ import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.LogMark;
+import io.github.graphmaquina.fixtures.SharedReasons;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Duration;
@@ -69,8 +71,17 @@ import org.junit.jupiter.params.provider.MethodSource;
  */
 class EligibilityLogTest {
 
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        TICKET_IS_SUBMITTED_OR_DECLINED("a ticket is submitted or declined"),
+        TICKET_NEEDS_A_TITLE("a ticket needs a title");
+
+        private final String text;
+    }
+
     static final GuardName HAS_TITLE = new GuardName("hasTitle");
-    static final String NEEDS_TITLE = "a draft needs a title";
     static final String NO_TITLE_LIST = "no title list";
 
     /** The docs whose SUBMIT the guard {@link #HAS_TITLE} is asked about, each named by its id. */
@@ -128,7 +139,7 @@ class EligibilityLogTest {
         if (TitledDoc.D3.is(ctx.entity())) {
             throw new IllegalStateException(NO_TITLE_LIST);
         }
-        return TitledDoc.D2.is(ctx.entity()) ? GuardResult.reject(NEEDS_TITLE) : GuardResult.pass();
+        return TitledDoc.D2.is(ctx.entity()) ? GuardResult.reject(SharedReasons.NEEDS_TITLE) : GuardResult.pass();
     }
 
     /** The doc graph whose SUBMIT edge has the guard {@link #HAS_TITLE}. */
@@ -372,11 +383,11 @@ class EligibilityLogTest {
     private static MachineRegistry tickets() {
         GraphDefinition<Ticket, TicketState, TicketTransition> graph = StateGraph.define(TICKETS)
                 .initial(TicketState.OPEN).terminal(TicketState.REVIEW).terminal(TicketState.FAILED)
-                .statePolicy(TicketState.OPEN, "a ticket is submitted or declined")
+                .statePolicy(TicketState.OPEN, Reason.TICKET_IS_SUBMITTED_OR_DECLINED)
                 .transition(TicketTransition.SUBMIT, TicketState.OPEN, TicketState.REVIEW)
                     .guard(HAS_TITLE, (GuardContext<Ticket, TicketState, TicketTransition> ctx) ->
                             ctx.entity().title().isEmpty()
-                                    ? GuardResult.reject("a ticket needs a title") : GuardResult.pass())
+                                    ? GuardResult.reject(Reason.TICKET_NEEDS_A_TITLE) : GuardResult.pass())
                     .action(new ActionName("register"),
                             (TransitionContext<Ticket, TicketState, TicketTransition> ctx) ->
                             ActionOutcome.ok())

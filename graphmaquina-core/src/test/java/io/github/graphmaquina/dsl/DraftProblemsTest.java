@@ -12,8 +12,10 @@ import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.fixtures.SharedTexts.NO;
-import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
+import static io.github.graphmaquina.fixtures.SharedReasons.BLANK;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO;
+import static io.github.graphmaquina.fixtures.SharedReasons.WHY;
+import static io.github.graphmaquina.fixtures.SharedReasons.WIDER_BLANK;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -22,6 +24,7 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
@@ -44,6 +47,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.function.UnaryOperator;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -54,6 +59,15 @@ import org.junit.jupiter.api.Test;
  * come in.
  */
 class DraftProblemsTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        STILL_NOT("still not");
+
+        private final String text;
+    }
 
     private static final GuardName APPROVED = new GuardName("approved");
 
@@ -104,7 +118,7 @@ class DraftProblemsTest {
         assertEquals(List.of(DiagnosticCode.SG102), duplicatePolicy.codes());
 
         InvalidGraphException duplicateRejection = failing(tail(head()
-                .reject(DRAFT, PUBLISH, DocReasons.NOT_YET).reject(DRAFT, PUBLISH, "still not")
+                .reject(DRAFT, PUBLISH, DocReasons.NOT_YET).reject(DRAFT, PUBLISH, Reason.STILL_NOT)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition()));
         assertEquals(List.of(DiagnosticCode.SG102), duplicateRejection.codes());
     }
@@ -114,12 +128,12 @@ class DraftProblemsTest {
         assertEquals(List.of(DiagnosticCode.SG103),
                 failing(tail(StateGraph.define(DOCS).initial(DRAFT).terminal(ARCHIVED)
                 .allowsCycle(REVIEW)
-                .statePolicy(DRAFT, " ")
+                .statePolicy(DRAFT, BLANK)
                 .statePolicy(REVIEW, DocReasons.IN_REVIEW)
                 .statePolicy(PUBLISHED, DocReasons.PUBLISHED_ONLY_ARCHIVES)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition())).codes());
 
-        assertEquals(List.of(DiagnosticCode.SG103), failing(tail(head().reject(DRAFT, PUBLISH, "  ")
+        assertEquals(List.of(DiagnosticCode.SG103), failing(tail(head().reject(DRAFT, PUBLISH, WIDER_BLANK)
                 .transition(SUBMIT, DRAFT, REVIEW).endTransition())).codes());
     }
 

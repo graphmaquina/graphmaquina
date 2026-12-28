@@ -6,6 +6,7 @@ import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 
 import io.github.graphmaquina.api.AsyncTransitionAction;
 import io.github.graphmaquina.api.GraphDefinition;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionGuard;
 import io.github.graphmaquina.dsl.GraphBuilder;
@@ -14,6 +15,8 @@ import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.GuardName;
 import java.io.IOException;
 import java.time.Duration;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Graph definitions of the order and item fixture machines, with the actions and guards supplied by the caller.
@@ -21,6 +24,18 @@ import java.time.Duration;
  * leaves that watch out, and the item graph declares no watch.
  */
 public final class OrderGraphs {
+
+    /** The reasons of the policies of the machines of this fixture. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        CANNOT_SHIP_WITHOUT_PAYMENT("cannot ship without payment"),
+        MONEY_WAS_CHARGED_REQUIRES_A_REFUND("money was charged: requires a refund"),
+        GO_BACK_TO_NEW_TO_RETRY_THE_CHARGE("go back to NEW to retry the charge"),
+        ITEM_IS_PACKED_BY_GOING_THROUGH_PACKING("an item is packed by going through PACKING");
+
+        private final String text;
+    }
 
     public static final ActionName SHIP_ORDER = new ActionName("ShipOrder");
     public static final ActionName CANCEL_ORDER = new ActionName("CancelOrder");
@@ -63,9 +78,9 @@ public final class OrderGraphs {
                 .terminal(OrderStatus.SHIPPED)
                 .terminal(OrderStatus.CANCELLED)
                 .allowsCycle(OrderStatus.PAYMENT_DECLINED)
-                .statePolicy(OrderStatus.NEW, "cannot ship without payment")
-                .statePolicy(OrderStatus.PAID, "money was charged: requires a refund")
-                .statePolicy(OrderStatus.PAYMENT_DECLINED, "go back to NEW to retry the charge")
+                .statePolicy(OrderStatus.NEW, Reason.CANNOT_SHIP_WITHOUT_PAYMENT)
+                .statePolicy(OrderStatus.PAID, Reason.MONEY_WAS_CHARGED_REQUIRES_A_REFUND)
+                .statePolicy(OrderStatus.PAYMENT_DECLINED, Reason.GO_BACK_TO_NEW_TO_RETRY_THE_CHARGE)
                 .transition(OrderTransition.CHARGE, OrderStatus.NEW, OrderStatus.PAID)
                     .asyncAction(new ActionName("ChargeCard"), chargeCard).timeout(Duration.ofSeconds(5))
                     .guard(RETRY_BUDGET_LEFT, retryBudgetLeft)
@@ -89,7 +104,7 @@ public final class OrderGraphs {
                 .initial(ItemStatus.PENDING)
                 .terminal(ItemStatus.PACKED)
                 .terminal(ItemStatus.CANCELLED)
-                .statePolicy(ItemStatus.PENDING, "an item is packed by going through PACKING")
+                .statePolicy(ItemStatus.PENDING, Reason.ITEM_IS_PACKED_BY_GOING_THROUGH_PACKING)
                 .statePolicy(ItemStatus.PACKING, OrderReasons.NOT_BACK_TO_PENDING)
                 .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()

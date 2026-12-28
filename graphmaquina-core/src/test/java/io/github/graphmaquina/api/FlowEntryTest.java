@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedReasons.CLOSED;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,13 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.fixtures.Doc;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Stream;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -28,9 +30,18 @@ import org.junit.jupiter.api.function.Executable;
  */
 class FlowEntryTest {
 
+    /** The words that the entries of these tests give, as a failure and as a refusal. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        R("r");
+
+        private final String text;
+    }
+
     private static final Instant AT = Instant.ofEpochSecond(1);
-    private static final String REASON = "r";
-    private static final RejectionReason REJECTION = EngineReason.of(REASON);
+    private static final String REASON = Reason.R.text();
+    private static final RejectionReason REJECTION = Reason.R;
 
     private static TransitionRecord<Doc, ?, ?> record(Doc doc) {
         return new TransitionRecord<>(DOCS, doc, DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, Optional.empty(), 0);
@@ -139,9 +150,9 @@ class FlowEntryTest {
         assertNotEquals(new FlowEntry.Hop(record(doc), Optional.empty(), AT),
                 new FlowEntry.Hop(record(doc), Optional.empty(), Instant.ofEpochSecond(2)));
         assertEquals(new FlowEntry.Start(start(doc, doc), AT), new FlowEntry.Start(start(doc, doc), AT));
-        assertEquals(new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.GUARD, EngineReason.of("closed"),
+        assertEquals(new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.GUARD, CLOSED,
                         Optional.empty(), Optional.of(new GuardName("Ready")), AT),
-                new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.GUARD, EngineReason.of("closed"),
+                new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.GUARD, CLOSED,
                         Optional.empty(), Optional.of(new GuardName("Ready")), AT));
         assertEquals(AT, new FlowEntry.Start(start(doc, doc), AT).at());
     }

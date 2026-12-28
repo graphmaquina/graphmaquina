@@ -1,12 +1,11 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedReasons.WHY;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
-import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.fixtures.CallbackNames;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.ConditionName;
 import java.time.DayOfWeek;
 import java.time.Month;
@@ -32,7 +31,7 @@ class NullBoundariesTest {
     private static final String TRANSITION = "transition";
 
     /** A reason, where any one does. */
-    private static final RejectionReason REASON = EngineReason.of(WHY);
+    private static final RejectionReason REASON = WHY;
 
     static Stream<Arguments> entries() {
         return Stream.of(

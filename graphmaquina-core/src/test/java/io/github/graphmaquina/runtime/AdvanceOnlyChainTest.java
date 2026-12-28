@@ -32,6 +32,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.Reaction;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StatePolicy;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.SubmachineSpec;
@@ -70,6 +71,18 @@ import org.junit.jupiter.api.Test;
  * and whose watch reacts to their accounts, show each case.
  */
 class AdvanceOnlyChainTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        DESK_INVITES("a desk invites"),
+        INVITED_DESK_SETTLES("an invited desk settles"),
+        REVIEW_STARTS("a review starts"),
+        STARTED_REVIEW_FINISHES("a started review finishes");
+
+        private final String text;
+    }
 
     /** States of a desk. */
     enum DeskStatus { OPEN, INVITED, SETTLED }
@@ -131,8 +144,8 @@ class AdvanceOnlyChainTest {
     private GraphDefinition<Desk, DeskStatus, DeskMove> desks(AutomaticChain chain, boolean automaticInvite) {
         TransitionBuilder<Desk, DeskStatus, DeskMove> invite = StateGraph.define(DESKS).automaticChain(chain)
                 .initial(DeskStatus.OPEN).terminal(DeskStatus.SETTLED)
-                .statePolicy(DeskStatus.OPEN, "a desk invites")
-                .statePolicy(DeskStatus.INVITED, "an invited desk settles")
+                .statePolicy(DeskStatus.OPEN, Reason.DESK_INVITES)
+                .statePolicy(DeskStatus.INVITED, Reason.INVITED_DESK_SETTLES)
                 .transition(DeskMove.INVITE, DeskStatus.OPEN, DeskStatus.INVITED)
                     .action(new ActionName("invite"), (TransitionContext<Desk, DeskStatus, DeskMove> ctx) -> {
                         onInvite.accept(ctx);
@@ -157,8 +170,8 @@ class AdvanceOnlyChainTest {
     private static GraphDefinition<Desk, ReviewStatus, ReviewMove> reviews() {
         return StateGraph.define(REVIEWS).automaticChain(AutomaticChain.ON_ADVANCE)
                 .initial(ReviewStatus.PENDING).terminal(ReviewStatus.DONE)
-                .statePolicy(ReviewStatus.PENDING, "a review starts")
-                .statePolicy(ReviewStatus.STARTED, "a started review finishes")
+                .statePolicy(ReviewStatus.PENDING, Reason.REVIEW_STARTS)
+                .statePolicy(ReviewStatus.STARTED, Reason.STARTED_REVIEW_FINISHES)
                 .transition(ReviewMove.START, ReviewStatus.PENDING, ReviewStatus.STARTED).endTransition()
                 .transition(ReviewMove.FINISH, ReviewStatus.STARTED, ReviewStatus.DONE).automatic().endTransition()
                 .build();

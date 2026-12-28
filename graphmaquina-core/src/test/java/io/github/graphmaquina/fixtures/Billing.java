@@ -6,6 +6,7 @@ import static io.github.graphmaquina.fixtures.DocParts.AUDIT_HOOK;
 import io.github.graphmaquina.api.CommitContext;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.name.ActionName;
@@ -19,6 +20,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Sub-machine fixture. A booking takes a deposit and then a balance, and the booking graph binds the same payment
@@ -38,6 +40,20 @@ import lombok.Getter;
  * </ul>
  */
 public final class Billing {
+
+    /** The reasons of the policies of the machines of this fixture. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        RISK_SCORE_CLEARS_OR_FLAGS_THE_PAYMENT("a risk score clears or flags the payment"),
+        AUTHORIZATION_IS_HELD_CAPTURED_DECLINED_OR_VOIDED("an authorization is held, captured, declined or voided"),
+        HOLD_IS_CAPTURED_DECLINED_OR_VOIDED("a hold is captured, declined or voided"),
+        REQUEST_IS_BOOKED_PAID_IN_FULL_OR_CANCELLED("a request is booked, paid in full or cancelled"),
+        DEPOSIT_IS_PAID_RESTARTED_OR_CANCELLED("a deposit is paid, restarted or cancelled"),
+        BALANCE_IS_PAID_OR_CANCELLED("a balance is paid or cancelled");
+
+        private final String text;
+    }
 
     /** States of a booking. */
     public enum BookingStatus { REQUESTED, DEPOSIT, BALANCE, CONFIRMED, CANCELLED }
@@ -231,7 +247,7 @@ public final class Billing {
         BiConsumer<Payment, CommitContext<RiskStatus, RiskTransition>> audit = audit();
         return StateGraph.define(RISKS)
                 .initial(RiskStatus.SCORING).terminal(RiskStatus.CLEARED).terminal(RiskStatus.FLAGGED)
-                .statePolicy(RiskStatus.SCORING, "a risk score clears or flags the payment")
+                .statePolicy(RiskStatus.SCORING, Reason.RISK_SCORE_CLEARS_OR_FLAGS_THE_PAYMENT)
                 .transition(RiskTransition.CLEAR, RiskStatus.SCORING, RiskStatus.CLEARED)
                     .afterCommitWith(AUDIT_HOOK, audit).endTransition()
                 .transition(RiskTransition.FLAG, RiskStatus.SCORING, RiskStatus.FLAGGED)
@@ -245,8 +261,8 @@ public final class Billing {
         GraphBuilder<Payment, PaymentStatus, PaymentTransition> graph = StateGraph.define(PAYMENTS)
                 .initial(PaymentStatus.AUTHORIZING)
                 .terminal(PaymentStatus.CAPTURED).terminal(PaymentStatus.DECLINED).terminal(PaymentStatus.VOIDED)
-                .statePolicy(PaymentStatus.AUTHORIZING, "an authorization is held, captured, declined or voided")
-                .statePolicy(PaymentStatus.HELD, "a hold is captured, declined or voided")
+                .statePolicy(PaymentStatus.AUTHORIZING, Reason.AUTHORIZATION_IS_HELD_CAPTURED_DECLINED_OR_VOIDED)
+                .statePolicy(PaymentStatus.HELD, Reason.HOLD_IS_CAPTURED_DECLINED_OR_VOIDED)
                 .transition(PaymentTransition.HOLD, PaymentStatus.AUTHORIZING, PaymentStatus.HELD)
                     .afterCommitWith(AUDIT_HOOK, audit).endTransition()
                 .transition(PaymentTransition.CAPTURE, PaymentStatus.AUTHORIZING, PaymentStatus.CAPTURED)
@@ -282,9 +298,9 @@ public final class Billing {
                 .initial(BookingStatus.REQUESTED)
                 .terminal(BookingStatus.CONFIRMED).terminal(BookingStatus.CANCELLED)
                 .allowsCycle(BookingStatus.DEPOSIT)
-                .statePolicy(BookingStatus.REQUESTED, "a request is booked, paid in full or cancelled")
-                .statePolicy(BookingStatus.DEPOSIT, "a deposit is paid, restarted or cancelled")
-                .statePolicy(BookingStatus.BALANCE, "a balance is paid or cancelled")
+                .statePolicy(BookingStatus.REQUESTED, Reason.REQUEST_IS_BOOKED_PAID_IN_FULL_OR_CANCELLED)
+                .statePolicy(BookingStatus.DEPOSIT, Reason.DEPOSIT_IS_PAID_RESTARTED_OR_CANCELLED)
+                .statePolicy(BookingStatus.BALANCE, Reason.BALANCE_IS_PAID_OR_CANCELLED)
                 .transition(BookingTransition.BOOK, BookingStatus.REQUESTED, BookingStatus.DEPOSIT)
                     .action(TAKE_DEPOSIT_ACTION, bookingActions).afterCommitWith(AUDIT_HOOK, audit).endTransition()
                 .transition(BookingTransition.PAY_IN_FULL, BookingStatus.REQUESTED, BookingStatus.BALANCE)

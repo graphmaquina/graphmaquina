@@ -25,12 +25,12 @@ import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.fixtures.LogLines.budgets;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO_REVIEWER;
 import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
 import static io.github.graphmaquina.runtime.GivenReasons.BOOKING_ROW_LOCKED;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
 import static io.github.graphmaquina.runtime.GivenReasons.MESSAGE_UNREADABLE;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_OWNER_INDEX;
-import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER_LIST;
 import static io.github.graphmaquina.runtime.GivenReasons.OUT_OF_REVIEWERS;
 import static io.github.graphmaquina.runtime.GivenReasons.REVIEWER_AWAY;
@@ -52,6 +52,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.Reaction;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -101,6 +102,7 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -112,6 +114,15 @@ import org.junit.jupiter.api.Test;
  * The engine's own abort of a nested step is read in {@link RuntimeLogTraceNestedAbortTest}.
  */
 class RuntimeLogTraceTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        DARK_LAMP_IS_LIT("a dark lamp is lit");
+
+        private final String text;
+    }
 
     /** A failure kind an action returns. */
     record Busy() implements FailureKind { }
@@ -1201,7 +1212,7 @@ class RuntimeLogTraceTest {
     void aLineNamesEnumConstantsByTheirNames() {
         MachineKey<Lamp, Shade, Switch> lamps = MachineKey.of(Lamp.class, Shade.class, Switch.class);
         GraphDefinition<Lamp, Shade, Switch> graph = StateGraph.define(lamps).initial(Shade.DARK).terminal(Shade.LIT)
-                .statePolicy(Shade.DARK, "a dark lamp is lit")
+                .statePolicy(Shade.DARK, Reason.DARK_LAMP_IS_LIT)
                 .transition(Switch.LIGHT, Shade.DARK, Shade.LIT).endTransition()
                 .build();
         try (MachineRegistry registry = MachineRegistry.builder()

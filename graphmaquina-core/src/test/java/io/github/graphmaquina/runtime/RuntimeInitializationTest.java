@@ -32,6 +32,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.error.StateMachineException;
@@ -66,6 +67,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.tools.JavaFileObject;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -81,6 +84,15 @@ import org.junit.jupiter.api.Test;
  * DSL and the build tools report, and no call reads them.
  */
 class RuntimeInitializationTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        REJECTED("rejected");
+
+        private final String text;
+    }
 
     private static final List<String> CALL_PACKAGES = List.of("io/github/graphmaquina/api/",
             "io/github/graphmaquina/error/", "io/github/graphmaquina/internal/", "io/github/graphmaquina/runtime/");
@@ -413,7 +425,7 @@ class RuntimeInitializationTest {
             if (Scenario.BAD.plays(ctx.entity())) {
                 throw new IllegalStateException("bad");
             }
-            return Scenario.REJECTED.plays(ctx.entity()) ? GuardResult.reject("rejected")
+            return Scenario.REJECTED.plays(ctx.entity()) ? GuardResult.reject(Reason.REJECTED)
                     : GuardResult.pass();
         }
 

@@ -1,10 +1,10 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.RecoveryFixtures.PUBLISH_ACTION;
+import static io.github.graphmaquina.fixtures.SharedReasons.NOT_READY;
 import static io.github.graphmaquina.runtime.GivenReasons.ADAPTER_BUG;
 import static io.github.graphmaquina.runtime.GivenReasons.ENTRY_REFUSED;
 import static io.github.graphmaquina.runtime.GivenReasons.INVARIANT_BROKEN;
-import static io.github.graphmaquina.runtime.GivenReasons.NOT_READY;
 import static io.github.graphmaquina.runtime.Publications.CONNECTION_RESET;
 import static io.github.graphmaquina.runtime.Publications.GARBLED_BODY;
 import static io.github.graphmaquina.runtime.Publications.PROVIDER_DOWN;
@@ -205,7 +205,7 @@ class RecoverySelectorTest {
         assertFalse(RecoverySelector.admits(edge, new AssertionError(INVARIANT_BROKEN)));
         assertFalse(RecoverySelector.admits(edge, new CancellationException("cancelled")));
         assertFalse(RecoverySelector.admits(edge, new StateMachineException(ENTRY_REFUSED)));
-        assertTrue(RecoverySelector.admits(edge, new IllegalStateException(NOT_READY)));
+        assertTrue(RecoverySelector.admits(edge, new IllegalStateException(NOT_READY.text())));
         assertTrue(RecoverySelector.admits(edge, new IOException(CONNECTION_RESET)));
     }
 

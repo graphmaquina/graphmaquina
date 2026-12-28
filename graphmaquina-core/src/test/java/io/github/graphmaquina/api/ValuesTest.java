@@ -1,10 +1,12 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedReasons.BLANK;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO;
+import static io.github.graphmaquina.fixtures.SharedReasons.NOT_FROM_HERE;
+import static io.github.graphmaquina.fixtures.SharedReasons.WIDER_BLANK;
 import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
-import static io.github.graphmaquina.fixtures.SharedTexts.NO;
-import static io.github.graphmaquina.fixtures.SharedTexts.NOT_FROM_HERE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -12,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.fixtures.CallbackNames;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
 import java.time.DayOfWeek;
@@ -20,6 +21,8 @@ import java.time.Month;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,6 +30,17 @@ import org.junit.jupiter.api.Test;
  * policies and named conditions.
  */
 class ValuesTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        X("x"),
+        EMPTY(""),
+        JANUARY_IS_CLOSED("January is closed");
+
+        private final String text;
+    }
 
 
 
@@ -67,8 +81,8 @@ class ValuesTest {
     @Test
     void guardResultRejectRequiresReason() {
         assertEquals(new GuardResult.Pass(), GuardResult.pass());
-        assertEquals(new GuardResult.Reject(EngineReason.of("x"), Optional.empty()), GuardResult.reject("x"));
-        assertThrows(IllegalArgumentException.class, () -> GuardResult.reject(""));
+        assertEquals(new GuardResult.Reject(Reason.X, Optional.empty()), GuardResult.reject(Reason.X));
+        assertThrows(IllegalArgumentException.class, () -> GuardResult.reject(Reason.EMPTY));
     }
 
     @Test
@@ -91,7 +105,7 @@ class ValuesTest {
         Outcome<String, DayOfWeek, Month> ignored =
                 new Outcome.Ignored<>(ENTITY, DayOfWeek.MONDAY, IgnoreReason.NO_RULE_MATCHED);
         Outcome<String, DayOfWeek, Month> rejected = new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
-                EngineReason.of(NO), RejectionKind.NO_TRANSITION, Optional.empty());
+                NO, RejectionKind.NO_TRANSITION, Optional.empty());
         Outcome<String, DayOfWeek, Month> failed = new Outcome.Failed<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
                 DayOfWeek.TUESDAY, Month.MARCH, DayOfWeek.SUNDAY, DECLINED, Optional.empty(), List.of(), List.of());
         assertEquals(DayOfWeek.TUESDAY, applied.recordedState());
@@ -108,28 +122,28 @@ class ValuesTest {
     @Test
     void rejectionKindAndGuardAreConsistent() {
         assertThrows(IllegalArgumentException.class, () -> new Outcome.Rejected<String, DayOfWeek, Month>(ENTITY,
-                DayOfWeek.MONDAY, Month.JANUARY, EngineReason.of(NO), RejectionKind.NO_TRANSITION,
+                DayOfWeek.MONDAY, Month.JANUARY, NO, RejectionKind.NO_TRANSITION,
                 Optional.of(CallbackNames.GUARD)));
         assertThrows(IllegalArgumentException.class, () -> new Outcome.Rejected<String, DayOfWeek, Month>(ENTITY,
-                DayOfWeek.MONDAY, Month.JANUARY, EngineReason.of(NO), RejectionKind.GUARD, Optional.empty()));
+                DayOfWeek.MONDAY, Month.JANUARY, NO, RejectionKind.GUARD, Optional.empty()));
     }
 
     @Test
     void statePolicyFallsBackToItsDefaultReason() {
-        StatePolicy<DayOfWeek, Month> policy = new StatePolicy<>(DayOfWeek.MONDAY, EngineReason.of(NOT_FROM_HERE),
-                Map.of(Month.JANUARY, EngineReason.of("January is closed")));
-        assertEquals("January is closed", policy.reasonFor(Month.JANUARY).text());
-        assertEquals(NOT_FROM_HERE, policy.reasonFor(Month.MARCH).text());
+        StatePolicy<DayOfWeek, Month> policy = new StatePolicy<>(DayOfWeek.MONDAY, NOT_FROM_HERE,
+                Map.of(Month.JANUARY, Reason.JANUARY_IS_CLOSED));
+        assertEquals(Reason.JANUARY_IS_CLOSED, policy.reasonFor(Month.JANUARY));
+        assertEquals(NOT_FROM_HERE, policy.reasonFor(Month.MARCH));
         assertThrows(IllegalArgumentException.class,
-                () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, EngineReason.of(" "), Map.of()));
+                () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, BLANK, Map.of()));
     }
 
     /** A reason declared for one identifier is read like the default one, so it is refused blank the same way. */
     @Test
     void statePolicyRefusesABlankReasonForAnIdentifier() {
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-                () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, EngineReason.of(NOT_FROM_HERE),
-                        Map.of(Month.JANUARY, EngineReason.of("  "))));
+                () -> new StatePolicy<DayOfWeek, Month>(DayOfWeek.MONDAY, NOT_FROM_HERE,
+                        Map.of(Month.JANUARY, WIDER_BLANK)));
         assertEquals("the policy of MONDAY has a blank reason", error.getMessage());
     }
 

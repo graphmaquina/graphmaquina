@@ -8,7 +8,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH;
 import static io.github.graphmaquina.fixtures.FlowSamples.BATCH_ID;
 import static io.github.graphmaquina.fixtures.FlowSamples.SECOND_BATCH;
-import static io.github.graphmaquina.fixtures.SharedTexts.CLOSED;
+import static io.github.graphmaquina.fixtures.SharedReasons.CLOSED;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_FLOW;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,7 +20,6 @@ import io.github.graphmaquina.fixtures.CallbackNames;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.internal.FrozenFlow;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,7 +55,7 @@ class OutcomeFlowTest {
     }
 
     private static Outcome.Rejected<Doc, DocStatus, DocTransition> rejected(FlowView flow) {
-        return new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, EngineReason.of(CLOSED), Optional.empty(),
+        return new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, CLOSED, Optional.empty(),
                 RejectionKind.GUARD, Optional.of(CallbackNames.OPEN), flow);
     }
 
@@ -72,7 +71,7 @@ class OutcomeFlowTest {
                         List.of(), List.of(), Optional.of(Declined.class)),
                 new Outcome.Failed<>(DOC, DRAFT, SUBMIT, REVIEW, DISCARD, ARCHIVED, DECLINED, Optional.empty(),
                         List.of(), List.of(), Optional.of(Declined.class), List.of()),
-                new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, EngineReason.of(CLOSED), RejectionKind.GUARD,
+                new Outcome.Rejected<>(DOC, DRAFT, SUBMIT, CLOSED, RejectionKind.GUARD,
                 Optional.of(CallbackNames.OPEN)),
                 new Outcome.Ignored<>(DOC, DRAFT, IgnoreReason.NO_WATCH));
         for (Outcome<Doc, DocStatus, DocTransition> outcome : outcomes) {

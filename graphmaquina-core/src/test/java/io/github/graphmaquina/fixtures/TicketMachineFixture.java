@@ -3,6 +3,7 @@ package io.github.graphmaquina.fixtures;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
@@ -15,6 +16,8 @@ import io.github.graphmaquina.runtime.StateMachines;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The shared fixture of the graph semantics tests: a ticket machine with three states and a catalogue of six
@@ -59,17 +62,24 @@ public final class TicketMachineFixture {
     public static final MachineKey<Ticket,State,Id> KEY =
         MachineKey.of(Ticket.class, State.class, Id.class);
 
-    /** The reason OPEN gives for an identifier with no edge. */
-    public static final String SUBMIT_FIRST = "submit first";
+    /** The reasons of the ticket machine. */
+    @Getter
+    @RequiredArgsConstructor
+    public enum Reason implements RejectionReason {
+        /** What OPEN gives for an identifier with no edge. */
+        SUBMIT_FIRST("submit first"),
+        REVIEW_REQUIRED("review required"),
+        /** What a test rejects APPROVE from OPEN with, in place of the one of the state. */
+        APPROVAL_REQUIRES_REVIEW("approval requires review");
 
-    /** The reason that a test rejects APPROVE from OPEN with, in place of the one of the state. */
-    public static final String APPROVAL_REQUIRES_REVIEW = "approval requires review";
+        private final String text;
+    }
 
     /** The three states with their policies, and no edge yet. */
     public static GraphBuilder<Ticket,State,Id> states() {
         return StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE)
-            .statePolicy(State.OPEN, SUBMIT_FIRST)
-            .statePolicy(State.REVIEW, "review required");
+            .statePolicy(State.OPEN, Reason.SUBMIT_FIRST)
+            .statePolicy(State.REVIEW, Reason.REVIEW_REQUIRED);
     }
 
     /** {@link #states()} with SUBMIT to REVIEW, a plain move, and APPROVE to DONE, whose action logs MANUAL. */

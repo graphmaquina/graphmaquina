@@ -25,6 +25,8 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MemoKey;
 import io.github.graphmaquina.api.OutcomeStatus;
+import io.github.graphmaquina.api.RejectionDetail;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
@@ -41,6 +43,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -52,7 +56,24 @@ import org.junit.jupiter.api.Test;
  */
 class GuardMemoTest {
 
-    private static final String NO_KYC = "no kyc";
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        NO_KYC("no kyc"),
+        READ_ANOTHER_VALUE("read the value of another entity");
+
+        private final String text;
+    }
+
+    /** Says which value a guard read in place of its own. */
+    private record AnotherValue(Reason reason, String kept) implements RejectionDetail<Reason> {
+        @Override
+        public String text() {
+            return "read the value of " + kept;
+        }
+    }
+
     private static final MemoKey<Integer> KYC = MemoKey.named("kyc");
     private static final GuardName SUBMIT_GUARD = new GuardName("submit");
     private static final GuardName OWN_VALUE_GUARD = new GuardName("own");
@@ -68,7 +89,7 @@ class GuardMemoTest {
     private final AtomicInteger computed = new AtomicInteger();
 
     private GuardResult kycPasses(GuardContext<Doc, DocStatus, DocTransition> ctx) {
-        return ctx.memo(KYC, computed::incrementAndGet) > 0 ? GuardResult.pass() : GuardResult.reject(NO_KYC);
+        return ctx.memo(KYC, computed::incrementAndGet) > 0 ? GuardResult.pass() : GuardResult.reject(Reason.NO_KYC);
     }
 
     private GuardResult kycRejects(GuardContext<Doc, DocStatus, DocTransition> ctx) {
@@ -82,7 +103,8 @@ class GuardMemoTest {
             computed.incrementAndGet();
             return ctx.entity().id();
         });
-        return kept.equals(ctx.entity().id()) ? GuardResult.pass() : GuardResult.reject("read the value of " + kept);
+        return kept.equals(ctx.entity().id())
+                ? GuardResult.pass() : GuardResult.reject(new AnotherValue(Reason.READ_ANOTHER_VALUE, kept));
     }
 
     /** DRAFT submits and discards, REVIEW publishes, PUBLISHED archives; {@code edges} adds the edges under test. */
@@ -222,7 +244,7 @@ class GuardMemoTest {
     void aNullValueAbortsAsANullVerdict() {
         StateMachine<Doc, DocStatus, DocTransition> machine = machine(
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> ctx.memo(KYC, () -> null) > 0
-                        ? GuardResult.pass() : GuardResult.reject(NO_KYC),
+                        ? GuardResult.pass() : GuardResult.reject(Reason.NO_KYC),
                 this::kycPasses);
 
         TransitionAbortedException abort = assertThrows(TransitionAbortedException.class,
@@ -238,7 +260,7 @@ class GuardMemoTest {
         TransitionGuard<Doc, DocStatus, DocTransition> failing = (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                 ctx.memo(KYC, () -> {
                     throw down;
-                }) > 0 ? GuardResult.pass() : GuardResult.reject(NO_KYC);
+                }) > 0 ? GuardResult.pass() : GuardResult.reject(Reason.NO_KYC);
         StateMachine<Doc, DocStatus, DocTransition> wrapped = machine(failing, this::kycPasses);
         StateMachine<Doc, DocStatus, DocTransition> propagating = machine(
                 (GraphBuilder<Doc, DocStatus, DocTransition> graph) -> graph

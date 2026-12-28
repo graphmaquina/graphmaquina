@@ -45,6 +45,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.TransitionBuilder;
 import io.github.graphmaquina.error.TransitionAbortedException;
@@ -76,6 +77,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -85,6 +88,15 @@ import org.junit.jupiter.api.Test;
  * check first. Each write is logged at TRACE.
  */
 class FlowBagTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        NO_BATCH("no batch");
+
+        private final String text;
+    }
 
     private static final GuardName BATCHED_GUARD = new GuardName("Batched");
 
@@ -126,7 +138,7 @@ class FlowBagTest {
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             Optional<String> batch = ctx.flow().get(BATCH);
                             read.add(batch);
-                            return batch.isPresent() ? GuardResult.pass() : GuardResult.reject("no batch");
+                            return batch.isPresent() ? GuardResult.pass() : GuardResult.reject(Reason.NO_BATCH);
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(COLLECT_ACTION,
                         (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {

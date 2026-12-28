@@ -1,12 +1,12 @@
 package io.github.graphmaquina.api;
 
+import static io.github.graphmaquina.fixtures.SharedReasons.NO;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.internal.EngineReason;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.ArrayList;
@@ -34,7 +34,7 @@ class OutcomeStartsTest {
     @Test
     void rejectedAndIgnoredOutcomesStartNothing() {
         assertEquals(List.of(), new Outcome.Rejected<String, DayOfWeek, Month>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
-                EngineReason.of("no"), RejectionKind.NO_TRANSITION, Optional.empty()).starts());
+                NO, RejectionKind.NO_TRANSITION, Optional.empty()).starts());
         assertEquals(List.of(), new Outcome.Ignored<String, DayOfWeek, Month>(ENTITY, DayOfWeek.MONDAY,
                 IgnoreReason.NO_WATCH).starts());
     }

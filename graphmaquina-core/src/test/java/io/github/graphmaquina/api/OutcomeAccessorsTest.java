@@ -1,12 +1,11 @@
 package io.github.graphmaquina.api;
 
 import static io.github.graphmaquina.fixtures.CallbackNames.GATE;
+import static io.github.graphmaquina.fixtures.SharedReasons.GATE_CLOSED;
+import static io.github.graphmaquina.fixtures.SharedReasons.NOT_FROM_HERE;
 import static io.github.graphmaquina.fixtures.SharedTexts.BLANK_REASON;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
-import static io.github.graphmaquina.fixtures.SharedTexts.GATE_CLOSED;
-import static io.github.graphmaquina.fixtures.SharedTexts.NOT_FROM_HERE;
-import static io.github.graphmaquina.fixtures.SharedTexts.NOT_HELD_IN_MONDAY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -128,8 +127,8 @@ class OutcomeAccessorsTest {
     /** A rejection's reason, and the reason an action returned with its failure, come out as the explanation. */
     @Test
     void theExplanationIsTheReasonOfARejectionOrOfAReturnedFailure() {
-        assertEquals(Optional.of(NOT_FROM_HERE), rejected(RejectionKind.NO_TRANSITION).explanation());
-        assertEquals(Optional.of(GATE_CLOSED), rejected(RejectionKind.GUARD).explanation());
+        assertEquals(Optional.of(NOT_FROM_HERE.text()), rejected(RejectionKind.NO_TRANSITION).explanation());
+        assertEquals(Optional.of(GATE_CLOSED.text()), rejected(RejectionKind.GUARD).explanation());
         assertEquals(Optional.of(DECLINED), failed(Optional.empty()).explanation());
     }
 
@@ -301,7 +300,7 @@ class OutcomeAccessorsTest {
     private static Outcome<String, DayOfWeek, Month> rejected(RejectionKind kind) {
         boolean guard = kind == RejectionKind.GUARD;
         return new Outcome.Rejected<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY,
-                EngineReason.of(guard ? GATE_CLOSED : NOT_FROM_HERE), kind,
+                guard ? GATE_CLOSED : NOT_FROM_HERE, kind,
                 guard ? Optional.of(GATE) : Optional.empty());
     }
 
@@ -325,9 +324,10 @@ class OutcomeAccessorsTest {
     /** Two candidates of an advance, refused by a guard and as detached, in that order. */
     private static List<Eligibility.Ineligible<String, DayOfWeek, Month>> candidates() {
         return List.of(
-                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, EngineReason.of(GATE_CLOSED),
+                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.JANUARY, GATE_CLOSED,
                         Optional.empty(), RejectionKind.GUARD, Optional.of(GATE)),
-                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.MARCH, EngineReason.of(NOT_HELD_IN_MONDAY),
+                new Eligibility.Ineligible<>(ENTITY, DayOfWeek.MONDAY, Month.MARCH,
+                        EngineReason.detached(List.of(DayOfWeek.MONDAY)),
                         Optional.empty(), RejectionKind.DETACHED, Optional.empty()));
     }
 }
