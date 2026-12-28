@@ -144,7 +144,7 @@ class CodegenMainTest {
 
     /**
      * A machine whose marker names no enum of reasons is reported in one line, which says what to write and where, and
-     * nothing is generated.
+     * nothing is generated. Its policy gives a text, which javac would refuse and the generator does not read.
      */
     @Test
     void reportsAMachineWithoutAReasonEnumInOneLine() throws IOException {

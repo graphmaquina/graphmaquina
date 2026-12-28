@@ -143,15 +143,6 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
     @Override
     public <R extends Enum<R> & RejectionReason> GraphBuilder<E, S, T> statePolicy(@NonNull S state,
                                                                                    @NonNull R otherwise) {
-        return policy(state, otherwise);
-    }
-
-    @Override
-    public GraphBuilder<E, S, T> statePolicy(@NonNull S state, @NonNull String otherwise) {
-        return policy(state, PolicyDrafts.worded(otherwise));
-    }
-
-    private GraphBuilder<E, S, T> policy(S state, RejectionReason otherwise) {
         requireUnbuilt();
         requireState(state);
         policies.otherwise(state, otherwise);
@@ -161,15 +152,6 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
     @Override
     public <R extends Enum<R> & RejectionReason> GraphBuilder<E, S, T> reject(@NonNull S state, @NonNull T transition,
                                                                               @NonNull R reason) {
-        return rejection(state, transition, reason);
-    }
-
-    @Override
-    public GraphBuilder<E, S, T> reject(@NonNull S state, @NonNull T transition, @NonNull String reason) {
-        return rejection(state, transition, PolicyDrafts.worded(reason));
-    }
-
-    private GraphBuilder<E, S, T> rejection(S state, T transition, RejectionReason reason) {
         requireUnbuilt();
         requireState(state);
         requireTransition(transition);

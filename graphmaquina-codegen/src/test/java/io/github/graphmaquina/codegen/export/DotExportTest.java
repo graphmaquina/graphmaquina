@@ -261,6 +261,7 @@ class DotExportTest {
                 package %1$s;
                 import io.github.graphmaquina.api.GraphDefinition;
                 import io.github.graphmaquina.api.MachineKey;
+                import io.github.graphmaquina.codegen.fixture.Refusal;
                 import io.github.graphmaquina.dsl.StateGraph;
                 public final class %2$s {
                 %3$s    public enum Status { NEW, DONE }
@@ -269,7 +270,7 @@ class DotExportTest {
                     public static GraphDefinition<Thing, Status, Change> structure() {
                         return StateGraph.define(MachineKey.of(Thing.class, Status.class, Change.class))
                                 .initial(Status.NEW).terminal(Status.DONE)
-                                .statePolicy(Status.NEW, "finish it first")
+                                .statePolicy(Status.NEW, Refusal.OUT_OF_ORDER)
                                 .transition(Change.FINISH, Status.NEW, Status.DONE).endTransition()
                                 .build();
                     }

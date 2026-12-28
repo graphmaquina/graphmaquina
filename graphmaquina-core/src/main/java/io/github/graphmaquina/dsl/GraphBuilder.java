@@ -37,14 +37,8 @@ public interface GraphBuilder<E, S extends Enum<S>, T extends Enum<T>> {
     /** The reason a request with no edge from {@code state} is rejected, unless a more specific one was declared. */
     <R extends Enum<R> & RejectionReason> GraphBuilder<E, S, T> statePolicy(S state, R otherwise);
 
-    /** {@link #statePolicy(Enum, Enum)} with a text that is no constant of an enum. */
-    GraphBuilder<E, S, T> statePolicy(S state, String otherwise);
-
     /** The reason this very identifier is rejected from {@code state}. Only valid where no edge is declared. */
     <R extends Enum<R> & RejectionReason> GraphBuilder<E, S, T> reject(S state, T transition, R reason);
-
-    /** {@link #reject(Enum, Enum, Enum)} with a text that is no constant of an enum. */
-    GraphBuilder<E, S, T> reject(S state, T transition, String reason);
 
     /**
      * Declares the order in which the automatic edges leaving {@code from} are listed by

@@ -32,11 +32,6 @@ final class PolicyDrafts<S extends Enum<S>, T extends Enum<T>> {
         this.rejectionReasons = new EnumMap<>(states);
     }
 
-    /** The reason of a caller that gives a text in place of a constant. */
-    static RejectionReason worded(String reason) {
-        return EngineReason.of(reason);
-    }
-
     /** Declares the policy of {@code state}; a second one is SG102. */
     void otherwise(S state, RejectionReason reason) {
         if (otherwiseReasons.putIfAbsent(state, reason) != null) {

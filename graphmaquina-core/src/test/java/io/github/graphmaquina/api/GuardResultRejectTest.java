@@ -18,6 +18,8 @@ import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.Keys;
+import io.github.graphmaquina.internal.EngineReason;
+import io.github.graphmaquina.name.StateName;
 import java.time.DayOfWeek;
 import java.time.Month;
 import java.util.EnumSet;
@@ -98,7 +100,6 @@ class GuardResultRejectTest {
     @Test
     void aNullIsRefusedByTheNameOfItsParameter() {
         assertEquals("reason is marked non-null but is null", refusedNull(() -> GuardResult.reject((Given) null)));
-        assertEquals("reason is marked non-null but is null", refusedNull(() -> GuardResult.reject((String) null)));
         assertEquals("detail is marked non-null but is null", refusedNull(() -> GuardResult.reject((Detail) null)));
     }
 
@@ -112,11 +113,14 @@ class GuardResultRejectTest {
         }
     }
 
+    /** The library's own is one of them, which a guard reads from the refusal of another machine's check. */
     @Test
     void aReasonThatIsNoEnumConstantIsRefused() {
-        Sentence sentence = new Sentence("a reason of no enum");
-        assertEquals("a guard rejects with an enum constant, not with a " + Sentence.class.getName(),
-                refused(() -> new GuardResult.Reject(sentence, Optional.empty())).getMessage());
+        for (RejectionReason given : List.of(new Sentence("a reason of no enum"),
+                EngineReason.terminal(StateName.of(DayOfWeek.MONDAY)))) {
+            assertEquals("a guard rejects with an enum constant, not with a " + given.getClass().getName(),
+                    refused(() -> new GuardResult.Reject(given, Optional.empty())).getMessage());
+        }
     }
 
     @Test

@@ -21,11 +21,6 @@ public final class EngineReason implements RejectionReason {
     @Getter
     private final String text;
 
-    /** The words of a caller that gives a text in place of a constant. */
-    public static EngineReason of(@NonNull String text) {
-        return new EngineReason(text);
-    }
-
     /** The terminal {@code state}, which declares no policy, refuses every identifier. */
     public static EngineReason terminal(@NonNull StateName state) {
         return new EngineReason("terminal state " + state + " accepts no transitions");

@@ -719,7 +719,10 @@ class MachineHeadersTest {
         return Bootstrap.read(Requests.of(directory, List.of(root), classpath, Requests.COMPILATION)).reasonTypes();
     }
 
-    /** The machine {@link #TICKETS} over {@link #ORDER_WITH_ENUMS}, marked with {@code marker} on line 5. */
+    /**
+     * The machine {@link #TICKETS} over {@link #ORDER_WITH_ENUMS}, marked with {@code marker} on line 5. The policy above
+     * the marker gives a text, which javac would refuse and the generator does not read.
+     */
     private static Map<TypeName, String> tickets(String marker) {
         return new LinkedHashMap<>(Map.of(
                 Shop.ORDER, ORDER_WITH_ENUMS,

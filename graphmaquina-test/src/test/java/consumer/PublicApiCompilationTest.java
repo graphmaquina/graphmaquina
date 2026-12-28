@@ -15,7 +15,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
-import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -289,22 +288,11 @@ class PublicApiCompilationTest {
 
     /** The published classes plus the runtime they are compiled against; nothing else is on the path. */
     private static ClassPath publishedClasses() {
-        return new ClassPath(Stream.of(GraphAssertions.class, Outcome.class)
-                .map(PublicApiCompilationTest::locationOf)
-                .distinct()
-                .toList());
-    }
-
-    private static Path locationOf(Class<?> type) {
-        try {
-            return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
-        } catch (URISyntaxException malformed) {
-            throw new IllegalStateException("cannot locate " + type.getName(), malformed);
-        }
+        return ClassPath.holding(GraphAssertions.class, Outcome.class);
     }
 
     private static List<Class<?>> publicTypes() throws IOException {
-        Path root = locationOf(GraphAssertions.class);
+        Path root = ClassPath.locationOf(GraphAssertions.class);
         assertTrue(Files.isDirectory(root), "this contract check reads the compiled classes from " + root);
         try (Stream<Path> files = Files.walk(root)) {
             return files.filter(path -> path.toString().endsWith(JavaFileObject.Kind.CLASS.extension))

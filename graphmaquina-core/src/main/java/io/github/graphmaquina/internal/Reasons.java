@@ -38,9 +38,9 @@ public final class Reasons {
     }
 
     /**
-     * Refuses what a guard may not reject with: a detail that names no reason, a reason that is neither an enum
-     * constant nor an {@link EngineReason}, a detail that names another reason, and a null or blank text, of the reason
-     * or of the detail that comes with it, in this order. What {@code text()} throws propagates.
+     * Refuses what a guard may not reject with: a detail that names no reason, a reason that is no enum constant, a
+     * detail that names another reason, and a null or blank text, of the reason or of the detail that comes with it, in
+     * this order. What {@code text()} throws propagates.
      *
      * @throws NullPointerException if the detail names no reason
      * @throws IllegalArgumentException for any other, saying which
@@ -48,7 +48,7 @@ public final class Reasons {
     public static void requireGiven(@NonNull RejectionReason reason, @NonNull Optional<RejectionDetail<?>> detail) {
         Optional<RejectionReason> named = detail.map((RejectionDetail<?> given) ->
                 Objects.requireNonNull(given.reason(), "the reason of a detail"));
-        if (!(reason instanceof Enum<?>) && !(reason instanceof EngineReason)) {
+        if (!(reason instanceof Enum<?>)) {
             throw new IllegalArgumentException("a guard rejects with an enum constant, not with a "
                     + reason.getClass().getName());
         }

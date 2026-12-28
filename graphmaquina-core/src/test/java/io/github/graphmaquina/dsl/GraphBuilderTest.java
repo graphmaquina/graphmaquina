@@ -44,7 +44,6 @@ import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.RecoveryFixtures.PublicationFailures;
-import io.github.graphmaquina.fixtures.SharedReasons;
 import io.github.graphmaquina.graph.DirectedEdge;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.name.ConditionName;
@@ -335,9 +334,7 @@ class GraphBuilderTest {
         assertTrue(error.getMessage().startsWith("key"), error.getMessage());
         assertTrue(assertThrows(NullPointerException.class, () -> base().transition(SUBMIT, DRAFT, null))
                 .getMessage().startsWith("to"));
-        assertTrue(assertThrows(NullPointerException.class, () -> base().statePolicy(DRAFT, (String) null))
-                .getMessage().startsWith("otherwise"));
-        assertTrue(assertThrows(NullPointerException.class, () -> base().statePolicy(DRAFT, (SharedReasons) null))
+        assertTrue(assertThrows(NullPointerException.class, () -> base().statePolicy(DRAFT, null))
                 .getMessage().startsWith("otherwise"));
         assertTrue(assertThrows(NullPointerException.class, () -> base().reject(DRAFT, null, WHY))
                 .getMessage().startsWith("transition"));
