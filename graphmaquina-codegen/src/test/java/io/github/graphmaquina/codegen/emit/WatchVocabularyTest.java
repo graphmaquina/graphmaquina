@@ -299,13 +299,14 @@ class WatchVocabularyTest {
         assertTrue(ApiEmitter.annotationTypes(model, List.of(bills)).contains(new TypeName("fx.DocsBills.Watch")));
     }
 
-    /** The reason enum of every machine of the model is given beside it, as the bootstrap found it. */
+    /** The reason enum of every machine of the model is given beside it: the refusal names the machine without one. */
     @Test
     void refusesAModelWithAMachineWhoseReasonEnumIsNotGiven() {
         GenerationModel model = new GenerationModel(List.of(graph(Fx.DOCS, List.of())), List.of());
 
-        assertThrows(NullPointerException.class,
+        NullPointerException failure = assertThrows(NullPointerException.class,
                 () -> ApiEmitter.emit(model, Map.of(), List.of(), Requests.COMPILATION));
+        assertEquals("reasonTypes lacks the machine fx.Docs", failure.getMessage());
         assertEquals(2, ApiEmitter.emit(model, REASONS_OF_DOCS, List.of(), Requests.COMPILATION).size());
     }
 

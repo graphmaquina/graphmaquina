@@ -37,9 +37,10 @@ import lombok.NonNull;
  * Specializes one machine, the facade marked {@code @GenerateGraphApi}, to the {@code Machine<E, S, T>} it
  * ultimately extends. The supertype chain is walked by declaration identity, substituting each type argument into
  * the parameters the supertype declares, so a generic base contributes its specialization whether it is an original
- * source or a classpath binary, and finds the enum of rejection reasons that its marker names. The facade's kind is not
- * checked here, so a class facade is specialized like an interface, and refused like one with {@code SG601} when it does
- * not extend {@code Machine}; the annotation processor is what refuses a class facade that does, with {@code SG502}.
+ * source or a classpath binary. The enum of the machine's rejection reasons is the one the facade's marker names. The
+ * facade's kind is not checked here, so a class facade is specialized like an interface, and refused like one with
+ * {@code SG601} when it does not extend {@code Machine}; the annotation processor is what refuses a class facade that
+ * does, with {@code SG502}.
  */
 public final class MachineHeaders {
 

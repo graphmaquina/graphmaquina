@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -53,7 +54,7 @@ public final class ApiEmitter {
      *     {@code dependencyPeers}, as {@link #unknownPeer} words it; {@code SG603} if two declarations claim one
      *     generated type, a machine's name does not normalize to a valid type name or a generated unit cannot name a
      *     type it must name
-     * @throws NullPointerException if {@code reasonTypes} lacks a machine of {@code model}
+     * @throws NullPointerException if {@code reasonTypes} lacks a machine of {@code model}, which the message names
      */
     public static List<GeneratedSource> emit(@NonNull GenerationModel model,
             @NonNull Map<TypeName, TypeName> reasonTypes, @NonNull List<GraphDescriptor> dependencyPeers,
@@ -62,9 +63,11 @@ public final class ApiEmitter {
         Map<TypeName, Claim> claims = new LinkedHashMap<>();
         List<GeneratedSource> sources = new ArrayList<>();
         for (GraphDescriptor graph : model.graphs()) {
-            sources.add(claim(claims,
-                MachineVocabularyEmitter.emit(graph, reasonTypes.get(graph.facade()), generated),
-                new Claim(Subject.Type.MACHINE.describe(graph.facade()), Optional.of(graph.origin()))));
+            String machine = Subject.Type.MACHINE.describe(graph.facade());
+            TypeName reasons = Objects.requireNonNull(reasonTypes.get(graph.facade()),
+                () -> "reasonTypes lacks " + machine);
+            sources.add(claim(claims, MachineVocabularyEmitter.emit(graph, reasons, generated),
+                new Claim(machine, Optional.of(graph.origin()))));
             for (GraphDescriptor peer : peers(model, dependencyPeers, graph)) {
                 sources.add(claim(claims, WatchVocabularyEmitter.emit(graph, peer, generated),
                     new Claim(Subject.Type.PEER.describeDeclared(SpelledName.of(peer.facade()), graph.facade()),
