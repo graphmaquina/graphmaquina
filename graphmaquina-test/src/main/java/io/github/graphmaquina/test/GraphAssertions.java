@@ -19,8 +19,8 @@ import java.util.function.Function;
  *
  * <p>Entity and state views keep the entity and state types of their subjects, which is what makes a chain typed:
  * where one of them takes a state or an identifier, one of another machine does not compile. A method given the key of
- * another machine goes by that machine's types, a trail's {@code hasHopsExactly} takes the identifiers of any machine,
- * and the compiler does not check whose enum a rejection reason comes from.
+ * another machine goes by that machine's types for what belongs to that machine, a trail's {@code hasHopsExactly} takes
+ * the identifiers of any machine, and the compiler does not check whose enum a rejection reason comes from.
  *
  * <p>Six shapes are deliberately absent. A list of transition records, a list of reactions, a list of automatic steps,
  * a list of sub-machine starts, a journal of action records and the trail of a call all erase to the same parameter, so

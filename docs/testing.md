@@ -104,10 +104,10 @@ void anIdentifierWithNoEdgeFromTheCurrentStateIsRejectedByTheNodePolicy() {
 
 The chain carries three type parameters — the entity, the state enum and the transition enum — so where one of its
 views takes a state or an identifier, one of another machine does not compile. A method given the key of another
-machine, such as `forEntity(key, entity)` or `forChild(key, child)`, goes by that machine's types, and a trail's
-`hasHopsExactly` takes the identifiers of any machine. The compiler does not check whose enum a reason comes from:
-`hasReason` takes any `RejectionReason`, so `ItemRefusal.PACKING_FIRST` compiles in the chain above, and the test fails
-when it runs.
+machine, such as `forEntity(key, entity)` or `forChild(key, child)`, goes by that machine's types for what belongs to
+that machine, and a trail's `hasHopsExactly` takes the identifiers of any machine. The compiler does not check whose
+enum a reason comes from: `hasReason` takes any `RejectionReason`, so `ItemRefusal.PACKING_FIRST` compiles in the chain
+above, and the test fails when it runs.
 
 ## What each entry point checks
 
