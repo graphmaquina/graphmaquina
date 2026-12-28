@@ -34,8 +34,8 @@ each declared constant instead of its words, so record your `.graph` files again
 | A diagnostic code written as a text | The constant of `io.github.graphmaquina.diagnostic.DiagnosticCode` |
 | A step of a cascade path, such as `Order/OrderStatus#o1`, taken apart | `CascadeStep.key()` and `CascadeStep.identityText()` |
 | The reason of a policy, a `Reject` or a guard written as a text | A constant of the machine's enum: [give each machine an enum of reasons](#give-each-machine-an-enum-of-reasons) |
-| The text of a refusal compared, or turned into a constant with `valueOf` | `reason(Class)`: [read a refusal by type](#read-a-refusal-by-type) |
 | A value written into the text of a refusal, such as a date | A `RejectionDetail`: [give a refusal its data](#give-a-refusal-its-data) |
+| The text of a refusal compared, or turned into a constant with `valueOf` | `reason(Class)`: [read a refusal by type](#read-a-refusal-by-type) |
 
 ### What no longer compiles
 
@@ -88,12 +88,13 @@ the same. `rejected.explanation()` answers the words, in an `Optional` that is n
 
 ### Give each machine an enum of reasons
 
-The build stops at the first machine that names no enum, and reports only that one. Search for every `@GenerateGraphApi`
-and change them together:
+The build stops at the first machine that names no enum, and reports only that one:
 
 ```text
 [SG601] the machine com.example.tickets.Tickets names no enum of rejection reasons: write @GenerateGraphApi(reasons = ...) (at src/main/java/com/example/tickets/Tickets.java:7:1)
 ```
+
+So search for every `@GenerateGraphApi`, and change them all before you build again.
 
 A class of constants, the machine that names them and the guard that rejects with one looked like this:
 
@@ -145,25 +146,6 @@ return GuardResult.reject(TicketRefusal.NO_TITLE);
 - Several machines may name the same enum. A module that only declares such an enum needs `graphmaquina-core`, and neither
   the plugin nor the processor.
 
-### Read a refusal by type
-
-When the reason was the name of a constant, the caller turned it back into one:
-
-```java
-TicketRefusal refusal = TicketRefusal.valueOf(rejected.reason());
-```
-
-`reason(Class)` answers the constant itself, on a rejected outcome, an ineligible answer and a rejection of the trail:
-
-```java
-Optional<TicketRefusal> refusal = rejected.reason(TicketRefusal.class);
-```
-
-It is empty for a constant of another enum, and for the refusals that the library words itself, on which `valueOf` threw:
-from a terminal state that declares no policy, of a detached sub-machine and of a reserved exit. A `switch` expression
-over the constant needs no `default`, as [refuse with data](guard-evidence.md#refuse-with-data) shows, and then stops
-compiling when the enum gets a constant it does not handle.
-
 ### Give a refusal its data
 
 A guard that wrote a value into the text left the caller to parse it:
@@ -199,8 +181,28 @@ Optional<Instant> dueAt = rejected.detail(DueLater.class).map(DueLater::dueAt);
 ```
 
 Use a record for data that belongs to one refusal. Data that is the same in every refusal, such as how many attempts a
-machine allows, goes in a field of the constant, next to its text. A constant is one object for the whole JVM, so the
-next refusal would overwrite the data of one kept there. [Refuse with data](guard-evidence.md#refuse-with-data) shows both.
+machine allows, goes in a field of the constant, next to its text. A constant is one object for the whole JVM, so never
+keep the data of one refusal in its fields: the next refusal would overwrite it.
+[Refuse with data](guard-evidence.md#refuse-with-data) shows both forms.
+
+### Read a refusal by type
+
+When the reason was the name of a constant, the caller turned it back into one:
+
+```java
+TicketRefusal refusal = TicketRefusal.valueOf(rejected.reason());
+```
+
+`reason(Class)` answers the constant itself, on a rejected outcome, an ineligible answer and a rejection of the trail:
+
+```java
+Optional<TicketRefusal> refusal = rejected.reason(TicketRefusal.class);
+```
+
+It is empty for a constant of another enum, and for the refusals that the library words itself, on which `valueOf` threw:
+from a terminal state that declares no policy, of a detached sub-machine and of a reserved exit. A `switch` expression
+over the constant needs no `default`, as [refuse with data](guard-evidence.md#refuse-with-data) shows, and then stops
+compiling when the enum gets a constant it does not handle.
 
 ## 2.0.8
 

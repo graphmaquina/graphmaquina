@@ -98,7 +98,8 @@ number, and the caller reads it with the same `limit()`, so the three cannot dis
 **A value of the moment goes in a record made for the refusal.** A constant is one object for the whole JVM: every
 refusal of every entity shares it, so a date written into one of its fields would be overwritten by the next refusal,
 perhaps before the caller read it. Put the value in a record that implements `RejectionDetail`, the detail of the
-refusal. The loan's [DueLater](../graphmaquina-example/src/main/java/io/github/graphmaquina/example/loan/DueLater.java) is a record of
+refusal. The loan's
+[DueLater](../graphmaquina-example/src/main/java/io/github/graphmaquina/example/loan/DueLater.java) is a record of
 one `Instant`, `dueAt`, that implements `RejectionDetail<LoanRefusal>`: its `reason()` answers the constant it goes with,
 and its `text()` the words of this refusal. A detail that declares no `text()` takes that of its constant:
 
