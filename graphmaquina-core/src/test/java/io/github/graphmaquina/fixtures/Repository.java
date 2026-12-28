@@ -16,11 +16,22 @@ public final class Repository {
     /** Where a module has its tests. */
     public static final Path TESTS = Path.of("src/test/java");
 
+    /** What makes a folder of the root a module: a checkout may hold other folders with Java, which git ignores. */
+    static final Path BUILD_SCRIPT = Path.of("build.gradle.kts");
+
     private Repository() { }
 
     /** Its root, which the build names in {@code graphmaquina.repository}. */
     public static Path root() {
         return Path.of(System.getProperty("graphmaquina.repository"));
+    }
+
+    /** The folder {@code sources} of every module of the checkout at {@code root} that has one, in order. */
+    public static List<Path> modules(Path root, Path sources) throws IOException {
+        try (Stream<Path> folders = Files.list(root)) {
+            return folders.filter((Path folder) -> Files.isRegularFile(folder.resolve(BUILD_SCRIPT)))
+                    .map((Path module) -> module.resolve(sources)).filter(Files::isDirectory).sorted().toList();
+        }
     }
 
     /** Every Java source below {@code directory}, in the order of their paths. */

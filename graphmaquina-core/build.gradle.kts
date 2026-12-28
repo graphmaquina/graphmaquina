@@ -13,12 +13,12 @@ tasks.test {
     jvmArgs("-Djdk.virtualThreadScheduler.parallelism=1", "-Djdk.virtualThreadScheduler.maxPoolSize=1")
     // DiagnosticCodeTest reads the diagnostics table and the main and test Java sources of every module, so a change
     // to any of them reruns it instead of serving its result from the build cache. The modules are the root's
-    // directories with a src/main/java or a src/test/java, as the test finds them; nothing else under the root, such
-    // as worktrees, is walked.
+    // directories with a build script, as the test finds them; nothing else under the root, such as worktrees, is
+    // walked.
     val repository = rootProject.layout.projectDirectory
     systemProperty("graphmaquina.repository", repository.asFile.absolutePath)
     inputs.file(repository.file("docs/diagnostics.md")).withPropertyName("diagnosticsTable")
-    inputs.files(repository.asFile.listFiles().orEmpty()
+    inputs.files(repository.asFile.listFiles().orEmpty().filter { it.resolve("build.gradle.kts").isFile }
         .flatMap { listOf(it.resolve("src/main/java"), it.resolve("src/test/java")) }.filter { it.isDirectory })
         .withPropertyName("javaSources")
 }
