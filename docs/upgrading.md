@@ -97,9 +97,15 @@ classes that `kind()` and `failsOn()` of a `RecoveryView` answer print `class` b
 **A value passed on as an object is no longer a text.** Whatever was a `String` and has a type now still fits a
 `Map<String, Object>`, a response body or any parameter of type `Object`. A serializer writes a constant as it writes any
 enum, so a `DiagnosticCode` written by its name is the text it was. It may write the rest, a reason that the library
-words included, as objects, or fail on them. Pass the text: the `explanation()` of a rejected outcome or an ineligible
-answer, the `text()` of a policy's reason or of a rejection of the trail, the `value()` of a name, the `getName()` of a
-class, and the `toString()` of the others, such as a step of a cascade path.
+words included, as objects, or fail on them. Pass the text:
+
+- of a rejected outcome or an ineligible answer, its `explanation()`;
+- of a rejection of the trail or a policy's reason, its `text()`;
+- of a guard's result, the `text()` of its detail or, without one, of its reason;
+- of a name, its `value()`, and of a class, its `getName()`;
+- of anything else, such as a step of a cascade path, its `toString()`.
+
+A `GraphView` written whole changes too, since it holds such values: write an object of your own with their texts.
 
 ### Give each machine an enum of reasons
 
