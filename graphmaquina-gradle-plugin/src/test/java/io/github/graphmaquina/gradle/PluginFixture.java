@@ -24,16 +24,21 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 import static io.github.graphmaquina.gradle.CrossModuleProject.CONSUMER;
+import static io.github.graphmaquina.gradle.CrossModuleProject.DESK;
+import static io.github.graphmaquina.gradle.CrossModuleProject.LOANS;
 import static io.github.graphmaquina.gradle.CrossModuleProject.PRODUCER;
+import static io.github.graphmaquina.gradle.CrossModuleProject.REFUSALS;
 import static io.github.graphmaquina.gradle.OrderNames.ACTIONS;
 import static io.github.graphmaquina.gradle.OrderNames.ORDERS;
 import static io.github.graphmaquina.gradle.OrderNames.UNRELATED;
@@ -112,14 +117,14 @@ public final class PluginFixture {
     /** The line of the build script that names the group of the project. */
     static final String GROUP = "group = \"fx.build\"";
 
-    /** The system property that names the directory of the cross-module scenarios. */
+    /** The system property that names the directory of the sources of the cross-module builds. */
     private static final String CROSS_MODULE = "graphmaquina.crossModule";
 
     /** The declaration that makes the test source set take part, a line of the {@code dependencies} block. */
     private static final String TEST_PROCESSOR =
             "    testAnnotationProcessor(\"io.github.graphmaquina:graphmaquina-processor:" + VERSION + "\")\n";
 
-    /** The task that runs {@code app.Scenario}, the program of both cross-module scenarios. */
+    /** The task that runs {@code app.Scenario}, the program of the cross-module builds. */
     private static final String RUN_SCENARIO = """
             tasks.register<JavaExec>("runScenario") {
                 classpath = sourceSets.getByName("main").runtimeClasspath
@@ -211,9 +216,10 @@ public final class PluginFixture {
 
     /**
      * Writes the shared adapter domain — {@code fx.Status}, {@code fx.Transition}, {@code fx.Order},
-     * {@code fx.Actions}, {@code fx.Orders} and the unmarked {@code fx.Unrelated} — into a build that resolves
-     * StateGraph from {@code repository}, compiles with Lombok before the StateGraph processor, declares that
-     * processor for both the main and the test source set and uses the project's own strict compiler options.
+     * {@code fx.Actions}, {@code fx.OrderRefusal}, {@code fx.Orders} and the unmarked {@code fx.Unrelated} — into a
+     * build that resolves StateGraph from {@code repository}, compiles with Lombok before the StateGraph processor,
+     * declares that processor for both the main and the test source set and uses the project's own strict compiler
+     * options.
      *
      * @param directory the temporary directory to materialize the project under
      * @param repository the file Maven repository the StateGraph artifacts were published to
@@ -284,26 +290,84 @@ public final class PluginFixture {
         return multiProject(directory, repository, JavaAccessor.JAVA_LIBRARY);
     }
 
+    /**
+     * A multi-project build of three subprojects, each holding the sources {@link #crossModuleSources} reads for it:
+     * {@code refusals}, an enum of reasons and a detail, whose build script applies {@code java} alone and depends on
+     * core alone; {@code loans}, the machine that names that enum; and {@code desk}, the program {@code runScenario}
+     * runs. {@code loans} and {@code desk} carry the build script of every fixture build. The limits of
+     * {@link #multiProject(Path, Path)} apply to the fixture it returns.
+     *
+     * @param directory the temporary directory to materialize the build under
+     * @param repository the file Maven repository the StateGraph artifacts and the plugin were published to
+     * @return a fixture bound to the root project of the written build
+     * @throws IOException if the build cannot be written
+     * @throws IllegalStateException if {@code repository} is not an existing directory
+     */
+    public static PluginFixture reasonsOfAnotherModule(Path directory, Path repository) throws IOException {
+        String participant = buildScript(JavaAccessor.JAVA, PluginOrigin.PUBLISHED, Map.of());
+        Map<CrossModuleProject, String> scripts = new EnumMap<>(CrossModuleProject.class);
+        scripts.put(REFUSALS, """
+                plugins {
+                    java
+                }
+
+                %1$s
+                version = "1.0.0"
+
+                java {
+                    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+                }
+
+                dependencies {
+                    implementation("io.github.graphmaquina:graphmaquina-core:%2$s")
+                }
+
+                """.formatted(GROUP, VERSION) + compilerOptions());
+        scripts.put(LOANS, participant + """
+                dependencies {
+                    implementation(project(":refusals"))
+                }
+                """);
+        scripts.put(DESK, participant + """
+                dependencies {
+                    implementation(project(":refusals"))
+                    implementation(project(":loans"))
+                }
+
+                """ + RUN_SCENARIO);
+        return multiProject(directory, repository, scripts);
+    }
+
     /** The multi-project build, with a {@code producer} that applies {@code producerPlugin}. */
     private static PluginFixture multiProject(Path directory, Path repository, JavaAccessor producerPlugin)
             throws IOException {
-        requireRepository(repository);
-        Path build = Files.createDirectories(directory.resolve(FIXTURE_PROJECT));
-        Files.writeString(build.resolve(SETTINGS_SCRIPT),
-                settings(repository) + "include(\"producer\", \"consumer\")\n");
-        PluginFixture fixture = new PluginFixture(build, PluginOrigin.PUBLISHED);
-        fixture.writeFile(PRODUCER.file(BUILD_SCRIPT), buildScript(producerPlugin, PluginOrigin.PUBLISHED, Map.of()));
-        String consumer = buildScript(JavaAccessor.JAVA, PluginOrigin.PUBLISHED, Map.of());
-        fixture.writeFile(CONSUMER.file(BUILD_SCRIPT), consumer + """
+        Map<CrossModuleProject, String> scripts = new EnumMap<>(CrossModuleProject.class);
+        scripts.put(PRODUCER, buildScript(producerPlugin, PluginOrigin.PUBLISHED, Map.of()));
+        scripts.put(CONSUMER, buildScript(JavaAccessor.JAVA, PluginOrigin.PUBLISHED, Map.of()) + """
                 dependencies {
                     implementation(project(":producer"))
                 }
 
                 """ + RUN_SCENARIO);
-        for (CrossModuleProject side : List.of(PRODUCER, CONSUMER)) {
-            Path root = build.resolve(side.file(MAIN_SOURCES));
-            for (Map.Entry<TypeName, String> source : crossModuleSources(side).entrySet()) {
-                write(root, source.getKey(), source.getValue(), StandardCharsets.UTF_8);
+        return multiProject(directory, repository, scripts);
+    }
+
+    /** The multi-project build of the projects of {@code scripts}, each with its build script and its sources. */
+    private static PluginFixture multiProject(Path directory, Path repository,
+            Map<CrossModuleProject, String> scripts) throws IOException {
+        requireRepository(repository);
+        Path build = Files.createDirectories(directory.resolve(FIXTURE_PROJECT));
+        String included = scripts.keySet().stream()
+                .map((CrossModuleProject project) -> '"' + project.directory() + '"')
+                .collect(Collectors.joining(", ", "include(", ")\n"));
+        Files.writeString(build.resolve(SETTINGS_SCRIPT), settings(repository) + included);
+        PluginFixture fixture = new PluginFixture(build, PluginOrigin.PUBLISHED);
+        for (Map.Entry<CrossModuleProject, String> script : scripts.entrySet()) {
+            CrossModuleProject project = script.getKey();
+            fixture.writeFile(project.file(BUILD_SCRIPT), script.getValue());
+            for (Map.Entry<TypeName, String> source : crossModuleSources(project).entrySet()) {
+                write(build.resolve(project.file(MAIN_SOURCES)), source.getKey(), source.getValue(),
+                        StandardCharsets.UTF_8);
             }
         }
         return fixture;
@@ -407,8 +471,8 @@ public final class PluginFixture {
     }
 
     /**
-     * Registers {@code runScenario}, a {@code JavaExec} task that runs {@code app.Scenario}, the program of both
-     * cross-module scenarios, on the runtime classpath of the main source set, as the consumer of
+     * Registers {@code runScenario}, a {@code JavaExec} task that runs {@code app.Scenario}, the program of the
+     * cross-module builds, on the runtime classpath of the main source set, as the consumer of
      * {@link #multiProject} does.
      *
      * @throws IOException if the build script cannot be rewritten
@@ -756,7 +820,7 @@ public final class PluginFixture {
                 """);
     }
 
-    /** The action host and the machine facade of the order graph. */
+    /** The action host, the reasons and the machine facade of the order graph. */
     private static void addActionsAndFacade(Map<TypeName, String> sources) {
         sources.put(ACTIONS, """
                 package fx;
@@ -774,7 +838,41 @@ public final class PluginFixture {
                     }
                 }
                 """);
+        addReasons(sources, new TypeName("fx.OrderRefusal"), """
+                APPROVE_FIRST("a new order is approved")
+                """);
         sources.put(ORDERS, orders(ORDERS, BoundAction.APPROVE));
+    }
+
+    /**
+     * Adds {@code type}, an enum of rejection reasons in plain Java whose text is the words of each constant.
+     *
+     * @param sources the sources the enum joins
+     * @param type the name of the enum
+     * @param constants its constants in their order, one a line, each with its words
+     */
+    private static void addReasons(Map<TypeName, String> sources, TypeName type, String constants) {
+        sources.put(type, """
+                package %1$s;
+
+                import io.github.graphmaquina.api.RejectionReason;
+
+                /** Why a machine of this package refuses a request. */
+                public enum %2$s implements RejectionReason {
+                %3$s;
+
+                    private final String text;
+
+                    %2$s(String text) {
+                        this.text = text;
+                    }
+
+                    @Override
+                    public String text() {
+                        return text;
+                    }
+                }
+                """.formatted(type.packageName(), type.simpleName(), constants.indent(4).stripTrailing()));
     }
 
     /**
@@ -816,10 +914,10 @@ public final class PluginFixture {
                 import static fx.Transition.APPROVE;
 
                 /** The machine of the fixture. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = OrderRefusal.class)
                 @%1$sGraph.Definition(initial = NEW, terminals = DONE,
                     state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-                @%1$sGraph.StatePolicy(state = NEW, otherwise = "a new order is approved")
+                @%1$sGraph.StatePolicy(state = NEW, otherwise = OrderRefusal.APPROVE_FIRST)
                 public interface %1$s extends Machine<Order, Status, Transition> {
 
                     @%1$sGraph.Transition(id = APPROVE, from = NEW, to = DONE, action = ActionsRefs.%2$s.class)
@@ -842,6 +940,12 @@ public final class PluginFixture {
         addProviderExceptions(sources);
         addTicket(sources);
         addTicketActions(sources);
+        addReasons(sources, new TypeName("fxr.TicketRefusal"), """
+                PUBLISH_FIRST("publish the ticket"),
+                RETRY_EXPLICITLY("retry the publication explicitly"),
+                CLOSE_REJECTED("close the rejected ticket"),
+                CLOSE_AFTER_REVIEW("close after manual review")
+                """);
         addPublicationMachine(sources);
         addPublicationProgram(sources);
         return sources;
@@ -1007,13 +1111,13 @@ public final class PluginFixture {
                 import static fxr.TicketState.RETRY_PENDING;
 
                 /** The publication machine: a failure of PUBLISH takes the route its kind or its type selects. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = TicketRefusal.class)
                 @TicketsGraph.Definition(initial = READY, terminals = {PUBLISHED, CLOSED}, allowsCycle = READY,
                     state = TicketRefs.Status.class, id = TicketRefs.Id.class)
-                @TicketsGraph.StatePolicy(state = READY, otherwise = "publish the ticket")
-                @TicketsGraph.StatePolicy(state = RETRY_PENDING, otherwise = "retry the publication explicitly")
-                @TicketsGraph.StatePolicy(state = REJECTED_BY_PROVIDER, otherwise = "close the rejected ticket")
-                @TicketsGraph.StatePolicy(state = INTEGRATION_FAILED, otherwise = "close after manual review")
+                @TicketsGraph.StatePolicy(state = READY, otherwise = TicketRefusal.PUBLISH_FIRST)
+                @TicketsGraph.StatePolicy(state = RETRY_PENDING, otherwise = TicketRefusal.RETRY_EXPLICITLY)
+                @TicketsGraph.StatePolicy(state = REJECTED_BY_PROVIDER, otherwise = TicketRefusal.CLOSE_REJECTED)
+                @TicketsGraph.StatePolicy(state = INTEGRATION_FAILED, otherwise = TicketRefusal.CLOSE_AFTER_REVIEW)
                 @TicketsGraph.Transition(id = TicketChange.SCHEDULE_RETRY, from = READY, to = RETRY_PENDING)
                 @TicketsGraph.Transition(id = TicketChange.RECORD_REJECTION, from = READY, to = REJECTED_BY_PROVIDER)
                 @TicketsGraph.Transition(id = TicketChange.MARK_INTEGRATION_FAILED, from = READY,
@@ -1094,7 +1198,15 @@ public final class PluginFixture {
         addPaymentEntity(sources);
         addBookingEntity(sources);
         addLedger(sources);
+        addReasons(sources, new TypeName("fxs.PaymentRefusal"), """
+                CAPTURED_OR_DECLINED("a payment is captured or declined")
+                """);
         addPaymentMachine(sources);
+        addReasons(sources, new TypeName("fxs.BookingRefusal"), """
+                REQUEST_FIRST("a booking is requested first"),
+                DEPOSIT_DECIDES("the deposit decides"),
+                BALANCE_DECIDES("the balance decides")
+                """);
         addBookingMachine(sources);
         addBillingSet(sources);
         sources.put(new TypeName("fxs.Bookkeeping"), BOOKKEEPING);
@@ -1272,10 +1384,10 @@ public final class PluginFixture {
                 import static fxs.PaymentTransition.DECLINE;
 
                 /** The payment machine, the child: it ends captured or declined. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = PaymentRefusal.class)
                 @PaymentsGraph.Definition(initial = PENDING, terminals = {CAPTURED, DECLINED},
                     state = PaymentRefs.Status.class, id = PaymentRefs.Id.class)
-                @PaymentsGraph.StatePolicy(state = PENDING, otherwise = "a payment is captured or declined")
+                @PaymentsGraph.StatePolicy(state = PENDING, otherwise = PaymentRefusal.CAPTURED_OR_DECLINED)
                 public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {
 
                     @PaymentsGraph.Transition(id = CAPTURE, from = PENDING, to = CAPTURED)
@@ -1311,13 +1423,13 @@ public final class PluginFixture {
                  * The booking machine, the parent: its deposit runs in DEPOSIT and its balance in BALANCE, and the end
                  * of each payment selects the exit of its node.
                  */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = BookingRefusal.class)
                 @GraphPeers(Payments.class)
                 @BookingsGraph.Definition(initial = REQUESTED, terminals = {CONFIRMED, CANCELLED},
                     state = BookingRefs.Status.class, id = BookingRefs.Id.class)
-                @BookingsGraph.StatePolicy(state = REQUESTED, otherwise = "a booking is requested first")
-                @BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = "the deposit decides")
-                @BookingsGraph.StatePolicy(state = BALANCE, otherwise = "the balance decides")
+                @BookingsGraph.StatePolicy(state = REQUESTED, otherwise = BookingRefusal.REQUEST_FIRST)
+                @BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = BookingRefusal.DEPOSIT_DECIDES)
+                @BookingsGraph.StatePolicy(state = BALANCE, otherwise = BookingRefusal.BALANCE_DECIDES)
                 @BookingsGraph.Transition(id = DEPOSIT_PAID, from = DEPOSIT, to = BALANCE)
                 @BookingsGraph.Transition(id = BALANCE_PAID, from = BALANCE, to = CONFIRMED)
                 @BookingsGraph.Transition(id = DECLINE, from = {DEPOSIT, BALANCE}, to = CANCELLED)
@@ -1405,7 +1517,7 @@ public final class PluginFixture {
                 """);
     }
 
-    /** The action host and the machine of the test graph. */
+    /** The action host, the reasons and the machine of the test graph. */
     private static void addTicketMachine(Map<TypeName, String> sources) {
         sources.put(new TypeName("fxt.TicketActions"), """
                 package fxt;
@@ -1423,6 +1535,9 @@ public final class PluginFixture {
                     }
                 }
                 """);
+        addReasons(sources, new TypeName("fxt.TicketRefusal"), """
+                RESOLVE_FIRST("an open ticket is resolved")
+                """);
         sources.put(new TypeName("fxt.Tickets"), """
                 package fxt;
 
@@ -1435,10 +1550,10 @@ public final class PluginFixture {
                 import static fxt.Step.RESOLVE;
 
                 /** The machine of the test source set. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = TicketRefusal.class)
                 @TicketsGraph.Definition(initial = OPEN, terminals = CLOSED,
                     state = TicketRefs.Status.class, id = TicketRefs.Id.class)
-                @TicketsGraph.StatePolicy(state = OPEN, otherwise = "an open ticket is resolved")
+                @TicketsGraph.StatePolicy(state = OPEN, otherwise = TicketRefusal.RESOLVE_FIRST)
                 public interface Tickets extends Machine<Ticket, Level, Step> {
 
                     @TicketsGraph.Transition(id = RESOLVE, from = OPEN, to = CLOSED,
@@ -1449,22 +1564,24 @@ public final class PluginFixture {
     }
 
     /**
-     * The sources of one side of the two cross-module scenarios, kept once as package roots in the processor's test
+     * The sources of one project of the cross-module builds, kept once as package roots in the processor's test
      * resources, whose directory the build names in the system property {@value #CROSS_MODULE}: {@code producer}
      * holds the payments and the items, {@code consumer} the bookings, the orders, their set and
-     * {@code app.Scenario}. Each {@code .java} file is keyed by its qualified name, its path relative to the side
-     * without the extension, in sorted order.
+     * {@code app.Scenario}; {@code refusals} holds the reasons of the loans, {@code loans} their machine and
+     * {@code desk} the {@code app.Scenario} that reads its refusals. Each {@code .java} file is keyed by its
+     * qualified name, its path relative to the project's root without the extension, in sorted order.
      *
-     * @param project the side, {@link CrossModuleProject#PRODUCER} or {@link CrossModuleProject#CONSUMER}
-     * @return a mutable copy of that side's sources
+     * @param project the project, any but the three a test writes itself: {@link CrossModuleProject#DOMAIN},
+     *     {@link CrossModuleProject#UNUSED} and {@link CrossModuleProject#FIXED}
+     * @return a mutable copy of that project's sources
      */
     @SneakyThrows
     static Map<TypeName, String> crossModuleSources(CrossModuleProject project) {
-        Path side = Path.of(requireProperty(CROSS_MODULE)).resolve(project.directory());
+        Path root = Path.of(requireProperty(CROSS_MODULE)).resolve(project.directory());
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        try (Stream<Path> walk = Files.walk(side)) {
+        try (Stream<Path> walk = Files.walk(root)) {
             for (Path file : walk.filter(TypeName::isSource).sorted().toList()) {
-                sources.put(TypeName.ofSource(side.relativize(file)), Files.readString(file, StandardCharsets.UTF_8));
+                sources.put(TypeName.ofSource(root.relativize(file)), Files.readString(file, StandardCharsets.UTF_8));
             }
         }
         return sources;

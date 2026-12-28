@@ -7,7 +7,8 @@ import java.nio.file.Path;
 
 /**
  * The projects of the cross-module builds, each in the directory of its name under the root project.
- * {@link #PRODUCER} and {@link #CONSUMER} are also the two sides {@link PluginFixture#crossModuleSources} reads.
+ * {@link PluginFixture#crossModuleSources} reads the sources of all of them but {@link #DOMAIN}, {@link #UNUSED} and
+ * {@link #FIXED}, which a test writes.
  */
 @Getter
 @RequiredArgsConstructor
@@ -26,7 +27,16 @@ enum CrossModuleProject {
     UNUSED("unused"),
 
     /** The same, which also depends on {@link #DOMAIN}. */
-    FIXED("fixed");
+    FIXED("fixed"),
+
+    /** The reasons of the loans, an enum and a detail, and no machine. */
+    REFUSALS("refusals"),
+
+    /** The loans, a machine that takes its reasons from {@link #REFUSALS}. */
+    LOANS("loans"),
+
+    /** The program that has the loans refuse a request for each cause. */
+    DESK("desk");
 
     private final String directory;
 

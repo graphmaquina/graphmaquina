@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The module of the program that has the loan machine refuse a request for each cause. It inherits from the pom parent
+  as the module loans does, and depends on that module and on refusals, whose types it reads each refusal by.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>fx.build</groupId>
+    <artifactId>fixture</artifactId>
+    <version>1.0.0</version>
+  </parent>
+
+  <artifactId>desk</artifactId>
+  <packaging>jar</packaging>
+
+  <dependencies>
+    <dependency>
+      <groupId>fx.build</groupId>
+      <artifactId>refusals</artifactId>
+      <version>1.0.0</version>
+    </dependency>
+    <dependency>
+      <groupId>fx.build</groupId>
+      <artifactId>loans</artifactId>
+      <version>1.0.0</version>
+    </dependency>
+  </dependencies>
+</project>

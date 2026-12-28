@@ -22,7 +22,16 @@ enum FixtureProject {
     REACTOR_PRODUCER("/it/reactor/producer/pom.xml", CrossModuleSide.PRODUCER),
 
     /** The consumer of the reactor of the cross-module scenarios. */
-    REACTOR_CONSUMER("/it/reactor/consumer/pom.xml", CrossModuleSide.CONSUMER);
+    REACTOR_CONSUMER("/it/reactor/consumer/pom.xml", CrossModuleSide.CONSUMER),
+
+    /** The module of the reasons of the loans, which has no parent. */
+    REFUSALS("/it/reasons/refusals/pom.xml", CrossModuleSide.REFUSALS),
+
+    /** The module of the machine of the loans. */
+    LOANS("/it/reasons/loans/pom.xml", CrossModuleSide.LOANS),
+
+    /** The module of the program that reads the refusals of the loans. */
+    DESK("/it/reasons/desk/pom.xml", CrossModuleSide.DESK);
 
     /** The directory Maven writes what it builds into, relative to the project directory. */
     static final Path TARGET = Path.of("target");
@@ -47,7 +56,7 @@ enum FixtureProject {
         this(pom, artifactId, artifactId);
     }
 
-    /** A module of the reactor, whose artifact is named after the side of the scenarios it holds. */
+    /** A module of a cross-module reactor, whose artifact is named after the directory of its sources. */
     FixtureProject(String pom, CrossModuleSide side) {
         this(pom, side.toString());
     }

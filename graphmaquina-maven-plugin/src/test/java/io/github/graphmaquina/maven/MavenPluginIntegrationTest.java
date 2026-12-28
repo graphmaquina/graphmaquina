@@ -316,7 +316,7 @@ class MavenPluginIntegrationTest {
     /**
      * A downstream project resolves the vocabulary of its dependency from the index that dependency published
      * inside its jar: no source of the producer is on its source path, and its own machine binds the producer's
-     * generated symbols.
+     * generated symbols and names its enum of reasons.
      */
     @Test
     void consumerCompilesAgainstAProducerJarWithoutSources() throws IOException {
@@ -329,6 +329,7 @@ class MavenPluginIntegrationTest {
                 import fx.ActionsRefs;
                 import fx.Order;
                 import fx.OrderRefs;
+                import fx.OrderRefusal;
                 import fx.Status;
                 import fx.Transition;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -339,11 +340,11 @@ class MavenPluginIntegrationTest {
                 import static fx.Status.NEW;
                 import static fx.Transition.APPROVE;
 
-                /** A machine of the downstream project over the vocabulary the producer jar publishes. */
-                @GenerateGraphApi
+                /** A machine of the downstream project over the vocabulary and the reasons of the producer's jar. */
+                @GenerateGraphApi(reasons = OrderRefusal.class)
                 @ReviewsGraph.Definition(initial = NEW, terminals = DONE,
                     state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-                @ReviewsGraph.StatePolicy(state = NEW, otherwise = "a new order is reviewed")
+                @ReviewsGraph.StatePolicy(state = NEW, otherwise = OrderRefusal.APPROVE_FIRST)
                 public interface Reviews extends Machine<Order, Status, Transition> {
 
                     @ReviewsGraph.Transition(id = APPROVE, from = NEW, to = DONE,
