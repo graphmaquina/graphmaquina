@@ -72,10 +72,10 @@ classpath:
 
 The enum of a machine's reasons, `PaymentRefusal` here, should reach the consumer's compile classpath too. A consumer
 that binds or watches the machine compiles without it, but javac cannot read the constants in the machine's
-annotations and warns `unknown enum constant PaymentRefusal.CAPTURED_OR_DECLINED`, with the reason `class file for
-pay.PaymentRefusal not found`, which fails a build that compiles with `-Werror`. Declare the enum in the machine's own
-module, as here, or expose the module that declares it with `api`. At run time the enum must be there: the producer's
-companion reads its constants to build the graph.
+annotations. It prints `warning: unknown enum constant PaymentRefusal.CAPTURED_OR_DECLINED`, and under it
+`reason: class file for pay.PaymentRefusal not found`, which fails a build that compiles with `-Werror`. Declare the
+enum in the machine's own module, as here, or expose the module that declares it with `api`. At run time the enum must
+be there: the producer's companion reads its constants to build the graph.
 
 A guard of the producer that a consumer binds keeps the failures it [propagates](guard-evidence.md#when-reading-the-evidence-fails):
 the consumer's processor reads them from the producer's classes. [Multiple modules and published

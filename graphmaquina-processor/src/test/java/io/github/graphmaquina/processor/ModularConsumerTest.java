@@ -35,7 +35,10 @@ class ModularConsumerTest {
         // The package fx of the module hides the one of the class path, which holds the reasons of the other fixtures.
         consumer.put(new TypeName("fx.Refusal"), """
                 package fx;
-                public enum Refusal implements io.github.graphmaquina.api.RejectionReason { PUBLISH_BEFORE_FINISHING }
+                public enum Refusal implements io.github.graphmaquina.api.RejectionReason {
+                    PUBLISH_BEFORE_FINISHING;
+                    @Override public String text() { return "publish before finishing"; }
+                }
                 """);
         consumer.put(new TypeName("shop.Own"), "package shop;\npublic final class Own { }\n");
 

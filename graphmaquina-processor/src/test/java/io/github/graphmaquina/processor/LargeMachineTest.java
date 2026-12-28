@@ -45,10 +45,9 @@ class LargeMachineTest {
     /** The field of the companion that holds the key of the machine. */
     private static final MemberName KEY = new MemberName("KEY");
 
-    /** The first letter of every state, of every identifier and of every reason, before its number. */
+    /** The first letter of every state and of every identifier, before its number. */
     private static final char STATE = 'S';
     private static final char TRANSITION = 'T';
-    private static final char REASON = 'R';
 
     private static final int EDGES = 3000;
     private static final int STATES = 10;
@@ -142,7 +141,16 @@ class LargeMachineTest {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(ITEM_STATUS, EnumSources.numbered(ITEM_STATUS, STATE, STATES));
         sources.put(ITEM_TRANSITION, EnumSources.numbered(ITEM_TRANSITION, TRANSITION, edges));
-        sources.put(ITEM_REFUSAL, EnumSources.reasons(ITEM_REFUSAL, REASON, STATES));
+        sources.put(ITEM_REFUSAL, """
+                package big;
+                import io.github.graphmaquina.api.RejectionReason;
+                public enum ItemRefusal implements RejectionReason {
+                    R0, R1, R2, R3, R4, R5, R6, R7, R8, T0_LEAVES_S0_ONLY;
+                    @Override public String text() {
+                        return this == T0_LEAVES_S0_ONLY ? "T0 leaves S0 only" : "no " + ordinal();
+                    }
+                }
+                """);
         sources.put(new TypeName("big.Item"), """
                 package big;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -191,7 +199,7 @@ class LargeMachineTest {
                 @GenerateGraphApi(reasons = ItemRefusal.class)
                 @ItemsGraph.Definition(initial = S0, terminals = S9, state = ItemRefs.Status.class,
                     id = ItemRefs.Id.class)
-                @ItemsGraph.Reject(from = S5, transition = T0, reason = ItemRefusal.R9)
+                @ItemsGraph.Reject(from = S5, transition = T0, reason = ItemRefusal.T0_LEAVES_S0_ONLY)
                 """);
         for (int s = 0; s < STATES - 1; s++) {
             facade.append("@ItemsGraph.StatePolicy(state = S").append(s).append(", otherwise = ItemRefusal.R").append(s)
@@ -247,9 +255,9 @@ class LargeMachineTest {
         return Enum.valueOf(transitions, String.valueOf(TRANSITION) + index);
     }
 
-    /** The reason of number {@code index}. */
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    /** The reason of number {@code index}: that of the state of that number, and after those the one of the rejection. */
+    @SuppressWarnings("rawtypes")
     private static Enum reason(Class reasons, int index) {
-        return Enum.valueOf(reasons, String.valueOf(REASON) + index);
+        return (Enum) reasons.getEnumConstants()[index];
     }
 }

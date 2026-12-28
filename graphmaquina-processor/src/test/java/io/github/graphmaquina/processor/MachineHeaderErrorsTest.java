@@ -73,8 +73,7 @@ class MachineHeaderErrorsTest {
      * A state is an enum constant of the machine's own enum, and so is a reason, so a name that is not one is not a
      * diagnostic of this tool at all: javac refuses it at the value, wherever the header spells a state, an identifier
      * or a reason, and no companion is generated. javac 21 words that error as {@code cannot find symbol} and javac 25
-     * as {@code an enum annotation value must be an enum constant}, and javac 21 reports a qualified name twice, so the
-     * test reads where an error is, not what it says.
+     * as {@code an enum annotation value must be an enum constant}, so the test reads where it is, not what it says.
      */
     @Test
     void aStateThatIsNotAConstantIsRefusedByJavacAlone() {
@@ -103,9 +102,9 @@ class MachineHeaderErrorsTest {
 
             assertFalse(result.success(), result.describe());
             assertEquals(List.of(), result.codedErrors(), result.describe());
-            assertTrue(result.diagnostics().stream().anyMatch((Diagnostic<? extends JavaFileObject> diagnostic) ->
+            assertEquals(1, result.diagnostics().stream().filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
                     diagnostic.getKind() == Diagnostic.Kind.ERROR && diagnostic.getStartPosition() == start
-                            && diagnostic.getEndPosition() == start + constant.name().value().length()),
+                            && diagnostic.getEndPosition() == start + constant.name().value().length()).count(),
                     result.describe());
             assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         }

@@ -195,6 +195,12 @@ class TypedMachineProcessorTest {
         assertGivesTheReason(new TypeName("why.GraphBuilder"), new SpelledName("why.GraphBuilder"));
     }
 
+    /** The companion holds its graph in a variable {@code graph}, which would hide an enum of that name. */
+    @Test
+    void aReasonEnumNamedLikeAVariableOfTheCompanionIsNamed() throws Exception {
+        assertGivesTheReason(new TypeName("why.graph"), new SpelledName("graph"));
+    }
+
     /** The companion implements the facade, so it inherits the enum nested there and writes its simple name. */
     @Test
     void aReasonEnumNestedInTheMachineIsNamed() throws Exception {
