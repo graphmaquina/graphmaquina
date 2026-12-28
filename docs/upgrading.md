@@ -90,14 +90,16 @@ types, or the texts that the `value()` of a name answers.
 
 **A text built from a constant prints its name.** `"refused: " + rejected.reason()` was
 `refused: a ticket needs a title` and is now `refused: NO_TITLE`, and a logger that takes the reason as an argument prints
-the same. A reason that the library words itself, such as that of a terminal state, still prints its words.
-`rejected.explanation()` answers the words of either, in an `Optional` that is never empty for a refusal.
+the same. A reason that the library words itself, such as that of a terminal state that declares no policy, still prints
+its words. `rejected.explanation()` answers the words of either, in an `Optional` that is never empty for a refusal. The
+classes that `kind()` and `failsOn()` of a `RecoveryView` answer print `class` before the name, which `getName()` answers.
 
-**A reason passed on as an object is no longer a text.** `rejected.reason()` still fits a `Map<String, Object>`, a
-response body or any parameter of type `Object`, but what arrives there is an object where it was a `String`. A
-serializer writes a constant as it writes any enum. A reason that the library words is an object of an internal class,
-no enum: a serializer writes it as an object, or fails on it, and only on those refusals. Pass
-`rejected.explanation().orElseThrow()`, which is the text that `reason()` was.
+**A value passed on as an object is no longer a text.** Whatever was a `String` and has a type now still fits a
+`Map<String, Object>`, a response body or any parameter of type `Object`. A serializer writes a constant as it writes any
+enum, so a `DiagnosticCode` written by its name is the text it was. It may write the rest, a reason that the library
+words included, as objects, or fail on them. Pass the text: the `explanation()` of a rejected outcome or an ineligible
+answer, the `text()` of a policy's reason or of a rejection of the trail, the `value()` of a name, the `getName()` of a
+class, and the `toString()` of the others, such as a step of a cascade path.
 
 ### Give each machine an enum of reasons
 
