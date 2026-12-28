@@ -45,8 +45,8 @@ public enum TicketTransition {
 }
 ```
 
-Two enums, never one. `TicketState` names where a ticket can be; `TicketTransition` names the edges it can
-take. You write both: GraphMaquina derives no identifier from an action name, a method name or a destination.
+States and identifiers are two enums, never one. `TicketState` names where a ticket can be; `TicketTransition` names
+the edges it can take. You write both: GraphMaquina derives no identifier from an action name, a method name or a destination.
 
 ## TicketRefusal.java
 
@@ -332,7 +332,8 @@ public final class App {
             Outcome<Ticket, TicketState, TicketTransition> refusal = tickets.approve(fresh);
             require(
                 refusal.code() == OutcomeCode.NO_TRANSITION
-                    && refusal.explanation().equals(Optional.of("approval requires review")),
+                    && refusal.asRejected().flatMap(rejected -> rejected.reason(TicketRefusal.class))
+                        .equals(Optional.of(TicketRefusal.REVIEW_REQUIRED)),
                 "APPROVE leaves no edge from OPEN");
 
             Ticket revised = new Ticket("T-5", "Revise the wording", true);
