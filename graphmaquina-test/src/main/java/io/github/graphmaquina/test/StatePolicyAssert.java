@@ -30,7 +30,11 @@ public final class StatePolicyAssert<S extends Enum<S>, T extends Enum<T>> {
     private final StatePolicy<S, T> actual;
     private final Function<T, Optional<S>> transitionTarget;
 
-    /** The reason given for every identifier the policy does not name on its own. */
+    /**
+     * The reason given for every identifier the policy does not name on its own. A terminal state that declares no
+     * policy answers with a reason the library words itself, which is no constant: check its text, as
+     * {@code definition.policy(DONE).otherwise().text()} gives it.
+     */
     public StatePolicyAssert<S, T> hasDefaultReason(@NonNull RejectionReason expectedReason) {
         StatePolicy<S, T> policy = Checks.subject(context, FixedProperty.DEFAULT_REASON, expectedReason, actual);
         Checks.equal(context, FixedProperty.DEFAULT_REASON, expectedReason, policy.otherwise());

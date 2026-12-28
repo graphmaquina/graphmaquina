@@ -44,7 +44,8 @@ machines. Three rules make the contract:
 The child is an ordinary machine. `Payments` declares `AUTHORIZING` and three terminal states, `CAPTURED`, `DECLINED`
 and `VOIDED`, and nothing in it names a booking or a subscription. The parent declares the pair with `@GraphPeers`, as
 for a watch, and binds the child with the pair's generated `Submachine`. This is the whole `Bookings` interface, which
-imports the `BookingStatus` constants statically:
+imports the `BookingStatus` constants statically. `BookingRefusal` is the enum of the machine's reasons, here what each
+state that is not terminal answers to a request it has no edge for:
 
 ```java
 /**
@@ -342,7 +343,8 @@ definition does not change by being bound.
 A child can also govern a second state of the parent's own entity. With annotations, such a `Submachine` names none of
 `child`, `parent` or `parentLookup`. In the DSL, `submachine(state, child)` takes no lookup, since the child entity is
 the parent itself. In `SameEntitySubmachineTest`, one of the billing tests, a stay keeps its own status and its payment
-status in two fields, and a payment graph over `Stay` governs the second one:
+status in two fields, and a payment graph over `Stay` governs the second one. The payment graph gives its reason from
+`PaymentRefusal`, the enum of the `Payments` machine, and the stay gives its own from the enum `StayRefusal`:
 
 ```java
 /** Built once: the payment machine must be built from the very definition the stay binds. */

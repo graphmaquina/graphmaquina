@@ -282,6 +282,10 @@ class ValueAssertionsTest {
                 () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text()))
                         .hasReason("decline"));
         assertFailure(truncated, Context.ACTION_OUTCOME, Property.REASON, "decline", Reason.DECLINED.text());
+        GraphAssertionError casing = assertThrows(GraphAssertionError.class,
+                () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text()))
+                        .hasReason("Declined"));
+        assertFailure(casing, Context.ACTION_OUTCOME, Property.REASON, "Declined", Reason.DECLINED.text());
     }
 
     @Test

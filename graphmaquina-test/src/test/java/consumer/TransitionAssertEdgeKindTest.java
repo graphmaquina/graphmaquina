@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.GraphDefinition;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.test.GraphAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -18,6 +19,8 @@ import io.github.graphmaquina.test.fixtures.TestDomain.State;
 import io.github.graphmaquina.test.snapshot.GraphSnapshot;
 import io.github.graphmaquina.test.snapshot.SnapshotPath;
 import java.util.Map;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -31,8 +34,8 @@ class TransitionAssertEdgeKindTest {
 
     private static GraphDefinition<Entity, State, Id> graph() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW).terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Reason.A_NEW_ONE_IS_PREPARED)
-                .statePolicy(State.READY, Reason.A_READY_ONE_FINISHES)
+                .statePolicy(State.NEW, Refusal.A_NEW_ONE_IS_PREPARED)
+                .statePolicy(State.READY, Refusal.A_READY_ONE_FINISHES)
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.READY, State.READY).gate().endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
@@ -82,5 +85,16 @@ class TransitionAssertEdgeKindTest {
         assertFalse(fields.containsKey(new SnapshotPath("/transitions/READY/ABANDON/gate")));
         assertFalse(fields.containsKey(new SnapshotPath("/transitions/NEW/PREPARE/gate")));
         assertFalse(fields.containsKey(new SnapshotPath("/transitions/NEW/PREPARE/external")));
+    }
+
+    /** What {@code NEW} and {@code READY} say to an identifier they have no edge for. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Refusal implements RejectionReason {
+
+        A_NEW_ONE_IS_PREPARED("a new entity is prepared"),
+        A_READY_ONE_FINISHES("a ready entity finishes");
+
+        private final String text;
     }
 }

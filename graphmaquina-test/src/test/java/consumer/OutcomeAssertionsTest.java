@@ -21,6 +21,7 @@ import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.name.GuardName;
@@ -48,6 +49,7 @@ import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -720,8 +722,8 @@ class OutcomeAssertionsTest {
         List<StateMachine<Paper, Docs, Step>> holder = new ArrayList<>();
         GraphDefinition<Paper, Docs, Step> definition = StateGraph.define(PAPERS)
                 .initial(Docs.DRAFT).terminal(Docs.ARCHIVED).allowsCycle(Docs.REVIEW)
-                .statePolicy(Docs.DRAFT, Reason.DRAFT_ONLY_REVIEWS)
-                .statePolicy(Docs.REVIEW, Reason.RETURNS_OR_ARCHIVES)
+                .statePolicy(Docs.DRAFT, Refusal.DRAFT_ONLY_REVIEWS)
+                .statePolicy(Docs.REVIEW, Refusal.RETURNS_OR_ARCHIVES)
                 .transition(Step.REVIEW, Docs.DRAFT, Docs.REVIEW)
                     .afterCommit(new HookName("onReview"), (Paper paper) -> holder.get(0).execute(paper, Step.RETURN))
                     .endTransition()
@@ -757,6 +759,17 @@ class OutcomeAssertionsTest {
 
     /** Transition identifiers of the paper machine. */
     enum Step { REVIEW, RETURN, ARCHIVE }
+
+    /** What {@link Docs#DRAFT} and {@link Docs#REVIEW} say to an identifier they have no edge for. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Refusal implements RejectionReason {
+
+        DRAFT_ONLY_REVIEWS("draft only reviews"),
+        RETURNS_OR_ARCHIVES("review returns or archives");
+
+        private final String text;
+    }
 
     /** Entity of the engine case: its state is written by the machine and read back by the assertions. */
     @Getter(AccessLevel.PACKAGE)

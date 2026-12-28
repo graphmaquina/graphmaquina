@@ -16,6 +16,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.Reaction;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -46,6 +47,7 @@ import java.util.function.Consumer;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -290,6 +292,17 @@ class EngineFailureAssertionsTest {
     /** Transition identifiers of the label machine. */
     enum Printing { PRINT, VOID }
 
+    /** What {@link ParcelStatus#HELD} and {@link LabelStatus#BLANK} say to an identifier they have no edge for. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Refusal implements RejectionReason {
+
+        SENT_OR_LOST("a held parcel is either sent or lost"),
+        PRINTS_OR_IS_VOIDED("a blank label either prints or is voided");
+
+        private final String text;
+    }
+
     /** Parent entity of the engine cases, written by the machine and read back by the assertions. */
     @Getter(AccessLevel.PACKAGE)
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
@@ -332,7 +345,7 @@ class EngineFailureAssertionsTest {
     private MachineRegistry registry() {
         GraphDefinition<Parcel, ParcelStatus, Delivery> parcels = StateGraph.define(PARCELS)
                 .initial(ParcelStatus.HELD).terminal(ParcelStatus.SENT).terminal(ParcelStatus.LOST)
-                .statePolicy(ParcelStatus.HELD, Reason.SENT_OR_LOST)
+                .statePolicy(ParcelStatus.HELD, Refusal.SENT_OR_LOST)
                 .transition(Delivery.SEND, ParcelStatus.HELD, ParcelStatus.SENT)
                     .action(SEND_ACTION,
                             (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) -> send.process(ctx))
@@ -342,7 +355,7 @@ class EngineFailureAssertionsTest {
                 .build();
         GraphDefinition<Label, LabelStatus, Printing> labels = StateGraph.define(LABELS)
                 .initial(LabelStatus.BLANK).terminal(LabelStatus.PRINTED).terminal(LabelStatus.VOID)
-                .statePolicy(LabelStatus.BLANK, Reason.PRINTS_OR_IS_VOIDED)
+                .statePolicy(LabelStatus.BLANK, Refusal.PRINTS_OR_IS_VOIDED)
                 .transition(Printing.PRINT, LabelStatus.BLANK, LabelStatus.PRINTED).endTransition()
                 .transition(Printing.VOID, LabelStatus.BLANK, LabelStatus.VOID).endTransition()
                 .build();

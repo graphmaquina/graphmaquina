@@ -17,6 +17,7 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.RejectionDetail;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
@@ -62,6 +63,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -94,7 +97,7 @@ class ProbeTest {
     void rejectedGuardPreventsLaterGuardAndActionCalls() {
         CallTrace trace = CallTrace.create();
         GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create(FIRST_GUARD, trace)
-                .thenReturn(GuardResult.reject(Reason.NO_TITLE));
+                .thenReturn(GuardResult.reject(Refusal.NO_TITLE));
         GuardProbe<Entity, State, Id> second = GuardProbe.<Entity, State, Id>create(SECOND_GUARD, trace)
                 .otherwiseReturn(GuardResult.pass());
         ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
@@ -650,6 +653,16 @@ class ProbeTest {
             pool.shutdownNow();
         }
         return served;
+    }
+
+    /** The reason of the first of two guards, whose refusal keeps the second from being called. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Refusal implements RejectionReason {
+
+        NO_TITLE("no title");
+
+        private final String text;
     }
 
     /** A refusal that carries the ordinal of the call it answers. */

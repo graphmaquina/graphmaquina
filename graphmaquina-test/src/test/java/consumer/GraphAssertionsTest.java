@@ -16,6 +16,7 @@ import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.test.AutomaticEdgesAssert;
 import io.github.graphmaquina.test.GraphAssert;
@@ -36,6 +37,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -65,6 +68,16 @@ class GraphAssertionsTest {
      * {@code A} for {@code B}.
      */
     enum CycleId { FORWARD, BACK }
+
+    /** What {@code NEW} says to {@code ABANDON} alone, instead of its default. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Refusal implements RejectionReason {
+
+        NEVER_ABANDONED("a new entity is never abandoned");
+
+        private final String text;
+    }
 
     private static final Duration TIMEOUT = Duration.ofSeconds(1);
     private static final Context GRAPH = Context.TEST_DOMAIN;
@@ -240,12 +253,12 @@ class GraphAssertionsTest {
         GraphDefinition<Entity, State, Id> graph = graphWithADeclaredRejection();
         GraphAssert.assertThat(graph).policy(State.NEW)
                 .hasDefaultReason(PREPARE_FIRST)
-                .rejects(Id.ABANDON, Reason.NEVER_ABANDONED)
+                .rejects(Id.ABANDON, Refusal.NEVER_ABANDONED)
                 .rejects(Id.FINISH, PREPARE_FIRST);
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
                 () -> GraphAssert.assertThat(graph).policy(State.NEW).rejects(Id.ABANDON, PREPARE_FIRST));
         assertFailure(error, GRAPH.policy(State.NEW).answerTo(Id.ABANDON), Property.REASON, PREPARE_FIRST,
-                Reason.NEVER_ABANDONED);
+                Refusal.NEVER_ABANDONED);
     }
 
     @Test
@@ -575,7 +588,7 @@ class GraphAssertionsTest {
                 .terminal(State.DONE).terminal(State.FAILED)
                 .statePolicy(State.NEW, PREPARE_FIRST)
                 .statePolicy(State.READY, FINISH_ONLY)
-                .reject(State.NEW, Id.ABANDON, Reason.NEVER_ABANDONED)
+                .reject(State.NEW, Id.ABANDON, Refusal.NEVER_ABANDONED)
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .action(PREPARE_ACTION, ctx -> ActionOutcome.ok()).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
