@@ -462,8 +462,8 @@ Whether these concepts are equivalent depends on how the original machine behave
 
 ### Rejecting an event that is not permitted
 
-Every state that is not final declares `StatePolicy(state, otherwise = reason)`, and
-`Reject(from, transition, reason)` words one identifier; the call returns `Outcome.Rejected` with the code
+Every state that is not final declares `StatePolicy(state, otherwise = reason)`, and `Reject(from, transition, reason)`
+words one identifier, each with a constant of the machine's enum; the call returns `Outcome.Rejected` with the code
 `NO_TRANSITION` and that reason. With the DSL, `statePolicy(...)` and `reject(...)`. See [policies](graph-model.md#policies-every-node-answers). This is
 direct when the original returned a status or a boolean, or ignored the event: a caller that read one now reads
 `outcome.status()` or `code()`, and a caller that ignored refusals can keep ignoring them, since nothing is written.

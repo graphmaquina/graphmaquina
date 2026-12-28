@@ -75,7 +75,8 @@ public enum TicketRefusal implements RejectionReason {
 ```
 
 These are the reasons the machine refuses a request for. The caller decides on the constant, and `text()` words it for
-the logs and the messages; an enum that leaves `text()` out is worded by the names of its constants.
+the logs and the messages. The method needs that very name: an enum without it, or with a `getText()` in its place, also
+compiles, and is worded by the names of its constants.
 
 ## Ticket.java
 

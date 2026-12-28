@@ -42,12 +42,12 @@ public final class ProgrammaticTickets {
                 .terminal(TicketState.DONE)
                 .terminal(TicketState.FAILED)
                 .allowsCycle(TicketState.OPEN)
-                .statePolicy(TicketState.OPEN, "submit the ticket first")
-                .statePolicy(TicketState.REVIEW, "approve, reject or decline the ticket")
-                .reject(TicketState.OPEN, TicketTransition.APPROVE, "approval requires review")
+                .statePolicy(TicketState.OPEN, TicketRefusal.SUBMIT_FIRST)
+                .statePolicy(TicketState.REVIEW, TicketRefusal.IN_REVIEW)
+                .reject(TicketState.OPEN, TicketTransition.APPROVE, TicketRefusal.REVIEW_REQUIRED)
                 .transition(TicketTransition.SUBMIT, TicketState.OPEN, TicketState.REVIEW)
                     .guard(new GuardName("hasTitle"), ctx -> ctx.entity().getTitle().isBlank()
-                            ? GuardResult.reject("a ticket needs a title") : GuardResult.pass())
+                            ? GuardResult.reject(TicketRefusal.NO_TITLE) : GuardResult.pass())
                     .endTransition()
                 .transition(TicketTransition.APPROVE, TicketState.REVIEW, TicketState.DONE)
                     .action(new ActionName("approve"), ctx -> ctx.entity().isAccepted()
@@ -75,7 +75,8 @@ public final class ProgrammaticTickets {
 
 The definition differs from the quickstart's on purpose: `SUBMIT` has no `register` action, the acceptance check moved to `APPROVE`'s action,
 `DECLINE` leaves `REVIEW` as `APPROVE`'s `onFailure` instead of leaving `OPEN` as `SUBMIT`'s, and there is no
-self-loop, auto-approval or commit hook. Add them through the DSL when that behavior is required.
+self-loop, auto-approval or commit hook. Add them through the DSL when that behavior is required. The reasons are the
+quickstart's too, so the words of `IN_REVIEW` still name a retouch, for which this graph has no edge.
 
 ## Declare a graph
 
@@ -118,7 +119,8 @@ second throws `IllegalStateException` at once. `gate()` marks a self-loop that o
 edge another system takes, as [gates and external edges](edge-kinds.md) explains. `guard(name, guard, types)` and
 `asyncGuard(name, guard, types)` also list the failures the guard propagates to the caller, as
 [guard evidence](guard-evidence.md#when-reading-the-evidence-fails) explains; a forbidden type is `SG302`. `statePolicy`
-and `reject` word the answers a node gives. A state has exactly the edges you declare.
+and `reject` take the reason a node answers with, a constant of an enum that implements `RejectionReason`. A state has
+exactly the edges you declare.
 
 A guard or an action is named by the name given or, without one, by the simple name of its class. A lambda, a method
 reference or an anonymous class has no such name, so it needs the overload that takes one: `build()` reports `SG106`
@@ -229,8 +231,8 @@ A `StateMachine` exposes `execute(entity, id)`, `execute(entity, id, input)`, `r
 `eligibility` methods of `StateMachine` are defaults as well, and so are its two `choose` and two `chooseEligibility`
 methods: each throws `UnsupportedOperationException`, and the machines the runtime builds implement them. An
 `eligibility` returns an `Eligibility`, a `choose` an `Outcome` and a `chooseEligibility` a `ChoiceEligibility`. A
-check runs the admission of `execute` without running the edge: `Eligible`, or `Ineligible` with the reason, the
-`RejectionKind` and the guard that `execute` would reject with. It answers for any identifier of the catalogue, as
+check runs the admission of `execute` without running the edge: `Eligible`, or `Ineligible` with the reason, the detail,
+the `RejectionKind` and the guard that `execute` would reject with. It answers for any identifier of the catalogue, as
 `execute` does, writes no state, runs no action, hook or watch reaction, and notifies no observer. A generated
 application facade intentionally presents the domain operations instead. Close the registry when its work is done:
 that closes the default executors it owns. A standalone machine's internal registry cannot be closed, so its default

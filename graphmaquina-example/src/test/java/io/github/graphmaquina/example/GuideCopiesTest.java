@@ -112,8 +112,8 @@ class GuideCopiesTest {
             MAIN.resolve("order/Orders.java"), MAIN.resolve("billing/Payments.java"),
             TEST.resolve("EligibilityTest.java"), TEST.resolve("billing/BookingFlowTest.java"));
     /**
-     * The Java blocks of the eligibility page that a link to a file of the example introduces: eight of its twelve, the
-     * other four being those that GuideOutcomeFragmentsTest, in graphmaquina-test, compiles.
+     * The Java blocks of the eligibility page that a link to a file of the example introduces: eight of its thirteen,
+     * the other five being those that GuideOutcomeFragmentsTest, in graphmaquina-test, compiles.
      */
     private static final int ELIGIBILITY_QUOTES = 8;
     /** A link to a source or a test of the onboarding or the profile, which the automatic transitions page quotes. */

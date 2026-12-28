@@ -25,11 +25,11 @@ neither a copy of the graph's conditions nor a call made only to see whether it 
 
 A check asks about one operation for one entity, with the input that operation takes, and answers with an
 `Eligibility<E, S, T>`: `Eligible` when nothing refuses the request from the state the entity is in, or `Ineligible`
-with the reason, the `RejectionKind` and, for a guard, the guard's name. It runs the admission of `execute`, in the
-same order: the binding check of a sub-machine, the edge keyed by the current state and the identifier, the refusal
-of an exit reserved to a sub-machine, then the guards in declaration order up to the first that rejects. Where
-`execute` would return a `Rejected` outcome, the check answers `Ineligible` with the same kind, reason and guard;
-where `execute` would go past the guards to the action, the check answers `Eligible`.
+with the reason, the `RejectionKind` and, for a guard, its name and the data it refused with. It runs the admission of
+`execute`, in the same order: the binding check of a sub-machine, the edge keyed by the current state and the
+identifier, the refusal of an exit reserved to a sub-machine, then the guards in declaration order up to the first that
+rejects. Where `execute` would return a `Rejected` outcome, the check answers `Ineligible` with the same kind, reason,
+detail and guard; where `execute` would go past the guards to the action, the check answers `Eligible`.
 
 An answer promises no more than that:
 
@@ -165,16 +165,22 @@ What a check answers, its refusals in the order it meets them, and where each re
 
 | Answer | `kind()` | `reason()` | `guard()` | When |
 | --- | --- | --- | --- | --- |
-| `Ineligible` | `DETACHED` | The library's text `no parent holds it in <NODE>`, with ` or <NODE>` for each other bound state whose binding found a parent | Empty | A sub-machine binding of the entity's machine finds its parent, and no parent holds it. Checked before the edge is looked up |
-| `Ineligible` | `NO_TRANSITION` | The reason the state's policy gives the identifier: the one it declares for that identifier, or else its default; for a terminal state that declares no policy, the library's text `terminal state <NAME> accepts no transitions` | Empty | No edge leaves the state with the identifier, or only an external edge, which another system takes |
-| `Ineligible` | `RESERVED_EXIT` | The library's text `<ID> leaves <STATE> only when its sub-machine ends` | Empty | The identifier is an exit of the sub-machine bound to the state. Checked once the edge is found, before its guards |
-| `Ineligible` | `GUARD` | The reason the guard rejected with | The guard's name | A guard of the edge rejected. The guards after it did not run |
+| `Ineligible` | `DETACHED` | The library's own, `no parent holds it in <NODE>`, with ` or <NODE>` for each other bound state whose binding found a parent | Empty | A sub-machine binding of the entity's machine finds its parent, and no parent holds it. Checked before the edge is looked up |
+| `Ineligible` | `NO_TRANSITION` | The constant the state's policy gives the identifier: the one it declares for that identifier, or else its default; for a terminal state that declares no policy, the library's own, `terminal state <NAME> accepts no transitions` | Empty | No edge leaves the state with the identifier, or only an external edge, which another system takes |
+| `Ineligible` | `RESERVED_EXIT` | The library's own, `<ID> leaves <STATE> only when its sub-machine ends` | Empty | The identifier is an exit of the sub-machine bound to the state. Checked once the edge is found, before its guards |
+| `Ineligible` | `GUARD` | The constant the guard rejected with, alone or in a detail | The guard's name | A guard of the edge rejected. The guards after it did not run |
 | `Eligible` | None | None: `explanation()` is empty | None | The edge exists and every guard of it passed |
 
-These are the kinds and the reasons of an `Outcome.Rejected`, so one mapping translates an answer and a refused call
-alike. Both variants report `entity()`, `from()`, the state the check read, and `transition()`, the identifier it
-asked about; `isEligible()` tells them apart, `explanation()` gives the reason of an `Ineligible` answer and is empty
-for an `Eligible` one, and `asEligible()` and `asIneligible()` return the answer as that variant, or empty.
+`reason(OrderRefusal.class)` answers the reason as a constant of the machine's enum. It is empty for a constant of
+another enum and for the library's own reasons, which are no constants, and whose text `explanation()` gives. `detail()`
+holds what a guard gave with its reason, if anything, and `detail(Class)` reads it by type, as
+[refuse with data](guard-evidence.md#refuse-with-data) shows.
+
+These are the kinds, the reasons and the details of an `Outcome.Rejected`, so one mapping translates an answer and a
+refused call alike. Both variants report `entity()`, `from()`, the state the check read, and `transition()`, the
+identifier it asked about; `isEligible()` tells them apart, `explanation()` gives an `Ineligible` answer in words, the
+detail's or else the reason's, and is empty for an `Eligible` one, and `asEligible()` and `asIneligible()` return the
+answer as that variant, or empty.
 
 A backend that prepares the screen of an order can turn the answer into the state of a button. This one shows the
 reasons the graph declares, a policy's or a guard's, and a text of its own in place of the library's fixed reasons of
@@ -389,6 +395,25 @@ machine's facade declares for that activation, and passes on `Eligible` or rejec
 The guard then follows the account's graph as it stands, instead of a copy of its conditions that stops matching once
 the account's edge gets a new guard.
 
+A guard rejects with an enum constant, never with a reason the library words itself. So this one reads the account's
+reason as a constant, and gives one of the payout's enum when there is none, as when the account is in a terminal state
+that declares no policy:
+
+```java
+@GraphGuard
+public GuardResult payeeCanBeActivated(GuardContext<Payout, PayoutStatus, PayoutTransition> ctx) {
+    return accounts.canActivate(ctx.entity().payee()).asIneligible()
+            .map(refused -> refused.reason(AccountRefusal.class)
+                    .map(GuardResult::reject)
+                    .orElseGet(() -> GuardResult.reject(PayoutRefusal.PAYEE_NOT_READY)))
+            .orElseGet(GuardResult::pass);
+}
+```
+
+The payout is then refused with an `AccountRefusal`: whoever reads its refusals by type reads both enums, since
+`reason(PayoutRefusal.class)` is empty for the account's. The account's detail stays behind: to pass it on with its
+constant, reject with the detail that `refused.detail(Class)` answers, when it answers one.
+
 A check started from a guard is a facade's check method, a choice check, `StateMachine.eligibility` or
 `StateMachine.chooseEligibility`, made by the code of a synchronous guard on the thread that called its `test`. The
 guard may run for a root call, a cascade step, the exit of a sub-machine, an automatic attempt, a check, or a check
@@ -429,8 +454,8 @@ Nor can code in that scope cascade through a kept action context of an enclosing
 The code the engine runs for the check outside that scope runs under the rules of the enclosing scope, except that it
 cannot start a check: the entity's identity function and, when an enclosing scope holds an entity of that machine, its
 identity's `equals`, before the check starts, the log's backend as the check reads its levels and logs its start,
-verdict and failed lines, and the identity text and the failure reason that those lines and the check's
-`EligibilityCheckException` print.
+verdict and failed lines, and the identity text, the text of a refusal and the failure reason that those lines and the
+check's `EligibilityCheckException` print.
 
 Everything else stays refused:
 

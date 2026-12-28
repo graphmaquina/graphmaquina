@@ -259,8 +259,8 @@ identifier, kind, action, an `ActionName`, guards, `GuardName`s, whether it is a
 rendered watch rules (`watchText`) and its recovery rules, whether it is `automatic`, its `automaticPosition` in the
 order of its state when that state declares one, and whether its `onFailure` route continues (`failureContinues`); a
 `RecoveryView` the failure kind and the `failsOn` types as classes, the recovery identifier and whether the rule
-`continues`; a `PolicyView` the state, its `otherwise` and its `rejectionReasons` per identifier; and a
-`WatchView` the state, the peer's entity class, which the note shows by its simple name, and the rendered rules. The DOT
+`continues`; a `PolicyView` the state and the words of its `otherwise` and of its `rejectionReasons` per identifier; and
+a `WatchView` the state, the peer's entity class, which the note shows by its simple name, and the rendered rules. The DOT
 text starts with `digraph "<name>"` and the `graph`, `node` and `edge` statements that hold the layout, `rankdir=LR`
 among it, the title, the fonts and the colors every element shares. Inside a cluster, node ids carry the prefix `s<j>_`,
 one per nesting level, where `j` counts the view's bound states in node order. An edge that a watch rule executes gets

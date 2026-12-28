@@ -497,4 +497,4 @@ external systems. To assert kinds and rules in a test, see
 
 ---
 
-Next: [Guard evidence: time, shared reads, typed input and failures](guard-evidence.md). Back to the [documentation index](README.md).
+Next: [Guard evidence: time, shared reads, typed input, refusals and failures](guard-evidence.md). Back to the [documentation index](README.md).

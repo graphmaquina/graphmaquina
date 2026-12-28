@@ -1,15 +1,16 @@
-# Guard evidence: time, shared reads, typed input and failures
+# Guard evidence: time, shared reads, typed input, refusals and failures
 
 A guard decides from evidence: the entity, the operation's input, the time, an answer of another service. This page
-covers what the guard context offers for each, and what the caller receives when reading the evidence fails. Every
-example comes from the loan machine of [gates and external edges](edge-kinds.md), whose extension gate reads the due
-date and the book's reservations.
+covers what the guard context offers for each, how a refusal hands the caller the data it was decided on, and what the
+caller receives when reading the evidence fails. Every block of code comes from the loan machine of
+[gates and external edges](edge-kinds.md), whose extension gate reads the due date and the book's reservations.
 
 ## Contents
 
 - [Read the time of the call](#read-the-time-of-the-call)
 - [Read evidence once per request](#read-evidence-once-per-request)
 - [Read an input of one of several types](#read-an-input-of-one-of-several-types)
+- [Refuse with data](#refuse-with-data)
 - [When reading the evidence fails](#when-reading-the-evidence-fails)
 - [Move a check that does I/O into a guard](#move-a-check-that-does-io-into-a-guard)
 
@@ -81,6 +82,83 @@ private ReservationSummary summary(GuardContext<Loan, LoanStatus, LoanTransition
 that serves operations with inputs of different types reads the one it knows with `ctx.inputIfInstance(Type.class)`,
 which answers the input when it is an instance of the type and is empty otherwise, without throwing. Both refuse a
 primitive class token; use its wrapper class. Actions have the same two methods on `TransitionContext`.
+
+## Refuse with data
+
+A guard refuses with a constant of the machine's enum of reasons, and often the constant is all the caller needs. When
+the caller also needs a value, such as a limit or a date, the place for it depends on whether it is the same in every
+refusal.
+
+**A value that never changes goes in a field of the constant.** The shop's
+[OrderRefusal](../graphmaquina-example/src/main/java/io/github/graphmaquina/example/order/OrderRefusal.java) has a
+constant for an order that used up its charge attempts, `CHARGE_ATTEMPTS_EXHAUSTED`, which holds the limit, 3, in a field
+beside its text. The guard compares the order's attempts with the constant's `limit()`, the text is built from the same
+number, and the caller reads it with the same `limit()`, so the three cannot disagree.
+
+**A value of the moment goes in a record made for the refusal.** A constant is one object for the whole JVM: every
+refusal of every entity shares it, so a date written into one of its fields would be overwritten by the next refusal,
+perhaps before the caller read it. Put the value in a record that implements `RejectionDetail`, the detail of the
+refusal. The loan's [DueLater](../graphmaquina-example/src/main/java/io/github/graphmaquina/example/loan/DueLater.java) is a record of
+one `Instant`, `dueAt`, that implements `RejectionDetail<LoanRefusal>`: its `reason()` answers the constant it goes with,
+and its `text()` the words of this refusal. A detail that declares no `text()` takes that of its constant:
+
+```java
+@Override
+public LoanRefusal reason() {
+    return LoanRefusal.NOT_DUE;
+}
+
+@Override
+public String text() {
+    return "the loan is not due until " + dueAt;
+}
+```
+
+The guard rejects with the detail instead of the constant, as one of the
+[loan's guards](../graphmaquina-example/src/main/java/io/github/graphmaquina/example/loan/LoanGuards.java) does:
+
+```java
+@GraphGuard
+public GuardResult pastDue(GuardContext<Loan, LoanStatus, LoanTransition> ctx) {
+    return ctx.now().isAfter(ctx.entity().dueAt())
+            ? GuardResult.pass() : GuardResult.reject(new DueLater(ctx.entity().dueAt()));
+}
+```
+
+A detail is a record because it is read after the guard ended: the outcome, the call's flow and the logs hold it or its
+words, and what they say must not change with the entity. So give it values, such as a date, an amount or an id, and not
+the entity. The library does not check that it is a record. A detail whose `reason()` is null, or whose `text()` is null
+or blank, is refused as it is given, so the guard fails as one that throws.
+
+A refusal is read by type. The
+[loan's flow test](../graphmaquina-example/src/test/java/io/github/graphmaquina/example/loan/LoanFlowTest.java) asks to
+mark a loan overdue before its date, and reads the constant, the date and the words of the refusal:
+
+```java
+assertEquals(Optional.of(LoanRefusal.NOT_DUE), refused.reason(LoanRefusal.class));
+assertEquals(Optional.of(DUE), refused.detail(DueLater.class).map(DueLater::dueAt));
+assertEquals(Optional.of("the loan is not due until 2026-12-01T00:00:00Z"), refused.explanation());
+```
+
+`reason(Class)` is empty when the reason is of another enum or the library words it itself, as for a terminal state that
+declares no policy, and `detail(Class)` when the refusal has no detail of that type. An ineligible answer reads the same
+way, and so does a rejection in the call's trail, whose words are its `text()`. A `switch` expression over the constant
+decides without comparing a text, and stops compiling when the enum gets a constant it does not handle:
+
+```java
+private Advice adviceOnExtending(Loan loan) {
+    LoanRefusal refusal = machines.loans().canRequestExtension(loan).asIneligible().orElseThrow()
+            .reason(LoanRefusal.class).orElseThrow();
+    return switch (refusal) {
+        case READER_WAITING, HELD_FOR_COURSE, BORROWED, NOT_DUE -> Advice.KEEP_UNTIL_DUE;
+        case PAST_DUE, OVERDUE -> Advice.RETURN_NOW;
+        case CLOSED -> Advice.NOTHING_TO_DO;
+    };
+}
+```
+
+The last `orElseThrow()` never throws here because every reason of the loan machine is a `LoanRefusal`: its closed states
+declare a policy too, and its guards reject with no other enum. Where that does not hold, handle the empty case.
 
 ## When reading the evidence fails
 

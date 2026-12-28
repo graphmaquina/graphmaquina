@@ -173,9 +173,9 @@ Both report `entity()` and `from()`, the state the check read: the chosen candid
 candidate's for `NoneAdmitted`. Neither names a destination. `chosen()` returns the candidate, or empty, and
 `asChosen()` and `asNoneAdmitted()` return the answer as that variant, or empty. Each refusal is the
 `Eligibility.Ineligible` that [an eligibility check](eligibility.md#read-the-answer) of that candidate answers, with
-its kind, its reason and, for a guard, the guard's name. `refusedByGuard()` of a `NoneAdmitted` says whether a guard
-refused at least one candidate, rather than every candidate being refused before its guards ran, by its state's
-policy for one. A candidate may be a [gate](edge-kinds.md), whose guards answer the check as any edge's do.
+its kind, its reason and, for a guard, its name and the detail it gave, if any. `refusedByGuard()` of a `NoneAdmitted`
+says whether a guard refused at least one candidate, rather than every candidate being refused before its guards ran,
+by its state's policy for one. A candidate may be a [gate](edge-kinds.md), whose guards answer the check as any edge's do.
 The check runs the [eligibility check](eligibility.md) of each candidate in turn, with the same input, and stops at the
 first that is `Eligible`. Each is a check of its own: it reads the state again, under a deadline of its own, and logs
 its own `check=<id>` lines, while the checks of one choice check share one request: their guards see one `ctx.now()` and

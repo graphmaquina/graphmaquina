@@ -36,7 +36,7 @@ time; each page links the next one in that order.
 | --- | --- |
 | [Graphs, annotations and bindings](graph-model.md) | Edges, identity, self-loops, guards, policies, structural rules, operations, markers, generated names, signatures |
 | [Actions, guards and failure routes](actions-and-failures.md) | Action and guard contexts, operation input, domain failures, `failsOn`, recovery rules by failure kind |
-| [Guard evidence: time, shared reads, typed input and failures](guard-evidence.md) | `ctx.now()` and the clock, `ctx.memo`, `inputIfInstance`, a guard's failures, `guardFailure()` and `propagates` |
+| [Guard evidence: time, shared reads, typed input, refusals and failures](guard-evidence.md) | `ctx.now()` and the clock, `ctx.memo`, `inputIfInstance`, a refusal's data, a guard's failures, `guardFailure()` and `propagates` |
 | [Handle transition outcomes](outcomes.md) | The four outcome variants, status and code, records, journals, reactions and failed calls |
 | [Check an operation before you call it](eligibility.md) | Whether an operation would be admitted now, and why not, through a facade or the DSL, without running it |
 | [Choose the first admitted transition](choices.md) | One call that runs the first of several identifiers that is admitted, with the caller's input, what it returns, its check and its rules |
@@ -107,6 +107,7 @@ time; each page links the next one in that order.
 | --- | --- |
 | Allow two different operations between the same pair of states | [Identity, not destination](graph-model.md#identity-not-destination) |
 | Explain why a state refuses an operation | [Policies](graph-model.md#policies-every-node-answers) |
+| Give a refusal data, such as a date or a limit, and read it by type | [Refuse with data](guard-evidence.md#refuse-with-data) |
 | Show whether an operation is available, and why not | [Check an operation before you call it](eligibility.md) |
 | Admit an edge only while another machine would admit an operation | [Check another machine from a guard](eligibility.md#check-another-machine-from-a-guard) |
 | Run the first of several identifiers that is admitted | [Choose the first admitted transition](choices.md) |
