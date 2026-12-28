@@ -253,7 +253,7 @@ final class Steps {
         if (check.detachedReason().isPresent()) {
             if (tx.log().trace()) {
                 tx.log().trace(depth, "detached " + CallLog.show(ref)
-                        + LogField.showReason(check.detachedReason().get().text()));
+                        + LogField.showReason(Reasons.text(check.detachedReason().get(), Optional.empty())));
             }
         } else if (check.holder().isPresent() && tx.log().trace()) {
             tx.log().trace(depth, "binding " + CallLog.show(ref)

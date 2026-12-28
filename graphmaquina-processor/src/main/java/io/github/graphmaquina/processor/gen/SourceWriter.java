@@ -14,8 +14,8 @@ import javax.lang.model.element.Modifier;
  * included. javac's {@code Filer} writes a generated source in the encoding of the compilation and replaces a
  * character that encoding cannot represent with {@code ?}, which would change a text and break a name. A backslash
  * starts such an escape only after an even run of backslashes, and a generated source holds a backslash only in a
- * string literal, written by {@link StringLiteral} or by javac's own rendering of an annotation value, where
- * backslashes come in pairs or start an escape sequence; so no escape written here follows an odd run.</p>
+ * string or character literal, written by {@link StringLiteral} or by javac's own rendering of an annotation value,
+ * where backslashes come in pairs or start an escape sequence; so no escape written here follows an odd run.</p>
  */
 final class SourceWriter {
 

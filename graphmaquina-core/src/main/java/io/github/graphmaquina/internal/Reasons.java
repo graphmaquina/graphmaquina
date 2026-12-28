@@ -48,6 +48,10 @@ public final class Reasons {
     public static void requireGiven(@NonNull RejectionReason reason, @NonNull Optional<RejectionDetail<?>> detail) {
         Optional<RejectionReason> named = detail.map((RejectionDetail<?> given) ->
                 Objects.requireNonNull(given.reason(), "the reason of a detail"));
+        if (reason instanceof EngineReason) {
+            throw new IllegalArgumentException("the library worded this reason, and a guard rejects with an enum"
+                    + " constant: give one of your own");
+        }
         if (!(reason instanceof Enum<?>)) {
             throw new IllegalArgumentException("a guard rejects with an enum constant, not with a "
                     + reason.getClass().getName());

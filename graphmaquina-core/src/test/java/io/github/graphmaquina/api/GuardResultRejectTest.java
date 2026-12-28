@@ -113,14 +113,18 @@ class GuardResultRejectTest {
         }
     }
 
-    /** The library's own is one of them, which a guard reads from the refusal of another machine's check. */
+    /**
+     * The library's own is one of them, which a guard reads from the refusal of another machine's check: its message
+     * says so and does not name its class, which is no part of the API.
+     */
     @Test
     void aReasonThatIsNoEnumConstantIsRefused() {
-        for (RejectionReason given : List.of(new Sentence("a reason of no enum"),
-                EngineReason.terminal(StateName.of(DayOfWeek.MONDAY)))) {
-            assertEquals("a guard rejects with an enum constant, not with a " + given.getClass().getName(),
-                    refused(() -> new GuardResult.Reject(given, Optional.empty())).getMessage());
-        }
+        Sentence sentence = new Sentence("a reason of no enum");
+        assertEquals("a guard rejects with an enum constant, not with a " + Sentence.class.getName(),
+                refused(() -> new GuardResult.Reject(sentence, Optional.empty())).getMessage());
+        EngineReason worded = EngineReason.terminal(StateName.of(DayOfWeek.MONDAY));
+        assertEquals("the library worded this reason, and a guard rejects with an enum constant: give one of your own",
+                refused(() -> new GuardResult.Reject(worded, Optional.empty())).getMessage());
     }
 
     @Test
