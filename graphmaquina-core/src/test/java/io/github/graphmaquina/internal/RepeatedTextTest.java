@@ -18,7 +18,6 @@ import com.sun.source.util.TreeScanner;
 import io.github.graphmaquina.fixtures.Repository;
 import java.io.IOException;
 import java.net.URI;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,7 +29,6 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import javax.lang.model.element.Modifier;
 import javax.tools.JavaCompiler;
 import javax.tools.JavaFileObject;
@@ -113,7 +111,7 @@ class RepeatedTextTest {
     private static void assertOnlyAdmitted(Map<String, String> admitted, Path folder,
             Function<TextReader, Set<String>> texts) throws IOException {
         Set<String> found = new TreeSet<>();
-        for (Path sources : modules(folder)) {
+        for (Path sources : Repository.modules(Repository.root(), folder)) {
             Map<Path, Set<String>> read = new TreeMap<>();
             parse(sources).forEach((Path file, TextReader reader) -> read.put(file, texts.apply(reader)));
             repeated(read).forEach((String text, Set<Path> files) ->
@@ -126,7 +124,7 @@ class RepeatedTextTest {
     @Test
     void noTestFileWritesATextTwiceOutsideItsAssertions() throws IOException {
         List<String> found = new ArrayList<>();
-        for (Path sources : modules(TESTS)) {
+        for (Path sources : Repository.modules(Repository.root(), TESTS)) {
             Map<Path, TextReader> read = parse(sources);
             read.remove(FROZEN);
             read.forEach((Path file, TextReader texts) -> texts.copied()
@@ -199,13 +197,6 @@ class RepeatedTextTest {
                     }
                 }
                 """).written);
-    }
-
-    /** The folder {@code sources} of every module that has one. */
-    private static List<Path> modules(Path sources) throws IOException {
-        try (Stream<Path> modules = Files.list(Repository.root())) {
-            return modules.map((Path module) -> module.resolve(sources)).filter(Files::isDirectory).sorted().toList();
-        }
     }
 
     /** The texts that two files or more of {@code textsByFile} hold, each with those files. */

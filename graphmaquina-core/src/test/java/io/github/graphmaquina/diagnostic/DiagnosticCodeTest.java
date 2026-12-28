@@ -15,7 +15,6 @@ import java.util.TreeSet;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -202,10 +201,9 @@ class DiagnosticCodeTest {
      */
     private static List<Path> javaSources() throws IOException {
         List<Path> sources = new ArrayList<>();
-        try (Stream<Path> modules = Files.list(Repository.root())) {
-            for (Path tree : modules.flatMap((Path module) -> SOURCE_TREES.stream().map(module::resolve))
-                    .filter(Files::isDirectory).sorted().toList()) {
-                sources.addAll(Repository.javaSources(tree));
+        for (Path tree : SOURCE_TREES) {
+            for (Path module : Repository.modules(Repository.root(), tree)) {
+                sources.addAll(Repository.javaSources(module));
             }
         }
         sources.remove(Repository.root().resolve(ENUM_SOURCE));
