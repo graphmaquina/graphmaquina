@@ -225,32 +225,36 @@ class EligibilityParityTest {
         Outcome<Doc, DocStatus, DocTransition> outcome = each.run(new Doc(1, each.state()));
         assertEquals(each.expected(), Refusal.ofCheck(answer));
         assertEquals(each.expected(), Refusal.ofExecute(outcome));
-        assertEquals(each.state() == ARCHIVED, answer.explanation().equals(Optional.of(ARCHIVED_IS_TERMINAL)));
+        assertEquals(each.state() == ARCHIVED ? Optional.of(ARCHIVED_IS_TERMINAL)
+                : each.expected().map((Refusal refusal) -> refusal.reason().text()), answer.explanation());
         assertEquals(outcome.asRejected().isEmpty(), answer.isEligible());
         assertEquals(outcome.asApplied().isPresent(), answer.isEligible());
         assertEquals(List.of(each.state(), each.id()), List.of(answer.from(), answer.transition()));
     }
 
-    /** The reason of a noting guard, whose words are the name of the guard. */
-    @Getter
+    /** Each noting guard, which is also the reason it rejects with, in the words of its name. */
     @RequiredArgsConstructor
     private enum Noted implements RejectionReason {
-        a("a"),
-        b("b"),
-        c("c"),
-        d("d");
+        A(A_GUARD),
+        B(B_GUARD),
+        C(C_GUARD),
+        D(D_GUARD);
 
-        private final String text;
+        private final GuardName guard;
+
+        @Override
+        public String text() {
+            return guard.value();
+        }
     }
 
-    /** A guard that notes its name in {@code seen} and rejects when {@code rejecting} is its name. */
-    private static GuardProbe<Doc, DocStatus, DocTransition> noting(GuardName name, List<GuardName> seen,
+    /** The guard of {@code noted}, which notes its name in {@code seen} and rejects when {@code rejecting} is it. */
+    private static GuardProbe<Doc, DocStatus, DocTransition> noting(Noted noted, List<GuardName> seen,
                                                                     Optional<GuardName> rejecting) {
         GuardProbe<Doc, DocStatus, DocTransition> probe = new GuardProbe<>();
         probe.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
-            seen.add(name);
-            return rejecting.filter(name::equals).map(GuardName::value)
-                    .map(Noted::valueOf).map(GuardResult::reject)
+            seen.add(noted.guard);
+            return rejecting.filter(noted.guard::equals).map((GuardName name) -> GuardResult.reject(noted))
                     .orElseGet(GuardResult::pass);
         };
         return probe;
@@ -259,13 +263,13 @@ class EligibilityParityTest {
     /** SUBMIT with the guards a, b (asynchronous), c and d, which note their names in {@code seen}. */
     private static StateMachine<Doc, DocStatus, DocTransition> noters(List<GuardName> seen,
                                                                        Optional<GuardName> rejecting) {
-        GuardProbe<Doc, DocStatus, DocTransition> b = noting(B_GUARD, seen, rejecting);
+        GuardProbe<Doc, DocStatus, DocTransition> b = noting(Noted.B, seen, rejecting);
         return registered(docs((TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
-                .guard(A_GUARD, noting(A_GUARD, seen, rejecting))
+                .guard(A_GUARD, noting(Noted.A, seen, rejecting))
                 .asyncGuard(B_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
                         CompletableFuture.completedFuture(b.test(ctx)))
-                .guard(C_GUARD, noting(C_GUARD, seen, rejecting))
-                .guard(D_GUARD, noting(D_GUARD, seen, rejecting))));
+                .guard(C_GUARD, noting(Noted.C, seen, rejecting))
+                .guard(D_GUARD, noting(Noted.D, seen, rejecting))));
     }
 
     static Stream<Arguments> rejectingGuards() {

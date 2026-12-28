@@ -98,6 +98,7 @@ class GuardResultRejectTest {
     @Test
     void aNullIsRefusedByTheNameOfItsParameter() {
         assertEquals("reason is marked non-null but is null", refusedNull(() -> GuardResult.reject((Given) null)));
+        assertEquals("reason is marked non-null but is null", refusedNull(() -> GuardResult.reject((String) null)));
         assertEquals("detail is marked non-null but is null", refusedNull(() -> GuardResult.reject((Detail) null)));
     }
 

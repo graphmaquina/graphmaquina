@@ -35,14 +35,12 @@ class ValuesTest {
     @Getter
     @RequiredArgsConstructor
     private enum Reason implements RejectionReason {
-        X("x"),
-        EMPTY(""),
+        WORDED("x"),
+        WORDLESS(""),
         JANUARY_IS_CLOSED("January is closed");
 
         private final String text;
     }
-
-
 
     /** A second transition catalogue over the same state enum, to tell two machine keys apart. */
     enum Other { A }
@@ -81,8 +79,8 @@ class ValuesTest {
     @Test
     void guardResultRejectRequiresReason() {
         assertEquals(new GuardResult.Pass(), GuardResult.pass());
-        assertEquals(new GuardResult.Reject(Reason.X, Optional.empty()), GuardResult.reject(Reason.X));
-        assertThrows(IllegalArgumentException.class, () -> GuardResult.reject(Reason.EMPTY));
+        assertEquals(new GuardResult.Reject(Reason.WORDED, Optional.empty()), GuardResult.reject(Reason.WORDED));
+        assertThrows(IllegalArgumentException.class, () -> GuardResult.reject(Reason.WORDLESS));
     }
 
     @Test

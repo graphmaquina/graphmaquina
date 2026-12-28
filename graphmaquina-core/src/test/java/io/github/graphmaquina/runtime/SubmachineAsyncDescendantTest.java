@@ -73,7 +73,7 @@ class SubmachineAsyncDescendantTest {
     /** The leaf has no declared edge. */
     enum LeafId { UNUSED }
 
-    /** The child's asynchronous exit, in both graphs: its action, and the policy of the node it leaves. */
+    /** The action of the child's asynchronous exit, in both graphs. */
     private static final ActionName FINISH_CHILD = new ActionName("FinishChild");
 
     /** One aggregate with its id, three independent state fields and a count of actual setter calls. */

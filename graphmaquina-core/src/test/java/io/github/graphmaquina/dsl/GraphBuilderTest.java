@@ -335,6 +335,8 @@ class GraphBuilderTest {
         assertTrue(error.getMessage().startsWith("key"), error.getMessage());
         assertTrue(assertThrows(NullPointerException.class, () -> base().transition(SUBMIT, DRAFT, null))
                 .getMessage().startsWith("to"));
+        assertTrue(assertThrows(NullPointerException.class, () -> base().statePolicy(DRAFT, (String) null))
+                .getMessage().startsWith("otherwise"));
         assertTrue(assertThrows(NullPointerException.class, () -> base().statePolicy(DRAFT, (SharedReasons) null))
                 .getMessage().startsWith("otherwise"));
         assertTrue(assertThrows(NullPointerException.class, () -> base().reject(DRAFT, null, WHY))
