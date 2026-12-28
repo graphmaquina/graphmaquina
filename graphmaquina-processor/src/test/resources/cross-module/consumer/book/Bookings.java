@@ -20,15 +20,15 @@ import pay.Payments;
  * producer's jar, and the terminal state that payment reaches selects the booking's exit. The binding is declared
  * here, on the parent's side: the producer knows no booking.
  */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = BookingRefusal.class)
 @GraphPeers(Payments.class)
 @BookingsGraph.Definition(
     initial = REQUESTED,
     terminals = {CONFIRMED, CANCELLED},
     state = BookingRefs.Status.class,
     id = BookingRefs.Id.class)
-@BookingsGraph.StatePolicy(state = REQUESTED, otherwise = "a booking is booked first")
-@BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = "the deposit payment decides")
+@BookingsGraph.StatePolicy(state = REQUESTED, otherwise = BookingRefusal.BOOKED_FIRST)
+@BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = BookingRefusal.DEPOSIT_DECIDES)
 @BookingsGraph.Transition(id = DEPOSIT_PAID, from = DEPOSIT, to = CONFIRMED)
 @BookingsGraph.Transition(id = DEPOSIT_DECLINED, from = DEPOSIT, to = CANCELLED)
 @BookingsPayments.Submachine(

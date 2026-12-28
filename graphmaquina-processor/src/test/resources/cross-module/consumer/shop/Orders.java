@@ -18,15 +18,15 @@ import stock.Items;
  * producer's jar, and ships once all of them are packed. The watch is declared here, on the owner's side, and finds
  * the order of an item through a lookup of the consumer: the producer knows no order.
  */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = OrderRefusal.class)
 @GraphPeers(Items.class)
 @OrdersGraph.Definition(
     initial = NEW,
     terminals = SHIPPED,
     state = OrderRefs.Status.class,
     id = OrderRefs.Id.class)
-@OrdersGraph.StatePolicy(state = NEW, otherwise = "an order is paid first")
-@OrdersGraph.StatePolicy(state = PAID, otherwise = "a paid order waits for its items")
+@OrdersGraph.StatePolicy(state = NEW, otherwise = OrderRefusal.PAID_FIRST)
+@OrdersGraph.StatePolicy(state = PAID, otherwise = OrderRefusal.WAITS_FOR_ITEMS)
 @OrdersGraph.Transition(id = SHIP, from = PAID, to = SHIPPED)
 @OrdersItems.Watch(
     state = PAID,

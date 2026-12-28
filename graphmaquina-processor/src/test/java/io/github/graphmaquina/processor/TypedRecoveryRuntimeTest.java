@@ -172,9 +172,9 @@ class TypedRecoveryRuntimeTest {
                     graph = graph.initial(DocStatus.DRAFT);
                     graph = graph.terminal(DocStatus.ARCHIVED);
                     graph = graph.allowsCycle(DocStatus.REVIEW);
-                    graph = graph.statePolicy(DocStatus.DRAFT, "a draft is sent to review");
-                    graph = graph.statePolicy(DocStatus.REVIEW, "a review is published or sent back");
-                    graph = graph.statePolicy(DocStatus.PUBLISHED, "a published doc can only be archived");
+                    graph = graph.statePolicy(DocStatus.DRAFT, Refusal.DRAFT_SENT_TO_REVIEW);
+                    graph = graph.statePolicy(DocStatus.REVIEW, Refusal.REVIEW_PUBLISHED_OR_SENT_BACK);
+                    graph = graph.statePolicy(DocStatus.PUBLISHED, Refusal.PUBLISHED_ONLY_ARCHIVED);
                     graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition();
                     graph = graph.transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition();
                     graph = graph.transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)\
@@ -203,9 +203,9 @@ class TypedRecoveryRuntimeTest {
                     graph = graph.initial(DocStatus.DRAFT);
                     graph = graph.terminal(DocStatus.ARCHIVED);
                     graph = graph.allowsCycle(DocStatus.REVIEW);
-                    graph = graph.statePolicy(DocStatus.DRAFT, "a draft is sent to review");
-                    graph = graph.statePolicy(DocStatus.REVIEW, "a review is published or sent back");
-                    graph = graph.statePolicy(DocStatus.PUBLISHED, "a published doc can only be archived");
+                    graph = graph.statePolicy(DocStatus.DRAFT, Refusal.DRAFT_SENT_TO_REVIEW);
+                    graph = graph.statePolicy(DocStatus.REVIEW, Refusal.REVIEW_PUBLISHED_OR_SENT_BACK);
+                    graph = graph.statePolicy(DocStatus.PUBLISHED, Refusal.PUBLISHED_ONLY_ARCHIVED);
                     graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition();
                     graph = graph.transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition();
                     graph = graph.transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)\

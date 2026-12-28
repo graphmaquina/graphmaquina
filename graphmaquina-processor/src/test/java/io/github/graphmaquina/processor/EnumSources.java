@@ -21,6 +21,13 @@ final class EnumSources {
         return declaring(type, IntStream.range(0, count).mapToObj((int index) -> prefix + Integer.toString(index)));
     }
 
+    /** The same as an enum of rejection reasons, whose words are the names of its constants. */
+    static String reasons(TypeName type, char prefix, int count) {
+        String declaration = "enum " + type.simpleName();
+        return numbered(type, prefix, count)
+                .replace(declaration, declaration + " implements io.github.graphmaquina.api.RejectionReason");
+    }
+
     /** The enum {@code type}, of a named package, whose constants are {@code states}. */
     static String states(TypeName type, List<StateName> states) {
         return declaring(type, states.stream().map(StateName::value));

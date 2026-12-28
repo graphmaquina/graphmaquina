@@ -62,13 +62,13 @@ final class RecoveryFixtures {
             import io.github.graphmaquina.api.Outcome;
             import static fx.TicketChange.*;
             import static fx.TicketState.*;
-            /** Publication facade used by recovery diagnostics. */ @GenerateGraphApi
+            /** Publication facade used by recovery diagnostics. */ @GenerateGraphApi(reasons = Refusal.class)
             @TicketsGraph.Definition(initial = READY, terminals = {PUBLISHED, CLOSED}, allowsCycle = READY,
                 state = TicketRefs.Status.class, id = TicketRefs.Id.class)
-            @TicketsGraph.StatePolicy(state = READY, otherwise = "publish the ticket")
-            @TicketsGraph.StatePolicy(state = RETRY_PENDING, otherwise = "retry the publication explicitly")
-            @TicketsGraph.StatePolicy(state = REJECTED_BY_PROVIDER, otherwise = "close the rejected ticket")
-            @TicketsGraph.StatePolicy(state = INTEGRATION_FAILED, otherwise = "close after manual review")
+            @TicketsGraph.StatePolicy(state = READY, otherwise = Refusal.TICKET_PUBLISHED)
+            @TicketsGraph.StatePolicy(state = RETRY_PENDING, otherwise = Refusal.PUBLICATION_RETRIED)
+            @TicketsGraph.StatePolicy(state = REJECTED_BY_PROVIDER, otherwise = Refusal.REJECTED_TICKET_CLOSED)
+            @TicketsGraph.StatePolicy(state = INTEGRATION_FAILED, otherwise = Refusal.CLOSED_AFTER_REVIEW)
             @TicketsGraph.Transition(id = SCHEDULE_RETRY, from = READY, to = RETRY_PENDING)
             @TicketsGraph.Transition(id = RECORD_REJECTION, from = READY, to = REJECTED_BY_PROVIDER)
             @TicketsGraph.Transition(id = MARK_INTEGRATION_FAILED, from = READY, to = INTEGRATION_FAILED)

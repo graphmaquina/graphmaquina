@@ -9,8 +9,6 @@ import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
-import java.util.List;
-import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -88,10 +86,9 @@ public final class Subject {
         return new Subject(member.label + stateText);
     }
 
-    /** {@code the policy of <states>}: the one that all of {@code states} declare. */
-    public static Subject policyOf(@NonNull List<StateName> states) {
-        return new Subject("the policy of "
-                + states.stream().map(StateName::value).collect(Collectors.joining(", ")));
+    /** {@code the policy of <STATE>}. */
+    public static Subject policyOf(@NonNull StateName state) {
+        return new Subject("the policy of " + state);
     }
 
     /** {@code the rejection of <ID> in <STATE>}. */

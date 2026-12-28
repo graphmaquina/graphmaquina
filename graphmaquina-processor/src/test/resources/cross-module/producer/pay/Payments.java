@@ -14,13 +14,13 @@ import io.github.graphmaquina.api.Outcome;
  * The payment machine the producer publishes: a payment is captured or declined. It knows no parent, so any consumer
  * can bind it as the sub-machine of one of its own states.
  */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = PaymentRefusal.class)
 @PaymentsGraph.Definition(
     initial = PENDING,
     terminals = {CAPTURED, DECLINED},
     state = PaymentRefs.Status.class,
     id = PaymentRefs.Id.class)
-@PaymentsGraph.StatePolicy(state = PENDING, otherwise = "a payment is captured or declined")
+@PaymentsGraph.StatePolicy(state = PENDING, otherwise = PaymentRefusal.CAPTURED_OR_DECLINED)
 public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {
 
     @PaymentsGraph.Transition(id = CAPTURE, from = PENDING, to = CAPTURED)

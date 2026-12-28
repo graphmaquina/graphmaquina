@@ -280,10 +280,10 @@ class TypedWatchTest {
                 import io.github.graphmaquina.api.Outcome;
                 import static fx.NoteStatus.*;
                 import static fx.NoteTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @NotesGraph.Definition(initial = OPEN, terminals = FILED,
                     state = NoteRefs.Status.class, id = NoteRefs.Id.class)
-                @NotesGraph.StatePolicy(state = OPEN, otherwise = "a note is filed")
+                @NotesGraph.StatePolicy(state = OPEN, otherwise = Refusal.NOTE_FILED)
                 public interface Notes extends Machine<Note, NoteStatus, NoteTransition> {
                     @NotesGraph.Transition(id = FILE, from = OPEN, to = FILED)
                     Outcome<Note, NoteStatus, NoteTransition> file(Note note);

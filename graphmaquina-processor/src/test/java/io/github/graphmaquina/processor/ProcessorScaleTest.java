@@ -226,12 +226,12 @@ class ProcessorScaleTest {
                 import io.github.graphmaquina.api.Machine;
                 import static scale.M%1$dStatus.*;
                 import static scale.M%1$dTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @M%1$dGraph.Definition(initial = S0, terminals = S%2$d, state = E%1$dRefs.Status.class,
                     id = E%1$dRefs.Id.class)
                 """.formatted(i, STATES - 1));
         for (int s = 0; s < STATES - 1; s++) {
-            facade.append("@M%1$dGraph.StatePolicy(state = S%2$d, otherwise = \"no\")\n".formatted(i, s));
+            facade.append("@M%1$dGraph.StatePolicy(state = S%2$d, otherwise = fx.Refusal.NO)\n".formatted(i, s));
         }
         for (int t = 0; t < transitions; t++) {
             int from = t % (STATES - 1);

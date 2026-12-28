@@ -4,7 +4,6 @@ import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.internal.Reasons;
 import io.github.graphmaquina.name.StateName;
-import java.util.List;
 import java.util.Map;
 import lombok.NonNull;
 
@@ -31,7 +30,7 @@ public record StatePolicy<S extends Enum<S>, T extends Enum<T>>(@NonNull S state
         requireGiven(otherwise);
         rejectionReasons.values().forEach(StatePolicy::requireGiven);
         if (Reasons.isBlank(otherwise) || rejectionReasons.values().stream().anyMatch(Reasons::isBlank)) {
-            throw new IllegalArgumentException(DiagnosticMessages.describeBlankPolicy(List.of(StateName.of(state))));
+            throw new IllegalArgumentException(DiagnosticMessages.describeBlankPolicy(StateName.of(state)));
         }
     }
 

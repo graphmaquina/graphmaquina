@@ -246,10 +246,10 @@ class TypedBindingsTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import static fx.DocStatus.*;
                 import static fx.DocTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "publish before finishing")
+                @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.PUBLISH_BEFORE_FINISHING)
                 public interface Docs extends Machine<Doc, DocStatus, DocTransition> {
                     @DocsGraph.Transition(id = PUBLISH, from = DRAFT, to = PUBLISHED,
                         afterCommit = PaymentsRefs.Notified.class)

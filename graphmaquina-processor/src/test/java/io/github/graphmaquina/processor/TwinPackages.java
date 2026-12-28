@@ -60,10 +60,10 @@ final class TwinPackages {
                 import static %1$s.Status.DONE;
                 import static %1$s.Status.OPEN;
                 import static %1$s.Step.FINISH;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @ThingsGraph.Definition(initial = OPEN, terminals = DONE, state = ThingRefs.Status.class, \
                 id = ThingRefs.Id.class%2$s)
-                @ThingsGraph.StatePolicy(state = OPEN, otherwise = "a thing is finished")
+                @ThingsGraph.StatePolicy(state = OPEN, otherwise = fx.Refusal.THING_FINISHED)
                 public interface Things extends Machine<Thing, Status, Step> {
                     @ThingsGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                     Outcome<Thing, Status, Step> finish(Thing thing);

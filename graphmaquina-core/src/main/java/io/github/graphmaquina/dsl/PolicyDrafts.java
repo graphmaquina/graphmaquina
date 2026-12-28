@@ -83,7 +83,7 @@ final class PolicyDrafts<S extends Enum<S>, T extends Enum<T>> {
         otherwiseReasons.forEach((S state, RejectionReason reason) -> {
             if (Reasons.isBlank(reason)) {
                 problems.add(DiagnosticCode.SG103, state.ordinal(), -1,
-                        DiagnosticMessages.describeBlankPolicy(List.of(StateName.of(state))));
+                        DiagnosticMessages.describeBlankPolicy(StateName.of(state)));
             }
         });
         rejectionReasons.forEach((S state, Map<T, RejectionReason> reasons) ->

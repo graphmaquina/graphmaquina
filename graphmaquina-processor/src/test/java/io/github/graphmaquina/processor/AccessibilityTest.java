@@ -126,12 +126,12 @@ class AccessibilityTest {
                 import pages.DocRefs;
                 import pages.PageRefs;
                 import pages.PageStatus;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @GraphPeers(pages.Pages.class)
                 @DocsGraph.Definition(initial = DocStatus.DRAFT, terminals = DocStatus.PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DocStatus.DRAFT, otherwise = "a draft is sent to review")
-                @DocsGraph.StatePolicy(state = DocStatus.REVIEW, otherwise = "the pages decide")
+                @DocsGraph.StatePolicy(state = DocStatus.DRAFT, otherwise = fx.Refusal.DRAFT_SENT_TO_REVIEW)
+                @DocsGraph.StatePolicy(state = DocStatus.REVIEW, otherwise = fx.Refusal.PAGES_DECIDE)
                 @DocsPages.Watch(state = DocStatus.REVIEW, peers = DocRefs.Pages.class, owner = PageRefs.Doc.class,
                     rules = @DocsPages.When(allIn = PageStatus.DONE, transition = DocTransition.PUBLISH))
                 public interface Docs extends Machine<Doc, DocStatus, DocTransition> {
@@ -234,10 +234,10 @@ class AccessibilityTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @PagesGraph.Definition(initial = PageStatus.OPEN, terminals = PageStatus.DONE,
                     state = PageRefs.Status.class, id = PageRefs.Id.class)
-                @PagesGraph.StatePolicy(state = PageStatus.OPEN, otherwise = "a page is finished")
+                @PagesGraph.StatePolicy(state = PageStatus.OPEN, otherwise = fx.Refusal.PAGE_FINISHED)
                 public interface Pages extends Machine<Page, PageStatus, PageTransition> {
                     @PagesGraph.Transition(id = PageTransition.FINISH, from = PageStatus.OPEN, to = PageStatus.DONE)
                     Outcome<Page, PageStatus, PageTransition> finish(Page page);

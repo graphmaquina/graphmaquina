@@ -40,11 +40,11 @@ class TypedCheckGenerationTest {
             import io.github.graphmaquina.api.Outcome;
             import static fx.DocStatus.*;
             import static fx.DocTransition.*;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = Refusal.class)
             @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "publish before finishing")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review decides")
+            @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.PUBLISH_BEFORE_FINISHING)
+            @DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.A_REVIEW_DECIDES)
             @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
             @DocsGraph.Transition(id = APPROVE, from = REVIEW, to = PUBLISHED)
             public interface Docs extends Machine<Doc, DocStatus, DocTransition> {
@@ -70,7 +70,7 @@ class TypedCheckGenerationTest {
                 public boolean ran;
                 @GraphGuard public GuardResult accepted(GuardContext<Doc, DocStatus, DocTransition> ctx) {
                     return ctx.input(Verdict.class).filter(Verdict::accepted).isPresent()
-                            ? GuardResult.pass() : GuardResult.reject("not accepted");
+                            ? GuardResult.pass() : GuardResult.reject(Refusal.NOT_ACCEPTED);
                 }
                 @GraphAction public ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> ctx) {
                     ran = true;

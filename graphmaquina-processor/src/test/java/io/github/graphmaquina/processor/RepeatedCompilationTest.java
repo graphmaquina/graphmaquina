@@ -240,10 +240,10 @@ class RepeatedCompilationTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import static fx.DocStatus.*;
                 import static fx.DocTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @DocsGraph.Definition(initial = DRAFT, terminals = LIVE,
                     state = DocRefs.Status.class, id = DocRefs.Code.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "release before finishing")
+                @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.RELEASE_BEFORE_FINISHING)
                 public interface Docs extends Machine<Doc, DocStatus, DocTransition> {
                     @DocsGraph.Transition(id = RELEASE, from = DRAFT, to = LIVE, action = DocActionsRefs.Release.class)
                     Outcome<Doc, DocStatus, DocTransition> release(Doc doc);

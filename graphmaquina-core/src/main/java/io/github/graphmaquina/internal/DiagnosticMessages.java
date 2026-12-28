@@ -3,7 +3,6 @@ package io.github.graphmaquina.internal;
 import io.github.graphmaquina.name.MachineName;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
-import java.util.List;
 import lombok.NonNull;
 
 /**
@@ -36,9 +35,9 @@ public final class DiagnosticMessages {
         return Subject.of(state) + " rejects " + transition + " twice";
     }
 
-    /** SG103: the policy that {@code states} share has a blank reason. */
-    public static String describeBlankPolicy(@NonNull List<StateName> states) {
-        return Subject.policyOf(states).describeBlankReason();
+    /** SG103: the policy of the state has a blank reason. */
+    public static String describeBlankPolicy(@NonNull StateName state) {
+        return Subject.policyOf(state).describeBlankReason();
     }
 
     /** SG103: the state rejects the identifier with a blank reason. */

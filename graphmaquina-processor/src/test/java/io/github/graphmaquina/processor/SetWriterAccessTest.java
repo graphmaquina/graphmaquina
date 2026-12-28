@@ -114,10 +114,10 @@ class SetWriterAccessTest {
                 import io.github.graphmaquina.api.Machine;
                 import static model.PageStatus.*;
                 import static model.PageTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @PagesGraph.Definition(initial = OPEN, terminals = DONE, state = PageRefs.Status.class,
                         id = PageRefs.Id.class)
-                @PagesGraph.StatePolicy(state = OPEN, otherwise = "a page is finished")
+                @PagesGraph.StatePolicy(state = OPEN, otherwise = fx.Refusal.PAGE_FINISHED)
                 @PagesGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                 public interface Pages extends Machine<Page, PageStatus, PageTransition> { }
                 """);

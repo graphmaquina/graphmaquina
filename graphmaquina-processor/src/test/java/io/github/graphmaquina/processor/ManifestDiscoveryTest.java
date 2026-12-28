@@ -83,7 +83,7 @@ class ManifestDiscoveryTest {
     private static final Map<TypeName, String> UNGENERATED = Map.of(FxTypes.DOCS, """
             package fx;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = Refusal.class)
             public interface Docs { }
             """);
 

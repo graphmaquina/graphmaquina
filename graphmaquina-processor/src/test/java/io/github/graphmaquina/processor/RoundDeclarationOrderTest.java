@@ -33,15 +33,15 @@ class RoundDeclarationOrderTest {
     /**
      * Two machines and four sets of one round: {@code Pages} is refused, its companion name taken by a type, before
      * any set reserves a name, and {@code Library} reserves its companion's name before {@code _Library} claims it;
-     * then {@code Pages}, whose policy is blank, is still built, before the sets, of which {@code Shelf} declares an
-     * accessor that returns no machine. Only the companions of {@code Docs} and of {@code Archive}, the one set that
-     * holds no refused machine, are written.
+     * then {@code Pages}, whose policy names its state twice, is still built, before the sets, of which {@code Shelf}
+     * declares an accessor that returns no machine. Only the companions of {@code Docs} and of {@code Archive}, the one
+     * set that holds no refused machine, are written.
      */
     @Test
     void reservesAndBuildsTheFacadesThenTheSetsOfARoundInTheOrderOfTheirSources() throws IOException {
         Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
-        sources.put(FxTypes.PAGES, Fixtures.PAGES_WITH_A_BLANK_REASON);
+        sources.put(FxTypes.PAGES, Fixtures.PAGES_WITH_A_STATE_TWICE);
         sources.put(new TypeName("fx.Archive"), ARCHIVE);
         sources.put(FxTypes.UNDERSCORE_LIBRARY,
                 Fixtures.libraryNamed(FxTypes.UNDERSCORE_LIBRARY.simpleName(), Fixtures.LIBRARY));
@@ -55,7 +55,7 @@ class RoundDeclarationOrderTest {
                         + " fx.Pages conflicts with existing type fx.PagesRuntime",
                 "ERROR _Library.java:5:8 [" + DiagnosticCode.SG603 + "] the generated runtime fx.LibraryRuntime is"
                         + " claimed by both fx.Library and fx._Library",
-                "ERROR Pages.java:10:51 [" + DiagnosticCode.SG103 + "] the policy of OPEN has a blank reason",
+                "ERROR Pages.java:10:40 [" + DiagnosticCode.SG102 + "] the state OPEN declares two policies",
                 "ERROR Shelf.java:6:12 [" + DiagnosticCode.SG510 + "] label must be a no-argument accessor returning"
                         + " a @GenerateGraphApi interface"),
                 result.located(), result.describe());

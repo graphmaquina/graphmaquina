@@ -45,10 +45,10 @@ class GenericTypesTest {
                 import io.github.graphmaquina.api.Outcome;
                 import static shop.TicketStatus.*;
                 import static shop.TicketTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @TicketsGraph.Definition(initial = OPEN, terminals = CLOSED, \
                 state = TicketRefs.Status.class, id = TicketRefs.Id.class)
-                @TicketsGraph.StatePolicy(state = OPEN, otherwise = "an open ticket is closed")
+                @TicketsGraph.StatePolicy(state = OPEN, otherwise = fx.Refusal.TICKET_CLOSED)
                 public interface Tickets extends Machine<Ticket<String>, TicketStatus, TicketTransition> {
                     @TicketsGraph.Transition(id = CLOSE, from = OPEN, to = CLOSED)
                     Outcome<Ticket<String>, TicketStatus, TicketTransition> close(Ticket<String> ticket);
@@ -82,10 +82,10 @@ class GenericTypesTest {
                 import io.github.graphmaquina.api.Outcome;
                 import static fx.DocStatus.*;
                 import static fx.DocTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = StoreDocRefs.Status.class, id = StoreDocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is published")
+                @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_PUBLISHED)
                 public interface Docs extends Machine<Store<String>.Doc, DocStatus, DocTransition> {
                     @DocsGraph.Transition(id = PUBLISH, from = DRAFT, to = PUBLISHED)
                     Outcome<Store<String>.Doc, DocStatus, DocTransition> publish(Store<String>.Doc doc);
@@ -214,10 +214,10 @@ class GenericTypesTest {
                 import io.github.graphmaquina.api.Outcome;
                 import static shop.OrderStatus.*;
                 import static shop.OrderTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @OrdersGraph.Definition(initial = NEW, terminals = PAID, \
                 state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = NEW, otherwise = "a new order is paid")
+                @OrdersGraph.StatePolicy(state = NEW, otherwise = fx.Refusal.ORDER_PAID)
                 public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
                     @OrdersGraph.Transition(id = PAY, from = NEW, to = PAID, action = LedgerRefs.Post.class)
                     Outcome<Order, OrderStatus, OrderTransition> pay(Order order);

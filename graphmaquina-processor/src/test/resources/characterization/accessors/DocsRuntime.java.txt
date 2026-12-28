@@ -46,7 +46,7 @@ public final class DocsRuntime implements Docs {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = StateGraph.define(KEY);
         graph = graph.initial(DocStatus.DRAFT);
         graph = graph.terminal(DocStatus.PUBLISHED);
-        graph = graph.statePolicy(DocStatus.DRAFT, "publish before finishing");
+        graph = graph.statePolicy(DocStatus.DRAFT, Refusal.PUBLISH_BEFORE_FINISHING);
         graph = graph.transition(DocTransition.PUBLISH, DocStatus.DRAFT, DocStatus.PUBLISHED).action(new ActionName("publish"), (context) -> docActions.publish(context)).endTransition();
         return graph.build();
     }
@@ -64,7 +64,7 @@ public final class DocsRuntime implements Docs {
         GraphBuilder<Doc, DocStatus, DocTransition> graph = StateGraph.define(KEY);
         graph = graph.initial(DocStatus.DRAFT);
         graph = graph.terminal(DocStatus.PUBLISHED);
-        graph = graph.statePolicy(DocStatus.DRAFT, "publish before finishing");
+        graph = graph.statePolicy(DocStatus.DRAFT, Refusal.PUBLISH_BEFORE_FINISHING);
         graph = graph.transition(DocTransition.PUBLISH, DocStatus.DRAFT, DocStatus.PUBLISHED).action(new ActionName("publish"), (context) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).publish(context)).endTransition();
         return graph.build();
     }

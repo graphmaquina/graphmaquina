@@ -42,7 +42,7 @@ public final class PagesRuntime implements Pages {
         GraphBuilder<Page, PageStatus, PageTransition> graph = StateGraph.define(KEY);
         graph = graph.initial(PageStatus.OPEN);
         graph = graph.terminal(PageStatus.DONE);
-        graph = graph.statePolicy(PageStatus.OPEN, "a page is finished");
+        graph = graph.statePolicy(PageStatus.OPEN, Refusal.PAGE_FINISHED);
         graph = graph.transition(PageTransition.FINISH, PageStatus.OPEN, PageStatus.DONE).endTransition();
         return graph.build();
     }
@@ -60,7 +60,7 @@ public final class PagesRuntime implements Pages {
         GraphBuilder<Page, PageStatus, PageTransition> graph = StateGraph.define(KEY);
         graph = graph.initial(PageStatus.OPEN);
         graph = graph.terminal(PageStatus.DONE);
-        graph = graph.statePolicy(PageStatus.OPEN, "a page is finished");
+        graph = graph.statePolicy(PageStatus.OPEN, Refusal.PAGE_FINISHED);
         graph = graph.transition(PageTransition.FINISH, PageStatus.OPEN, PageStatus.DONE).endTransition();
         return graph.build();
     }

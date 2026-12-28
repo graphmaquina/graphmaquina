@@ -52,8 +52,8 @@ class StatePolicyArrayTest {
     @Test
     void oneStatePolicyCoversSeveralStates() throws Exception {
         Compilation.Result result = Compilation.compileTyped(sources("""
-                @DocsGraph.StatePolicy(state = {DRAFT, REVIEW}, otherwise = "a doc in work moves forward")
-                @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a publication is retired")
+                @DocsGraph.StatePolicy(state = {DRAFT, REVIEW}, otherwise = Refusal.DOC_IN_WORK_MOVES_FORWARD)
+                @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = Refusal.PUBLICATION_RETIRED)
                 """));
 
         assertTrue(result.success(), result.describe());
@@ -64,9 +64,9 @@ class StatePolicyArrayTest {
     @Test
     void aSingleStateStillCompiles() {
         Compilation.Result result = Compilation.compileTyped(sources("""
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
-                @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
-                @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a publication is retired")
+                @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_SUBMITTED)
+                @DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.REVIEW_PUBLISHED)
+                @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = Refusal.PUBLICATION_RETIRED)
                 """));
 
         assertTrue(result.success(), result.describe());
@@ -75,8 +75,8 @@ class StatePolicyArrayTest {
     @Test
     void aStateTwiceInOnePolicyIsSg102() {
         Compilation.Result result = Compilation.compileTyped(sources("""
-                @DocsGraph.StatePolicy(state = {DRAFT, DRAFT, REVIEW}, otherwise = "a doc in work moves forward")
-                @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a publication is retired")
+                @DocsGraph.StatePolicy(state = {DRAFT, DRAFT, REVIEW}, otherwise = Refusal.DOC_IN_WORK_MOVES_FORWARD)
+                @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = Refusal.PUBLICATION_RETIRED)
                 """));
 
         assertFalse(result.success(), result.describe());
@@ -88,8 +88,8 @@ class StatePolicyArrayTest {
     @Test
     void aStateInTwoPoliciesIsSg102() {
         Compilation.Result result = Compilation.compileTyped(sources("""
-                @DocsGraph.StatePolicy(state = {DRAFT, REVIEW}, otherwise = "a doc in work moves forward")
-                @DocsGraph.StatePolicy(state = {REVIEW, PUBLISHED}, otherwise = "a doc moves on")
+                @DocsGraph.StatePolicy(state = {DRAFT, REVIEW}, otherwise = Refusal.DOC_IN_WORK_MOVES_FORWARD)
+                @DocsGraph.StatePolicy(state = {REVIEW, PUBLISHED}, otherwise = Refusal.DOC_MOVES_ON)
                 """));
 
         assertFalse(result.success(), result.describe());

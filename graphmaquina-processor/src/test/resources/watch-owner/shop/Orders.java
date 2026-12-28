@@ -8,12 +8,12 @@ import static shop.OrderStatus.*;
 import static shop.OrderTransition.*;
 
 /** Orders: a paid order ships once all its items are packed; the tests vary how its watch finds an item's order. */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = OrderRefusal.class)
 @GraphPeers(Items.class)
 @OrdersGraph.Definition(initial = NEW, terminals = SHIPPED,
     state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-@OrdersGraph.StatePolicy(state = NEW, otherwise = "an order is paid first")
-@OrdersGraph.StatePolicy(state = PAID, otherwise = "a paid order waits for its items")
+@OrdersGraph.StatePolicy(state = NEW, otherwise = OrderRefusal.PAID_FIRST)
+@OrdersGraph.StatePolicy(state = PAID, otherwise = OrderRefusal.WAITS_FOR_ITEMS)
 @OrdersGraph.Transition(id = SHIP, from = PAID, to = SHIPPED)
 @OrdersItems.Watch(state = PAID, peers = OrderRefs.Items.class,
     ownerLookup = OrderLookupsRefs.OrderOf.class,

@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.StateName;
@@ -24,8 +24,8 @@ import org.junit.jupiter.api.Test;
 /**
  * What the header of a machine must hold: a top-level interface ({@code SG502}) over an entity and two distinct
  * enums ({@code SG601}), properties that can serve the use they are named for ({@code SG503}), and, for every state
- * that is not terminal, one policy with a reason ({@code SG701}, {@code SG102}, {@code SG103}). A state that is not
- * a constant of the machine's own enum is javac's to refuse.
+ * that is not terminal, one policy ({@code SG701}, {@code SG102}). A state that is not a constant of the machine's own
+ * enum is javac's to refuse, and so is a reason.
  */
 class MachineHeaderErrorsTest {
 
@@ -51,15 +51,15 @@ class MachineHeaderErrorsTest {
         }
     }
 
-    /** A typo that names {@code name}, which is no constant of the enum the machine takes it from. */
-    private record MistypedConstant(Typo typo, SimpleName name) {
+    /** A typo that spells {@code name}, which is no constant of the enum the machine takes it from. */
+    private record MistypedConstant(Typo typo, SpelledName name) {
 
         private MistypedConstant(Typo typo, StateName state) {
-            this(typo, new SimpleName(state.value()));
+            this(typo, new SpelledName(state.value()));
         }
 
         private MistypedConstant(Typo typo, TransitionName transition) {
-            this(typo, new SimpleName(transition.value()));
+            this(typo, new SpelledName(transition.value()));
         }
     }
 
@@ -70,10 +70,11 @@ class MachineHeaderErrorsTest {
     }
 
     /**
-     * A state is an enum constant of the machine's own enum, so a name that is not one is not a diagnostic of
-     * this tool at all: javac refuses it at the value, wherever the header spells a state or an identifier, and no
-     * companion is generated. javac 21 words that error as {@code cannot find symbol} and javac 25 as
-     * {@code an enum annotation value must be an enum constant}, so the test reads where it is, not what it says.
+     * A state is an enum constant of the machine's own enum, and so is a reason, so a name that is not one is not a
+     * diagnostic of this tool at all: javac refuses it at the value, wherever the header spells a state, an identifier
+     * or a reason, and no companion is generated. javac 21 words that error as {@code cannot find symbol} and javac 25
+     * as {@code an enum annotation value must be an enum constant}, and javac 21 reports a qualified name twice, so the
+     * test reads where an error is, not what it says.
      */
     @Test
     void aStateThatIsNotAConstantIsRefusedByJavacAlone() {
@@ -87,7 +88,9 @@ class MachineHeaderErrorsTest {
                 new MistypedConstant(new Written("@DocsGraph.StatePolicy(state = DRAFT").as(
                         "@DocsGraph.StatePolicy(state = DRAF"), new StateName("DRAF")),
                 new MistypedConstant(new Written("@DocsGraph.Transition(id = RETURN").as(
-                        "@DocsGraph.Transition(id = RETURNN"), new TransitionName("RETURNN")));
+                        "@DocsGraph.Transition(id = RETURNN"), new TransitionName("RETURNN")),
+                new MistypedConstant(new Written("otherwise = Refusal.DRAFT_SENT_TO_REVIEW").as(
+                        "otherwise = Refusal.DRAFT_SENT_TO_REVEW"), new SpelledName("Refusal.DRAFT_SENT_TO_REVEW")));
         for (MistypedConstant constant : mistyped) {
             Typo typo = constant.typo();
             assertTrue(Fixtures.DOCS_HEADER.source().contains(typo.written()), typo.written());
@@ -100,9 +103,9 @@ class MachineHeaderErrorsTest {
 
             assertFalse(result.success(), result.describe());
             assertEquals(List.of(), result.codedErrors(), result.describe());
-            assertEquals(1, result.diagnostics().stream().filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
+            assertTrue(result.diagnostics().stream().anyMatch((Diagnostic<? extends JavaFileObject> diagnostic) ->
                     diagnostic.getKind() == Diagnostic.Kind.ERROR && diagnostic.getStartPosition() == start
-                            && diagnostic.getEndPosition() == start + constant.name().value().length()).count(),
+                            && diagnostic.getEndPosition() == start + constant.name().value().length()),
                     result.describe());
             assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         }
@@ -195,7 +198,7 @@ class MachineHeaderErrorsTest {
                     import io.github.graphmaquina.api.Machine;
                     import static fx.DocStatus.*;
                     public final class Holder {
-                        @GenerateGraphApi
+                        @GenerateGraphApi(reasons = Refusal.class)
                         %s
                         public interface Inner extends Machine<Doc, DocStatus, DocTransition> { }
                     }
@@ -259,32 +262,27 @@ class MachineHeaderErrorsTest {
     }
 
     @Test
-    void sg701MissingPolicySg102DuplicatePolicyAndSg103BlankReason() {
+    void sg701MissingPolicyAndSg102DuplicatePolicy() {
         Compilation.Result missing = Compilation.compileTyped(Fixtures.withDocs(
                 Fixtures.DOCS_HEADER.replace(
                         "@DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "
-                                + "\"a published doc can only be archived\")\n", ""),
+                                + "Refusal.PUBLISHED_ONLY_ARCHIVED)\n", ""),
                 Fixtures.DOCS_BODY));
         assertTrue(missing.hasError(DiagnosticCode.SG701), missing.describe());
         assertTrue(missing.errors().get(0).contains("PUBLISHED"), missing.describe());
 
         Compilation.Result duplicate = Compilation.compileTyped(Fixtures.withDocs(
-                Fixtures.DOCS_HEADER.with("@DocsGraph.StatePolicy(state = DRAFT, otherwise = \"again\")\n"),
+                Fixtures.DOCS_HEADER.with("@DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.AGAIN)\n"),
                 Fixtures.DOCS_BODY));
         assertTrue(duplicate.hasError(DiagnosticCode.SG102), duplicate.describe());
-
-        Compilation.Result blank = Compilation.compileTyped(Fixtures.withDocs(
-                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON,
-                Fixtures.DOCS_BODY));
-        assertTrue(blank.hasError(DiagnosticCode.SG103), blank.describe());
-        assertEquals(0, blank.countError(DiagnosticCode.SG701), blank.describe());
+        assertEquals(0, duplicate.countError(DiagnosticCode.SG701), duplicate.describe());
     }
 
     @Test
     void terminalMayCarryAPolicyWithACustomReason() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withDocs(
                 Fixtures.DOCS_HEADER.with(
-                        "@DocsGraph.StatePolicy(state = ARCHIVED, otherwise = \"archived docs are frozen\")\n"),
+                        "@DocsGraph.StatePolicy(state = ARCHIVED, otherwise = Refusal.ARCHIVED_FROZEN)\n"),
                 Fixtures.DOCS_BODY));
         assertTrue(result.success(), result.describe());
     }

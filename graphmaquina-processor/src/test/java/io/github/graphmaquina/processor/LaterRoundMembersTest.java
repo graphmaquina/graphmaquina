@@ -14,10 +14,10 @@ import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
- * Two machines that share an entity or a host, the second of which names a text that another processor generates in the
- * first round. javac enters every source again for the next round, and knows only then what was generated, so a machine
- * built there is read from the members of that round, never from those listed in the first: the second machine always,
- * and the first one too when the host of both waits for a type generated beside the text.
+ * Two machines that share an entity or a host, the second of which names an exception that another processor generates
+ * in the first round. javac enters every source again for the next round, and knows only then what was generated, so a
+ * machine built there is read from the members of that round, never from those listed in the first: the second machine
+ * always, and the first one too when the host of both waits for a type generated beside the exception.
  */
 class LaterRoundMembersTest {
 
@@ -36,13 +36,8 @@ class LaterRoundMembersTest {
         private final String element;
     }
 
-    private static final String TEXTS = """
-            package fx;
-            public final class Texts {
-                public static final String OPEN = "a page is finished";
-                private Texts() { }
-            }
-            """;
+    /** The elements by which the edge of a machine runs an action and fails on what another processor generates. */
+    private static final String CLOSES_OR_FAILS = ", action = PageActionsRefs.Close.class, failsOn = Broken.class";
 
     /** The accessors of the state of {@code Pages} are those of a generic base of the entity both machines share. */
     @Test
@@ -165,8 +160,8 @@ class LaterRoundMembersTest {
     @Test
     void keepsAConditionSelectedBesideAnOverloadTheRoundOfTheMachineBrings() throws Exception {
         Map<TypeName, String> sources = TypedFixtures.watching();
-        sources.put(FxTypes.DOCS, sources.get(FxTypes.DOCS).replace("@DocsGraph.Definition",
-                "@DocsGraph.Reject(from = DRAFT, transition = PUBLISH, reason = Texts.OPEN)\n@DocsGraph.Definition"));
+        sources.put(FxTypes.DOCS,
+                Fixtures.withPublishElements(sources.get(FxTypes.DOCS), EdgeElements.FAILS_ON_BROKEN));
         sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES).replace("to = DONE)",
                 "to = DONE, afterCommit = DocActionsRefs.Finished.class)"));
         sources.put(FxTypes.DOC_ACTIONS, """
@@ -196,17 +191,28 @@ class LaterRoundMembersTest {
 
     /**
      * {@code Docs} over {@code Doc} and {@code Pages} over {@code entity}, with the enums of both. The edge of each
-     * names the hook {@code docs} or {@code pages}, and only the policy of {@code Pages} names a text of a later round.
+     * names the hook {@code docs} or {@code pages}, and only that of {@code Pages} fails on a type of a later round.
      */
     private static Map<TypeName, String> machines(SimpleName entity, EdgeHook docs, EdgeHook pages) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        putMachine(sources, DOC, DOC, docs, "\"a doc is finished\"");
-        putMachine(sources, PAGE, entity, pages, "Texts.OPEN");
+        putMachine(sources, DOC, DOC, docs, "");
+        putMachine(sources, PAGE, entity, pages, CLOSES_OR_FAILS);
+        sources.put(new TypeName("fx.PageActions"), """
+                package fx;
+                import io.github.graphmaquina.annotation.GraphAction;
+                import io.github.graphmaquina.api.ActionOutcome;
+                import io.github.graphmaquina.api.TransitionContext;
+                public final class PageActions {
+                    @GraphAction public static ActionOutcome close(TransitionContext<%s, PageStatus, PageId> context) {
+                        return ActionOutcome.ok();
+                    }
+                }
+                """.formatted(entity));
         return sources;
     }
 
     private static void putMachine(Map<TypeName, String> sources, SimpleName name, SimpleName entity,
-            EdgeHook hook, String policy) {
+            EdgeHook hook, String elements) {
         TypeName states = Fixtures.FX.type(new SimpleName(name + "Status"));
         TypeName transitions = Fixtures.FX.type(new SimpleName(name + "Id"));
         sources.put(states, EnumSources.states(states, List.of(SmallMachine.OPEN, SmallMachine.DONE)));
@@ -216,15 +222,15 @@ class LaterRoundMembersTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @%1$ssGraph.Definition(initial = %1$sStatus.OPEN, terminals = %1$sStatus.DONE,
                     state = %2$sRefs.%1$sStatus.class, id = %2$sRefs.Id.class)
-                @%1$ssGraph.StatePolicy(state = %1$sStatus.OPEN, otherwise = %3$s)
+                @%1$ssGraph.StatePolicy(state = %1$sStatus.OPEN, otherwise = Refusal.IT_IS_FINISHED)
                 public interface %1$ss extends Machine<%2$s, %1$sStatus, %1$sId> {
-                    @%1$ssGraph.Transition(id = %1$sId.FINISH, from = %1$sStatus.OPEN, to = %1$sStatus.DONE%4$s)
+                    @%1$ssGraph.Transition(id = %1$sId.FINISH, from = %1$sStatus.OPEN, to = %1$sStatus.DONE%3$s%4$s)
                     Outcome<%2$s, %1$sStatus, %1$sId> finish(%2$s entity);
                 }
-                """.formatted(name, entity, policy, hook.element));
+                """.formatted(name, entity, elements, hook.element));
     }
 
     /** The entities {@code Doc} and {@code Page}, each with the state of its own machine. */
@@ -243,10 +249,10 @@ class LaterRoundMembersTest {
         }
     }
 
-    /** Compiles {@code sources} with a processor that generates {@code Texts} and {@code generated} in round one. */
+    /** Compiles {@code sources} with a processor that generates {@code Broken} and {@code generated} in round one. */
     private static Compilation.Result compile(Map<TypeName, String> sources, Map<TypeName, String> generated) {
         Map<TypeName, String> all = new LinkedHashMap<>(generated);
-        all.put(FxTypes.TEXTS, TEXTS);
+        all.put(FxTypes.BROKEN, Fixtures.BROKEN);
         AnotherProcessor.generates(all);
         return Compilation.compilePrepared(Compilation.prepare(sources),
                 Compilation.processors(StateGraphProcessor.class, AnotherProcessor.class));

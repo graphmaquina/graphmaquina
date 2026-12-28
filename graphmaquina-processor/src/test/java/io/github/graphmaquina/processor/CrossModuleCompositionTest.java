@@ -2,6 +2,7 @@ package io.github.graphmaquina.processor;
 
 import static io.github.graphmaquina.processor.FixtureSources.replaced;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -22,6 +23,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
+import javax.tools.Diagnostic;
+import javax.tools.JavaFileObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -130,6 +133,23 @@ class CrossModuleCompositionTest {
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(sources, bookAndPayJars()));
 
         assertEquals(SET_WITHOUT_THE_CHILD, result.errors(), result.describe());
+    }
+
+    /**
+     * The reason enum of the watched items stands in a jar of its own, as a module of the producer that the producer
+     * does not expose to its consumers leaves it. The consumer compiles without that jar, since a watch names no
+     * reason of its peer: javac warns that it does not know the constant the items' annotations hold, which only a
+     * build that fails on warnings refuses. The watch then ships the order.
+     */
+    @Test
+    void aWatchedMachineWhoseReasonEnumIsNotOnTheClassPathStillCompiles() throws Exception {
+        assertCompilesWithoutTheReasons(new TypeName("stock.ItemRefusal"));
+    }
+
+    /** So does a consumer that binds a machine as a sub-machine: capturing the deposit confirms the booking. */
+    @Test
+    void aSubMachineWhoseReasonEnumIsNotOnTheClassPathStillCompiles() throws Exception {
+        assertCompilesWithoutTheReasons(new TypeName("pay.PaymentRefusal"));
     }
 
     /** The consumer's set without the producer's items, which its orders watch; the scenario is left out. */
@@ -270,8 +290,8 @@ class CrossModuleCompositionTest {
         Map<TypeName, String> producer = new LinkedHashMap<>();
         Map<TypeName, String> consumer = new LinkedHashMap<>();
         List<TypeName> domain = List.of(new TypeName("shop.Item"), new TypeName("shop.Items"),
-                new TypeName("shop.ItemStatus"), new TypeName("shop.ItemTransition"), ShopTypes.ORDER,
-                ShopTypes.ORDER_STATUS);
+                new TypeName("shop.ItemStatus"), new TypeName("shop.ItemTransition"),
+                new TypeName("shop.ItemRefusal"), ShopTypes.ORDER, ShopTypes.ORDER_STATUS);
         FixtureSources.watchOwner().forEach((TypeName type, String source) ->
                 (domain.contains(type) ? producer : consumer).put(type, source));
         consumer.put(ShopTypes.ORDERS, replaced(consumer.get(ShopTypes.ORDERS),
@@ -299,6 +319,42 @@ class CrossModuleCompositionTest {
 
         assertEquals(expected, acrossJars.errors(), acrossJars.describe());
         assertEquals(within.errors(), acrossJars.errors(), within.describe());
+    }
+
+    /**
+     * Asserts that the consumer compiles against the producer's jar without the enum {@code reasons}, a jar of its own
+     * that javac warns about, and that both scenarios run once that jar is there; with {@code -Werror} the
+     * compilation fails for those warnings and for nothing else.
+     */
+    private void assertCompilesWithoutTheReasons(TypeName reasons) throws Exception {
+        Path jar = producerJar();
+        Path apart = PublishedJars.moved(jar, reasons, directory.resolve("reasons.jar"));
+        Compilation.Prepared prepared = Compilation.prepare(CrossModuleSources.consumer(), List.of(jar));
+
+        Compilation.Result result = Compilation.compileAllowingWarnings(prepared);
+
+        assertTrue(result.success(), result.describe());
+        assertEquals(List.of(), result.errors(), result.describe());
+        assertOnlyUnknownConstantsOf(reasons, result);
+        assertEquals(BOTH_SCENARIOS,
+                run(prepared.request().classesOutput(), List.of(jar, apart), SCENARIO));
+
+        Compilation.Result strict =
+                Compilation.compilePrepared(Compilation.prepare(CrossModuleSources.consumer(), List.of(jar)));
+        assertEquals(List.of("warnings found and -Werror specified"), strict.errors(), strict.describe());
+        assertOnlyUnknownConstantsOf(reasons, strict);
+    }
+
+    /** Every warning of {@code result}, which has one at least, is about a constant of {@code reasons}. */
+    private static void assertOnlyUnknownConstantsOf(TypeName reasons, Compilation.Result result) {
+        List<String> warnings = result.diagnostics().stream()
+                .filter((Diagnostic<? extends JavaFileObject> diagnostic) ->
+                        diagnostic.getKind() != Diagnostic.Kind.ERROR)
+                .map((Diagnostic<? extends JavaFileObject> diagnostic) -> diagnostic.getMessage(null))
+                .toList();
+        assertFalse(warnings.isEmpty(), result.describe());
+        assertTrue(warnings.stream().allMatch((String warning) ->
+                warning.startsWith("unknown enum constant " + reasons + ".")), result.describe());
     }
 
     /** The producer's jar of the payments alone, then the consumer's jar of the bookings, compiled against it. */

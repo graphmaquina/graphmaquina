@@ -324,7 +324,7 @@ class TypedAutomaticTest {
     private static Map<TypeName, String> ladder() {
         Map<TypeName, String> sources = sources(TypedFixtures.STRAIGHT_HEADER
                 .replace(FacadeTexts.ENDS_PUBLISHED, FacadeTexts.ENDS_ARCHIVED).with("""
-                @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published document is archived")
+                @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = Refusal.PUBLISHED_ARCHIVED)
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED, automatic = true)
                 @DocsGraph.Transition(id = SLOW, from = PUBLISHED, to = ARCHIVED, automatic = true)
                 """), new FacadeMembers(FacadeTexts.SUBMIT));

@@ -68,8 +68,8 @@ import javax.lang.model.util.ElementFilter;
  * compiles implicitly, from the source path, so a set that holds such a machine of this compilation is reported
  * and gets no companion either, and an index that names one is not published.</p>
  *
- * <p>A value javac could not resolve yet, a class literal or a constant that gives a text or a number, may name a type
- * a later round brings: one another processor generates, or a companion this one writes. javac hands such a value to
+ * <p>A value javac could not resolve yet, a class literal or a constant that gives a number, may name a type a later
+ * round brings: one another processor generates, or a companion this one writes. javac hands such a value to
  * the processor unread, resolves it in the round that brings that type, and reports it once processing is over only if
  * no round did. The values of an annotation this processor does not claim, the application's or another tool's, are
  * never read, so they never hold a machine back, even where they name its own companion. A machine some round handed

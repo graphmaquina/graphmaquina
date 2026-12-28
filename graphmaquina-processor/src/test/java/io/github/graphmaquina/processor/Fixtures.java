@@ -173,7 +173,7 @@ final class Fixtures {
                     return CompletableFuture.completedFuture(ActionOutcome.ok());
                 }
                 @GraphGuard public GuardResult approved(GuardContext<Doc, DocStatus, DocTransition> ctx) {
-                    return approved ? GuardResult.pass() : GuardResult.reject("not approved");
+                    return approved ? GuardResult.pass() : GuardResult.reject(Refusal.NOT_APPROVED);
                 }
                 @GraphGuard public static GuardResult ready(GuardContext<Doc, DocStatus, DocTransition> ctx) { \
             return GuardResult.pass(); }
@@ -193,10 +193,10 @@ final class Fixtures {
             import static fx.PageStatus.DONE;
             import static fx.PageStatus.OPEN;
             import static fx.PageTransition.FINISH;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = Refusal.class)
             @PagesGraph.Definition(initial = OPEN, terminals = DONE, state = PageRefs.Status.class, \
             id = PageRefs.Id.class)
-            @PagesGraph.StatePolicy(state = OPEN, otherwise = "a page is finished")
+            @PagesGraph.StatePolicy(state = OPEN, otherwise = Refusal.PAGE_FINISHED)
             public interface Pages extends Machine<Page, PageStatus, PageTransition> {
                 @PagesGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                 Outcome<Page, PageStatus, PageTransition> finish(Page page);
@@ -214,7 +214,7 @@ final class Fixtures {
             import java.io.IOException;
             import static fx.DocStatus.*;
             import static fx.DocTransition.*;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = Refusal.class)
             """;
 
     /** The line the diagnostics of a header are anchored at, counted from the first line of the facade. */
@@ -223,9 +223,9 @@ final class Fixtures {
     static final FacadeHeader DOCS_HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = ARCHIVED, allowsCycle = REVIEW, \
             state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or sent back")
-            @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published doc can only be archived")
+            @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_SENT_TO_REVIEW)
+            @DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.REVIEW_PUBLISHED_OR_SENT_BACK)
+            @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = Refusal.PUBLISHED_ONLY_ARCHIVED)
             @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
             """);
 
@@ -249,16 +249,13 @@ final class Fixtures {
                 Outcome<Doc, DocStatus, DocTransition> autoPublish(Doc doc);
             """;
 
-    /** The element of a policy whose reason says nothing. */
-    private static final String BLANK_REASON = "otherwise = \" \"";
+    /** {@link #DOCS_HEADER} whose policy of the drafts names them twice, the one mistake of its machine. */
+    static final FacadeHeader DOCS_HEADER_WITH_A_STATE_TWICE =
+            DOCS_HEADER.replace("state = DRAFT, otherwise", "state = {DRAFT, DRAFT}, otherwise");
 
-    /** {@link #DOCS_HEADER} with a blank reason in the policy of the drafts. */
-    static final FacadeHeader DOCS_HEADER_WITH_A_BLANK_REASON =
-            DOCS_HEADER.replace("otherwise = \"a draft is sent to review\"", BLANK_REASON);
-
-    /** {@link #PAGES} with a blank reason in its one policy. */
-    static final String PAGES_WITH_A_BLANK_REASON =
-            PAGES.replace("otherwise = \"a page is finished\"", BLANK_REASON);
+    /** {@link #PAGES} whose one policy names its state twice, the one mistake of its machine. */
+    static final String PAGES_WITH_A_STATE_TWICE =
+            PAGES.replace("state = OPEN, otherwise", "state = {OPEN, OPEN}, otherwise");
 
     /** The declaration of the class {@code DocActions}, which a test edits in the source of an action host. */
     static final String HOST_DECLARATION = "public final class DocActions {";
@@ -594,10 +591,10 @@ final class Fixtures {
                 import io.github.graphmaquina.api.Outcome;
                 import static shop.OrderStatus.*;
                 import static shop.OrderTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @OrdersGraph.Definition(initial = NEW, terminals = {PAID, CANCELLED}, state = OrderRefs.Status.class,
                     id = OrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = NEW, otherwise = "a new order is paid or cancelled")
+                @OrdersGraph.StatePolicy(state = NEW, otherwise = fx.Refusal.ORDER_PAID_OR_CANCELLED)
                 public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
                     @OrdersGraph.Transition(id = PAY, from = NEW, to = PAID, action = %s.class%s)
                     Outcome<Order, OrderStatus, OrderTransition> pay(Order order);

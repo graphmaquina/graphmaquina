@@ -34,13 +34,13 @@ every Java block below is a verbatim copy of them.
 The producer's machines are ordinary machines. This is `Payments`, which names no booking and declares no peer:
 
 ```java
-@GenerateGraphApi
+@GenerateGraphApi(reasons = PaymentRefusal.class)
 @PaymentsGraph.Definition(
     initial = PENDING,
     terminals = {CAPTURED, DECLINED},
     state = PaymentRefs.Status.class,
     id = PaymentRefs.Id.class)
-@PaymentsGraph.StatePolicy(state = PENDING, otherwise = "a payment is captured or declined")
+@PaymentsGraph.StatePolicy(state = PENDING, otherwise = PaymentRefusal.CAPTURED_OR_DECLINED)
 public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {
 
     @PaymentsGraph.Transition(id = CAPTURE, from = PENDING, to = CAPTURED)
@@ -70,6 +70,13 @@ classpath:
   those enums with `implementation` keeps that module off it, and the consumer is refused with `SG602`, naming the
   enum, even when it uses no machine of that producer. Give the consumer that module as a dependency of its own.
 
+The enum of a machine's reasons, `PaymentRefusal` here, should reach the consumer's compile classpath too. A consumer
+that binds or watches the machine compiles without it, but javac cannot read the constants in the machine's
+annotations and warns `unknown enum constant PaymentRefusal.CAPTURED_OR_DECLINED`, with the reason `class file for
+pay.PaymentRefusal not found`, which fails a build that compiles with `-Werror`. Declare the enum in the machine's own
+module, as here, or expose the module that declares it with `api`. At run time the enum must be there: the producer's
+companion reads its constants to build the graph.
+
 A guard of the producer that a consumer binds keeps the failures it [propagates](guard-evidence.md#when-reading-the-evidence-fails):
 the consumer's processor reads them from the producer's classes. [Multiple modules and published
 JARs](installation.md#multiple-modules-and-published-jars) lists the steps of a build of several modules.
@@ -81,15 +88,15 @@ state the payment reaches selects the booking's exit. The whole binding is decla
 which names the producer's `Payments` as its peer:
 
 ```java
-@GenerateGraphApi
+@GenerateGraphApi(reasons = BookingRefusal.class)
 @GraphPeers(Payments.class)
 @BookingsGraph.Definition(
     initial = REQUESTED,
     terminals = {CONFIRMED, CANCELLED},
     state = BookingRefs.Status.class,
     id = BookingRefs.Id.class)
-@BookingsGraph.StatePolicy(state = REQUESTED, otherwise = "a booking is booked first")
-@BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = "the deposit payment decides")
+@BookingsGraph.StatePolicy(state = REQUESTED, otherwise = BookingRefusal.BOOKED_FIRST)
+@BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = BookingRefusal.DEPOSIT_DECIDES)
 @BookingsGraph.Transition(id = DEPOSIT_PAID, from = DEPOSIT, to = CONFIRMED)
 @BookingsGraph.Transition(id = DEPOSIT_DECLINED, from = DEPOSIT, to = CANCELLED)
 @BookingsPayments.Submachine(

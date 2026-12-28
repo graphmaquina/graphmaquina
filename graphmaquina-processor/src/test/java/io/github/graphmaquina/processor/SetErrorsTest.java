@@ -119,12 +119,12 @@ class SetErrorsTest {
                 import io.github.graphmaquina.api.Outcome;
                 import static fx.DocStatus.*;
                 import static fx.ReviewTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @ReviewsGraph.Definition(initial = DRAFT, terminals = ARCHIVED, \
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
-                @ReviewsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent")
-                @ReviewsGraph.StatePolicy(state = REVIEW, otherwise = "a review is accepted")
-                @ReviewsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published doc is shelved")
+                @ReviewsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_SENT)
+                @ReviewsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.REVIEW_ACCEPTED)
+                @ReviewsGraph.StatePolicy(state = PUBLISHED, otherwise = Refusal.PUBLISHED_SHELVED)
                 public interface Reviews extends Machine<Doc, DocStatus, ReviewTransition> {
                     @ReviewsGraph.Transition(id = SEND, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, ReviewTransition> send(Doc doc);
@@ -174,11 +174,11 @@ class SetErrorsTest {
                 import io.github.graphmaquina.api.Outcome;
                 import static fx.DocStatus.*;
                 import static fx.DocTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @DraftsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
-                @DraftsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-                @DraftsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
+                @DraftsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_SENT_TO_REVIEW)
+                @DraftsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.REVIEW_PUBLISHED)
                 public interface Drafts extends Machine<Doc, DocStatus, DocTransition> {
                     @DraftsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                     Outcome<Doc, DocStatus, DocTransition> submit(Doc doc);
@@ -235,16 +235,16 @@ class SetErrorsTest {
     @Test
     void aMachineWithErrorsDoesNotAddSetErrors() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
+                Fixtures.DOCS_HEADER_WITH_A_STATE_TWICE.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY));
         assertEquals(1, result.errors().size(), result.describe());
-        assertTrue(result.hasError(DiagnosticCode.SG103), result.describe());
+        assertTrue(result.hasError(DiagnosticCode.SG102), result.describe());
 
         Compilation.Result builder = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON, Fixtures.DOCS_BODY,
+                Fixtures.DOCS_HEADER_WITH_A_STATE_TWICE, Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY.replace(PAGES, BUILDER)));
         assertEquals(1, builder.errors().size(), builder.describe());
-        assertTrue(builder.hasError(DiagnosticCode.SG103), builder.describe());
+        assertTrue(builder.hasError(DiagnosticCode.SG102), builder.describe());
     }
 
     /**

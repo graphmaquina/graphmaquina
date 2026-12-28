@@ -10,6 +10,7 @@ import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.AutomaticOrderModel;
 import io.github.graphmaquina.processor.model.MachineTypes;
+import io.github.graphmaquina.processor.model.ReasonConstant;
 import io.github.graphmaquina.processor.model.RejectionModel;
 import io.github.graphmaquina.processor.model.StatePolicyModel;
 import java.util.ArrayList;
@@ -37,8 +38,9 @@ final class TypedPolicies {
     /**
      * The policy of each state: the reason every identifier it declares no edge for is refused with. One
      * {@code StatePolicy} may name several states, each of which gets its reason; a state named a second time, in the
-     * same policy or another one, is {@code SG102} at that name, and a blank reason {@code SG103} once per policy. A
-     * policy that names no state words no state's refusals, and a state left without one is {@code SG701}.
+     * same policy or another one, is {@code SG102} at that name. A policy that names no state words no state's
+     * refusals, and a state left without one is {@code SG701}. The text of a reason is not read, since a compilation
+     * does not run the enum: a blank one is {@code SG103} from {@code build()}.
      */
     List<StatePolicyModel> policies(TypeElement type, List<AnnotationMirror> declarations, MachineTypes types) {
         List<StatePolicyModel> policies = new ArrayList<>();
@@ -52,18 +54,14 @@ final class TypedPolicies {
             }
             List<AnnotationValue> values = written.array(StatePolicy.STATE);
             Optional<List<StateName>> states = TypedValues.states(values, types);
-            if (states.isEmpty() || !(declaredReason.get().getValue() instanceof String reason)) {
-                continue;
-            }
-            if (reason.isBlank() && !states.get().isEmpty()) {
-                DiagnosticAnchor.of(type, policy, declaredReason.get()).report(diagnostics, DiagnosticCode.SG103,
-                        DiagnosticMessages.describeBlankPolicy(states.get()));
+            Optional<ReasonConstant> reason = TypedValues.reason(declaredReason.get());
+            if (states.isEmpty() || reason.isEmpty()) {
                 continue;
             }
             for (int index = 0; index < states.get().size(); index++) {
                 StateName state = states.get().get(index);
                 if (declared.add(state)) {
-                    policies.add(new StatePolicyModel(state, reason));
+                    policies.add(new StatePolicyModel(state, reason.get()));
                 } else {
                     DiagnosticAnchor.of(type, policy, values.get(index)).report(diagnostics, DiagnosticCode.SG102,
                             DiagnosticMessages.describeSecondPolicy(state));
@@ -111,7 +109,8 @@ final class TypedPolicies {
             }
             Optional<StateName> from = TypedValues.state(declaredFrom.get(), types);
             Optional<TransitionName> transition = TypedValues.transition(declaredTransition.get(), types);
-            if (from.isEmpty() || transition.isEmpty() || !(declaredReason.get().getValue() instanceof String reason)) {
+            Optional<ReasonConstant> reason = TypedValues.reason(declaredReason.get());
+            if (from.isEmpty() || transition.isEmpty() || reason.isEmpty()) {
                 continue;
             }
             if (!declared.add(new EdgeKey(from.get(), transition.get()))) {
@@ -119,12 +118,7 @@ final class TypedPolicies {
                         DiagnosticMessages.describeSecondRejection(from.get(), transition.get()));
                 continue;
             }
-            if (reason.isBlank()) {
-                DiagnosticAnchor.of(type, reject, declaredReason.get()).report(diagnostics, DiagnosticCode.SG103,
-                        DiagnosticMessages.describeBlankRejection(from.get(), transition.get()));
-                continue;
-            }
-            rejections.add(new RejectionModel(from.get(), transition.get(), reason));
+            rejections.add(new RejectionModel(from.get(), transition.get(), reason.get()));
         }
         return rejections;
     }

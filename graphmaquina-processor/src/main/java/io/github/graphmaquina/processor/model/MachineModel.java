@@ -6,6 +6,7 @@ import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.name.StateName;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import javax.lang.model.element.TypeElement;
 
 /**
@@ -61,6 +62,15 @@ public record MachineModel(MachineTypes types, PackageName packageName, StateNam
             }
         }
         return false;
+    }
+
+    /**
+     * The enum of each reason a policy or a rejection gives, policies first, in declaration order and with repeats: a
+     * machine has one, which its marker names.
+     */
+    public List<TypeElement> reasonTypes() {
+        return Stream.concat(policies.stream().map(StatePolicyModel::otherwise),
+                rejections.stream().map(RejectionModel::reason)).map(ReasonConstant::type).toList();
     }
 
     /**

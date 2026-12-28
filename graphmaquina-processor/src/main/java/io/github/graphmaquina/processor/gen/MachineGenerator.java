@@ -536,8 +536,8 @@ public final class MachineGenerator {
      * {@code AutomaticChain} where an edge, a watch, a recovery rule that lists two throwable types or more, a guard
      * that declares the types it propagates, an automatic order, a choice or a chain that runs only on advance needs
      * them, then the type of the name of each kind of callback the graph declares,
-     * then the model's other types, then, where a lambda catches what a call throws, {@code Throwable} and the types
-     * the lambdas catch.
+     * then the machine's entity, state and transition types, the enum of its reasons and the model's other types,
+     * then, where a lambda catches what a call throws, {@code Throwable} and the types the lambdas catch.
      */
     private static Map<TypeName, PackageName> types(MachineModel model, BoundInvocation invocations) {
         Map<TypeName, PackageName> types = new LinkedHashMap<>();
@@ -561,6 +561,7 @@ public final class MachineGenerator {
         claimWhereNeeded(types, model);
         claimCallbackNames(types, model);
         claimMachineTypes(types, model.types());
+        model.reasonTypes().forEach((TypeElement reasons) -> Names.claim(types, reasons));
         for (TypeElement dependency : model.instanceDependencies()) {
             Names.claim(types, dependency);
         }

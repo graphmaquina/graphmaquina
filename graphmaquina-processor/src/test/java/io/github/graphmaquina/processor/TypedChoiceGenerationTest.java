@@ -61,10 +61,10 @@ class TypedChoiceGenerationTest {
             import io.github.graphmaquina.api.Outcome;
             import static fx.DocStatus.*;
             import static fx.DocTransition.*;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = Refusal.class)
             @DocsGraph.Definition(initial = DRAFT, terminals = {PUBLISHED, REJECTED},
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a review decides")
+            @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.A_REVIEW_DECIDES)
             @DocsGraph.Transition(id = REJECT, from = DRAFT, to = REJECTED, guards = DocActionsRefs.Refused.class)
             @DocsGraph.Transition(id = APPROVE, from = DRAFT, to = PUBLISHED)
             public interface Docs extends Machine<Doc, DocStatus, DocTransition> {
@@ -84,7 +84,7 @@ class TypedChoiceGenerationTest {
             import io.github.graphmaquina.api.TransitionContext;
             public final class DocActions {
                 @GraphGuard public GuardResult refused(GuardContext<Doc, DocStatus, DocTransition> ctx) {
-                    return GuardResult.reject("the review approves");
+                    return GuardResult.reject(Refusal.REVIEW_APPROVES);
                 }
                 @GraphAction public ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> ctx) {
                     return ActionOutcome.ok();

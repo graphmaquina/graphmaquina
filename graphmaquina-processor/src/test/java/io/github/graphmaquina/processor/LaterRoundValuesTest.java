@@ -16,19 +16,18 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * A class literal javac cannot resolve in the first round, or a constant that gives a text or a number, may name a
- * type a later round brings: the machine's own companion, or a type another processor generates. Such a value is
- * legal, and javac refuses it only if no round resolves it.
+ * A class literal javac cannot resolve in the first round, or a constant that gives a number, may name a type a later
+ * round brings: the machine's own companion, or a type another processor generates. Such a value is legal, and javac
+ * refuses it only if no round resolves it.
  *
  * <p>The value of an annotation StateGraph does not own, the application's or another tool's, never affects the
  * machine, which gets its companion and its place in the published index whatever such a value names. A value of
  * StateGraph's own vocabulary is read once a round resolves it: the machine, and a set that holds it, wait for that
  * round, where the set builds every machine it holds as a set of the first round would, even one the first round
  * resolved; so does a set another processor generates. A value no round resolves is javac's alone to refuse, which
- * {@code MachineHeaderErrorsTest} pins, and the machine is still checked declaration by declaration. A text that reads
- * like javac's placeholder for such a value is still a text. javac itself refuses, before any processor runs, such a
- * constant in an annotation repeated without its container, and a state or an identifier that is not an enum
- * constant.</p>
+ * {@code MachineHeaderErrorsTest} pins, and the machine is still checked declaration by declaration. javac itself
+ * refuses, before any processor runs, such a constant in an annotation repeated without its container, and a state, an
+ * identifier or a reason that is not an enum constant.</p>
  */
 class LaterRoundValuesTest {
 
@@ -39,9 +38,6 @@ class LaterRoundValuesTest {
 
     /** An exception every round knows, in the place of the one {@link AnotherProcessor} generates. */
     private static final SimpleName KNOWN_EXCEPTION = new SimpleName("IllegalStateException");
-
-    /** The reason that {@link Fixtures#DOCS_HEADER} gives for a draft, as the header writes it. */
-    private static final String DRAFT_REASON = "\"a draft is sent to review\"";
 
     /** The call by which the companion of a set hands a machine the writer of its state. */
     private static final String STATE_WRITER = ".status(state)";
@@ -58,28 +54,24 @@ class LaterRoundValuesTest {
             public @interface OtherMarker { Class<?> value(); }
             """;
 
-    /** The policies of {@link Fixtures#DOCS_HEADER}, repeated without their container. */
-    private static final String POLICIES = """
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or sent back")
-            @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published doc can only be archived")
-            """;
+    /** A timeout whose length is a constant of {@code Limits}. */
+    private static final String LATER_TIMEOUT = "@Timeout(seconds = Limits.SECONDS, nanos = Limits.NANOS)";
 
-    /** The same policies in their container, the text of DRAFT's policy a constant of {@code Texts}. */
-    private static final String CONTAINED_POLICIES = """
-            @DocsGraph.StatePolicies({
-                    @DocsGraph.StatePolicy(state = DRAFT, otherwise = Texts.DRAFT),
-                    @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or sent back"),
-                    @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published doc can only be archived")})
-            """;
+    /** An edge that archives a draft under that timeout. */
+    private static final String LATER_ARCHIVE = "@DocsGraph.Transition(id = ARCHIVE, from = DRAFT, to = ARCHIVED,"
+            + " action = DocActionsRefs.ArchiveAsync.class, timeout = " + LATER_TIMEOUT + ")";
 
-    /** The texts {@link AnotherProcessor} generates for a header that names them. */
-    private static final String TEXTS = """
+    /** The operations of {@link Fixtures#DOCS_BODY}, the one with a timeout under {@link #LATER_TIMEOUT}. */
+    private static final FacadeMembers LATER_BODY =
+            Fixtures.DOCS_BODY.replace("@Timeout(seconds = 2)", LATER_TIMEOUT);
+
+    /** The limits {@link AnotherProcessor} generates for {@link #LATER_TIMEOUT}. */
+    private static final String LIMITS = """
             package fx;
-            public final class Texts {
-                public static final String DRAFT = "a draft goes " + "to review first";
-                public static final String NEVER_ARCHIVED = "a draft is never archived";
-                private Texts() { }
+            public final class Limits {
+                public static final long SECONDS = 3;
+                public static final int NANOS = 500_000_000;
+                private Limits() { }
             }
             """;
 
@@ -90,10 +82,6 @@ class LaterRoundValuesTest {
                 private static final long serialVersionUID = 1L;
             }
             """;
-
-    /** A rejection whose reason is a constant of {@code Texts}. */
-    private static final String NEVER_ARCHIVED =
-            "@DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = Texts.NEVER_ARCHIVED)\n";
 
     @Test
     void anApplicationAnnotationOnTheFacadeMayNameTheCompanion() {
@@ -186,7 +174,7 @@ class LaterRoundValuesTest {
     @Test
     void aMachineNoRoundResolvesIsStillCheckedDeclarationByDeclaration() {
         FacadeHeader header = Fixtures.DOCS_HEADER.replace(FacadeTexts.ID_PROPERTY, FacadeTexts.UNKNOWN_ID_PROPERTY)
-                .with("@DocsGraph.StatePolicy(state = DRAFT, otherwise = \"a draft again\")\n");
+                .with("@DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_AGAIN)\n");
         Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
 
@@ -203,41 +191,15 @@ class LaterRoundValuesTest {
     }
 
     /**
-     * The text of a policy, in the container of the policies, and the reason of a rejection are constants of a class
-     * {@link AnotherProcessor} generates in the first round. Docs waits for the second round, which resolves both,
-     * and its companion carries their text; so does the set that holds it, while Pages is generated in the first.
-     */
-    @Test
-    void aMachineWaitsForTheRoundThatBringsTheConstantOfAText() {
-        FacadeHeader header = Fixtures.DOCS_HEADER.replace(POLICIES, CONTAINED_POLICIES).with(NEVER_ARCHIVED);
-        Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
-                Fixtures.LIBRARY);
-        AnotherProcessor.generates(Map.of(FxTypes.TEXTS, TEXTS));
-
-        Compilation.Prepared prepared = Compilation.prepare(sources);
-        Compilation.Result result = compile(prepared, AnotherProcessor.class);
-
-        assertTrue(result.success(), result.describe());
-        assertEquals(List.of(), result.diagnostics(), result.describe());
-        String companion = result.generated(FxTypes.DOCS_RUNTIME);
-        assertTrue(companion.contains("\"a draft goes to review first\""), companion);
-        assertTrue(companion.contains("\"a draft is never archived\""), companion);
-        assertFalse(companion.contains("<error>"), companion);
-        assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
-        assertTrue(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
-        assertTrue(Files.isRegularFile(publishedIndex(prepared)), result.describe());
-    }
-
-    /**
      * javac itself refuses a constant it cannot resolve yet in an annotation repeated without its container, in
      * the first round and before any processor runs, even when a later round would bring it.
      */
     @Test
     void javacRefusesAnUnresolvedConstantInAnAnnotationRepeatedWithoutItsContainer() {
-        FacadeHeader header = Fixtures.DOCS_HEADER.replace(DRAFT_REASON, "Texts.DRAFT");
+        FacadeHeader header = Fixtures.DOCS_HEADER.with(LATER_ARCHIVE + "\n");
         Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
-        AnotherProcessor.generates(Map.of(FxTypes.TEXTS, TEXTS));
+        AnotherProcessor.generates(Map.of(FxTypes.LIMITS, LIMITS));
 
         Compilation.Result result = compile(Compilation.prepare(sources), AnotherProcessor.class);
 
@@ -256,7 +218,7 @@ class LaterRoundValuesTest {
     @Test
     void javacRefusesAStateThatIsNotAnEnumConstant() {
         Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(
-                "@DocsGraph.Reject(from = States.FIRST, transition = ARCHIVE, reason = \"never\")\n"
+                "@DocsGraph.Reject(from = States.FIRST, transition = ARCHIVE, reason = Refusal.NEVER)\n"
                 + Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY, Fixtures.LIBRARY);
         AnotherProcessor.generates(Map.of(new TypeName("fx.States"), """
                 package fx;
@@ -280,16 +242,8 @@ class LaterRoundValuesTest {
     @Test
     void aMachineWaitsForTheRoundThatBringsTheConstantOfATimeout() {
         Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
-                Fixtures.DOCS_BODY.replace("@Timeout(seconds = 2)",
-                        "@Timeout(seconds = Limits.SECONDS, nanos = Limits.NANOS)"), Fixtures.LIBRARY);
-        AnotherProcessor.generates(Map.of(FxTypes.LIMITS, """
-                package fx;
-                public final class Limits {
-                    public static final long SECONDS = 3;
-                    public static final int NANOS = 500_000_000;
-                    private Limits() { }
-                }
-                """));
+                LATER_BODY, Fixtures.LIBRARY);
+        AnotherProcessor.generates(Map.of(FxTypes.LIMITS, LIMITS));
 
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Compilation.Result result = compile(prepared, AnotherProcessor.class);
@@ -303,37 +257,35 @@ class LaterRoundValuesTest {
     }
 
     /**
-     * A text that reads like javac's placeholder for a value it could not resolve is still a text: the machine is
-     * generated with that very text.
+     * In the container of the edges the same constants wait for that round too: Docs is generated in the second, while
+     * Pages is in the first.
      */
     @Test
-    void aTextThatReadsLikeAnUnresolvedValueIsStillAText() {
-        String placeholder = "\"<error>\"";
-        FacadeHeader header = Fixtures.DOCS_HEADER.replace(DRAFT_REASON, placeholder);
+    void aMachineWaitsForTheRoundThatBringsTheConstantOfAContainedAnnotation() {
+        FacadeHeader header = Fixtures.DOCS_HEADER.replace(FacadeTexts.RETURN_EDGE,
+                "@DocsGraph.Transitions({" + FacadeTexts.RETURN_EDGE + ", " + LATER_ARCHIVE + "})");
         Map<TypeName, String> sources = Fixtures.withLibrary(header.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY);
+        AnotherProcessor.generates(Map.of(FxTypes.LIMITS, LIMITS));
 
-        Compilation.Prepared prepared = Compilation.prepare(sources);
-        Compilation.Result result = compile(prepared);
+        Compilation.Result result = compile(Compilation.prepare(sources), AnotherProcessor.class);
 
         assertTrue(result.success(), result.describe());
         assertEquals(List.of(), result.diagnostics(), result.describe());
-        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains(placeholder),
+        assertTrue(result.generated(FxTypes.DOCS_RUNTIME).contains("\"PT3.5S\""),
                 result.generated(FxTypes.DOCS_RUNTIME));
+        assertTrue(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
         assertTrue(result.hasGenerated(FxTypes.LIBRARY_RUNTIME), result.describe());
-        assertTrue(Files.isRegularFile(publishedIndex(prepared)), result.describe());
     }
 
     /**
      * A constant no round resolves is javac's to refuse, as {@code cannot find symbol} once processing is over: the
-     * machine, and the set that holds it, get no companion, rather than one that carries javac's placeholder for the
-     * text.
+     * machine, and the set that holds it, get no companion.
      */
     @Test
-    void aTextNoRoundResolvesLeavesTheMachineWithoutACompanion() {
-        Map<TypeName, String> sources = Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER.with(NEVER_ARCHIVED + Fixtures.DOCS_WATCH),
-                Fixtures.DOCS_BODY, Fixtures.LIBRARY);
+    void aConstantNoRoundResolvesLeavesTheMachineWithoutACompanion() {
+        Map<TypeName, String> sources = Fixtures.withLibrary(Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH),
+                LATER_BODY, Fixtures.LIBRARY);
 
         Compilation.Prepared prepared = Compilation.prepare(sources);
         Compilation.Result result = Compilation.compilePrepared(prepared);
@@ -448,10 +400,10 @@ class LaterRoundValuesTest {
                 import io.github.graphmaquina.api.Machine;
                 import static fx.model.PageStatus.*;
                 import static fx.model.PageTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @PagesGraph.Definition(initial = OPEN, terminals = DONE, state = PageRefs.Status.class,
                         id = PageRefs.Id.class)
-                @PagesGraph.StatePolicy(state = OPEN, otherwise = "a page is finished")
+                @PagesGraph.StatePolicy(state = OPEN, otherwise = fx.Refusal.PAGE_FINISHED)
                 @PagesGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                 public interface Pages extends Machine<Page, PageStatus, PageTransition> { }
                 """);
@@ -492,10 +444,10 @@ class LaterRoundValuesTest {
                 import io.github.graphmaquina.api.Machine;
                 import static fx.model.DocStatus.*;
                 import static fx.model.DocTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, state = DocRefs.Status.class,
                         id = DocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is published")
+                @DocsGraph.StatePolicy(state = DRAFT, otherwise = fx.Refusal.DRAFT_PUBLISHED)
                 @DocsGraph.Transition(id = PUBLISH, from = DRAFT, to = PUBLISHED, action = DocActionsRefs.Publish.class,
                         failsOn = %s.class)
                 public interface Docs extends Machine<Doc, DocStatus, DocTransition> { }

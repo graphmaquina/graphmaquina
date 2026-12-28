@@ -77,7 +77,7 @@ class ImplicitTimeoutTest {
                 @GraphPeers({Child.class, Other.class})
                 @ParentGraph.Definition(initial = BOUND, terminals = DONE, state = FlowRefs.Parent.class,
                     id = FlowRefs.Id.class)
-                @ParentGraph.StatePolicy(state = HELD, otherwise = "the other child decides")
+                @ParentGraph.StatePolicy(state = HELD, otherwise = Refusal.OTHER_CHILD_DECIDES)
                 @ParentGraph.Transition(id = EXIT, from = BOUND, to = HELD)
                 @ParentGraph.Transition(id = LATER, from = HELD, to = DONE, action = ActionsRefs.Later.class)
                 @ParentOther.Submachine(state = HELD,
@@ -106,13 +106,13 @@ class ImplicitTimeoutTest {
         putMachine(sources, new SimpleName("Child"), List.of(OPEN, DONE), List.of(FINISH), """
                 @ChildGraph.Definition(initial = OPEN, terminals = DONE, state = FlowRefs.Child.class,
                     id = FlowRefs.Id.class)
-                @ChildGraph.StatePolicy(state = OPEN, otherwise = "finish")
+                @ChildGraph.StatePolicy(state = OPEN, otherwise = Refusal.FINISH)
                 """, """
                     @ChildGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                     Outcome<Flow, ChildState, ChildId> finish(Flow flow);
                 """);
         putMachine(sources, new SimpleName("Parent"), follows.parentStates, follows.parentIds, """
-                @ParentGraph.StatePolicy(state = BOUND, otherwise = "the child decides")
+                @ParentGraph.StatePolicy(state = BOUND, otherwise = Refusal.CHILD_DECIDES)
                 @ParentChild.Submachine(state = BOUND,
                     exits = @ParentChild.Exit(on = ChildState.DONE, transition = EXIT))
                 """ + follows.parent, "");
@@ -120,7 +120,7 @@ class ImplicitTimeoutTest {
             putMachine(sources, new SimpleName("Other"), List.of(OPEN, DONE), List.of(FINISH), """
                     @OtherGraph.Definition(initial = OPEN, terminals = DONE, state = FlowRefs.Other.class,
                         id = FlowRefs.Id.class)
-                    @OtherGraph.StatePolicy(state = OPEN, otherwise = "it is finished")
+                    @OtherGraph.StatePolicy(state = OPEN, otherwise = Refusal.IT_IS_FINISHED)
                     """ + follows.other.get(), "");
         } else {
             sources.put(new TypeName("fx.OtherState"), "package fx;\npublic enum OtherState { OPEN, DONE }\n");
@@ -144,7 +144,7 @@ class ImplicitTimeoutTest {
                 import io.github.graphmaquina.api.*;
                 import static fx.%1$sState.*;
                 import static fx.%1$sId.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 %2$spublic interface %1$s extends Machine<Flow, %1$sState, %1$sId> {
                 %3$s}
                 """.formatted(name, graph, operations));

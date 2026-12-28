@@ -186,7 +186,7 @@ class MachineTransitionErrorsTest {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withDocs(
                 Fixtures.DOCS_HEADER.with(
                         "@DocsGraph.Reject(from = DRAFT, transition = ARCHIVE,"
-                        + " reason = \"a draft is never archived\")\n"),
+                        + " reason = Refusal.DRAFT_NEVER_ARCHIVED)\n"),
                 new FacadeMembers(SUBMIT + publish(EdgeElements.TWO_GUARDS_AND_FAILS_ON_IO) + ARCHIVE)));
         assertTrue(result.success(), result.describe());
         Compilation.Result guardedMove = body("    " + FacadeTexts.submitEdge(EdgeElements.GUARD_READY) + "\n"
