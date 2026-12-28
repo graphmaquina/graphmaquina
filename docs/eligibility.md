@@ -391,13 +391,13 @@ exception through, the check fails with an `EligibilityCheckException` whose cau
 A guard can make an edge depend on whether another machine, or its own machine for another entity, would admit an
 operation now, that machine's guards included. A payout's guard, for instance, admits the payout only while the
 payee's account could be activated: it asks a port of its own, whose implementation calls the check that the account
-machine's facade declares for that activation, and passes on `Eligible` or rejects with the reason of `Ineligible`.
-The guard then follows the account's graph as it stands, instead of a copy of its conditions that stops matching once
-the account's edge gets a new guard.
+machine's facade declares for that activation, and passes when the answer is `Eligible`. The guard then follows the
+account's graph as it stands, instead of a copy of its conditions that stops matching once the account's edge gets a
+new guard.
 
-A guard rejects with an enum constant, never with a reason the library words itself. So this one reads the account's
-reason as a constant, and gives one of the payout's enum when there is none, as when the account is in a terminal state
-that declares no policy:
+When the answer is `Ineligible`, the guard rejects with the account's reason, read as a constant: a guard cannot reject
+with a reason the library words itself. When there is no constant, as when the account is in a terminal state that
+declares no policy, it gives one of the payout's enum:
 
 ```java
 @GraphGuard

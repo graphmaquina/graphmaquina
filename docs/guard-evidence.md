@@ -94,6 +94,7 @@ refusal.
 constant for an order that used up its charge attempts, `CHARGE_ATTEMPTS_EXHAUSTED`, which holds the limit, 3, in a field
 beside its text. The guard compares the order's attempts with the constant's `limit()`, the text is built from the same
 number, and the caller reads it with the same `limit()`, so the three cannot disagree.
+[Give a refusal its data](upgrading.md#give-a-refusal-its-data) has the code of such an enum, with its `text()`.
 
 **A value of the moment goes in a record made for the refusal.** A constant is one object for the whole JVM: every
 refusal of every entity shares it, so a date written into one of its fields would be overwritten by the next refusal,

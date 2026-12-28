@@ -20,8 +20,8 @@ have a type of their own, so a misspelled or a swapped one no longer compiles.
 A name is a record of one `value` that prints as the text it holds, and is built from it, as in `new ActionName("pay")`.
 
 The reasons a machine refuses a request for are the constants of an enum that implements `RejectionReason`, and each
-machine names its enum. A policy, a `Reject` and a guard give a constant, whose `text()` says it in words, and a guard
-can give data with it, in a `RejectionDetail`.
+annotated machine names its enum. A policy, a `Reject` and a guard give a constant, whose `text()` says it in words, and
+a guard can give data with it, in a `RejectionDetail`.
 
 The reason of a failure, as in `ActionOutcome.failed("...")`, is still text, and so are explanations and messages. The
 logs and the diagrams still print the words of a refusal. In a
@@ -36,6 +36,7 @@ each declared constant instead of its words, so record your `.graph` files again
 | The reason of a policy, a `Reject` or a guard written as a text | A constant of the machine's enum: [give each machine an enum of reasons](#give-each-machine-an-enum-of-reasons) |
 | A value written into the text of a refusal, such as a date | A `RejectionDetail`: [give a refusal its data](#give-a-refusal-its-data) |
 | The text of a refusal compared, or turned into a constant with `valueOf` | `reason(Class)`: [read a refusal by type](#read-a-refusal-by-type) |
+| A guard that rejects with the reason another machine gave, as in `GuardResult.reject(refused.reason())` | `reason(Class)`, and a constant of your own when it is empty: [check another machine from a guard](eligibility.md#check-another-machine-from-a-guard) |
 
 ### What no longer compiles
 
@@ -48,9 +49,9 @@ each declared constant instead of its words, so record your `.graph` files again
 | The record patterns of those four, and a call of their constructors with every component | No detail | `detail`, an `Optional<RejectionDetail<?>>`, right after `reason` |
 | `StatePolicy.otherwise()`, `reasonFor(id)` and the values of `rejectionReasons()` | `String` | `RejectionReason` |
 | `PolicyOutline.otherwise()` and `rejections()` | The reasons, as texts | `rejected()`, the identifiers with a reason of their own; an outline holds no reasons |
-| In `graphmaquina-test`: `hasReason` of a guard's result, a rejection and an ineligible answer, and `hasDefaultReason` and `rejects` of a policy | `String` | The constant; `hasExplanation` compares the words, and `hasReason` of a failure still takes a text |
+| In `graphmaquina-test`: `hasReason` of a guard's result, a rejection and an ineligible answer, and `hasDefaultReason` and `rejects` of a policy | `String` | The constant, and the words as said below the table; `hasReason` of a failure still takes a text |
 | The name the DSL takes in `action`, `asyncAction`, `guard`, `asyncGuard`, `afterCommit`, `afterCommitWith` and `when`, and the one the `create` of `ActionProbe`, `GuardProbe` and `HookProbe` takes | `String` | `ActionName`, `GuardName`, `HookName` or `ConditionName`, as in `.action(new ActionName("pay"), ...)` |
-| The `NAME` of a guard's symbol; the guard of `GuardRef`, `Outcome.Rejected`, `StepResult.Rejected`, `Eligibility.Ineligible`, `FlowEntry.Rejected`, `AbortDetails`, `TransitionAbortedException`, `EligibilityCheckException` and `TransitionView` | `String` | `GuardName` |
+| The `NAME` of a guard's symbol; the guard of `GuardRef`, `Outcome.Rejected`, `Eligibility.Ineligible`, `FlowEntry.Rejected`, `AbortDetails`, `TransitionAbortedException`, `EligibilityCheckException` and `TransitionView` | `String` | `GuardName` |
 | The action of `ActionRef`, `ActionRecord`, `TransitionRecord`, `AbortDetails`, `TransitionAbortedException` and `TransitionView` | `String` | `ActionName` |
 | The hook of `HookRef` and `AfterCommitException` | `String` | `HookName` |
 | The condition of `NamedCondition` | `String` | `ConditionName` |
@@ -65,6 +66,11 @@ each declared constant instead of its words, so record your `.graph` files again
 | `GraphAssertionError.context()` and `property()`, and its constructors | `String` | `ViewContext` and `CheckedProperty` |
 | The paths of `GraphSnapshot` and `GraphDiff.Change` | `String` | `SnapshotPath` |
 
+- A test compares the words of a rejected outcome and of an ineligible answer with `hasExplanation(text)`. The assertions
+  on a guard's result and on a policy have no such method: compare the constant, whose words are its `text()`. The
+  default of a terminal state that declares no policy is no constant: compare its text, which
+  `definition.policy(TicketState.DONE).otherwise().text()` answers. `hasDetail(detail)` compares the data a guard gave,
+  on its result, on a rejected outcome and on an ineligible answer.
 - A blank name in the DSL is refused when it is built, with `IllegalArgumentException`, so `build()` no longer reports
   `SG107`, and the code is gone.
 - A guard's `NAME` is no longer a constant expression: it cannot be a `case` label nor the value of an annotation.
@@ -75,16 +81,23 @@ each declared constant instead of its words, so record your `.graph` files again
 
 ### What compiles and is now wrong
 
-No error points at these two, so search for them first.
+No error points at these three, so search for them first.
 
 **A comparison with a text is always false.** `equals`, `contains`, `indexOf`, `Map.get` and the `assertEquals` of a test
 library accept any object, so `codes().contains("SG105")`, `"hasTitle".equals(guard)`, `states().contains("PAID")` and
 `"a ticket needs a title".equals(rejected.reason())` compile and never match. Compare constants, or names of the new
 types, or the texts that the `value()` of a name answers.
 
-**A text built from a reason prints the constant's name.** `"refused: " + rejected.reason()` was
+**A text built from a constant prints its name.** `"refused: " + rejected.reason()` was
 `refused: a ticket needs a title` and is now `refused: NO_TITLE`, and a logger that takes the reason as an argument prints
-the same. `rejected.explanation()` answers the words, in an `Optional` that is never empty for a refusal.
+the same. A reason that the library words itself, such as that of a terminal state, still prints its words.
+`rejected.explanation()` answers the words of either, in an `Optional` that is never empty for a refusal.
+
+**A reason passed on as an object is no longer a text.** `rejected.reason()` still fits a `Map<String, Object>`, a
+response body or any parameter of type `Object`, but what arrives there is an object where it was a `String`. A
+serializer writes a constant as it writes any enum. A reason that the library words is an object of an internal class,
+no enum: a serializer writes it as an object, or fails on it, and only on those refusals. Pass
+`rejected.explanation().orElseThrow()`, which is the text that `reason()` was.
 
 ### Give each machine an enum of reasons
 
@@ -112,7 +125,7 @@ public final class TicketRefusals {
 return GuardResult.reject(TicketRefusals.NO_TITLE);
 ```
 
-The class becomes an enum, and the machine names it:
+The class becomes an enum that implements `io.github.graphmaquina.api.RejectionReason`, and the machine names it:
 
 ```java
 public enum TicketRefusal implements RejectionReason {
@@ -141,8 +154,9 @@ return GuardResult.reject(TicketRefusal.NO_TITLE);
 
 - The method must be `text()` itself. An enum without it, or with a `getText()` in its place, compiles, and its refusals
   are worded by the names of the constants.
-- A `text()` that answers null or a blank text compiles too. For a constant of a policy or a `Reject`, `build()` throws
-  `SG103`, which the compilation reported before; for a constant a guard rejects with, the guard fails when it runs.
+- A `text()` that answers null or a blank text compiles too. For a constant of a policy or a `Reject`, `SG103`, which the
+  compilation reported, is now an `InvalidGraphException` thrown when the graph is built, for a set by its
+  `builder(...)`; for a constant a guard rejects with, the guard fails when it runs.
 - Several machines may name the same enum. A module that only declares such an enum needs `graphmaquina-core`, and neither
   the plugin nor the processor.
 
@@ -154,7 +168,9 @@ A guard that wrote a value into the text left the caller to parse it:
 return GuardResult.reject("the loan is not due until " + ctx.entity().dueAt());
 ```
 
-The value goes in a record that implements `RejectionDetail`, and the guard rejects with the record:
+Give the machine's enum a constant for the refusal, here `NOT_DUE` in `LoanRefusal`. The value goes in a record that
+implements `RejectionDetail`, of the same package as `RejectionReason`, and names that constant. The guard rejects with
+the record:
 
 ```java
 public record DueLater(Instant dueAt) implements RejectionDetail<LoanRefusal> {
@@ -180,10 +196,42 @@ The caller reads the value by type, and `explanation()` still answers the words,
 Optional<Instant> dueAt = rejected.detail(DueLater.class).map(DueLater::dueAt);
 ```
 
-Use a record for data that belongs to one refusal. Data that is the same in every refusal, such as how many attempts a
-machine allows, goes in a field of the constant, next to its text. A constant is one object for the whole JVM, so never
-keep the data of one refusal in its fields: the next refusal would overwrite it.
-[Refuse with data](guard-evidence.md#refuse-with-data) shows both forms.
+Use a record for data that belongs to one refusal. Data that is the same in every refusal, such as how many charge
+attempts an order gets, goes in a field of the constant, and the text and the guard read it there:
+
+```java
+public enum OrderRefusal implements RejectionReason {
+    CHARGE_ATTEMPTS_EXHAUSTED(3);
+
+    private final int limit;
+
+    OrderRefusal(int limit) {
+        this.limit = limit;
+    }
+
+    public int limit() {
+        return limit;
+    }
+
+    @Override
+    public String text() {
+        return "exhausted the " + limit + " charge attempts";
+    }
+}
+
+// in the guard
+return ctx.entity().paymentAttempts() < OrderRefusal.CHARGE_ATTEMPTS_EXHAUSTED.limit()
+        ? GuardResult.pass() : GuardResult.reject(OrderRefusal.CHARGE_ATTEMPTS_EXHAUSTED);
+```
+
+The caller reads it from the constant:
+
+```java
+Optional<Integer> limit = rejected.reason(OrderRefusal.class).map(OrderRefusal::limit);
+```
+
+A constant is one object for the whole JVM, so never keep the data of one refusal in its fields: the next refusal would
+overwrite it. [Refuse with data](guard-evidence.md#refuse-with-data) explains when to use each form.
 
 ### Read a refusal by type
 

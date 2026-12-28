@@ -272,7 +272,7 @@ public final class GraphAssert<E, S extends Enum<S>, T extends Enum<T>> {
 
     /**
      * Shared by {@link #hasNoTransition(Enum, Enum)}, {@link #transition(Enum, Enum)} and
-     * {@link StatePolicyAssert#rejects(Enum, String)}, so that an identifier of a foreign enum — reachable
+     * {@link StatePolicyAssert#rejects}, so that an identifier of a foreign enum — reachable
      * only through raw types — is refused there instead of quietly missing an index and reporting a green
      * absence.
      */

@@ -41,7 +41,7 @@ public final class ProgrammaticTickets {
                 .initial(TicketState.OPEN)
                 .terminal(TicketState.DONE)
                 .terminal(TicketState.FAILED)
-                .allowsCycle(TicketState.OPEN)
+                .allowsCycle(TicketState.REVIEW)
                 .statePolicy(TicketState.OPEN, TicketRefusal.SUBMIT_FIRST)
                 .statePolicy(TicketState.REVIEW, TicketRefusal.IN_REVIEW)
                 .reject(TicketState.OPEN, TicketTransition.APPROVE, TicketRefusal.REVIEW_REQUIRED)
@@ -56,6 +56,8 @@ public final class ProgrammaticTickets {
                     .onFailure(TicketTransition.DECLINE)
                     .endTransition()
                 .transition(TicketTransition.DECLINE, TicketState.REVIEW, TicketState.FAILED)
+                    .endTransition()
+                .transition(TicketTransition.RETOUCH, TicketState.REVIEW, TicketState.REVIEW)
                     .endTransition()
                 .transition(TicketTransition.REJECT, TicketState.REVIEW, TicketState.OPEN)
                     .endTransition()
@@ -74,9 +76,8 @@ public final class ProgrammaticTickets {
 ```
 
 The definition differs from the quickstart's on purpose: `SUBMIT` has no `register` action, the acceptance check moved to `APPROVE`'s action,
-`DECLINE` leaves `REVIEW` as `APPROVE`'s `onFailure` instead of leaving `OPEN` as `SUBMIT`'s, and there is no
-self-loop, auto-approval or commit hook. Add them through the DSL when that behavior is required. The reasons are the
-quickstart's too, so the words of `IN_REVIEW` still name a retouch, for which this graph has no edge.
+`DECLINE` leaves `REVIEW` as `APPROVE`'s `onFailure` instead of leaving `OPEN` as `SUBMIT`'s, `RETOUCH` has no action,
+and there is no auto-approval or commit hook. Add them through the DSL when that behavior is required.
 
 ## Declare a graph
 
