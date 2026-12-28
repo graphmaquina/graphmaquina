@@ -353,7 +353,7 @@ final class Compilation {
         return completed(prepared, compileWithoutLifecycle(prepared, extra));
     }
 
-    /** Compiles {@code prepared} as a build that does not fail on javac's warnings does, which are the same ones. */
+    /** Compiles {@code prepared} with the same warnings on, but without failing on them. */
     @SneakyThrows
     static Result compileAllowingWarnings(Prepared prepared) {
         CompilationOutputs.prepare(prepared.request());

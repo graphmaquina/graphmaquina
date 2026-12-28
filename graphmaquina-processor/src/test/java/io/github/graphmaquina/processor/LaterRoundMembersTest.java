@@ -3,6 +3,7 @@ package io.github.graphmaquina.processor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import fx.Refusal;
 import io.github.graphmaquina.codegen.name.SimpleName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.diagnostic.DiagnosticCode;
@@ -195,8 +196,8 @@ class LaterRoundMembersTest {
      */
     private static Map<TypeName, String> machines(SimpleName entity, EdgeHook docs, EdgeHook pages) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
-        putMachine(sources, DOC, DOC, docs, "");
-        putMachine(sources, PAGE, entity, pages, CLOSES_OR_FAILS);
+        putMachine(sources, DOC, DOC, Refusal.DOC_FINISHED, docs, "");
+        putMachine(sources, PAGE, entity, Refusal.PAGE_FINISHED, pages, CLOSES_OR_FAILS);
         sources.put(new TypeName("fx.PageActions"), """
                 package fx;
                 import io.github.graphmaquina.annotation.GraphAction;
@@ -212,7 +213,7 @@ class LaterRoundMembersTest {
     }
 
     private static void putMachine(Map<TypeName, String> sources, SimpleName name, SimpleName entity,
-            EdgeHook hook, String elements) {
+            Refusal reason, EdgeHook hook, String elements) {
         TypeName states = Fixtures.FX.type(new SimpleName(name + "Status"));
         TypeName transitions = Fixtures.FX.type(new SimpleName(name + "Id"));
         sources.put(states, EnumSources.states(states, List.of(SmallMachine.OPEN, SmallMachine.DONE)));
@@ -225,12 +226,12 @@ class LaterRoundMembersTest {
                 @GenerateGraphApi(reasons = Refusal.class)
                 @%1$ssGraph.Definition(initial = %1$sStatus.OPEN, terminals = %1$sStatus.DONE,
                     state = %2$sRefs.%1$sStatus.class, id = %2$sRefs.Id.class)
-                @%1$ssGraph.StatePolicy(state = %1$sStatus.OPEN, otherwise = Refusal.IT_IS_FINISHED)
+                @%1$ssGraph.StatePolicy(state = %1$sStatus.OPEN, otherwise = Refusal.%5$s)
                 public interface %1$ss extends Machine<%2$s, %1$sStatus, %1$sId> {
                     @%1$ssGraph.Transition(id = %1$sId.FINISH, from = %1$sStatus.OPEN, to = %1$sStatus.DONE%3$s%4$s)
                     Outcome<%2$s, %1$sStatus, %1$sId> finish(%2$s entity);
                 }
-                """.formatted(name, entity, elements, hook.element));
+                """.formatted(name, entity, elements, hook.element, reason));
     }
 
     /** The entities {@code Doc} and {@code Page}, each with the state of its own machine. */

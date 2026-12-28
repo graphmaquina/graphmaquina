@@ -41,6 +41,7 @@ public enum Refusal implements RejectionReason {
     PUBLISH_NEXT("publish next"),
     PUBLISH_IT_FIRST("publish it first"),
     ONLY_PUBLISH("only publish"),
+    DOC_FINISHED("a doc is finished"),
     PAGE_FINISHED("a page is finished"),
     PAGES_DECIDE("the pages decide"),
     PAGES_DECIDE_PUBLICATION("the pages decide when a review is published"),

@@ -24,10 +24,10 @@ final class AnnotationValueScan {
      * Whether a declaration of {@code type}, on the facade or on one of its members, holds a value of an annotation
      * this processor claims, one of {@code claimed}, that javac has not resolved, nested annotations and arrays
      * included: a class literal, or a constant that gives a number. javac hands such a value to the processor as the
-     * text of an error, a string, which no element of an annotation a facade carries declares. javac enters every
-     * source again in the next round, where the value names a type that round brought, and reports it once processing
-     * is over if none did.
-     * The values of any other annotation are never read: no model is built from them.
+     * text of an error, a string, which no element of a claimed annotation that a facade carries declares. javac
+     * enters every source again in the next round, where the value names a type that round brought, and reports it
+     * once processing is over if none did. The values of any other annotation, which may be strings, are never read:
+     * no model is built from them.
      */
     static boolean holdsUnresolvedValue(TypeElement type, Set<TypeName> claimed) {
         return anyDeclaration(type, (Element element) -> unresolved(element, claimed));
