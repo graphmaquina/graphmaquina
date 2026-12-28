@@ -16,7 +16,6 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.RejectionKind;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.test.FailedOutcomeAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -187,7 +186,7 @@ class AutomaticOutcomeAssertionsTest {
                 withSteps(entity, done(entity, blockedAttempt(entity)))).automaticBlock();
         blocked.hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED);
         blocked.rejections().hasSize(1).single().isIneligible().isRejectedByGuardNamed(OPEN_GUARD)
-                .hasReason(Reason.NOT_YET.text()).transition(Id.FINISH).from(State.READY);
+                .hasReason(Reason.NOT_YET).transition(Id.FINISH).from(State.READY);
     }
 
     @Test
@@ -212,7 +211,7 @@ class AutomaticOutcomeAssertionsTest {
         Outcome<?, ?, ?> foreign =
                 new Outcome.Ignored<>(EntityId.FOREIGN.text(), Other.A, IgnoreReason.NO_CANDIDATE_ADMITTED,
                 List.of(new Eligibility.Ineligible<>(EntityId.FOREIGN.text(), Other.A, Other.GO,
-                        EngineReason.of(Reason.REFUSED.text()), Optional.empty(), RejectionKind.NO_TRANSITION,
+                        Reason.REFUSED, Optional.empty(), RejectionKind.NO_TRANSITION,
                         Optional.empty())));
         OutcomeAssert<Entity, State, Id> view =
                 OutcomeAssert.assertThat(withSteps(entity, done(EntityId.FOREIGN.text(), foreign)));
@@ -303,7 +302,7 @@ class AutomaticOutcomeAssertionsTest {
         Outcome<String, PeerState, PeerId> peerBlocked = new Outcome.Ignored<>(EntityId.PEER.text(), PeerState.A,
                 IgnoreReason.NO_CANDIDATE_ADMITTED,
                 List.of(new Eligibility.Ineligible<>(EntityId.PEER.text(), PeerState.A, PeerId.GO,
-                        EngineReason.of(Reason.REFUSED.text()), Optional.empty(), RejectionKind.GUARD,
+                        Reason.REFUSED, Optional.empty(), RejectionKind.GUARD,
                         Optional.of(PEER_GUARD))));
         Outcome<String, PeerState, PeerId> peerRun =
                 new Outcome.Applied<>(EntityId.PEER.text(), PeerState.A, PeerId.GO, PeerState.B,
@@ -382,7 +381,7 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = entity(State.READY);
         Outcome<Entity, State, Id2> foreign = new Outcome.Ignored<>(entity, State.READY,
                 IgnoreReason.NO_CANDIDATE_ADMITTED, List.of(new Eligibility.Ineligible<>(entity, State.READY,
-                        Id2.FINISH, EngineReason.of(Reason.REFUSED.text()), Optional.empty(), RejectionKind.GUARD,
+                        Id2.FINISH, Reason.REFUSED, Optional.empty(), RejectionKind.GUARD,
                         Optional.of(SIBLING_GUARD))));
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(withSteps(entity,
                 new AutomaticStep.Done(SIBLING, entity, foreign)));
@@ -463,7 +462,7 @@ class AutomaticOutcomeAssertionsTest {
     private static Outcome.Ignored<Entity, State, Id> blockedAttempt(Entity entity) {
         return new Outcome.Ignored<>(entity, State.READY, IgnoreReason.NO_CANDIDATE_ADMITTED,
                 List.of(new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH,
-                        EngineReason.of(Reason.NOT_YET.text()), Optional.empty(), RejectionKind.GUARD,
+                        Reason.NOT_YET, Optional.empty(), RejectionKind.GUARD,
                         Optional.of(OPEN_GUARD))));
     }
 

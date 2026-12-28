@@ -267,7 +267,7 @@ observable. From [ProbeTest](../graphmaquina-test/src/test/java/consumer/ProbeTe
 ```java
 CallTrace trace = CallTrace.create();
 GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create(new GuardName("first"), trace)
-        .thenReturn(GuardResult.reject("no title"));
+        .thenReturn(GuardResult.reject(Reason.NO_TITLE));
 GuardProbe<Entity, State, Id> second = GuardProbe.<Entity, State, Id>create(new GuardName("second"), trace)
         .otherwiseReturn(GuardResult.pass());
 ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(new ActionName("prepare"), trace)

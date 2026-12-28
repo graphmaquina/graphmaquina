@@ -83,8 +83,8 @@ class FluentApiTest {
 
     @Test
     void theGuardResultOverloadAssertsOverTheValueItWasGiven() {
-        GuardResultAssert view = GraphAssertions.assertThat(GuardResult.reject(Reason.NOT_READY.text()));
-        assertSame(view, view.hasReason(Reason.NOT_READY.text()));
+        GuardResultAssert view = GraphAssertions.assertThat(GuardResult.reject(Reason.NOT_READY));
+        assertSame(view, view.hasReason(Reason.NOT_READY));
         assertFailure(assertThrows(GraphAssertionError.class, () -> view.isPass()),
                 Context.GUARD_RESULT, Property.KIND, Variant.PASS.text(), Variant.REJECT.text());
     }

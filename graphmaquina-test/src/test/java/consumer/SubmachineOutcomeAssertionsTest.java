@@ -98,7 +98,7 @@ class SubmachineOutcomeAssertionsTest {
             RejectedOutcomeAssert<Payment, PaymentState, PaymentChange> view =
                     assertThat(registry.of(Checkout.PAYMENTS).execute(payment, PaymentChange.CAPTURE)).isRejected();
             assertSame(view, view.isDetached());
-            view.hasReason("no parent holds it in PAYING");
+            view.hasExplanation("no parent holds it in PAYING");
             assertFailure(assertThrows(GraphAssertionError.class, view::isReservedExit),
                     Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.RESERVED_EXIT, RejectionKind.DETACHED);
             assertFailure(assertThrows(GraphAssertionError.class, view::hasNoTransition),
@@ -114,7 +114,7 @@ class SubmachineOutcomeAssertionsTest {
             RejectedOutcomeAssert<Order, OrderState, OrderChange> view =
                     assertThat(registry.of(Checkout.ORDERS).execute(order, OrderChange.PAY)).isRejected();
             assertSame(view, view.isReservedExit());
-            view.hasReason("PAY leaves PAYING only when its sub-machine ends");
+            view.hasExplanation("PAY leaves PAYING only when its sub-machine ends");
             assertFailure(assertThrows(GraphAssertionError.class, view::isDetached),
                     Context.REJECTED_OUTCOME, Property.KIND, RejectionKind.DETACHED, RejectionKind.RESERVED_EXIT);
             assertEquals(OrderState.PAYING, order.state());

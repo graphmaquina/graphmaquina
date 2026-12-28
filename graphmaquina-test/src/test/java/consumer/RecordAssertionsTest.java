@@ -826,7 +826,7 @@ class RecordAssertionsTest {
     private MachineRegistry registry() {
         GraphDefinition<Box, Crate, Handling> boxes = StateGraph.define(BOXES)
                 .initial(Crate.OPEN).terminal(Crate.SEALED).terminal(Crate.DISCARDED)
-                .statePolicy(Crate.OPEN, "an open box either seals or is discarded")
+                .statePolicy(Crate.OPEN, Reason.SEALS_OR_IS_DISCARDED)
                 .transition(Handling.SEAL, Crate.OPEN, Crate.SEALED).action(SEAL_BOX,
                         (TransitionContext<Box, Crate, Handling> ctx) -> sealBox.process(ctx))
                     .endTransition()
@@ -836,7 +836,7 @@ class RecordAssertionsTest {
                 .build();
         GraphDefinition<Tag, TagState, Sticking> tags = StateGraph.define(TAGS)
                 .initial(TagState.LOOSE).terminal(TagState.STUCK)
-                .statePolicy(TagState.LOOSE, "a loose tag only sticks")
+                .statePolicy(TagState.LOOSE, Reason.ONLY_STICKS)
                 .transition(Sticking.STICK, TagState.LOOSE, TagState.STUCK).action(STICK_TAG,
                         (TransitionContext<Tag, TagState, Sticking> ctx) -> stickTag.process(ctx))
                     .endTransition()

@@ -1,5 +1,6 @@
 package consumer;
 
+import io.github.graphmaquina.api.RejectionReason;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
@@ -9,7 +10,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Getter
 @RequiredArgsConstructor
-enum Reason {
+enum Reason implements RejectionReason {
 
     BOOM("boom"),
     DOWN("down"),
@@ -39,6 +40,21 @@ enum Reason {
     SETTER_THREW("a setter threw"),
     CONDITION_RAN("the condition ran"),
     MESSAGE_UNREADABLE("the message cannot be read"),
+    NO_TITLE("no title"),
+    CLOSED_FOR_THE_DAY("closed for the day"),
+    STILL_CLOSED("still closed"),
+
+    /** Said by the states of a test's own machine to an identifier they have no edge for. */
+    ONLY_SENDING("only sending"),
+    NEVER_ABANDONED("a new entity is never abandoned"),
+    A_NEW_ONE_IS_PREPARED("a new entity is prepared"),
+    A_READY_ONE_FINISHES("a ready entity finishes"),
+    SENT_OR_LOST("a held parcel is either sent or lost"),
+    PRINTS_OR_IS_VOIDED("a blank label either prints or is voided"),
+    DRAFT_ONLY_REVIEWS("draft only reviews"),
+    RETURNS_OR_ARCHIVES("review returns or archives"),
+    SEALS_OR_IS_DISCARDED("an open box either seals or is discarded"),
+    ONLY_STICKS("a loose tag only sticks"),
 
     /** Expected by the assertions that must find another reason. */
     READY("ready"),

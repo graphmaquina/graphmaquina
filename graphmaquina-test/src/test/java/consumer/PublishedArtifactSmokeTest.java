@@ -64,6 +64,7 @@ class PublishedArtifactSmokeTest {
             import io.github.graphmaquina.api.Outcome;
             import io.github.graphmaquina.api.OutcomeCode;
             import io.github.graphmaquina.api.OutcomeStatus;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.api.StateMachine;
             import io.github.graphmaquina.api.StatesWritten;
             import io.github.graphmaquina.dsl.StateGraph;
@@ -94,13 +95,28 @@ class PublishedArtifactSmokeTest {
             public class PublishedConsumer {
                 enum State { NEW, DONE }
                 enum Id { FINISH, ABANDON }
+                /** What NEW says to an identifier it has no edge for. */
+                enum Refusal implements RejectionReason {
+                    FINISH_FIRST("finish first");
+
+                    private final String text;
+
+                    Refusal(String text) {
+                        this.text = text;
+                    }
+
+                    @Override
+                    public String text() {
+                        return text;
+                    }
+                }
                 static final class Entity { State state = State.NEW; }
                 private static final MachineKey<Entity, State, Id> KEY =
                         MachineKey.of(Entity.class, State.class, Id.class);
 
                 private static GraphDefinition<Entity, State, Id> graph(ActionName action) {
                     return StateGraph.define(KEY).initial(State.NEW).terminal(State.DONE)
-                            .statePolicy(State.NEW, "finish first")
+                            .statePolicy(State.NEW, Refusal.FINISH_FIRST)
                             .transition(Id.FINISH, State.NEW, State.DONE)
                             .action(action, context -> ActionOutcome.ok())
                             .endTransition().build();
@@ -113,8 +129,8 @@ class PublishedArtifactSmokeTest {
                             .hasNoTransition(State.NEW, Id.ABANDON)
                             .transition(State.NEW, Id.FINISH).hasTarget(State.DONE).isAction()
                             .hasActionNamed(new ActionName("finish")).hasNoGuards();
-                    assertThat(definition).policy(State.NEW).hasDefaultReason("finish first")
-                            .rejects(Id.ABANDON, "finish first");
+                    assertThat(definition).policy(State.NEW).hasDefaultReason(Refusal.FINISH_FIRST)
+                            .rejects(Id.ABANDON, Refusal.FINISH_FIRST);
                     GraphSnapshot snapshot = GraphSnapshot.capture(definition);
                     if (!snapshot.serialize().startsWith("graphmaquina-snapshot-v1\\n")) {
                         throw new AssertionError(
@@ -174,7 +190,7 @@ class PublishedArtifactSmokeTest {
                                     .thenReturn(ActionOutcome.ok());
                     GraphDefinition<Entity, State, Id> inputGraph = StateGraph.define(KEY)
                             .initial(State.NEW).terminal(State.DONE)
-                            .statePolicy(State.NEW, "finish first")
+                            .statePolicy(State.NEW, Refusal.FINISH_FIRST)
                             .transition(Id.FINISH, State.NEW, State.DONE)
                             .action(new ActionName("finish"), action).guard(new GuardName("gate"), guard)
                             .endTransition().build();
@@ -234,7 +250,7 @@ class PublishedArtifactSmokeTest {
                     }
                     GraphDefinition<Entity, State, Id> hooked = StateGraph.define(KEY).initial(State.NEW)
                             .terminal(State.DONE)
-                            .statePolicy(State.NEW, "finish first")
+                            .statePolicy(State.NEW, Refusal.FINISH_FIRST)
                             .transition(Id.FINISH, State.NEW, State.DONE)
                             .afterCommit(new HookName("audit"), (Entity value) -> {
                                 throw new IllegalStateException("audit down");
@@ -292,6 +308,7 @@ class PublishedArtifactSmokeTest {
             import io.github.graphmaquina.api.OutcomeCode;
             import io.github.graphmaquina.api.OutcomeStatus;
             import io.github.graphmaquina.api.RecoveryRule;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.api.StateMachine;
             import io.github.graphmaquina.dsl.StateGraph;
             import io.github.graphmaquina.dsl.TransitionBuilder;
@@ -323,6 +340,25 @@ class PublishedArtifactSmokeTest {
 
                 /** The identifiers of the publication machine. */
                 enum TicketChange { PUBLISH, SCHEDULE_RETRY, RECORD_REJECTION, MARK_INTEGRATION_FAILED, RETRY, CLOSE }
+
+                /** What a state says to an identifier it has no edge for. */
+                enum TicketRefusal implements RejectionReason {
+                    PUBLISH_FIRST("publish the ticket"),
+                    RETRY_EXPLICITLY("retry the publication explicitly"),
+                    CLOSE_THE_REJECTED("close the rejected ticket"),
+                    CLOSE_AFTER_REVIEW("close after manual review");
+
+                    private final String text;
+
+                    TicketRefusal(String text) {
+                        this.text = text;
+                    }
+
+                    @Override
+                    public String text() {
+                        return text;
+                    }
+                }
 
                 /** The failure kinds a publication adapter reports. */
                 public static final class PublicationFailures {
@@ -375,10 +411,10 @@ class PublishedArtifactSmokeTest {
                     TransitionBuilder<Ticket, TicketState, TicketChange> publish = action.apply(StateGraph.define(KEY)
                             .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
                             .allowsCycle(TicketState.READY)
-                            .statePolicy(TicketState.READY, "publish the ticket")
-                            .statePolicy(TicketState.RETRY_PENDING, "retry the publication explicitly")
-                            .statePolicy(TicketState.REJECTED_BY_PROVIDER, "close the rejected ticket")
-                            .statePolicy(TicketState.INTEGRATION_FAILED, "close after manual review")
+                            .statePolicy(TicketState.READY, TicketRefusal.PUBLISH_FIRST)
+                            .statePolicy(TicketState.RETRY_PENDING, TicketRefusal.RETRY_EXPLICITLY)
+                            .statePolicy(TicketState.REJECTED_BY_PROVIDER, TicketRefusal.CLOSE_THE_REJECTED)
+                            .statePolicy(TicketState.INTEGRATION_FAILED, TicketRefusal.CLOSE_AFTER_REVIEW)
                             .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED));
                     return publish
                             .recover(PublicationFailures.Unavailable.class, TicketChange.SCHEDULE_RETRY,
@@ -619,6 +655,7 @@ class PublishedArtifactSmokeTest {
 
             import io.github.graphmaquina.api.GraphDefinition;
             import io.github.graphmaquina.api.MachineKey;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.dsl.StateGraph;
             import io.github.graphmaquina.name.HookName;
             import io.github.graphmaquina.runtime.MachineRegistry;
@@ -642,6 +679,24 @@ class PublishedArtifactSmokeTest {
 
                 /** The transition identifiers of a check. */
                 enum CheckChange { PASS, FAIL }
+
+                /** What a state of either machine says to an identifier it has no edge for. */
+                enum Refusal implements RejectionReason {
+                    PASS_OR_FAIL("the check passes or fails"),
+                    SUBMIT_FIRST("submit the ticket first"),
+                    CHECK_DECIDES("the check decides");
+
+                    private final String text;
+
+                    Refusal(String text) {
+                        this.text = text;
+                    }
+
+                    @Override
+                    public String text() {
+                        return text;
+                    }
+                }
 
                 /** The check of a ticket, which knows its ticket once the ticket is created. */
                 static final class Check {
@@ -669,7 +724,7 @@ class PublishedArtifactSmokeTest {
                 static GraphDefinition<Check, CheckState, CheckChange> checks() {
                     return StateGraph.define(CHECKS).initial(CheckState.RUNNING)
                             .terminal(CheckState.PASSED).terminal(CheckState.FAILED)
-                            .statePolicy(CheckState.RUNNING, "the check passes or fails")
+                            .statePolicy(CheckState.RUNNING, Refusal.PASS_OR_FAIL)
                             .transition(CheckChange.PASS, CheckState.RUNNING, CheckState.PASSED).endTransition()
                             .transition(CheckChange.FAIL, CheckState.RUNNING, CheckState.FAILED).endTransition()
                             .build();
@@ -680,8 +735,8 @@ class PublishedArtifactSmokeTest {
                         GraphDefinition<Check, CheckState, CheckChange> checks, Runnable audit) {
                     return StateGraph.define(TICKETS).initial(TicketState.OPEN)
                             .terminal(TicketState.DONE).terminal(TicketState.DROPPED)
-                            .statePolicy(TicketState.OPEN, "submit the ticket first")
-                            .statePolicy(TicketState.REVIEW, "the check decides")
+                            .statePolicy(TicketState.OPEN, Refusal.SUBMIT_FIRST)
+                            .statePolicy(TicketState.REVIEW, Refusal.CHECK_DECIDES)
                             .transition(TicketChange.SUBMIT, TicketState.OPEN, TicketState.REVIEW)
                             .afterCommit(new HookName("audit"), (Ticket ticket) -> audit.run()).endTransition()
                             .transition(TicketChange.ACCEPT, TicketState.REVIEW, TicketState.DONE).endTransition()
@@ -725,11 +780,11 @@ class PublishedArtifactSmokeTest {
                                 .startedAt(CheckState.RUNNING).hadPrevious(CheckState.RUNNING)
                                 .byParent(TICKETS, ticket, TicketState.REVIEW).atDepth(0);
                         assertThat(registry.of(TICKETS).execute(ticket, TicketChange.ACCEPT)).isRejected()
-                                .isReservedExit().hasReason("ACCEPT leaves REVIEW only when its sub-machine ends");
+                                .isReservedExit().hasExplanation("ACCEPT leaves REVIEW only when its sub-machine ends");
                         assertThat(registry.of(TICKETS).execute(ticket, TicketChange.DROP)).isApplied()
                                 .starts().isEmpty();
                         assertThat(registry.of(CHECKS).execute(check, CheckChange.PASS)).isRejected()
-                                .isDetached().hasReason("no parent holds it in REVIEW");
+                                .isDetached().hasExplanation("no parent holds it in REVIEW");
                     }
                     Check audited = new Check();
                     Ticket failing = new Ticket(audited);

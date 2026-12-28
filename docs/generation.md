@@ -36,35 +36,9 @@ specifies an actual edge.
 ### Start with a minimal machine
 
 First configure the [Gradle plugin](installation.md#configure-gradle) or the [Maven lifecycle](installation.md#configure-maven), including
-the annotation processor. Create `TicketState`, `TicketTransition`, `Ticket` and `TicketActions` from the
-[quickstart](quickstart.md). In the same directory, `src/main/java/com/example/tickets/`, create `TicketRefusal.java`, the
-enum of the reasons the machine refuses a request for:
-
-```java
-package com.example.tickets;
-
-import io.github.graphmaquina.api.RejectionReason;
-
-public enum TicketRefusal implements RejectionReason {
-    SUBMIT_FIRST("submit the ticket first"),
-    REVIEW_REQUIRED("approval requires review"),
-    NO_TITLE("a ticket needs a title");
-
-    private final String text;
-
-    TicketRefusal(String text) {
-        this.text = text;
-    }
-
-    @Override
-    public String text() {
-        return text;
-    }
-}
-```
-
-The caller decides on the constant, and `text()` words it for the logs and the messages; an enum that leaves `text()` out
-is worded by the names of its constants. Then create `Tickets.java` with this initial content:
+the annotation processor. Create `TicketState`, `TicketTransition`, [`TicketRefusal`](quickstart.md#ticketrefusaljava),
+`Ticket` and `TicketActions` from the [quickstart](quickstart.md). Then create `Tickets.java` in the same directory,
+`src/main/java/com/example/tickets/`, with this initial content:
 
 ```java
 package com.example.tickets;
@@ -127,7 +101,7 @@ compiles those generated implementations and application code that references th
 ### You can also write the complete flow immediately
 
 The initial generation-only step is optional: it is useful when you want the generated annotations available
-in the editor before writing the flow. You may instead create all seven complete quickstart files at once,
+in the editor before writing the flow. You may instead create all eight complete quickstart files at once,
 including references to `TicketsGraph`, `TicketRefs` and `TicketMachinesRuntime`, and run the normal build.
 
 This works on a clean checkout because reading Java syntax and checking Java types are separate operations:

@@ -1,6 +1,8 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
+import static consumer.ReadyAt.Hour.DUSK;
+import static consumer.ReadyAt.Hour.NOON;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -11,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.test.ActionOutcomeAssert;
 import io.github.graphmaquina.test.CheckedProperty;
 import io.github.graphmaquina.test.FixedProperty;
@@ -25,6 +28,7 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Supplier;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -56,12 +60,42 @@ class ValueAssertionsTest {
     }
 
     @Test
-    void guardReasonIsComparedExactly() {
-        GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text()))
-                .isRejected().hasReason(Reason.NOT_READY.text());
-        assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text()))
-                        .hasReason(Reason.READY.text()));
+    void guardReasonIsTheConstantTheGuardGave() {
+        GuardResultAssert view = GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY));
+        assertSame(view, view.isRejected().hasReason(Reason.NOT_READY));
+        assertThrows(GraphAssertionError.class, () -> view.hasReason(Reason.READY));
+    }
+
+    @Test
+    void guardDetailIsComparedByValue() {
+        GuardResultAssert view = GuardResultAssert.assertThat(GuardResult.reject(new ReadyAt(NOON)));
+        assertSame(view, view.isRejected().hasReason(Reason.NOT_READY).hasDetail(new ReadyAt(NOON)));
+        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasDetail(new ReadyAt(DUSK))),
+                Context.GUARD_RESULT, Property.DETAIL, Optional.of(new ReadyAt(DUSK)), Optional.of(new ReadyAt(NOON)),
+                "guard result: detail expected <Optional[ReadyAt[hour=DUSK]]> but was <Optional[ReadyAt[hour=NOON]]>");
+    }
+
+    @Test
+    void aGuardThatGaveNoDetailHasNone() {
+        assertFailure(assertThrows(GraphAssertionError.class, () -> GuardResultAssert.assertThat(
+                        GuardResult.reject(Reason.NOT_READY)).hasDetail(new ReadyAt(NOON))),
+                Context.GUARD_RESULT, Property.DETAIL, Optional.of(new ReadyAt(NOON)), Optional.empty(),
+                "guard result: detail expected <Optional[ReadyAt[hour=NOON]]> but was <Optional.empty>");
+        assertFailure(assertThrows(GraphAssertionError.class,
+                () -> GuardResultAssert.assertThat(GuardResult.pass()).hasDetail(new ReadyAt(NOON))),
+                Context.GUARD_RESULT, Property.KIND, Variant.REJECT.text(), Variant.PASS.text());
+    }
+
+    /** Both print their name, so the message goes on to tell their enums apart. */
+    @Test
+    void aConstantOfAnotherEnumIsAnotherReasonWhateverItsName() {
+        GraphAssertionError error = assertThrows(GraphAssertionError.class, () -> GuardResultAssert.assertThat(
+                GuardResult.reject(Reason.NOT_READY)).hasReason(Elsewhere.NOT_READY));
+        assertFailure(error, Context.GUARD_RESULT, Property.REASON, Elsewhere.NOT_READY, Reason.NOT_READY);
+        assertEquals("guard result: reason expected <NOT_READY> but was <NOT_READY> (different instances:"
+                + " expected consumer.ValueAssertionsTest$Elsewhere@"
+                + Integer.toHexString(System.identityHashCode(Elsewhere.NOT_READY)) + ", actual consumer.Reason@"
+                + Integer.toHexString(System.identityHashCode(Reason.NOT_READY)) + ")", error.getMessage());
     }
 
     @Test
@@ -91,14 +125,14 @@ class ValueAssertionsTest {
 
     @Test
     void rejectedGuardSatisfiesRejected() {
-        GuardResultAssert view = GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text()));
+        GuardResultAssert view = GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY));
         assertSame(view, view.isRejected());
     }
 
     @Test
     void rejectedGuardDoesNotSatisfyPass() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text())).isPass());
+                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY)).isPass());
         assertFailure(error, Context.GUARD_RESULT, Property.KIND, Variant.PASS.text(), Variant.REJECT.text());
     }
 
@@ -122,9 +156,8 @@ class ValueAssertionsTest {
     @Test
     void guardReasonMismatchReportsTheReasonProperty() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text()))
-                        .hasReason(Reason.READY.text()));
-        assertFailure(error, Context.GUARD_RESULT, Property.REASON, Reason.READY.text(), Reason.NOT_READY.text());
+                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY)).hasReason(Reason.READY));
+        assertFailure(error, Context.GUARD_RESULT, Property.REASON, Reason.READY, Reason.NOT_READY);
     }
 
     @Test
@@ -137,7 +170,7 @@ class ValueAssertionsTest {
     @Test
     void passGuardHasNoReasonSoItFailsOnKind() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(GuardResult.pass()).hasReason(Reason.NOT_READY.text()));
+                () -> GuardResultAssert.assertThat(GuardResult.pass()).hasReason(Reason.NOT_READY));
         assertFailure(error, Context.GUARD_RESULT, Property.KIND, Variant.REJECT.text(), Variant.PASS.text());
     }
 
@@ -202,18 +235,21 @@ class ValueAssertionsTest {
     @Test
     void nullGuardResultFailsHasReasonWithContext() {
         GraphAssertionError error = assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(null).hasReason(Reason.NOT_READY.text()));
+                () -> GuardResultAssert.assertThat(null).hasReason(Reason.NOT_READY));
         assertFailure(error, Context.GUARD_RESULT, Property.KIND, Variant.REJECT.text(), null);
     }
 
     @Test
-    void nullExpectedReasonStaysAnArgumentError() {
+    void nullExpectedReasonOrDetailStaysAnArgumentError() {
         NullPointerException action = assertThrows(NullPointerException.class,
                 () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text())).hasReason(null));
         assertEquals(ArgumentError.NULL_REASON.message(), action.getMessage());
         NullPointerException guard = assertThrows(NullPointerException.class,
-                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text())).hasReason(null));
+                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY)).hasReason(null));
         assertEquals(ArgumentError.NULL_REASON.message(), guard.getMessage());
+        NullPointerException detail = assertThrows(NullPointerException.class,
+                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY)).hasDetail(null));
+        assertEquals(ArgumentError.NULL_EXPECTED.message(), detail.getMessage());
     }
 
     @Test
@@ -246,9 +282,6 @@ class ValueAssertionsTest {
                 () -> ActionOutcomeAssert.assertThat(ActionOutcome.failed(Reason.DECLINED.text()))
                         .hasReason("decline"));
         assertFailure(truncated, Context.ACTION_OUTCOME, Property.REASON, "decline", Reason.DECLINED.text());
-        GraphAssertionError casing = assertThrows(GraphAssertionError.class,
-                () -> GuardResultAssert.assertThat(GuardResult.reject(Reason.NOT_READY.text())).hasReason("not Ready"));
-        assertFailure(casing, Context.GUARD_RESULT, Property.REASON, "not Ready", Reason.NOT_READY.text());
     }
 
     @Test
@@ -476,6 +509,9 @@ class ValueAssertionsTest {
             throw anInterrupt();
         }
     }
+
+    /** An enum with a constant that has the name of one of {@link Reason}. */
+    private enum Elsewhere implements RejectionReason { NOT_READY }
 
     /** An entity whose rendering fails, as a persistence proxy's does once its session is gone. */
     private static final class Unprintable {

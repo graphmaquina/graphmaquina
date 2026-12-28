@@ -114,7 +114,7 @@ orders.retry(order);
 orders.pay(order);
 
 assertThat(orders.canRetry(order)).isRejectedByGuardNamed(OrderActionsRefs.RetryBudgetLeft.NAME)
-        .hasReason("exhausted the 3 charge attempts");
+        .hasReason(OrderRefusal.CHARGE_ATTEMPTS_EXHAUSTED);
 ```
 
 `canCancel` takes the input that `cancel` takes, and the guards of a check read it through `ctx.input(...)`, as those
@@ -131,7 +131,7 @@ Order paid = orderIn(OrderStatus.PAID);
 assertThat(orders.canCancel(fresh, BATCH)).isEligible().from(OrderStatus.NEW);
 assertThat(orders.canCancel(declined, BATCH)).isEligible().from(OrderStatus.PAYMENT_DECLINED);
 assertThat(orders.canCancel(paid, BATCH)).hasNoTransition()
-        .hasReason("money was charged: requires a refund");
+        .hasReason(OrderRefusal.REFUND_REQUIRED);
 ```
 
 ## Check through the DSL
@@ -335,7 +335,7 @@ assertThat(payments.canCapture(deposit)).isEligible().from(PaymentStatus.AUTHORI
 bookings.cancel(booking);
 
 assertThat(payments.canCapture(deposit)).isDetached()
-        .hasReason("no parent holds it in DEPOSIT or BALANCE");
+        .hasExplanation("no parent holds it in DEPOSIT or BALANCE");
 ```
 
 `RESERVED_EXIT` is reached through `StateMachine.eligibility` only. On the parent's machine, from a state that binds a
@@ -448,7 +448,8 @@ is no nested check: it runs, or is refused, as any check made on that thread.
 
 `GraphAssertions.assertThat(eligibility)`, in `graphmaquina-test`, reads an answer, as the examples above do:
 `isEligible()` or `isIneligible()`; of a refusal, `hasNoTransition()`, `isRejectedByGuardNamed(name)`,
-`isDetached()`, `isReservedExit()` and `hasReason(reason)`; of both, `from(state)` and `transition(id)`.
+`isDetached()`, `isReservedExit()`, `hasReason(reason)`, which takes the constant, `hasDetail(detail)` and
+`hasExplanation(text)`, which reads the library's own reasons too; of both, `from(state)` and `transition(id)`.
 `assertThat(choiceEligibility)` reads the answer of a choice check, as [test a choice](choices.md#test-a-choice) shows.
 [What each entry point checks](testing.md#what-each-entry-point-checks) lists them with the other views.
 

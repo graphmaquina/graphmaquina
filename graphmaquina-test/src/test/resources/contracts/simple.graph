@@ -11,8 +11,8 @@ graphmaquina-snapshot-v1
 /machine/transitions	io.github.graphmaquina.test.fixtures.TestDomain$Id
 /policies/DONE/otherwise	terminal state DONE accepts no transitions
 /policies/FAILED/otherwise	terminal state FAILED accepts no transitions
-/policies/NEW/otherwise	prepare first
-/policies/READY/otherwise	finish only
+/policies/NEW/otherwise	PREPARE_FIRST
+/policies/READY/otherwise	FINISH_ONLY
 /states/0	NEW
 /states/1	READY
 /states/2	DONE

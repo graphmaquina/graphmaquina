@@ -120,6 +120,7 @@ class GuideOutcomeFragmentsTest {
             import io.github.graphmaquina.api.GraphDefinition;
             import io.github.graphmaquina.api.MachineKey;
             import io.github.graphmaquina.api.Outcome;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.api.StateMachine;
             import io.github.graphmaquina.api.TransitionContext;
             import io.github.graphmaquina.dsl.StateGraph;
@@ -219,6 +220,7 @@ class GuideOutcomeFragmentsTest {
             import io.github.graphmaquina.api.MachineKey;
             import io.github.graphmaquina.api.Machines;
             import io.github.graphmaquina.api.Outcome;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.api.TransitionContext;
             import io.github.graphmaquina.dsl.StateGraph;
             import io.github.graphmaquina.runtime.MachineRegistry;
@@ -259,6 +261,23 @@ class GuideOutcomeFragmentsTest {
                 /** Identifiers of a subscription. */
                 enum SubscriptionTransition { START_RENEWAL, RENEWED, LAPSE }
 
+                /** Reasons of a payment. */
+                enum PaymentRefusal implements RejectionReason {
+                    AUTHORIZING("an authorization is captured, declined or voided");
+                    private final String text;
+                    PaymentRefusal(String text) { this.text = text; }
+                    @Override public String text() { return text; }
+                }
+                /** Reasons of a booking. */
+                enum BookingRefusal implements RejectionReason {
+                    BOOK_FIRST("a booking is booked first"),
+                    DEPOSIT_DECIDES("the deposit payment decides"),
+                    BALANCE_DECIDES("the balance payment decides");
+                    private final String text;
+                    BookingRefusal(String text) { this.text = text; }
+                    @Override public String text() { return text; }
+                }
+
                 /** Payment identifier stand-in. */
                 record PaymentId(String value) { }
                 /** Booking identifier stand-in. */
@@ -285,7 +304,6 @@ class GuideOutcomeFragmentsTest {
 
                 /** Payment facade stand-in. */
                 interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {
-                    String AUTHORIZING_REASON = "an authorization is captured, declined or voided";
                     Outcome<Payment, PaymentStatus, PaymentTransition> capture(Payment payment);
                 }
                 /** The port the asynchronous exit asks for a room. */
@@ -315,7 +333,7 @@ class GuideOutcomeFragmentsTest {
                     @Repeatable(StatePolicies.class)
                     @interface StatePolicy {
                         BookingStatus state();
-                        String otherwise();
+                        BookingRefusal otherwise();
                     }
                     /** Its container. */
                     @Target(ElementType.TYPE)
@@ -463,6 +481,14 @@ class GuideOutcomeFragmentsTest {
                 enum StayStatus { REQUESTED, PAYING, CONFIRMED, CANCELLED }
                 /** Identifiers of a stay. */
                 enum StayTransition { BOOK, CONFIRM, CANCEL }
+                /** Reasons of a stay. */
+                enum StayRefusal implements RejectionReason {
+                    BOOK_FIRST("a stay is booked first"),
+                    PAYMENT_DECIDES("the payment decides");
+                    private final String text;
+                    StayRefusal(String text) { this.text = text; }
+                    @Override public String text() { return text; }
+                }
                 /** A stay, which is its own payment. */
                 static final class Stay {
                     final String id;

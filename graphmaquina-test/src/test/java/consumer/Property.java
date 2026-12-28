@@ -36,6 +36,7 @@ record Property(String text) {
     static final Property CYCLES = new Property("cycles");
     static final Property DEFAULT_REASON = new Property("default reason");
     static final Property DEPTH = new Property("depth");
+    static final Property DETAIL = new Property("detail");
     static final Property ENTITY = new Property("entity");
     static final Property ENTITY_AUTOMATIC_STEPS = new Property("entity automatic steps");
     static final Property ENTITY_REACTIONS = new Property("entity reactions");

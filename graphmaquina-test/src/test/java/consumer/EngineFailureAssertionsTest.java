@@ -150,7 +150,7 @@ class EngineFailureAssertionsTest {
         IllegalStateException setterFailure = new IllegalStateException("setter wrote then failed");
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                .statePolicy(State.NEW, Policy.UNREAD).statePolicy(State.READY, Policy.UNREAD)
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
@@ -332,7 +332,7 @@ class EngineFailureAssertionsTest {
     private MachineRegistry registry() {
         GraphDefinition<Parcel, ParcelStatus, Delivery> parcels = StateGraph.define(PARCELS)
                 .initial(ParcelStatus.HELD).terminal(ParcelStatus.SENT).terminal(ParcelStatus.LOST)
-                .statePolicy(ParcelStatus.HELD, "a held parcel is either sent or lost")
+                .statePolicy(ParcelStatus.HELD, Reason.SENT_OR_LOST)
                 .transition(Delivery.SEND, ParcelStatus.HELD, ParcelStatus.SENT)
                     .action(SEND_ACTION,
                             (TransitionContext<Parcel, ParcelStatus, Delivery> ctx) -> send.process(ctx))
@@ -342,7 +342,7 @@ class EngineFailureAssertionsTest {
                 .build();
         GraphDefinition<Label, LabelStatus, Printing> labels = StateGraph.define(LABELS)
                 .initial(LabelStatus.BLANK).terminal(LabelStatus.PRINTED).terminal(LabelStatus.VOID)
-                .statePolicy(LabelStatus.BLANK, "a blank label either prints or is voided")
+                .statePolicy(LabelStatus.BLANK, Reason.PRINTS_OR_IS_VOIDED)
                 .transition(Printing.PRINT, LabelStatus.BLANK, LabelStatus.PRINTED).endTransition()
                 .transition(Printing.VOID, LabelStatus.BLANK, LabelStatus.VOID).endTransition()
                 .build();
@@ -381,8 +381,8 @@ class EngineFailureAssertionsTest {
     private static MachineRegistry pingPong(int maxWatchChain) {
         GraphDefinition<Doc, Phase, Step> graph = StateGraph.define(DOCS)
                 .initial(Phase.DRAFT).terminal(Phase.ARCHIVED).allowsCycle(Phase.REVIEW)
-                .statePolicy(Phase.DRAFT, Policy.UNREAD.text()).statePolicy(Phase.REVIEW, Policy.UNREAD.text())
-                .statePolicy(Phase.PUBLISHED, Policy.UNREAD.text())
+                .statePolicy(Phase.DRAFT, Policy.UNREAD).statePolicy(Phase.REVIEW, Policy.UNREAD)
+                .statePolicy(Phase.PUBLISHED, Policy.UNREAD)
                 .transition(Step.SUBMIT, Phase.DRAFT, Phase.REVIEW).endTransition()
                 .transition(Step.SEND_BACK, Phase.REVIEW, Phase.DRAFT).endTransition()
                 .transition(Step.PUBLISH, Phase.REVIEW, Phase.PUBLISHED).endTransition()

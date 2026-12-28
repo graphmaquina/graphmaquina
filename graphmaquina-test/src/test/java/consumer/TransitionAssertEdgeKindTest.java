@@ -31,8 +31,8 @@ class TransitionAssertEdgeKindTest {
 
     private static GraphDefinition<Entity, State, Id> graph() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW).terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, "a new entity is prepared")
-                .statePolicy(State.READY, "a ready entity finishes")
+                .statePolicy(State.NEW, Reason.A_NEW_ONE_IS_PREPARED)
+                .statePolicy(State.READY, Reason.A_READY_ONE_FINISHES)
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.READY, State.READY).gate().endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()

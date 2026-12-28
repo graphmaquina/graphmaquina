@@ -28,7 +28,7 @@ class ReadmeQuickstartTest {
         project.writeBuildScripts();
 
         Path mainSources = Files.createDirectories(directory.resolve("src/main/java/com/example/tickets"));
-        for (String file : List.of("TicketState.java", "TicketTransition.java", "Ticket.java",
+        for (String file : List.of("TicketState.java", "TicketTransition.java", "TicketRefusal.java", "Ticket.java",
                 "TicketActions.java", "Tickets.java", "TicketMachines.java", "App.java")) {
             Files.writeString(mainSources.resolve(file),
                     GuideProject.fenceAfter(quickstart, "## " + file, Language.JAVA));

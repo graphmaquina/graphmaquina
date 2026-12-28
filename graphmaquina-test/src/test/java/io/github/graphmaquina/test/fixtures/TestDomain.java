@@ -63,8 +63,8 @@ public final class TestDomain {
             Duration timeout, AsyncTransitionAction<Entity, State, Id> action) {
         return StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Policy.PREPARE_FIRST.text())
-                .statePolicy(State.READY, Policy.FINISH_ONLY.text())
+                .statePolicy(State.NEW, Policy.PREPARE_FIRST)
+                .statePolicy(State.READY, Policy.FINISH_ONLY)
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                 .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(PREPARE_ACTION, action)

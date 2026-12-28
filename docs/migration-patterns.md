@@ -9,7 +9,8 @@ translate the concept, is in the concept's entry of [migrate a machine from anot
 block of this page with the GraphMaquina Gradle plugin against the published artifacts, and runs JUnit tests of what
 each section says the pattern does. The blocks leave out the package and the imports, and use the constants of their
 enums through static imports. That test writes around them the entities, enums and facades each section describes,
-with public accessors for the fields the section names.
+with public accessors for the fields the section names. The enum of reasons that a machine's marker names, such as
+`WizardRefusal`, is written as the quickstart writes [TicketRefusal.java](quickstart.md#ticketrefusaljava).
 
 ## Contents
 
@@ -92,7 +93,7 @@ public final class WizardActions {
     public GuardResult pausedAtStepOne(GuardContext<Wizard, WizardState, WizardTransition> ctx) {
         return ctx.entity().getResumeAt() == WizardState.STEP_ONE
                 ? GuardResult.pass()
-                : GuardResult.reject("the wizard was paused at another step");
+                : GuardResult.reject(WizardRefusal.PAUSED_ELSEWHERE);
     }
 }
 ```
@@ -100,17 +101,17 @@ public final class WizardActions {
 The machine:
 
 ```java
-@GenerateGraphApi
+@GenerateGraphApi(reasons = WizardRefusal.class)
 @WizardsGraph.Definition(
     initial = STEP_ONE,
     terminals = DONE,
     allowsCycle = PAUSED,
     state = WizardRefs.State.class,
     id = WizardRefs.Id.class)
-@WizardsGraph.StatePolicy(state = STEP_ONE, otherwise = "go on to step two or pause")
-@WizardsGraph.StatePolicy(state = STEP_TWO, otherwise = "finish or pause")
-@WizardsGraph.StatePolicy(state = PAUSED, otherwise = "resume the wizard")
-@WizardsGraph.StatePolicy(state = RESUMING, otherwise = "the wizard is returning to its step")
+@WizardsGraph.StatePolicy(state = STEP_ONE, otherwise = WizardRefusal.NEXT_OR_PAUSE)
+@WizardsGraph.StatePolicy(state = STEP_TWO, otherwise = WizardRefusal.FINISH_OR_PAUSE)
+@WizardsGraph.StatePolicy(state = PAUSED, otherwise = WizardRefusal.RESUME_FIRST)
+@WizardsGraph.StatePolicy(state = RESUMING, otherwise = WizardRefusal.RETURNING)
 // the return to the stored step: one automatic attempt tries BACK_TO_ONE, then BACK_TO_TWO
 @WizardsGraph.Transition(
     id = BACK_TO_ONE,
@@ -195,30 +196,31 @@ Orthogonal regions put one machine in a state of each region at once. GraphMaqui
 a machine of its own over the same entity, with its own state field and its own state enum, and one `@StateGraphs` set
 holds them. An order is paid in one region, `PaymentStatus { UNPAID, PAID }` in its `payment` field, and packed and
 shipped in another, `PackingStatus { PACKING, PACKED, SHIPPED }` in its `packing` field. It ships once both regions are
-done, so `SHIP` is the join, and whichever region arrives last has to request it:
+done, so `SHIP` is the join, and whichever region arrives last has to request it. Both machines give the reasons of one
+enum, `OrderRefusal`:
 
 ```java
-@GenerateGraphApi
+@GenerateGraphApi(reasons = OrderRefusal.class)
 @OrderPaymentsGraph.Definition(
     initial = UNPAID,
     terminals = PAID,
     state = OrderRefs.Payment.class,
     id = OrderRefs.Id.class)
-@OrderPaymentsGraph.StatePolicy(state = UNPAID, otherwise = "pay the order")
+@OrderPaymentsGraph.StatePolicy(state = UNPAID, otherwise = OrderRefusal.PAY_FIRST)
 public interface OrderPayments extends Machine<Order, PaymentStatus, PaymentTransition> {
 
     @OrderPaymentsGraph.Transition(id = PAY, from = UNPAID, to = PAID, action = RegionRulesRefs.ShipIfPacked.class)
     Outcome<Order, PaymentStatus, PaymentTransition> pay(Order order);
 }
 
-@GenerateGraphApi
+@GenerateGraphApi(reasons = OrderRefusal.class)
 @OrderPackingGraph.Definition(
     initial = PACKING,
     terminals = SHIPPED,
     state = OrderRefs.Packing.class,
     id = OrderRefs.Id.class)
-@OrderPackingGraph.StatePolicy(state = PACKING, otherwise = "pack the order")
-@OrderPackingGraph.StatePolicy(state = PACKED, otherwise = "the order ships once it is paid")
+@OrderPackingGraph.StatePolicy(state = PACKING, otherwise = OrderRefusal.PACK_FIRST)
+@OrderPackingGraph.StatePolicy(state = PACKED, otherwise = OrderRefusal.SHIPS_ONCE_PAID)
 // the join, tried after an ordinary hop into PACKED, or on advance
 @OrderPackingGraph.Transition(
     id = SHIP,
@@ -256,7 +258,7 @@ public final class RegionRules {
     public static GuardResult paid(GuardContext<Order, PackingStatus, PackingTransition> ctx) {
         return ctx.peer(OrderPayments.class).stateOf(ctx.entity()) == PaymentStatus.PAID
                 ? GuardResult.pass()
-                : GuardResult.reject("the order is not paid");
+                : GuardResult.reject(OrderRefusal.NOT_PAID);
     }
 }
 
@@ -294,7 +296,7 @@ public final class ReservationGuards {
     @GraphGuard
     public GuardResult expired(GuardContext<Reservation, ReservationState, ReservationTransition> ctx) {
         return clock.instant().isBefore(ctx.entity().getExpiresAt())
-                ? GuardResult.reject("the reservation has not expired yet")
+                ? GuardResult.reject(ReservationRefusal.NOT_EXPIRED)
                 : GuardResult.pass();
     }
 }
@@ -362,7 +364,7 @@ public final class OrderRules {
     public static GuardResult cancellationRequested(GuardContext<Order, OrderStatus, OrderTransition> ctx) {
         return ctx.entity().isCancellationRequested()
                 ? GuardResult.pass()
-                : GuardResult.reject("no cancellation is pending");
+                : GuardResult.reject(OrderRefusal.NO_CANCELLATION);
     }
 }
 ```

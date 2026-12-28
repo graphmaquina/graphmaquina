@@ -336,8 +336,8 @@ class TopologyAssertionsTest {
     private static GraphDefinition<String, Loop, Turn> loopGraph() {
         return StateGraph.define(MachineKey.of(String.class, Loop.class, Turn.class))
                 .initial(Loop.A).allowsCycle(Loop.A)
-                .statePolicy(Loop.A, Policy.UNREAD.text()).statePolicy(Loop.B, Policy.UNREAD.text())
-                .statePolicy(Loop.C, Policy.UNREAD.text())
+                .statePolicy(Loop.A, Policy.UNREAD).statePolicy(Loop.B, Policy.UNREAD)
+                .statePolicy(Loop.C, Policy.UNREAD)
                 .transition(Turn.RETRY, Loop.A, Loop.A).action(new ActionName("retry"), ctx -> ActionOutcome.ok())
                     .endTransition()
                 .transition(Turn.FORWARD, Loop.A, Loop.B).endTransition()

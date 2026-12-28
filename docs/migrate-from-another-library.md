@@ -52,10 +52,10 @@ several entries below follow from that:
 1. Inventory the original machine: its states, and which are initial and final; its events, with their payloads; every
    transition as source, event, guard, target and action; and which concepts of this page it uses. Note also where its
    state lives and how its machine instances are created, started and stored.
-2. Translate it concept by concept. Write the two enums, move the state into a field of the entity, and declare the
-   facade with one operation per event, one `Transition` per edge, a policy for every state that is not final,
-   `terminals` and `allowsCycle`, then the `@StateGraphs` set. Translate each further concept with its entry. Keep the
-   original machine until the developer decides to remove it.
+2. Translate it concept by concept. Write the three enums, of states, events and refusal reasons, move the state into a
+   field of the entity, and declare the facade with one operation per event, one `Transition` per edge, a policy for
+   every state that is not final, `terminals` and `allowsCycle`, then the `@StateGraphs` set. Translate each further
+   concept with its entry. Keep the original machine until the developer decides to remove it.
 3. Warn. For every concept the original uses, whatever its kind, tell the developer each sentence of its "What changes"
    that applies, naming the concept, and each note that changes what callers observe. End with the full list.
 4. Test parity with `graphmaquina-test`, [installed](testing.md#install) as a test dependency, building the set the way
@@ -82,11 +82,11 @@ GraphMaquina behaves the same for the ordinary use of these concepts; the notes 
 
 ### States, events and transitions
 
-Two handwritten enums, one of states and one of transition identifiers, which are the events; a facade interface that
-extends `Machine<E, S, T>` and is marked `@GenerateGraphApi`; one generated `Transition(id, from, to)` per edge, on the
-operation that requests it, or on the interface for an edge without one. An event accepted in several states is one
-identifier with several `from` states. See [understand the graph](graph-model.md#understand-the-graph) and the
-[quickstart](quickstart.md).
+Three handwritten enums, of states, of transition identifiers, which are the events, and of the reasons a request is
+refused for; a facade interface that extends `Machine<E, S, T>` and is marked `@GenerateGraphApi(reasons = ...)`; one
+generated `Transition(id, from, to)` per edge, on the operation that requests it, or on the interface for an edge
+without one. An event accepted in several states is one identifier with several `from` states. See
+[understand the graph](graph-model.md#understand-the-graph) and the [quickstart](quickstart.md).
 
 Notes: each event becomes one facade method, and the facade has no generic `fire(event)`. To dispatch an event value at
 runtime, map it to the method with a `switch`, or build the machine with the [DSL](dsl.md#build-machines-and-a-registry)

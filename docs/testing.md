@@ -119,9 +119,9 @@ constant of another machine's catalogue does not compile inside it.
 | Outcome | `assertThat(outcome)` | the variant, then `from`, the requested identifier, recorded state, live entity state, entity identity, `hasStatus`, `hasCode`, `hasExplanation` or `hasNoExplanation`, plus `records()`, `reactions()`, `automaticSteps()`, `starts()` and `flow()`, and the searches `automaticFailure()`, `automaticAbort()` and `automaticBlock()`, also with a `MachineKey` to select one machine's attempts, with their `hasNoAutomatic…` counterparts |
 | Applied outcome | `assertThat(outcome).isApplied()` | `movedTo` |
 | Failed outcome | `assertThat(outcome).isFailed()` | `hasTarget`, `hasFailureTransition`, `movedTo`, failure kind, reason, cause |
-| Rejected outcome | `assertThat(outcome).isRejected()` | reason, `hasNoTransition()` for `RejectionKind.NO_TRANSITION`, `isRejectedByGuardNamed` for `GUARD`, given the guard symbol's `NAME`, `isDetached()` for `DETACHED` and `isReservedExit()` for `RESERVED_EXIT` |
+| Rejected outcome | `assertThat(outcome).isRejected()` | reason, `hasDetail(detail)`, `hasNoTransition()` for `RejectionKind.NO_TRANSITION`, `isRejectedByGuardNamed` for `GUARD`, given the guard symbol's `NAME`, `isDetached()` for `DETACHED` and `isReservedExit()` for `RESERVED_EXIT` |
 | Ignored outcome | `assertThat(outcome).isIgnored()` | `hasReason(IgnoreReason.NO_WATCH)`, `NO_RULE_MATCHED`, `NO_AUTOMATIC_TRANSITION` or `NO_CANDIDATE_ADMITTED`, and for the last `rejections()`, one eligibility view per candidate the `advance` or the `choose` tried |
-| [Eligibility](eligibility.md#test-a-check) | `assertThat(eligibility)` | `isEligible()` or `isIneligible()`; of a refusal, `hasNoTransition()`, `isRejectedByGuardNamed` with the guard symbol's `NAME`, `isDetached()`, `isReservedExit()` and `hasReason`; of both, `from` and `transition` |
+| [Eligibility](eligibility.md#test-a-check) | `assertThat(eligibility)` | `isEligible()` or `isIneligible()`; of a refusal, `hasNoTransition()`, `isRejectedByGuardNamed` with the guard symbol's `NAME`, `isDetached()`, `isReservedExit()`, `hasReason`, `hasDetail` and `hasExplanation`; of both, `from` and `transition` |
 | [Choice eligibility](choices.md#test-a-choice) | `assertThat(choiceEligibility)` | `chose(id)` or `admittedNone()`; of both, `from` and `rejections()`, one eligibility view per refusal: of the candidates before the one chosen, or of every candidate |
 | Transition records | `.records()`, a trail's `.hops()`, or `TransitionRecordsAssert.assertThat(list)` | size, exact content, and per entity: from, transition, to, kind, action, depth |
 | Reactions | `.reactions()`, or `ReactionsAssert.assertThat(list)` | size, absence of aborts directly or recursively, and per entity: `isDone()` with its nested outcome, or `isAborted()` with its cause |
@@ -130,7 +130,7 @@ constant of another machine's catalogue does not compile inside it.
 | The call's flow | `.flow()`, or `assertThat(flow)` | the root entity by reference, the value of a key by equality, the absence of a value, the keys in the order of their writes, plus `trail()` |
 | The call's trail | `.trail()`, or `TrailAssert.assertThat(list)` | size, the class of every entry in order, the identifier of every hop in order, that no instant goes back, and the kind of the final rejection or the phase of the final failure, plus `hops()`, the records of its hops |
 | Engine failure | `assertThat(captureFailure(() -> ...))` | abort, cascade abort, commit failure, after-commit failure, invalid graph; cause identity or type; cascade path; journal; phase, states written and the failing call; the hops and starts of an after-commit failure; the call's flow |
-| Action result, guard result | `assertThat(actionOutcome)`, `assertThat(guardResult)` | ok or failed, pass or rejected, the reason, and the failure kind of a failed action |
+| Action result, guard result | `assertThat(actionOutcome)`, `assertThat(guardResult)` | ok or failed, pass or rejected, the reason, the detail of a rejection, and the failure kind of a failed action |
 | Live entity | `assertThat(entity, Order::status)` | the state the getter reads at that moment |
 | Completed calls | `TransitionRecorder.assertRecorded()` | size, the sequence of machine keys, the sequence of outcome statuses, and the outcome sequence of one entity |
 | Tracked entities | `StateSnapshot` | which of the tracked entities moved since the capture, and that none did |
@@ -247,7 +247,8 @@ version line comes one `path TAB value` line per field, each ending in a line fe
 carriage return escaped; `GraphSnapshot.fieldTexts()` returns the map from each `SnapshotPath` to its value in that
 canonical order. Fields live under `/machine/…`, `/states/<i>`, `/catalog/<i>`, `/transitions/<from>/<id>/…`, with
 recovery rules under `recoveries/<i>/kind`, `transition` and `failsOn`, `/policies/…`, `/watches/…` and
-`/submachines/<state>/{child/…, exits/<terminal>}`; a missing edge has no path at all. An automatic edge adds
+`/submachines/<state>/{child/…, exits/<terminal>}`; a missing edge has no path at all. A policy records the names of its
+constants, never their words, or the library's text for a terminal state that declares none. An automatic edge adds
 `/transitions/<from>/<id>/automatic`, a continuing `onFailure` route `onFailureContinues` and a continuing rule
 `recoveries/<i>/continues`, each `true` and written only when set, and a state with two or more automatic edges the
 order they are tried in, at `/automaticOrder/<state>/count` and `/automaticOrder/<state>/<i>`. A machine that takes its

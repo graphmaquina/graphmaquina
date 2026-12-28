@@ -55,16 +55,16 @@ imports the `BookingStatus` constants statically:
  * <p>Exits are declared on the interface, not on operations: an exit runs only when its payment
  * ends, so no operation may declare one.</p>
  */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = BookingRefusal.class)
 @GraphPeers(Payments.class)
 @BookingsGraph.Definition(
     initial = REQUESTED,
     terminals = {CONFIRMED, CANCELLED},
     state = BookingRefs.Status.class,
     id = BookingRefs.Id.class)
-@BookingsGraph.StatePolicy(state = REQUESTED, otherwise = "a booking is booked first")
-@BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = "the deposit payment decides")
-@BookingsGraph.StatePolicy(state = BALANCE, otherwise = "the balance payment decides")
+@BookingsGraph.StatePolicy(state = REQUESTED, otherwise = BookingRefusal.BOOK_FIRST)
+@BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = BookingRefusal.DEPOSIT_DECIDES)
+@BookingsGraph.StatePolicy(state = BALANCE, otherwise = BookingRefusal.BALANCE_DECIDES)
 // the exit of a captured deposit; when holdRoom fails, NO_ROOM moves to CANCELLED
 @BookingsGraph.Transition(
     id = BookingTransition.DEPOSIT_PAID,
@@ -352,7 +352,7 @@ static final GraphDefinition<Stay, PaymentStatus, PaymentTransition> PAYMENT_GRA
         .terminal(PaymentStatus.CAPTURED)
         .terminal(PaymentStatus.DECLINED)
         .terminal(PaymentStatus.VOIDED)
-        .statePolicy(PaymentStatus.AUTHORIZING, Payments.AUTHORIZING_REASON)
+        .statePolicy(PaymentStatus.AUTHORIZING, PaymentRefusal.AUTHORIZING)
         .transition(PaymentTransition.CAPTURE, PaymentStatus.AUTHORIZING, PaymentStatus.CAPTURED)
             .endTransition()
         .transition(PaymentTransition.DECLINE, PaymentStatus.AUTHORIZING, PaymentStatus.DECLINED)
@@ -365,8 +365,8 @@ static final GraphDefinition<Stay, StayStatus, StayTransition> STAY_GRAPH = Stat
         .initial(StayStatus.REQUESTED)
         .terminal(StayStatus.CONFIRMED)
         .terminal(StayStatus.CANCELLED)
-        .statePolicy(StayStatus.REQUESTED, "a stay is booked first")
-        .statePolicy(StayStatus.PAYING, "the payment decides")
+        .statePolicy(StayStatus.REQUESTED, StayRefusal.BOOK_FIRST)
+        .statePolicy(StayStatus.PAYING, StayRefusal.PAYMENT_DECIDES)
         .transition(StayTransition.BOOK, StayStatus.REQUESTED, StayStatus.PAYING)
             .endTransition()
         .transition(StayTransition.CONFIRM, StayStatus.PAYING, StayStatus.CONFIRMED)

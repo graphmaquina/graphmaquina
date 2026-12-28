@@ -27,7 +27,6 @@ import io.github.graphmaquina.api.TransitionRecord;
 import io.github.graphmaquina.error.AfterCommitException;
 import io.github.graphmaquina.error.TransitionAbortedException;
 import io.github.graphmaquina.error.UninitializedStateException;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.test.AbortedReactionAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -214,7 +213,7 @@ class ReactionAssertionsTest {
         ReactionsAssert view = ReactionsAssert.assertThat(List.of(
                 done(entity, new Outcome.Ignored<>(entity, State.READY, IgnoreReason.NO_WATCH)),
                 done(entity, new Outcome.Rejected<>(entity, State.READY, Id.FINISH,
-                        EngineReason.of(Reason.FORBIDDEN.text()), RejectionKind.NO_TRANSITION, Optional.empty()))));
+                        Reason.FORBIDDEN, RejectionKind.NO_TRANSITION, Optional.empty()))));
         assertSame(view, view.hasNoAborted());
         assertSame(view, view.hasNoAbortedRecursively());
     }
@@ -362,8 +361,8 @@ class ReactionAssertionsTest {
         single(done(entity, new Outcome.Ignored<>(entity, State.READY, IgnoreReason.NO_WATCH)), entity)
                 .isDone().outcome().isIgnored().hasNoRequestedTransition().hasRecordedState(State.READY);
         single(done(entity, new Outcome.Rejected<>(entity, State.READY, Id.FINISH,
-                EngineReason.of(Reason.FORBIDDEN.text()), RejectionKind.NO_TRANSITION, Optional.empty())), entity)
-                .isDone().outcome().isRejected().hasNoTransition().hasReason(Reason.FORBIDDEN.text());
+                Reason.FORBIDDEN, RejectionKind.NO_TRANSITION, Optional.empty())), entity)
+                .isDone().outcome().isRejected().hasNoTransition().hasReason(Reason.FORBIDDEN);
         single(done(entity, new Outcome.Failed<>(entity, State.NEW, Id.PREPARE, State.READY, Id.RECOVER,
                 State.FAILED, Reason.BOOM.text(), Optional.empty(), List.of(), List.of())), entity)
                 .isDone().outcome().isFailed().movedTo(State.FAILED).hasTarget(State.READY);
@@ -535,7 +534,7 @@ class ReactionAssertionsTest {
                 assertThrows(IllegalArgumentException.class,
                         () -> CheckedTypes.outcome(TestDomain.KEY, foreignRoute)).getMessage());
         Outcome<?, ?, ?> foreignTransition = (Outcome<?, ?, ?>) new Outcome.Rejected(
-                entity, State.NEW, Flag.ON, EngineReason.of(Reason.FORBIDDEN.text()), RejectionKind.NO_TRANSITION,
+                entity, State.NEW, Flag.ON, Reason.FORBIDDEN, RejectionKind.NO_TRANSITION,
                 Optional.empty());
         assertEquals(CheckedSubject.OUTCOME.notOfTheMachine(Property.TRANSITIONS, Id.class, Optional.of(Flag.ON)),
                 assertThrows(IllegalArgumentException.class,

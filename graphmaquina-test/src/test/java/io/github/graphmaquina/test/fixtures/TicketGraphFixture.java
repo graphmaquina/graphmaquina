@@ -43,8 +43,8 @@ public final class TicketGraphFixture {
     private static final ActionName MANUAL = new ActionName("manual");
     public static GraphBuilder<Ticket,State,Id> builder() {
         return StateGraph.define(KEY).initial(State.OPEN).terminal(State.DONE)
-            .statePolicy(State.OPEN, Policy.SUBMIT_FIRST.text())
-            .statePolicy(State.REVIEW, "review required")
+            .statePolicy(State.OPEN, Policy.SUBMIT_FIRST)
+            .statePolicy(State.REVIEW, Policy.REVIEW_REQUIRED)
             .transition(Id.SUBMIT, State.OPEN, State.REVIEW).endTransition()
             .transition(Id.APPROVE, State.REVIEW, State.DONE)
                 .action(MANUAL,

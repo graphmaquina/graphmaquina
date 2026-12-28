@@ -1,7 +1,9 @@
 package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionDetail;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.test.internal.Checks;
 import java.util.Optional;
@@ -62,8 +64,18 @@ public final class RejectedOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>
         return this;
     }
 
-    public RejectedOutcomeAssert<E, S, T> hasReason(@NonNull String expectedReason) {
-        Checks.equal(context, FixedProperty.REASON, expectedReason, rejected.reason().text());
+    /**
+     * The constant the rejection gives: the guard's, or the one the policy of the origin declares. A reason the library
+     * words itself is no constant, and {@link #hasExplanation(String)} reads its text.
+     */
+    public RejectedOutcomeAssert<E, S, T> hasReason(@NonNull RejectionReason expectedReason) {
+        Checks.equal(context, FixedProperty.REASON, expectedReason, rejected.reason());
+        return this;
+    }
+
+    /** The detail the guard gave with its reason, compared by value; a rejection without one fails. */
+    public RejectedOutcomeAssert<E, S, T> hasDetail(@NonNull RejectionDetail<?> expected) {
+        Checks.equal(context, FixedProperty.DETAIL, Optional.of(expected), rejected.detail());
         return this;
     }
 }

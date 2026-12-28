@@ -90,7 +90,7 @@ public final class Shipments {
     private static MachineRegistry.Builder builder(TransitionAction<Shipment, ShipmentStatus, Sending> send) {
         GraphDefinition<Shipment, ShipmentStatus, Sending> shipments = StateGraph.define(SHIPMENTS)
                 .initial(ShipmentStatus.OPEN).terminal(ShipmentStatus.SENT)
-                .statePolicy(ShipmentStatus.OPEN, Policy.UNREAD.text())
+                .statePolicy(ShipmentStatus.OPEN, Policy.UNREAD)
                 .transition(Sending.SEND, ShipmentStatus.OPEN, ShipmentStatus.SENT)
                     .action(CallbackNames.SEND_SHIPMENT_ACTION, send).endTransition()
                 .watch(ShipmentStatus.OPEN, PARCELS, Shipment::parcels, Parcel::shipment)
@@ -99,7 +99,7 @@ public final class Shipments {
                 .build();
         GraphDefinition<Parcel, ParcelStatus, Loading> parcels = StateGraph.define(PARCELS)
                 .initial(ParcelStatus.LOADING).terminal(ParcelStatus.LOADED)
-                .statePolicy(ParcelStatus.LOADING, Policy.UNREAD.text())
+                .statePolicy(ParcelStatus.LOADING, Policy.UNREAD)
                 .transition(Loading.LOAD, ParcelStatus.LOADING, ParcelStatus.LOADED).endTransition()
                 .build();
         return MachineRegistry.builder()

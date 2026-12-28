@@ -78,7 +78,7 @@ This example adds a review service, which the asynchronous guard `canStart` and 
 call, to the ticket domain. Reuse
 `Ticket.java`, `TicketState.java` and `TicketTransition.java` from the
 [quickstart](quickstart.md), with the same Gradle or Maven configuration and
-dependencies. Add the following five files under `src/main/java/com/example/tickets/`. They can coexist with
+dependencies. Add the following six files under `src/main/java/com/example/tickets/`. They can coexist with
 the synchronous quickstart: a second machine over the same three types is its own graph.
 
 The service contract returns stages; the example implementation controls their completion explicitly so
@@ -94,6 +94,31 @@ import java.util.concurrent.CompletionStage;
 public interface TicketReviewService {
     CompletionStage<Boolean> canStart(String ticketId);
     CompletionStage<Boolean> approved(String ticketId);
+}
+```
+
+### AsyncTicketRefusal.java
+
+```java
+package com.example.tickets;
+
+import io.github.graphmaquina.api.RejectionReason;
+
+public enum AsyncTicketRefusal implements RejectionReason {
+    SUBMIT_FIRST("submit the ticket first"),
+    IN_REVIEW("approve or decline the ticket"),
+    NOT_ELIGIBLE("ticket is not eligible");
+
+    private final String text;
+
+    AsyncTicketRefusal(String text) {
+        this.text = text;
+    }
+
+    @Override
+    public String text() {
+        return text;
+    }
 }
 ```
 
@@ -124,7 +149,7 @@ public final class AsyncTicketActions {
         String ticketId = ctx.entity().getId();
         return reviews.canStart(ticketId).thenApply(allowed -> allowed
                 ? GuardResult.pass()
-                : GuardResult.reject("ticket is not eligible"));
+                : GuardResult.reject(AsyncTicketRefusal.NOT_ELIGIBLE));
     }
 
     @GraphAction
@@ -158,14 +183,14 @@ import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.api.Outcome;
 import java.io.IOException;
 
-@GenerateGraphApi
+@GenerateGraphApi(reasons = AsyncTicketRefusal.class)
 @AsyncTicketsGraph.Definition(
     initial = OPEN,
     terminals = {DONE, FAILED},
     state = TicketRefs.State.class,
     id = TicketRefs.Id.class)
-@AsyncTicketsGraph.StatePolicy(state = OPEN, otherwise = "submit the ticket first")
-@AsyncTicketsGraph.StatePolicy(state = REVIEW, otherwise = "approve or decline the ticket")
+@AsyncTicketsGraph.StatePolicy(state = OPEN, otherwise = AsyncTicketRefusal.SUBMIT_FIRST)
+@AsyncTicketsGraph.StatePolicy(state = REVIEW, otherwise = AsyncTicketRefusal.IN_REVIEW)
 @AsyncTicketsGraph.Transition(id = TicketTransition.DECLINE, from = REVIEW, to = FAILED)
 public interface AsyncTickets extends Machine<Ticket, TicketState, TicketTransition> {
     @AsyncTicketsGraph.Transition(

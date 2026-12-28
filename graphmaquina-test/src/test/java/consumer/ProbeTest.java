@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardResult;
+import io.github.graphmaquina.api.RejectionDetail;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
@@ -93,14 +94,14 @@ class ProbeTest {
     void rejectedGuardPreventsLaterGuardAndActionCalls() {
         CallTrace trace = CallTrace.create();
         GuardProbe<Entity, State, Id> first = GuardProbe.<Entity, State, Id>create(FIRST_GUARD, trace)
-                .thenReturn(GuardResult.reject("no title"));
+                .thenReturn(GuardResult.reject(Reason.NO_TITLE));
         GuardProbe<Entity, State, Id> second = GuardProbe.<Entity, State, Id>create(SECOND_GUARD, trace)
                 .otherwiseReturn(GuardResult.pass());
         ActionProbe<Entity, State, Id> action = ActionProbe.<Entity, State, Id>create(PREPARE_ACTION, trace)
                 .otherwiseReturn(ActionOutcome.ok());
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                .statePolicy(State.NEW, Policy.UNREAD).statePolicy(State.READY, Policy.UNREAD)
                 .transition(Id.PREPARE, State.NEW, State.READY).action(PREPARE_ACTION, action)
                     .guard(FIRST_GUARD, first).guard(SECOND_GUARD, second).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
@@ -158,7 +159,7 @@ class ProbeTest {
         HookProbe<Entity> later = HookProbe.<Entity>create(new HookName("hook"), CallTrace.create()).otherwiseSucceed();
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                .statePolicy(State.NEW, Policy.UNREAD).statePolicy(State.READY, Policy.UNREAD)
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
                 .transition(Id.PREPARE, State.NEW, State.READY).action(PREPARE_ACTION, context -> {
@@ -556,11 +557,11 @@ class ProbeTest {
         CallTrace trace = CallTrace.create();
         GuardProbe<Entity, State, Id> guard = GuardProbe.create(GATE_GUARD, trace);
         for (int ordinal = 1; ordinal <= PAIRED_CALLS; ordinal++) {
-            guard.thenReturn(GuardResult.reject(RESPONSE + ordinal));
+            guard.thenReturn(GuardResult.reject(new Numbered(ordinal)));
         }
         Map<Entity, Integer> served = serveConcurrently((Entity entity) -> {
             GuardResult.Reject verdict = (GuardResult.Reject) guard.test(new EntryContext(entity));
-            return ordinalOf(verdict.reason().text());
+            return verdict.detail().map(Numbered.class::cast).orElseThrow().ordinal();
         });
         assertEveryCallWasServedItsOwnPosition(guard.calls(), trace, GuardCall::entity, served);
     }
@@ -651,6 +652,13 @@ class ProbeTest {
         return served;
     }
 
+    /** A refusal that carries the ordinal of the call it answers. */
+    private record Numbered(int ordinal) implements RejectionDetail<Reason> {
+
+        @Override
+        public Reason reason() { return Reason.REFUSED; }
+    }
+
     private static int ordinalOf(String response) {
         return Integer.parseInt(response.substring(RESPONSE.length()));
     }
@@ -697,7 +705,7 @@ class ProbeTest {
             Consumer<? super Entity> hook) {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                .statePolicy(State.NEW, Policy.UNREAD).statePolicy(State.READY, Policy.UNREAD)
                 .transition(Id.PREPARE, State.NEW, State.READY).action(PREPARE_ACTION, action)
                     .guard(FIRST_GUARD, first).guard(SECOND_GUARD, second)
                     .onFailure(Id.RECOVER).afterCommit(AUDIT_HOOK, hook).endTransition()

@@ -1,7 +1,9 @@
 package io.github.graphmaquina.test;
 
 import io.github.graphmaquina.api.Eligibility;
+import io.github.graphmaquina.api.RejectionDetail;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.test.internal.Checks;
 import io.github.graphmaquina.test.internal.RootView;
@@ -17,9 +19,9 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>{@link #isEligible()} and {@link #isIneligible()} assert the variant. The expectations about a refusal, which
  * are the kind ({@link #hasNoTransition()}, {@link #isRejectedByGuardNamed(GuardName)}, {@link #isDetached()},
- * {@link #isReservedExit()}) and {@link #hasReason(String)}, need an ineligible answer: on an eligible one they fail
- * as an assertion on the variant, never with a cast. {@link #from(Enum)} and {@link #transition(Enum)} read what both
- * variants report.
+ * {@link #isReservedExit()}), {@link #hasReason(RejectionReason)}, {@link #hasDetail(RejectionDetail)} and
+ * {@link #hasExplanation(String)}, need an ineligible answer: on an eligible one they fail as an assertion on the
+ * variant, never with a cast. {@link #from(Enum)} and {@link #transition(Enum)} read what both variants report.
  *
  * <p>A failure names the view {@code eligibility}. A null subject reaches the view untouched and fails, inspectably,
  * on the first expectation called on it.
@@ -47,7 +49,7 @@ public final class EligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
         return this;
     }
 
-    /** The check found a refusal, whose kind, guard and reason the other expectations then read. */
+    /** The check found a refusal, whose kind, guard, reason and detail the other expectations then read. */
     public EligibilityAssert<E, S, T> isIneligible() {
         ineligible();
         return this;
@@ -79,9 +81,24 @@ public final class EligibilityAssert<E, S extends Enum<S>, T extends Enum<T>> {
         return this;
     }
 
-    /** The text of the refusal's reason, compared by value: the graph author's or the library's fixed one. */
-    public EligibilityAssert<E, S, T> hasReason(@NonNull String expectedReason) {
-        Checks.equal(CONTEXT, FixedProperty.REASON, expectedReason, ineligible().reason().text());
+    /**
+     * The constant the refusal gives: the guard's, or the one the policy of the state declares. A reason the library
+     * words itself is no constant, and {@link #hasExplanation(String)} reads its text.
+     */
+    public EligibilityAssert<E, S, T> hasReason(@NonNull RejectionReason expectedReason) {
+        Checks.equal(CONTEXT, FixedProperty.REASON, expectedReason, ineligible().reason());
+        return this;
+    }
+
+    /** The detail the guard gave with its reason, compared by value; a refusal without one fails. */
+    public EligibilityAssert<E, S, T> hasDetail(@NonNull RejectionDetail<?> expected) {
+        Checks.equal(CONTEXT, FixedProperty.DETAIL, Optional.of(expected), ineligible().detail());
+        return this;
+    }
+
+    /** The words of the refusal: the text of its detail, or that of its reason when it gave no detail. */
+    public EligibilityAssert<E, S, T> hasExplanation(@NonNull String expectedExplanation) {
+        Checks.equal(CONTEXT, FixedProperty.EXPLANATION, Optional.of(expectedExplanation), ineligible().explanation());
         return this;
     }
 

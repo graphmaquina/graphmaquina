@@ -283,8 +283,8 @@ class AutomaticStepsAssertionsTest {
         try (MachineRegistry registry = MachineRegistry.builder().add(StateMachines.from(
                         StateGraph.define(TestDomain.KEY).initial(State.NEW).terminal(State.DONE)
                                 .terminal(State.FAILED)
-                                .statePolicy(State.NEW, PREPARE_FIRST.text())
-                                .statePolicy(State.READY, FINISH_ONLY.text())
+                                .statePolicy(State.NEW, PREPARE_FIRST)
+                                .statePolicy(State.READY, FINISH_ONLY)
                                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                                 .transition(Id.FINISH, State.READY, State.DONE).automatic()

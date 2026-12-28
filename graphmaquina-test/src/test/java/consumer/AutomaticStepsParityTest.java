@@ -11,7 +11,6 @@ import io.github.graphmaquina.api.IgnoreReason;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.RejectionKind;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.fixtures.TestDomain.Entity;
 import io.github.graphmaquina.test.fixtures.TestDomain.Id;
@@ -44,7 +43,7 @@ class AutomaticStepsParityTest {
     private static Outcome.Ignored<Entity, State, Id> blocked() {
         return new Outcome.Ignored<>(ENTITY, State.READY, IgnoreReason.NO_CANDIDATE_ADMITTED,
                 List.of(new Eligibility.Ineligible<>(ENTITY, State.READY, Id.FINISH,
-                        EngineReason.of(Reason.NOT_YET.text()), Optional.empty(), RejectionKind.GUARD,
+                        Reason.NOT_YET, Optional.empty(), RejectionKind.GUARD,
                         Optional.of(OPEN_GUARD))));
     }
 

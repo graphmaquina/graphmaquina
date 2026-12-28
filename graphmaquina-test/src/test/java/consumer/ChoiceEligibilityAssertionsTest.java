@@ -16,7 +16,6 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
-import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.runtime.StateMachines;
 import io.github.graphmaquina.test.ChoiceEligibilityAssert;
 import io.github.graphmaquina.test.GraphAssertionError;
@@ -107,7 +106,7 @@ class ChoiceEligibilityAssertionsTest {
     @Test
     void theRefusalsOfAChosenAnswerAreThoseBeforeItsCandidate() {
         ChoiceEligibilityAssert.assertThat(chosen()).rejections().single()
-                .hasNoTransition().hasReason(FINISH_ONLY.text()).transition(Id.PREPARE);
+                .hasNoTransition().hasReason(FINISH_ONLY).transition(Id.PREPARE);
         ChoiceEligibilityAssert.assertThat(firstChosen()).rejections().hasSize(0);
     }
 
@@ -122,9 +121,9 @@ class ChoiceEligibilityAssertionsTest {
     @Test
     void theRefusalsOfAnAnswerThatAdmittedNoneAreEveryCandidates() {
         ChoiceEligibilityAssert.assertThat(noneAdmitted()).rejections().hasSize(2).atIndex(0)
-                .isRejectedByGuardNamed(PAID_GUARD).hasReason(Reason.NOT_PAID.text()).transition(Id.FINISH);
+                .isRejectedByGuardNamed(PAID_GUARD).hasReason(Reason.NOT_PAID).transition(Id.FINISH);
         ChoiceEligibilityAssert.assertThat(noneAdmitted()).rejections().atIndex(1)
-                .hasNoTransition().hasReason(FINISH_ONLY.text()).transition(Id.RECOVER);
+                .hasNoTransition().hasReason(FINISH_ONLY).transition(Id.RECOVER);
     }
 
     @Test
@@ -191,7 +190,7 @@ class ChoiceEligibilityAssertionsTest {
         Entity entity = entity(State.NEW);
         GraphAssertions.assertThat(engine().chooseEligibility(entity, List.of(Id.FINISH, Id.PREPARE)))
                 .chose(Id.PREPARE).from(State.NEW)
-                .rejections().single().hasNoTransition().hasReason(PREPARE_FIRST.text()).transition(Id.FINISH);
+                .rejections().single().hasNoTransition().hasReason(PREPARE_FIRST).transition(Id.FINISH);
     }
 
     @Test
@@ -200,8 +199,8 @@ class ChoiceEligibilityAssertionsTest {
         ChoiceEligibilityAssert<Entity, State, Id> view =
                 GraphAssertions.assertThat(engine().chooseEligibility(entity, List.of(Id.FINISH, Id.RECOVER)));
         view.admittedNone().from(State.READY).rejections().hasSize(2).atIndex(0)
-                .isRejectedByGuardNamed(PAID_GUARD).hasReason(Reason.NOT_PAID.text()).transition(Id.FINISH);
-        view.rejections().atIndex(1).hasNoTransition().hasReason(FINISH_ONLY.text()).transition(Id.RECOVER);
+                .isRejectedByGuardNamed(PAID_GUARD).hasReason(Reason.NOT_PAID).transition(Id.FINISH);
+        view.rejections().atIndex(1).hasNoTransition().hasReason(FINISH_ONLY).transition(Id.RECOVER);
     }
 
     // --- fixtures ----------------------------------------------------------------------------------
@@ -209,13 +208,13 @@ class ChoiceEligibilityAssertionsTest {
     private static StateMachine<Entity, State, Id> engine() {
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(TestDomain.KEY)
                 .initial(State.NEW).terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST.text())
-                .statePolicy(State.READY, FINISH_ONLY.text())
+                .statePolicy(State.NEW, PREPARE_FIRST)
+                .statePolicy(State.READY, FINISH_ONLY)
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE)
                     .guard(PAID_GUARD, (GuardContext<Entity, State, Id> context) ->
-                            GuardResult.reject(Reason.NOT_PAID.text()))
+                            GuardResult.reject(Reason.NOT_PAID))
                     .endTransition()
                 .build();
         return StateMachines.from(graph).state(Entity::state, Entity::setState).build();
@@ -230,7 +229,7 @@ class ChoiceEligibilityAssertionsTest {
     private static ChoiceEligibility<Entity, State, Id> chosen() {
         Entity entity = entity(State.READY);
         return new ChoiceEligibility.Chosen<>(entity, State.READY, Id.FINISH, List.of(
-                new Eligibility.Ineligible<>(entity, State.READY, Id.PREPARE, EngineReason.of(FINISH_ONLY.text()),
+                new Eligibility.Ineligible<>(entity, State.READY, Id.PREPARE, FINISH_ONLY,
                         Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty())));
     }
 
@@ -243,10 +242,10 @@ class ChoiceEligibilityAssertionsTest {
     private static ChoiceEligibility<Entity, State, Id> noneAdmitted() {
         Entity entity = entity(State.READY);
         return new ChoiceEligibility.NoneAdmitted<>(entity, State.READY, List.of(
-                new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, EngineReason.of(Reason.NOT_PAID.text()),
+                new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, Reason.NOT_PAID,
                         Optional.empty(), RejectionKind.GUARD,
                         Optional.of(PAID_GUARD)),
-                new Eligibility.Ineligible<>(entity, State.READY, Id.RECOVER, EngineReason.of(FINISH_ONLY.text()),
+                new Eligibility.Ineligible<>(entity, State.READY, Id.RECOVER, FINISH_ONLY,
                         Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty())));
     }
 }
