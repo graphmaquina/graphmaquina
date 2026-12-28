@@ -14,7 +14,7 @@ record ClassPath(List<Path> entries) {
         return new ClassPath(List.of(entries));
     }
 
-    /** Returns one of the jars and directories that hold {@code types}, each once. */
+    /** Returns the class path of the jars and directories that hold {@code types}, each once. */
     static ClassPath holding(Class<?>... types) {
         return new ClassPath(Stream.of(types).map(ClassPath::locationOf).distinct().toList());
     }

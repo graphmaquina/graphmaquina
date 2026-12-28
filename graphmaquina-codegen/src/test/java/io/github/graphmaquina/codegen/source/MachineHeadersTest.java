@@ -78,6 +78,8 @@ class MachineHeadersTest {
 
     /** The machine whose marker names, or fails to name, the enum of its reasons. */
     private static final TypeName TICKETS = new TypeName("shop.Tickets");
+    /** The marker of {@link #TICKETS}, without its elements. */
+    private static final String MARKER = "@GenerateGraphApi";
     /** An enum of reasons of another package than {@link #TICKETS}. */
     private static final TypeName SHORTAGE = new TypeName("stock.Shortage");
 
@@ -632,21 +634,24 @@ class MachineHeadersTest {
     }
 
     /**
-     * A marker that names no enum is the one problem reported, though the policy above it gives its reason as text: the
-     * refusal names the machine and what to write, at the marker.
+     * A marker that names no enum is the one problem reported, though the policy above it gives its reason as text,
+     * which javac would refuse and the generator does not read: the refusal names the machine and what to write, at the
+     * marker.
      */
     @Test
     void reportsAMachineThatNamesNoEnumOfRejectionReasons() {
-        for (String marker : List.of("@GenerateGraphApi", "@GenerateGraphApi()")) {
+        String policy =
+                "@TicketsGraph.StatePolicy(state = Order.Status.OPEN, otherwise = \"an open order goes on\")\n";
+        for (String marker : List.of(MARKER, MARKER + "()")) {
             assertRefusedAtTheMarker("the machine shop.Tickets names no enum of rejection reasons:"
-                    + " write @GenerateGraphApi(reasons = ...)", refusal(tickets(marker), TICKETS));
+                    + " write @GenerateGraphApi(reasons = ...)", tickets(policy + marker));
         }
     }
 
     @Test
     void reportsAReasonEnumNoDeclarationResolves() {
         assertRefusedAtTheMarker("the reason enum Missing declared by shop.Tickets is unresolved",
-                refusal(tickets("@GenerateGraphApi(reasons = Missing.class)"), TICKETS));
+                tickets("@GenerateGraphApi(reasons = Missing.class)"));
     }
 
     /** A record may implement {@code RejectionReason}, but no annotation takes a constant of it. */
@@ -658,8 +663,7 @@ class MachineHeadersTest {
                 public record ARecord(String text) implements io.github.graphmaquina.api.RejectionReason {}
                 """);
 
-        assertRefusedAtTheMarker("the reason enum shop.ARecord declared by shop.Tickets is not an enum",
-                refusal(sources, TICKETS));
+        assertRefusedAtTheMarker("the reason enum shop.ARecord declared by shop.Tickets is not an enum", sources);
     }
 
     /** The vocabulary types its reasons by the enum, so one its package cannot access is refused as a state enum is. */
@@ -671,7 +675,7 @@ class MachineHeadersTest {
 
         assertRefusedAtTheMarker("the reason enum stock.Shortage declared by shop.Tickets is not accessible to the"
                 + " vocabulary generated in package shop: stock.Shortage is not public and belongs to package stock",
-                refusal(sources, TICKETS));
+                sources);
     }
 
     /**
@@ -688,8 +692,7 @@ class MachineHeadersTest {
         assertEquals(Map.of(TICKETS, new TypeName("shop.Tickets.Refusal")),
                 reasonTypes(nesting, SourceFiles.classpath()));
         nesting.put(TICKETS, nesting.get(TICKETS).replace("Tickets.Refusal.class", "Refusal.class"));
-        assertRefusedAtTheMarker("the reason enum Refusal declared by shop.Tickets is unresolved",
-                refusal(nesting, TICKETS));
+        assertRefusedAtTheMarker("the reason enum Refusal declared by shop.Tickets is unresolved", nesting);
 
         List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
         classpath.add(SourceFiles.compileToJar(directory.resolve("library"), Map.of(SHORTAGE, """
@@ -720,27 +723,30 @@ class MachineHeadersTest {
     }
 
     /**
-     * The machine {@link #TICKETS} over {@link #ORDER_WITH_ENUMS}, marked with {@code marker} on line 5. The policy above
-     * the marker gives a text, which javac would refuse and the generator does not read.
+     * The machine {@link #TICKETS} over {@link #ORDER_WITH_ENUMS}, annotated with {@code annotations}, the marker
+     * among them. Another annotation stands above them, so that the marker is not on the line where the declaration
+     * starts.
      */
-    private static Map<TypeName, String> tickets(String marker) {
+    private static Map<TypeName, String> tickets(String annotations) {
         return new LinkedHashMap<>(Map.of(
                 Shop.ORDER, ORDER_WITH_ENUMS,
                 TICKETS, """
                     package shop;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @TicketsGraph.StatePolicy(state = Order.Status.OPEN, otherwise = "an open order goes on")
+                    @Deprecated
                     %s
                     public interface Tickets extends Machine<Order, Order.Status, Order.Step> {}
-                    """.formatted(marker)));
+                    """.formatted(annotations)));
     }
 
-    /** Asserts that {@code failure} says {@code message} at the marker of {@link #tickets}. */
-    private static void assertRefusedAtTheMarker(String message, CodegenException failure) {
+    /** Asserts that {@link #TICKETS} of {@code sources} is refused with {@code message}, at the line of its marker. */
+    private void assertRefusedAtTheMarker(String message, Map<TypeName, String> sources) {
+        CodegenException failure = refusal(sources, TICKETS);
         assertEquals(message, failure.getMessage());
         assertEquals(new SourcePath("shop/Tickets.java"), failure.location().orElseThrow().path());
-        assertEquals(5L, failure.location().orElseThrow().line());
+        long above = sources.get(TICKETS).lines().takeWhile((String line) -> !line.startsWith(MARKER)).count();
+        assertEquals(above + 1, failure.location().orElseThrow().line());
     }
 
     /**
