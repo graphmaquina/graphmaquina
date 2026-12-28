@@ -24,15 +24,15 @@ import java.io.IOException;
  * <p>States are static-imported and identifiers are written out, because {@code PAYMENT_DECLINED} names both a
  * state and the recovery edge that reaches it.</p>
  */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = OrderRefusal.class)
 @GraphPeers(Items.class)
 @OrdersGraph.Definition(initial = NEW, terminals = {SHIPPED, CANCELLED}, allowsCycle = PAYMENT_DECLINED,
         state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-@OrdersGraph.StatePolicy(state = NEW,              otherwise = "cannot ship without payment")
-@OrdersGraph.StatePolicy(state = PAID,             otherwise = "money was charged: requires a refund")
-@OrdersGraph.StatePolicy(state = PAYMENT_DECLINED, otherwise = "go back to NEW to retry the charge")
-@OrdersGraph.StatePolicy(state = SHIPPED,          otherwise = "a shipment cannot be undone")
-@OrdersGraph.StatePolicy(state = CANCELLED,        otherwise = "cancelled is final")
+@OrdersGraph.StatePolicy(state = NEW,              otherwise = OrderRefusal.UNPAID)
+@OrdersGraph.StatePolicy(state = PAID,             otherwise = OrderRefusal.REFUND_REQUIRED)
+@OrdersGraph.StatePolicy(state = PAYMENT_DECLINED, otherwise = OrderRefusal.RETRY_FIRST)
+@OrdersGraph.StatePolicy(state = SHIPPED,          otherwise = OrderRefusal.ALREADY_SHIPPED)
+@OrdersGraph.StatePolicy(state = CANCELLED,        otherwise = OrderRefusal.CANCELLED)
 @OrdersGraph.Transition(id = OrderTransition.PAYMENT_DECLINED, from = NEW, to = PAYMENT_DECLINED)
 @OrdersItems.Watch(state = PAID, peers = OrderRefs.Items.class, owner = ItemRefs.Order.class,
         rules = @OrdersItems.When(allIn = ItemStatus.PACKED, transition = OrderTransition.SHIP))

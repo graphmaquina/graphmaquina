@@ -54,13 +54,14 @@ assertThat(orders.definition())
 ```
 
 An absent edge has no view of its own, because there is nothing to describe. What a test asserts instead is
-that nothing is keyed there, and what the node will say when it is asked:
+that nothing is keyed there, and what the node will say when it is asked, here a constant of `ItemRefusal`, the enum
+of the item machine's reasons:
 
 ```java
 assertThat(items.definition())
         .hasNoTransition(ItemStatus.PENDING, ItemTransition.PACK)
         .policy(ItemStatus.PENDING)
-        .hasDefaultReason("an item is packed by going through PACKING");
+        .hasDefaultReason(ItemRefusal.PACKING_FIRST);
 ```
 
 One identifier can leave several states. Each `(from, id)` pair is its own edge, asserted on its own. A hook's name is
@@ -80,14 +81,15 @@ assertThat(items.definition())
         .hasHookNamed(ItemActionsRefs.ApplyRestock.NAME);
 ```
 
-A terminal is asserted by the absence of everything, not by a kind:
+A terminal is asserted by the absence of everything, not by a kind. `OrderRefusal` is the enum of the order machine's
+reasons:
 
 ```java
 assertThat(orders.definition())
         .hasTransitionsExactly(OrderStatus.SHIPPED)
         .hasNoTransition(OrderStatus.SHIPPED, OrderTransition.CANCEL)
         .policy(OrderStatus.SHIPPED)
-        .hasDefaultReason("a shipment cannot be undone");
+        .hasDefaultReason(OrderRefusal.ALREADY_SHIPPED);
 ```
 
 `hasGuardsExactly` keeps order and multiplicity, because the engine evaluates guards in declaration order

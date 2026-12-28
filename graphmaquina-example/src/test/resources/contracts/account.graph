@@ -18,14 +18,14 @@ graphmaquina-snapshot-v1
 /machine/states	io.github.graphmaquina.example.onboarding.AccountStatus
 /machine/transitions	io.github.graphmaquina.example.onboarding.AccountTransition
 /policies/ACTIVE/otherwise	terminal state ACTIVE accepts no transitions
-/policies/ADDRESS_SET/otherwise	an account is activated
+/policies/ADDRESS_SET/otherwise	ADDRESS_SET
 /policies/CLOSED/otherwise	terminal state CLOSED accepts no transitions
-/policies/FLAGGED/otherwise	a flagged account is reviewed
-/policies/INFO_SET/otherwise	an account completes its address
-/policies/NEW/otherwise	a new account sets its password
-/policies/PASSWORD_SET/otherwise	an account completes its personal info
+/policies/FLAGGED/otherwise	FLAGGED
+/policies/INFO_SET/otherwise	INFO_SET
+/policies/NEW/otherwise	NEW
+/policies/PASSWORD_SET/otherwise	PASSWORD_SET
 /policies/PREMIUM/otherwise	terminal state PREMIUM accepts no transitions
-/policies/REVIEW/otherwise	a reviewed account is closed
+/policies/REVIEW/otherwise	REVIEW
 /states/0	NEW
 /states/1	PASSWORD_SET
 /states/2	INFO_SET

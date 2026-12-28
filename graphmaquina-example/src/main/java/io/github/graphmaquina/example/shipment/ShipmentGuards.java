@@ -15,13 +15,13 @@ public final class ShipmentGuards {
     @GraphGuard
     public static GuardResult delivered(GuardContext<Shipment, ShipmentStatus, ShipmentTransition> ctx) {
         return reports(ctx, CarrierEvent.DELIVERED)
-                ? GuardResult.pass() : GuardResult.reject("the carrier reported no delivery");
+                ? GuardResult.pass() : GuardResult.reject(ShipmentRefusal.NO_DELIVERY_REPORTED);
     }
 
     @GraphGuard
     public static GuardResult returned(GuardContext<Shipment, ShipmentStatus, ShipmentTransition> ctx) {
         return reports(ctx, CarrierEvent.RETURNED)
-                ? GuardResult.pass() : GuardResult.reject("the carrier reported no return");
+                ? GuardResult.pass() : GuardResult.reject(ShipmentRefusal.NO_RETURN_REPORTED);
     }
 
     private static boolean reports(GuardContext<Shipment, ShipmentStatus, ShipmentTransition> ctx, CarrierEvent event) {

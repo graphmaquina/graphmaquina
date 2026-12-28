@@ -98,7 +98,7 @@ class BookingFlowTest {
 
         assertThat(payments.capture(deposit)).isRejected()
                 .isDetached()
-                .hasReason("no parent holds it in DEPOSIT or BALANCE");
+                .hasExplanation("no parent holds it in DEPOSIT or BALANCE");
         assertThat(deposit, Payment::status).isIn(PaymentStatus.VOIDED);
         assertThat(booking, Booking::status).isIn(BookingStatus.CANCELLED);
     }
@@ -118,7 +118,7 @@ class BookingFlowTest {
         bookings.cancel(booking);
 
         assertThat(payments.canCapture(deposit)).isDetached()
-                .hasReason("no parent holds it in DEPOSIT or BALANCE");
+                .hasExplanation("no parent holds it in DEPOSIT or BALANCE");
     }
 
     /**

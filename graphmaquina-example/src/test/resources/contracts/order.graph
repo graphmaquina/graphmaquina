@@ -10,11 +10,11 @@ graphmaquina-snapshot-v1
 /machine/entity	io.github.graphmaquina.example.order.Order
 /machine/states	io.github.graphmaquina.example.order.OrderStatus
 /machine/transitions	io.github.graphmaquina.example.order.OrderTransition
-/policies/CANCELLED/otherwise	cancelled is final
-/policies/NEW/otherwise	cannot ship without payment
-/policies/PAID/otherwise	money was charged: requires a refund
-/policies/PAYMENT_DECLINED/otherwise	go back to NEW to retry the charge
-/policies/SHIPPED/otherwise	a shipment cannot be undone
+/policies/CANCELLED/otherwise	CANCELLED
+/policies/NEW/otherwise	UNPAID
+/policies/PAID/otherwise	REFUND_REQUIRED
+/policies/PAYMENT_DECLINED/otherwise	RETRY_FIRST
+/policies/SHIPPED/otherwise	ALREADY_SHIPPED
 /states/0	NEW
 /states/1	PAID
 /states/2	PAYMENT_DECLINED

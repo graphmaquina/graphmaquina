@@ -101,8 +101,10 @@ assertThat(orders.canRetry(order)).isEligible()
 ```
 
 `from` is the state the check read, and `transition` the identifier it asked about. Once three charges were declined,
-the guard refuses, and the answer names it and gives its reason, a constant of `OrderRefusal`, the enum of the order
-machine's reasons:
+the guard refuses, and the answer names it and gives its reason, a constant of
+[OrderRefusal](../graphmaquina-example/src/main/java/io/github/graphmaquina/example/order/OrderRefusal.java), the enum
+of the order machine's reasons, as
+[EligibilityTest](../graphmaquina-example/src/test/java/io/github/graphmaquina/example/EligibilityTest.java) checks:
 
 ```java
 Order order = new Order(ORDER_ID);

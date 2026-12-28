@@ -19,13 +19,13 @@ public final class OnboardingController {
     public AccountStatus setPassword(Account account) {
         Outcome<Account, AccountStatus, AccountTransition> outcome = accounts.setPassword(account);
         if (outcome instanceof Outcome.Rejected<Account, AccountStatus, AccountTransition> rejected) {
-            throw new BadRequestException(rejected.reason().text());
+            throw new BadRequestException(rejected.explanation().orElseThrow());
         }
         outcome.automaticFailure().ifPresent((Outcome.Failed<?, ?, ?> failure) -> {
             throw new BadRequestException(failure.reason());
         });
         outcome.automaticBlock().ifPresent((Outcome.Ignored<?, ?, ?> block) -> {
-            throw new BadRequestException(block.rejections().getFirst().reason().text());
+            throw new BadRequestException(block.rejections().getFirst().explanation().orElseThrow());
         });
         return account.status();
     }

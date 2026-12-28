@@ -22,13 +22,13 @@ the checks its guards start all decide at one moment, so two guards never disagr
 check of its own, a choice check for all its candidates, a watch reaction and each automatic attempt read the clock
 again, and a request that never asks reads no clock. The
 [loan's guards](../graphmaquina-example/src/main/java/io/github/graphmaquina/example/loan/LoanGuards.java) compare it
-with the due date:
+with the due date, and this one refuses with a constant of `LoanRefusal`, the enum of the machine's reasons:
 
 ```java
 @GraphGuard
 public GuardResult beforeDue(GuardContext<Loan, LoanStatus, LoanTransition> ctx) {
     return ctx.now().isBefore(ctx.entity().dueAt())
-            ? GuardResult.pass() : GuardResult.reject("the loan is past due");
+            ? GuardResult.pass() : GuardResult.reject(LoanRefusal.PAST_DUE);
 }
 ```
 
@@ -99,7 +99,7 @@ declare `ReservationsUnavailable`:
 @GraphGuard(propagates = ReservationsUnavailable.class)
 public GuardResult noWaitingReader(GuardContext<Loan, LoanStatus, LoanTransition> ctx) {
     return summary(ctx).waitingReaders() == 0
-            ? GuardResult.pass() : GuardResult.reject("a reader is waiting for the book");
+            ? GuardResult.pass() : GuardResult.reject(LoanRefusal.READER_WAITING);
 }
 ```
 

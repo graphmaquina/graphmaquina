@@ -10,8 +10,8 @@ graphmaquina-snapshot-v1
 /machine/transitions	io.github.graphmaquina.example.item.ItemTransition
 /policies/CANCELLED/otherwise	terminal state CANCELLED accepts no transitions
 /policies/PACKED/otherwise	terminal state PACKED accepts no transitions
-/policies/PACKING/otherwise	cannot go back to pending
-/policies/PENDING/otherwise	an item is packed by going through PACKING
+/policies/PACKING/otherwise	NOT_BACK_TO_PENDING
+/policies/PENDING/otherwise	PACKING_FIRST
 /states/0	PENDING
 /states/1	PACKING
 /states/2	PACKED

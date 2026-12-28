@@ -19,6 +19,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.example.item.Item;
 import io.github.graphmaquina.example.item.ItemActions;
+import io.github.graphmaquina.example.item.ItemRefusal;
 import io.github.graphmaquina.example.item.ItemStatus;
 import io.github.graphmaquina.example.item.ItemTransition;
 import io.github.graphmaquina.example.item.Items;
@@ -27,6 +28,7 @@ import io.github.graphmaquina.example.item.Restock;
 import io.github.graphmaquina.example.order.Order;
 import io.github.graphmaquina.example.order.OrderActions;
 import io.github.graphmaquina.example.order.OrderActionsRefs;
+import io.github.graphmaquina.example.order.OrderRefusal;
 import io.github.graphmaquina.example.order.OrderStatus;
 import io.github.graphmaquina.example.order.OrderTransition;
 import io.github.graphmaquina.example.order.Orders;
@@ -245,7 +247,7 @@ class OrderFlowTest {
         Order order = new Order(ORDER_ID);
 
         assertThat(orders.ship(order)).isRejected()
-                .hasReason("cannot ship without payment")
+                .hasReason(OrderRefusal.UNPAID)
                 .hasNoTransition()
                 .requestedTransition(OrderTransition.SHIP);
         assertThat(order, Order::status).isIn(OrderStatus.NEW);
@@ -261,7 +263,7 @@ class OrderFlowTest {
         Item item = new Item(FIRST_ITEM, Optional.empty());
 
         assertThat(items.pack(item)).isRejected()
-                .hasReason("an item is packed by going through PACKING")
+                .hasReason(ItemRefusal.PACKING_FIRST)
                 .hasNoTransition();
         assertThat(item, Item::status).isIn(ItemStatus.PENDING);
     }

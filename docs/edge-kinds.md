@@ -91,17 +91,18 @@ A gate on a terminal state is an edge leaving a terminal state, `SG202`. [Diagno
 
 `gate()` and `external()` mark the edge they follow. The
 [loan's DSL test](../graphmaquina-example/src/test/java/io/github/graphmaquina/example/loan/LoanDslTest.java) declares
-the annotated graph again and finds the same structure:
+the annotated graph again, with the constants of `LoanRefusal`, the enum of the machine's reasons, and finds the same
+structure:
 
 ```java
 static GraphDefinition<Loan, LoanStatus, LoanTransition> graph(LoanGuards guards) {
     List<Class<? extends Throwable>> unavailable = List.of(ReservationsUnavailable.class);
     return StateGraph.define(MachineKey.of(Loan.class, LoanStatus.class, LoanTransition.class))
             .initial(BORROWED).terminal(RETURNED).terminal(LOST)
-            .statePolicy(BORROWED, Loans.BORROWED_REASON)
-            .statePolicy(OVERDUE, Loans.OVERDUE_REASON)
-            .statePolicy(RETURNED, Loans.CLOSED_REASON)
-            .statePolicy(LOST, Loans.CLOSED_REASON)
+            .statePolicy(BORROWED, LoanRefusal.BORROWED)
+            .statePolicy(OVERDUE, LoanRefusal.OVERDUE)
+            .statePolicy(RETURNED, LoanRefusal.CLOSED)
+            .statePolicy(LOST, LoanRefusal.CLOSED)
             .transition(REQUEST_EXTENSION, BORROWED, BORROWED).gate()
                 .guard(new GuardName("beforeDue"), guards::beforeDue)
                 .guard(new GuardName("noWaitingReader"), guards::noWaitingReader, unavailable)

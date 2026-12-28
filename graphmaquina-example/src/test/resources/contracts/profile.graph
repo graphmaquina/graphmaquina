@@ -10,8 +10,8 @@ graphmaquina-snapshot-v1
 /machine/states	io.github.graphmaquina.example.profile.ProfileStatus
 /machine/transitions	io.github.graphmaquina.example.profile.ProfileTransition
 /policies/COMPLETE/otherwise	terminal state COMPLETE accepts no transitions
-/policies/DRAFT/otherwise	a draft is edited until it has a name
-/policies/NAMED/otherwise	a named profile is edited until it has an address
+/policies/DRAFT/otherwise	DRAFT
+/policies/NAMED/otherwise	NAMED
 /states/0	DRAFT
 /states/1	NAMED
 /states/2	COMPLETE
