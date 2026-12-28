@@ -225,8 +225,8 @@ public final class MavenFixture {
      */
     public MavenFixture reactor() throws IOException {
         becomeParentOf(List.of(FixtureProject.REACTOR_PRODUCER, FixtureProject.REACTOR_CONSUMER));
-        writeModule(FixtureProject.REACTOR_PRODUCER, crossModuleSources(CrossModuleSide.PRODUCER));
-        return writeModule(FixtureProject.REACTOR_CONSUMER, crossModuleSources(CrossModuleSide.CONSUMER));
+        writeModule(FixtureProject.REACTOR_PRODUCER, crossModuleSources(CrossModuleProject.PRODUCER));
+        return writeModule(FixtureProject.REACTOR_CONSUMER, crossModuleSources(CrossModuleProject.CONSUMER));
     }
 
     /**
@@ -242,9 +242,9 @@ public final class MavenFixture {
      */
     public MavenFixture reasonsReactor() throws IOException {
         becomeParentOf(List.of(FixtureProject.REFUSALS, FixtureProject.LOANS, FixtureProject.DESK));
-        writeModule(FixtureProject.REFUSALS, crossModuleSources(CrossModuleSide.REFUSALS));
-        writeModule(FixtureProject.LOANS, crossModuleSources(CrossModuleSide.LOANS));
-        return writeModule(FixtureProject.DESK, crossModuleSources(CrossModuleSide.DESK));
+        writeModule(FixtureProject.REFUSALS, crossModuleSources(CrossModuleProject.REFUSALS));
+        writeModule(FixtureProject.LOANS, crossModuleSources(CrossModuleProject.LOANS));
+        return writeModule(FixtureProject.DESK, crossModuleSources(CrossModuleProject.DESK));
     }
 
     /** The jar the {@code package} phase of {@code module}, a module of this parent, writes. */
@@ -1165,16 +1165,16 @@ public final class MavenFixture {
     }
 
     /**
-     * The sources of one module of the cross-module builds, kept once as package roots in the processor's test
+     * The sources of one project of the cross-module builds, kept once as package roots in the processor's test
      * resources, whose directory the build names in {@link BuildProperty#CROSS_MODULE}. Each {@code .java} file is
      * keyed by its qualified name, its path relative to that root without the extension, in sorted order.
      *
-     * @param side the module
-     * @return a mutable copy of that module's sources
+     * @param project the project
+     * @return a mutable copy of that project's sources
      */
     @SneakyThrows
-    static Map<ClassName, String> crossModuleSources(CrossModuleSide side) {
-        Path root = BuildProperty.CROSS_MODULE.path().resolve(side.toString());
+    static Map<ClassName, String> crossModuleSources(CrossModuleProject project) {
+        Path root = BuildProperty.CROSS_MODULE.path().resolve(project.toString());
         Map<ClassName, String> sources = new LinkedHashMap<>();
         try (Stream<Path> walk = Files.walk(root)) {
             for (Path file : walk.filter((Path entry) -> entry.toString().endsWith(SOURCE_SUFFIX)).sorted().toList()) {

@@ -9,7 +9,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 enum BuildDirectory {
 
-    /** Both sides of the scenarios of composing machines across modules. */
+    /** Both sides of the scenarios of composing machines across modules, and the three modules of the loans. */
     CROSS_MODULE("graphmaquina.crossModule"),
 
     /** The pages of the guide. */

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  The module of the program that has the loan machine refuse a request for each cause. It inherits from the pom parent
-  as the module loans does, and depends on that module and on refusals, whose types it reads each refusal by.
+  The module of the program that has a guard, a Reject, a policy and the terminal state of the loan machine refuse a
+  request each. It inherits from the pom parent as the module loans does, and depends on that module and on refusals,
+  whose types it reads each refusal by.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

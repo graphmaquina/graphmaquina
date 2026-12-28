@@ -70,7 +70,7 @@ class CrossModuleIntegrationTest {
     void anInstalledProducerAndAnIndependentConsumerRunBothScenarios() throws IOException {
         installProducer();
         MavenFixture consumer = MavenFixture.consumer(tempDirectory, fixtureRepository);
-        consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleSide.CONSUMER));
+        consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleProject.CONSUMER));
 
         MavenResult result = consumer.run(MavenPhase.PACKAGE);
 
@@ -135,7 +135,7 @@ class CrossModuleIntegrationTest {
         try {
             Files.write(installed, withoutIndex(installed));
             MavenFixture consumer = MavenFixture.consumer(tempDirectory, fixtureRepository);
-            consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleSide.CONSUMER));
+            consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleProject.CONSUMER));
             result = consumer.run(MavenPhase.PACKAGE);
         } finally {
             Files.write(installed, original);
@@ -160,7 +160,7 @@ class CrossModuleIntegrationTest {
         try {
             Files.write(installed, withToolVersion(installed, "0.0.1"));
             MavenFixture consumer = MavenFixture.consumer(tempDirectory, fixtureRepository);
-            consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleSide.CONSUMER));
+            consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleProject.CONSUMER));
             result = consumer.run(StateGraphGoal.LIST_EXPORTS.byPrefix());
         } finally {
             Files.write(installed, original);
@@ -178,7 +178,7 @@ class CrossModuleIntegrationTest {
      */
     private void installProducer() throws IOException {
         MavenFixture producer = MavenFixture.project(tempDirectory, fixtureRepository,
-                MavenFixture.crossModuleSources(CrossModuleSide.PRODUCER));
+                MavenFixture.crossModuleSources(CrossModuleProject.PRODUCER));
         MavenResult result = producer.run(MavenPhase.INSTALL);
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(producer.jarContains(EXPORTS));

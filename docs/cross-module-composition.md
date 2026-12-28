@@ -8,8 +8,9 @@ one application, under one GraphMaquina runtime: separate artifacts add no remot
 coordination.
 
 This page follows two scenarios. A producer publishes a payment machine and an item machine and knows nothing of its
-consumers. A consumer binds a payment as the deposit of a booking, and has an order watch its items. The
-[scenario sources](../graphmaquina-processor/src/test/resources/cross-module) are compiled apart, the consumer
+consumers. A consumer binds a payment as the deposit of a booking, and has an order watch its items. The sources of the
+[producer](../graphmaquina-processor/src/test/resources/cross-module/producer) and of the
+[consumer](../graphmaquina-processor/src/test/resources/cross-module/consumer) are compiled apart, the consumer
 against the producer's jar alone, and run by
 [CrossModuleCompositionTest](../graphmaquina-processor/src/test/java/io/github/graphmaquina/processor/CrossModuleCompositionTest.java);
 every Java block below is a verbatim copy of them.

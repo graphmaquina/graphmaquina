@@ -19,8 +19,9 @@ dependencies {
 
 tasks.test {
     // The cross-module scenarios are kept once, as package roots under producer/ and consumer/: the tests compile and
-    // run them, and the guides quote them, which CrossModuleGuideTest checks. A change to the scenarios or to a guide
-    // reruns the tests.
+    // run them, and the guides quote them, which CrossModuleGuideTest checks. Beside them, refusals/, loans/ and desk/
+    // are the modules of a machine whose reasons another jar declares, which the tests of both build plugins run. A
+    // change to any of them or to a guide reruns the tests.
     val crossModule = layout.projectDirectory.dir("src/test/resources/cross-module")
     val docs = rootProject.layout.projectDirectory.dir("docs")
     systemProperty("graphmaquina.crossModule", crossModule.asFile.absolutePath)

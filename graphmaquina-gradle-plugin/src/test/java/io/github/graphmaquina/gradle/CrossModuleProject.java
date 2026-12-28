@@ -35,7 +35,7 @@ enum CrossModuleProject {
     /** The loans, a machine that takes its reasons from {@link #REFUSALS}. */
     LOANS("loans"),
 
-    /** The program that has the loans refuse a request for each cause. */
+    /** The program that has a guard, a {@code Reject}, a policy and the terminal state of the loans refuse. */
     DESK("desk");
 
     private final String directory;

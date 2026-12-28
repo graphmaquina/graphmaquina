@@ -19,19 +19,19 @@ enum FixtureProject {
     MODULE("/it/module/pom.xml", "app"),
 
     /** The producer of the reactor of the cross-module scenarios. */
-    REACTOR_PRODUCER("/it/reactor/producer/pom.xml", CrossModuleSide.PRODUCER),
+    REACTOR_PRODUCER("/it/reactor/producer/pom.xml", CrossModuleProject.PRODUCER),
 
     /** The consumer of the reactor of the cross-module scenarios. */
-    REACTOR_CONSUMER("/it/reactor/consumer/pom.xml", CrossModuleSide.CONSUMER),
+    REACTOR_CONSUMER("/it/reactor/consumer/pom.xml", CrossModuleProject.CONSUMER),
 
     /** The module of the reasons of the loans, which has no parent. */
-    REFUSALS("/it/reasons/refusals/pom.xml", CrossModuleSide.REFUSALS),
+    REFUSALS("/it/reasons/refusals/pom.xml", CrossModuleProject.REFUSALS),
 
     /** The module of the machine of the loans. */
-    LOANS("/it/reasons/loans/pom.xml", CrossModuleSide.LOANS),
+    LOANS("/it/reasons/loans/pom.xml", CrossModuleProject.LOANS),
 
     /** The module of the program that reads the refusals of the loans. */
-    DESK("/it/reasons/desk/pom.xml", CrossModuleSide.DESK);
+    DESK("/it/reasons/desk/pom.xml", CrossModuleProject.DESK);
 
     /** The directory Maven writes what it builds into, relative to the project directory. */
     static final Path TARGET = Path.of("target");
@@ -57,8 +57,8 @@ enum FixtureProject {
     }
 
     /** A module of a cross-module reactor, whose artifact is named after the directory of its sources. */
-    FixtureProject(String pom, CrossModuleSide side) {
-        this(pom, side.toString());
+    FixtureProject(String pom, CrossModuleProject project) {
+        this(pom, project.toString());
     }
 
     /** The jar the {@code package} phase of this project writes, relative to the project directory. */

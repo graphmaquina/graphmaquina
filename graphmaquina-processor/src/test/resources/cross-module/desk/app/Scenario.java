@@ -12,7 +12,10 @@ import loan.LoansRuntime;
 import refusal.LoanRefusal;
 import refusal.OnLoanUntil;
 
-/** Has the loan machine refuse a request for each cause there is, and prints what each refusal answers. */
+/**
+ * Has the loan machine refuse four requests, for its guard, its {@code Reject}, a policy and its terminal state, and
+ * prints what each refusal answers.
+ */
 public final class Scenario {
 
     private Scenario() {

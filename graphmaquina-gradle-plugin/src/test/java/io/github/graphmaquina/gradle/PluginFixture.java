@@ -294,8 +294,10 @@ public final class PluginFixture {
      * A multi-project build of three subprojects, each holding the sources {@link #crossModuleSources} reads for it:
      * {@code refusals}, an enum of reasons and a detail, whose build script applies {@code java} alone and depends on
      * core alone; {@code loans}, the machine that names that enum; and {@code desk}, the program {@code runScenario}
-     * runs. {@code loans} and {@code desk} carry the build script of every fixture build. The limits of
-     * {@link #multiProject(Path, Path)} apply to the fixture it returns.
+     * runs. {@code refusals} applies {@code java} and not {@code java-library}, whose consumers compile against its
+     * directory of classes, so that {@code loans} takes the enum from a jar. {@code loans} and {@code desk} carry the
+     * build script of every fixture build. The limits of {@link #multiProject(Path, Path)} apply to the fixture it
+     * returns.
      *
      * @param directory the temporary directory to materialize the build under
      * @param repository the file Maven repository the StateGraph artifacts and the plugin were published to

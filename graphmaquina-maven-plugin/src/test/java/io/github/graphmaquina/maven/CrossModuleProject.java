@@ -3,12 +3,12 @@ package io.github.graphmaquina.maven;
 import lombok.RequiredArgsConstructor;
 
 /**
- * The modules of the cross-module builds, by the directories that hold their sources: {@link #PRODUCER} and
+ * The projects of the cross-module builds, by the directories that hold their sources: {@link #PRODUCER} and
  * {@link #CONSUMER} are the two sides of the two scenarios, and the other three those of the loans, whose reasons are a
- * module of their own.
+ * project of their own.
  */
 @RequiredArgsConstructor
-enum CrossModuleSide {
+enum CrossModuleProject {
 
     /** The payments and the items. */
     PRODUCER("producer"),
@@ -22,7 +22,7 @@ enum CrossModuleSide {
     /** The loans, a machine that takes its reasons from {@link #REFUSALS}. */
     LOANS("loans"),
 
-    /** The {@code app.Scenario} that has the loans refuse a request for each cause. */
+    /** The program that has a guard, a {@code Reject}, a policy and the terminal state of the loans refuse. */
     DESK("desk");
 
     private final String directory;
