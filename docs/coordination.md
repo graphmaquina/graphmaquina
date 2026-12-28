@@ -108,7 +108,7 @@ Java infers its entity and enum types:
 public GuardResult allItemsPacked(GuardContext<Order, OrderStatus, OrderTransition> ctx) {
     return ctx.peer(Items.class).allIn(ctx.entity().items(), ItemStatus.PACKED)
             ? GuardResult.pass()
-            : GuardResult.reject("there are unpacked items");
+            : GuardResult.reject(OrderRefusal.ITEMS_UNPACKED);
 }
 ```
 

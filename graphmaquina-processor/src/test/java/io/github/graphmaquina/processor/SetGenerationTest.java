@@ -543,7 +543,7 @@ class SetGenerationTest {
     @Test
     void setIsNotGeneratedWhenAMachineFailed() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withLibrary(
-                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
+                Fixtures.DOCS_HEADER_WITH_A_STATE_TWICE.with(Fixtures.DOCS_WATCH), Fixtures.DOCS_BODY,
                 Fixtures.LIBRARY));
         assertFalse(result.success());
         assertFalse(result.hasGenerated(FxTypes.LIBRARY_RUNTIME));

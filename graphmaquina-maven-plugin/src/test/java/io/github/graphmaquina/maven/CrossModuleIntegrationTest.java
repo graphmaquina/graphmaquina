@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * whose deposit, a payment of the producer, is captured leaves for {@code CONFIRMED}, and a paid order ships once the
  * last of its items, items of the producer, is packed. The consumer receives the producer once as the jar the
  * producer's own build installed, and once as a module of the same reactor; an installed jar stripped of its export
- * index is refused, naming the jar.
+ * index is refused, naming the jar. A machine may also name reasons that another module declares.
  */
 class CrossModuleIntegrationTest {
 
@@ -38,7 +38,18 @@ class CrossModuleIntegrationTest {
      */
     private static final String BOTH_SCENARIOS = "CONFIRMED CAPTURED / PAID SHIPPED";
 
-    /** The program that runs both scenarios. */
+    /**
+     * What the program of the loans prints, one line for each refusal: the kind, the constant, the day the detail
+     * carries and the words. The refusals are those of a guard, of a {@code Reject}, of a policy and of the terminal
+     * state, which has no constant.
+     */
+    private static final List<String> REFUSALS_READ = List.of(
+            "refused: GUARD Optional[ON_LOAN] Optional[2027-01-09] the copy is on loan until 2027-01-09",
+            "refused: NO_TRANSITION Optional[NOTHING_LENT] Optional.empty nothing was lent yet",
+            "refused: NO_TRANSITION Optional[ALREADY_LENT] Optional.empty the copy is already lent",
+            "refused: NO_TRANSITION Optional.empty Optional.empty terminal state RETURNED accepts no transitions");
+
+    /** The program of the consumer of the producer and of the desk of the loans. */
     private static final ClassName SCENARIO = new ClassName("app.Scenario");
 
     /** The packages of the producer, which no source of the consumer of its installed jar may lie in. */
@@ -59,7 +70,7 @@ class CrossModuleIntegrationTest {
     void anInstalledProducerAndAnIndependentConsumerRunBothScenarios() throws IOException {
         installProducer();
         MavenFixture consumer = MavenFixture.consumer(tempDirectory, fixtureRepository);
-        consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleSide.CONSUMER));
+        consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleProject.CONSUMER));
 
         MavenResult result = consumer.run(MavenPhase.PACKAGE);
 
@@ -88,6 +99,28 @@ class CrossModuleIntegrationTest {
     }
 
     /**
+     * {@code refusals} declares the reasons of the loans, an enum and the record of a detail, in a module that inherits
+     * nothing of StateGraph; {@code loans} declares the machine that names them, and {@code desk} runs it and reads
+     * each refusal by those types, over the jars of the other two. The generation of the loans finds the enum in the
+     * jar of {@code refusals} and nowhere else of that module.
+     */
+    @Test
+    void aMachineTakesItsReasonsFromAnotherJar() throws IOException {
+        MavenFixture parent = MavenFixture.project(tempDirectory, fixtureRepository, Map.of());
+        MavenFixture desk = parent.reasonsReactor();
+
+        MavenResult result = parent.run(MavenPhase.PACKAGE);
+
+        assertEquals(0, result.exitCode(), result.output());
+        Path refusals = parent.jarOf(FixtureProject.REFUSALS);
+        assertEquals(REFUSALS_READ, desk.runMain(SCENARIO, List.of(refusals, parent.jarOf(FixtureProject.LOANS)))
+                .lines().toList());
+        Path build = parent.projectDirectory().toRealPath();
+        assertEquals(List.of(refusals.toRealPath()), parent.generationClasspathOf(FixtureProject.LOANS).stream()
+                .filter((Path entry) -> entry.startsWith(build)).toList());
+    }
+
+    /**
      * The installed jar without its export index still holds the class files of the payments and the items, which
      * javac would read; the consumer's generation refuses the machines it cannot trust, naming the jar of the local
      * repository they come from. The installed jar is put back as the producer's build installed it however the build
@@ -102,7 +135,7 @@ class CrossModuleIntegrationTest {
         try {
             Files.write(installed, withoutIndex(installed));
             MavenFixture consumer = MavenFixture.consumer(tempDirectory, fixtureRepository);
-            consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleSide.CONSUMER));
+            consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleProject.CONSUMER));
             result = consumer.run(MavenPhase.PACKAGE);
         } finally {
             Files.write(installed, original);
@@ -127,7 +160,7 @@ class CrossModuleIntegrationTest {
         try {
             Files.write(installed, withToolVersion(installed, "0.0.1"));
             MavenFixture consumer = MavenFixture.consumer(tempDirectory, fixtureRepository);
-            consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleSide.CONSUMER));
+            consumer.writeSources(MavenFixture.crossModuleSources(CrossModuleProject.CONSUMER));
             result = consumer.run(StateGraphGoal.LIST_EXPORTS.byPrefix());
         } finally {
             Files.write(installed, original);
@@ -145,7 +178,7 @@ class CrossModuleIntegrationTest {
      */
     private void installProducer() throws IOException {
         MavenFixture producer = MavenFixture.project(tempDirectory, fixtureRepository,
-                MavenFixture.crossModuleSources(CrossModuleSide.PRODUCER));
+                MavenFixture.crossModuleSources(CrossModuleProject.PRODUCER));
         MavenResult result = producer.run(MavenPhase.INSTALL);
         assertEquals(0, result.exitCode(), result.output());
         assertTrue(producer.jarContains(EXPORTS));

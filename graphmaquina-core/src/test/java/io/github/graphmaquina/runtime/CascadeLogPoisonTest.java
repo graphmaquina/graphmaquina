@@ -1,5 +1,6 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.SharedReasons.BLOCKED;
 import static io.github.graphmaquina.runtime.Role.CHILD;
 import static io.github.graphmaquina.runtime.Role.FIRST;
 import static io.github.graphmaquina.runtime.Role.GRANDCHILD;
@@ -17,6 +18,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
@@ -36,6 +38,7 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,6 +46,15 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 /** A fatal TRACE backend cannot make a failed cascade safe to commit when the action catches that Error. */
 class CascadeLogPoisonTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        STATE_A_POLICY("GO leaves A");
+
+        private final String text;
+    }
 
     /** The states of a node. */
     enum State { A, B }
@@ -83,7 +95,6 @@ class CascadeLogPoisonTest {
     }
 
     private static final ActionName CASCADE_ACTION = new ActionName("cascade");
-    private static final String STATE_A_POLICY = "GO leaves A";
 
     /** What a poison line writes before its error. */
     private static final String POISON_ERROR = LogMark.POISON.text() + LogMark.ERROR.text();
@@ -98,10 +109,10 @@ class CascadeLogPoisonTest {
             MachineKey<Node, State, Step> key, MachineKey<Missing, State, Step> missing, Node root,
             List<Error> caught) {
         return StateGraph.define(key).initial(State.A).terminal(State.B)
-                .statePolicy(State.A, STATE_A_POLICY)
+                .statePolicy(State.A, Reason.STATE_A_POLICY)
                 .transition(Step.GO, State.A, State.B)
                 .guard(new GuardName("allowed"), (GuardContext<Node, State, Step> ctx) -> ctx.entity().blocked
-                        ? GuardResult.reject("blocked") : GuardResult.pass())
+                        ? GuardResult.reject(BLOCKED) : GuardResult.pass())
                 .action(CASCADE_ACTION, (TransitionContext<Node, State, Step> ctx) -> {
                     if (ctx.entity() == root) {
                         try {
@@ -175,7 +186,7 @@ class CascadeLogPoisonTest {
     private static GraphDefinition<Node, State, Step> graphWhoseRootCollectsItsElements(CollectedAbort scenario,
             MachineKey<Node, State, Step> key, Node root, List<Error> caught) {
         return StateGraph.define(key).initial(State.A).terminal(State.B)
-                .statePolicy(State.A, STATE_A_POLICY)
+                .statePolicy(State.A, Reason.STATE_A_POLICY)
                 .transition(Step.GO, State.A, State.B)
                 .action(CASCADE_ACTION, (TransitionContext<Node, State, Step> ctx) -> {
                     Node node = ctx.entity();

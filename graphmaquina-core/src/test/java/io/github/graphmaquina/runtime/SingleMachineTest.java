@@ -17,9 +17,9 @@ import static io.github.graphmaquina.fixtures.DocTransition.RETOUCH;
 import static io.github.graphmaquina.fixtures.DocTransition.SEND_BACK;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO_REVIEWER;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_CONTENT;
-import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static io.github.graphmaquina.runtime.GivenReasons.TIMEOUT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -37,6 +37,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionAction;
@@ -70,6 +71,8 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -78,6 +81,20 @@ import org.junit.jupiter.api.Test;
  * view stay usable, and self-loops.
  */
 class SingleMachineTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        DRAFT_CAN_ONLY_BE_SENT_TO_REVIEW_OR_DISCARDED("a draft can only be sent to review or discarded"),
+        IN_REVIEW_IT_CAN_ONLY_BE_PUBLISHED_OR_SENT_BACK("in review it can only be published or sent back"),
+        PUBLISHED_CAN_ONLY_BE_ARCHIVED("published can only be archived"),
+        NO_TITLE("no title"),
+        NO_BODY("no body"),
+        SHOULD_NOT_BE_EVALUATED("should not be evaluated");
+
+        private final String text;
+    }
 
     /** A call of an action: the edge it ran for, and how deep in the call. */
     private record Call(DocStatus from, DocTransition transition, DocStatus to, int depth) { }
@@ -127,9 +144,9 @@ class SingleMachineTest {
     final GuardProbe archiveGuard = new GuardProbe();
     final GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(DOCS)
             .initial(DRAFT).terminal(ARCHIVED).allowsCycle(REVIEW)
-            .statePolicy(DRAFT, "a draft can only be sent to review or discarded")
-            .statePolicy(REVIEW, "in review it can only be published or sent back")
-            .statePolicy(PUBLISHED, "published can only be archived")
+            .statePolicy(DRAFT, Reason.DRAFT_CAN_ONLY_BE_SENT_TO_REVIEW_OR_DISCARDED)
+            .statePolicy(REVIEW, Reason.IN_REVIEW_IT_CAN_ONLY_BE_PUBLISHED_OR_SENT_BACK)
+            .statePolicy(PUBLISHED, Reason.PUBLISHED_CAN_ONLY_BE_ARCHIVED)
             .transition(SUBMIT, DRAFT, REVIEW).action(SUBMIT_ACTION, submit)
                 .guard(G1, g1).guard(G2, g2)
                 .onFailure(DISCARD).failsOn(GatewayException.class).endTransition()
@@ -210,14 +227,14 @@ class SingleMachineTest {
         assertInstanceOf(Outcome.Rejected.class, outcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) outcome;
-        assertEquals("in review it can only be published or sent back", rejected.reason());
+        assertEquals(Reason.IN_REVIEW_IT_CAN_ONLY_BE_PUBLISHED_OR_SENT_BACK, rejected.reason());
         assertEquals(Optional.empty(), rejected.guard());
         assertEquals(REVIEW, doc.status());
     }
 
     @Test
     void guardsRunInOrderAndTheFirstRejectCuts() {
-        g1.verdict = () -> GuardResult.reject("no title");
+        g1.verdict = () -> GuardResult.reject(Reason.NO_TITLE);
         Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Rejected.class, outcome);
@@ -225,13 +242,13 @@ class SingleMachineTest {
                 (Outcome.Rejected<Doc, DocStatus, DocTransition>) outcome;
         assertEquals(RejectionKind.GUARD, rejected.kind());
         assertEquals(Optional.of(G1), rejected.guard());
-        assertEquals("no title", rejected.reason());
+        assertEquals(Reason.NO_TITLE, rejected.reason());
         assertEquals(1, g1.calls);
         assertEquals(0, g2.calls);
         assertEquals(List.of(), submit.calls);
 
         g1.verdict = GuardResult::pass;
-        g2.verdict = () -> GuardResult.reject("no body");
+        g2.verdict = () -> GuardResult.reject(Reason.NO_BODY);
         Outcome<Doc, DocStatus, DocTransition> secondOutcome = machine.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Rejected.class, secondOutcome);
         Outcome.Rejected<Doc, DocStatus, DocTransition> second =
@@ -256,7 +273,7 @@ class SingleMachineTest {
     @Test
     void failedOutcomeTakesTheFailureRouteWithoutItsGuards() {
         submit.behaviour = () -> ActionOutcome.failed(NO_CONTENT);
-        archiveGuard.verdict = () -> GuardResult.reject("should not be evaluated");
+        archiveGuard.verdict = () -> GuardResult.reject(Reason.SHOULD_NOT_BE_EVALUATED);
         Doc doc = new Doc(1, DRAFT);
         Outcome<Doc, DocStatus, DocTransition> outcome = machine.execute(doc, SUBMIT);
         assertInstanceOf(Outcome.Failed.class, outcome);
@@ -496,7 +513,7 @@ class SingleMachineTest {
                         })
                         .action(KEEPS_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {
                             action.set(ctx);
-                            return ActionOutcome.failed(NO_REVIEWER);
+                            return ActionOutcome.failed(NO_REVIEWER.text());
                         }).onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> toArchive) -> toArchive
                         .action(new ActionName("Recover"), (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {

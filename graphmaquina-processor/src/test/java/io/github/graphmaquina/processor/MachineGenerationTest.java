@@ -114,7 +114,7 @@ class MachineGenerationTest {
                 + " DocStatus.class, DocTransition.class)"), source);
         assertTrue(source.contains(
                 "public static GraphDefinition<Doc, DocStatus, DocTransition> graph(DocActions docActions)"), source);
-        assertTrue(source.contains(".statePolicy(DocStatus.DRAFT, \"a draft is sent to review\")"), source);
+        assertTrue(source.contains(".statePolicy(DocStatus.DRAFT, Refusal.DRAFT_SENT_TO_REVIEW)"), source);
         assertTrue(source.contains(".transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED)"
                 + ".action(new ActionName(\"publish\"), (context) -> docActions.publish(context))"), source);
         assertTrue(source.contains(".guard(new GuardName(\"approved\"), (context) -> docActions.approved(context))"),
@@ -191,11 +191,11 @@ class MachineGenerationTest {
                 import io.github.graphmaquina.api.Outcome;
                 import static fx.DocStatus.*;
                 import static fx.DocTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = StoreDocRefs.Status.class, id = StoreDocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "submit first")
-                @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish next")
+                @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.SUBMIT_FIRST)
+                @DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.PUBLISH_NEXT)
                 @SuppressWarnings("rawtypes")
                 public interface Docs extends Machine<Store.Doc, DocStatus, DocTransition> {
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
@@ -306,13 +306,13 @@ class MachineGenerationTest {
     void staticGuardsNeedNoInstanceAndRejectAndWatchAreEmitted() {
         Compilation.Result result = Compilation.compileTyped(Fixtures.withPages(
                 Fixtures.DOCS_HEADER.with(Fixtures.DOCS_WATCH
-                        + "@DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = \"never\")\n"),
+                        + "@DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = Refusal.NEVER)\n"),
                 Fixtures.DOCS_BODY.replace(FacadeTexts.APPROVED_GUARD,
                         "guards = DocActionsRefs.Ready.class")));
         assertTrue(result.success(), result.describe());
         String source = result.generated(FxTypes.DOCS_RUNTIME);
         assertTrue(source.contains(".guard(new GuardName(\"ready\"), (context) -> DocActions.ready(context))"), source);
-        assertTrue(source.contains(".reject(DocStatus.DRAFT, DocTransition.ARCHIVE, \"never\")"), source);
+        assertTrue(source.contains(".reject(DocStatus.DRAFT, DocTransition.ARCHIVE, Refusal.NEVER)"), source);
         assertTrue(source.contains(".watch(DocStatus.REVIEW, MachineKey.of(Page.class, PageStatus.class,"
                 + " PageTransition.class), (Doc doc) -> doc.getPages(), (Page page) -> page.doc())"), source);
         assertTrue(source.contains(".when(WatchCondition.allIn(PageStatus.DONE)).execute(DocTransition.PUBLISH)"),
@@ -404,10 +404,10 @@ class MachineGenerationTest {
                 import static fx.PartStatus.DONE;
                 import static fx.PartStatus.OPEN;
                 import static fx.PartTransition.FINISH;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @PartsGraph.Definition(initial = OPEN, terminals = DONE, state = PartRefs.Status.class, \
                 id = PartRefs.Id.class)
-                @PartsGraph.StatePolicy(state = OPEN, otherwise = "a part is finished")
+                @PartsGraph.StatePolicy(state = OPEN, otherwise = Refusal.PART_FINISHED)
                 public interface Parts extends Machine<Part, PartStatus, PartTransition> {
                     @PartsGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                     Outcome<Part, PartStatus, PartTransition> finish(Part part);
@@ -422,11 +422,11 @@ class MachineGenerationTest {
                 import static fx.MainStatus.CLOSED;
                 import static fx.MainStatus.OPEN;
                 import static fx.MainTransition.CLOSE;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @GraphPeers(Parts.class)
                 @MainsGraph.Definition(initial = OPEN, terminals = CLOSED, state = %1$sRefs.Status.class, \
                 id = %1$sRefs.Id.class)
-                @MainsGraph.StatePolicy(state = OPEN, otherwise = "the parts decide")
+                @MainsGraph.StatePolicy(state = OPEN, otherwise = Refusal.PARTS_DECIDE)
                 @MainsParts.Watch(state = OPEN, peers = %1$sRefs.Parts.class, owner = PartRefs.Owner.class,
                         rules = @MainsParts.When(condition = RulesRefs.Ready.class, transition = CLOSE))
                 public interface Mains extends Machine<%1$s, MainStatus, MainTransition> {

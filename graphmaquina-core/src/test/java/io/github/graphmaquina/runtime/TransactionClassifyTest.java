@@ -9,9 +9,9 @@ import static io.github.graphmaquina.fixtures.DocTransition.ARCHIVE;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
-import static io.github.graphmaquina.fixtures.SharedTexts.NO;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO;
+import static io.github.graphmaquina.fixtures.SharedReasons.REFUSAL;
 import static io.github.graphmaquina.runtime.GivenReasons.HASH_CODE_FAILED;
-import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -73,7 +73,7 @@ class TransactionClassifyTest {
         return docStates()
                 .transition(SUBMIT, DRAFT, REVIEW)
                 .action(CallbackNames.REFUSE, (TransitionContext<Doc, DocStatus, DocTransition> context) ->
-                        ActionOutcome.failed(REFUSAL))
+                        ActionOutcome.failed(REFUSAL.text()))
                 .onFailure(ARCHIVE).endTransition()
                 .transition(ARCHIVE, DRAFT, ARCHIVED).endTransition()
                 .transition(PUBLISH, REVIEW, PUBLISHED).endTransition()
@@ -110,7 +110,7 @@ class TransactionClassifyTest {
         Doc doc = new Doc(1, DRAFT);
         Transaction tx = transaction(doc);
         TransitionAbortedException own =
-                new TransitionAbortedException(tx.call(), CallPhase.ACTION, details(doc), NO);
+                new TransitionAbortedException(tx.call(), CallPhase.ACTION, details(doc), NO.text());
         assertSame(own, tx.classify(own));
     }
 
@@ -179,7 +179,7 @@ class TransactionClassifyTest {
         Doc otherDoc = new Doc(2, DRAFT);
         Transaction other = transaction(otherDoc);
         TransitionAbortedException foreign =
-                new TransitionAbortedException(other.call(), CallPhase.GUARD, details(otherDoc), NO);
+                new TransitionAbortedException(other.call(), CallPhase.GUARD, details(otherDoc), NO.text());
         tx.enter(CallPhase.GUARD);
         CallFailedException failure = tx.classify(foreign);
         assertSame(foreign, failure.getCause());

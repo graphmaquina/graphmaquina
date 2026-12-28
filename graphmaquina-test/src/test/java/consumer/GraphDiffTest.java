@@ -164,17 +164,18 @@ class GraphDiffTest {
 
     @Test
     void theDefaultReasonOfAStateIsOneChange() {
-        assertEquals(List.of(change(path("/policies/READY/otherwise"), Policy.ONLY_PREPARE.text()).to("no way back")),
+        assertEquals(List.of(change(path("/policies/READY/otherwise"),
+                        Policy.ONLY_PREPARE.name()).to(Policy.NO_RETURN.name())),
                 diff(SnapshotGraphs.variant().build(),
-                        SnapshotGraphs.variant().policyReason("no way back").build()));
+                        SnapshotGraphs.variant().policyReason(Policy.NO_RETURN).build()));
     }
 
     @Test
     void theReasonDeclaredForOneIdentifierIsOneChange() {
         assertEquals(List.of(change(path("/policies/READY/rejects/PREPARE"),
-                        Policy.PREPARE_BELONGS_TO_NEW.text()).to("already prepared")),
+                        Policy.PREPARE_BELONGS_TO_NEW.name()).to(Policy.ALREADY_PREPARED.name())),
                 diff(SnapshotGraphs.variant().build(),
-                        SnapshotGraphs.variant().rejectReason("already prepared").build()));
+                        SnapshotGraphs.variant().rejectReason(Policy.ALREADY_PREPARED).build()));
     }
 
     @Test
@@ -225,7 +226,7 @@ class GraphDiffTest {
     void terminalityChangesWithTheExitItRemoves() {
         assertEquals(List.of(
                         change(path("/policies/B/otherwise"),
-                                "terminal state B accepts no transitions").to(Policy.NO_WAY_BACK.text()),
+                                "terminal state B accepts no transitions").to(Policy.NO_WAY_BACK.name()),
                         removed(path("/terminals/B"), TRUE),
                         added(path("/transitions/B/SKIP/failsOn/count"), "0"),
                         added(path("/transitions/B/SKIP/guards/count"), "0"),

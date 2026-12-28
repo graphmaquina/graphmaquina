@@ -22,8 +22,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class OrderActions {
 
-    private static final int MAX_ATTEMPTS = 3;
-
     @NonNull
     private final PaymentGateway gateway;
     @NonNull
@@ -40,12 +38,15 @@ public final class OrderActions {
                 charge.declined() ? ActionOutcome.failed("declined: " + charge.codeText()) : ActionOutcome.ok());
     }
 
-    /** The graph says a retry edge exists; this guard says how many times it may be taken. */
+    /**
+     * The graph says a retry edge exists; this guard says how many times it may be taken. The reason it refuses with
+     * holds the limit, in charge attempts.
+     */
     @GraphGuard
     public GuardResult retryBudgetLeft(GuardContext<Order, OrderStatus, OrderTransition> ctx) {
-        return ctx.entity().paymentAttempts() < MAX_ATTEMPTS
+        return ctx.entity().paymentAttempts() < OrderRefusal.CHARGE_ATTEMPTS_EXHAUSTED.limit().orElseThrow()
                 ? GuardResult.pass()
-                : GuardResult.reject("exhausted the " + MAX_ATTEMPTS + " charge attempts");
+                : GuardResult.reject(OrderRefusal.CHARGE_ATTEMPTS_EXHAUSTED);
     }
 
     @GraphAction
@@ -58,7 +59,7 @@ public final class OrderActions {
     public GuardResult allItemsPacked(GuardContext<Order, OrderStatus, OrderTransition> ctx) {
         return ctx.peer(Items.class).allIn(ctx.entity().items(), ItemStatus.PACKED)
                 ? GuardResult.pass()
-                : GuardResult.reject("there are unpacked items");
+                : GuardResult.reject(OrderRefusal.ITEMS_UNPACKED);
     }
 
     /**

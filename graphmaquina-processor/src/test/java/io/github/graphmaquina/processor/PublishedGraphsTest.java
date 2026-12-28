@@ -436,10 +436,10 @@ class PublishedGraphsTest {
                 import io.github.graphmaquina.api.Outcome;
                 import static prod.BillStatus.*;
                 import static prod.BillTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @BillsGraph.Definition(initial = OPEN, terminals = PAID,
                     state = BillRefs.Status.class, id = BillRefs.Id.class)
-                @BillsGraph.StatePolicy(state = OPEN, otherwise = "a bill is settled")
+                @BillsGraph.StatePolicy(state = OPEN, otherwise = fx.Refusal.BILL_SETTLED)
                 public interface Bills extends Machine<Bill, BillStatus, BillTransition> {
                     @BillsGraph.Transition(id = SETTLE, from = OPEN, to = PAID, action = BillActionsRefs.Settle.class)
                     Outcome<Bill, BillStatus, BillTransition> settle(Bill bill);
@@ -525,10 +525,10 @@ class PublishedGraphsTest {
                 import prod.BillTransition;
                 import static prod.BillStatus.*;
                 import static prod.BillTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @ArchivesGraph.Definition(initial = OPEN, terminals = PAID,
                     state = BillRefs.Status.class, id = BillRefs.Id.class)
-                @ArchivesGraph.StatePolicy(state = OPEN, otherwise = "an archived bill is cancelled")
+                @ArchivesGraph.StatePolicy(state = OPEN, otherwise = fx.Refusal.ARCHIVED_BILL_CANCELLED)
                 public interface Archives extends Machine<Bill, BillStatus, BillTransition> {
                     @ArchivesGraph.Transition(id = CANCEL, from = OPEN, to = PAID, \
                 action = BillActionsRefs.Cancel.class)

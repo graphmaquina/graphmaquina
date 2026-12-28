@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -28,6 +31,20 @@ import org.junit.jupiter.api.Test;
  * stays where it was.
  */
 class BoundTerminalStateTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        IT_FINISHES_OR_PAUSES("it finishes or pauses"),
+        IT_RETRIES_OR_FINISHES("it retries or finishes"),
+        IT_ENTERS_THE_NODE("it enters the node"),
+        IT_LEAVES("it leaves"),
+        IT_CLOSES("it closes"),
+        IT_WAITS_FOR_THE_MIDDLE_MACHINE("it waits for the middle machine");
+
+        private final String text;
+    }
 
     /** States of the outer machine, which holds the middle one while it is HOLDING. */
     enum OuterState { HOLDING, DONE }
@@ -87,8 +104,8 @@ class BoundTerminalStateTest {
     private GraphDefinition<Nest, InnerState, InnerId> inner(Optional<InnerId> leafExit) {
         GraphBuilder<Nest, InnerState, InnerId> graph = StateGraph.define(INNER)
                 .initial(InnerState.RUNNING).terminal(InnerState.DONE).allowsCycle(InnerState.PAUSED)
-                .statePolicy(InnerState.RUNNING, "it finishes or pauses")
-                .statePolicy(InnerState.PAUSED, "it retries or finishes")
+                .statePolicy(InnerState.RUNNING, Reason.IT_FINISHES_OR_PAUSES)
+                .statePolicy(InnerState.PAUSED, Reason.IT_RETRIES_OR_FINISHES)
                 .transition(InnerId.FINISH, InnerState.RUNNING, InnerState.DONE)
                     .action(CallbackNames.FINISH, finish)
                     .onFailure(InnerId.GIVE_UP).endTransition()
@@ -108,8 +125,9 @@ class BoundTerminalStateTest {
                                                                 boolean free) {
         GraphBuilder<Nest, MiddleState, MiddleId> graph = StateGraph.define(MIDDLE)
                 .initial(MiddleState.OUTSIDE).terminal(MiddleState.CLOSED)
-                .statePolicy(MiddleState.OUTSIDE, "it enters the node").statePolicy(MiddleState.NODE, "it leaves")
-                .statePolicy(MiddleState.AFTER, "it closes")
+                .statePolicy(MiddleState.OUTSIDE, Reason.IT_ENTERS_THE_NODE)
+                .statePolicy(MiddleState.NODE, Reason.IT_LEAVES)
+                .statePolicy(MiddleState.AFTER, Reason.IT_CLOSES)
                 .transition(MiddleId.ENTER, MiddleState.OUTSIDE, MiddleState.NODE).endTransition()
                 .transition(MiddleId.SKIP, MiddleState.OUTSIDE, MiddleState.AFTER).endTransition()
                 .transition(MiddleId.LEAVE, MiddleState.NODE, left).endTransition()
@@ -136,7 +154,7 @@ class BoundTerminalStateTest {
         GraphDefinition<Nest, MiddleState, MiddleId> middle = middle(inner, free);
         GraphDefinition<Nest, OuterState, OuterId> outer = StateGraph.define(OUTER)
                 .initial(OuterState.HOLDING).terminal(OuterState.DONE)
-                .statePolicy(OuterState.HOLDING, "it waits for the middle machine")
+                .statePolicy(OuterState.HOLDING, Reason.IT_WAITS_FOR_THE_MIDDLE_MACHINE)
                 .transition(OuterId.FINISH, OuterState.HOLDING, OuterState.DONE)
                     .action(new ActionName("Exit"), outerExit)
                     .endTransition()

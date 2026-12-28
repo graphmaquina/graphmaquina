@@ -8,7 +8,7 @@ only needs to know what happened and why reads it without narrowing:
 | Variant | `status()` | `code()` | `explanation()` | State written? |
 | --- | --- | --- | --- | --- |
 | `Applied` | `APPLIED` | `APPLIED` | empty | Yes, the resolved edge committed |
-| `Rejected` | `REJECTED` | `NO_TRANSITION`, `GUARD_REJECTED`, `DETACHED` or `RESERVED_EXIT` | the policy's reason, the guard's, or the library's fixed text for the last two | No |
+| `Rejected` | `REJECTED` | `NO_TRANSITION`, `GUARD_REJECTED`, `DETACHED` or `RESERVED_EXIT` | the text of the policy's reason, or of the guard's detail or reason, or the library's fixed text for the last two | No |
 | `Failed` | `FAILED` | `FAILURE_ROUTED` | the reason the action returned; empty when `failsOn` or a recovery rule routed a throwable | Yes, the failure route committed |
 | `Ignored` | `IGNORED` | `NO_WATCH` or `NO_RULE_MATCHED` for `reevaluate`, `NO_AUTOMATIC_TRANSITION` or `NO_CANDIDATE_ADMITTED` for `advance` and the attempts of an automatic chain, `NO_CANDIDATE_ADMITTED` for `choose` | empty, except for `NO_CANDIDATE_ADMITTED`, which names each candidate's rejection | No |
 
@@ -45,7 +45,10 @@ classDiagram
     }
     class Rejected {
         +transition() T
-        +reason() String
+        +reason() RejectionReason
+        +reason(Class~R~) Optional~R~
+        +detail() Optional~RejectionDetail~
+        +detail(Class~D~) Optional~D~
         +kind() RejectionKind
         +guard() Optional~GuardName~
     }
@@ -86,15 +89,18 @@ Read the classification with its limits in mind:
 - `recordedState()` is what the call recorded, not a read of the entity. An after-commit hook, a watch reaction, an
   automatic attempt or a later call can move the entity again; read the entity when you need its live state.
 - `FAILED` does not mean that nothing happened: the failure route committed and the entity is at `movedTo`.
-- `explanation()` holds the reasons the graph declares: a policy's reason, a guard's, or the reason an action
-  returned with `ActionOutcome.failed(...)`. The only texts the library writes there are the fixed reason of a
-  terminal state that declares no policy, such as `terminal state DONE accepts no transitions`, the fixed reasons
-  of the two refusals of a sub-machine: `DETACHED`, such as `no parent holds it in DEPOSIT`, and `RESERVED_EXIT`, such
-  as `DEPOSIT_PAID leaves DEPOSIT only when its sub-machine ends`, and the text of an `advance` that admitted no
-  automatic edge, or of a `choose` that admitted none of its candidates, which joins the rejection of each one it
-  tried, such as `no candidate was admitted: COMPLETE_ADDRESS (GUARD addressComplete): address is incomplete`. When
-  `failsOn` or a recovery rule routes an exception, the failure's reason is composed from that exception and may carry
-  internal details; it stays in `Failed.reason()` and `Failed.cause()`.
+- `explanation()` holds the words the graph declares: the text of a policy's reason, that of the detail a guard gave or,
+  without one, of its reason, or the reason an action returned with `ActionOutcome.failed(...)`. When the `text()` of a
+  refusal answers null or throws anything but an `Error` as it is read, `<text returned null>` or
+  `<text threw <exception class>>` stands in its place. The only other texts the library writes there are the fixed
+  reason of a terminal state that declares no policy, such as `terminal state DONE accepts no transitions`, the fixed
+  reasons of the two refusals of a sub-machine: `DETACHED`, such as `no parent holds it in DEPOSIT`, and
+  `RESERVED_EXIT`, such as `DEPOSIT_PAID leaves DEPOSIT only when its sub-machine ends`, and the text of an `advance`
+  that admitted no automatic edge, or of a `choose` that admitted none of its candidates, which joins the rejection of
+  each one it tried, such as
+  `no candidate was admitted: COMPLETE_ADDRESS (GUARD addressComplete): address is incomplete`. When `failsOn` or a
+  recovery rule routes an exception, the failure's reason is composed from that exception and may carry internal
+  details; it stays in `Failed.reason()` and `Failed.cause()`.
 - A commit here is GraphMaquina writing states through the setters. A JPA or other transaction around the call
   commits later and can still fail.
 - The constant names of `OutcomeStatus` and `OutcomeCode` are stable identifiers, safe to persist or send. Each
@@ -167,19 +173,26 @@ writing one to an `ObjectOutputStream` throws `NotSerializableException`.
 
 ## Read what only one variant carries
 
-The sealed variants remain available when a caller needs what only one of them carries: the rejecting guard,
-the recovery identifier, the requested destination of a failure or its cause. `asApplied()`, `asRejected()`,
-`asFailed()` and `asIgnored()` return the outcome as that variant, with the outcome's type arguments, or empty:
+The sealed variants remain available when a caller needs what only one of them carries: the reason of a refusal as a
+constant, the rejecting guard, the recovery identifier, the requested destination of a failure or its cause.
+`asApplied()`, `asRejected()`, `asFailed()` and `asIgnored()` return the outcome as that variant, with the outcome's
+type arguments, or empty:
 
 ```java
+Optional<TicketRefusal> refusal =
+        outcome.asRejected().flatMap(rejected -> rejected.reason(TicketRefusal.class));
 Optional<GuardName> guard = outcome.asRejected().flatMap(Outcome.Rejected::guard);
 Optional<TicketTransition> recovery = outcome.asFailed().map(Outcome.Failed::failureTransition);
 ```
 
+`Rejected.reason(Class)` is empty for a constant of another enum and for the library's fixed reasons, which are no
+constants. `Rejected.detail(Class)` answers the data a guard gave with its reason, as
+[refuse with data](guard-evidence.md#refuse-with-data) shows.
+
 `Ignored.rejections()` lists why an `advance` or a `choose` with the reason `NO_CANDIDATE_ADMITTED` ran no edge: one
 `Eligibility.Ineligible` per candidate it tried, an automatic edge of the state for an `advance` and an identifier its
 caller listed for a `choose`, in the order it tried them, each with the identifier, the state, the `RejectionKind`, the
-guard of a `GUARD` rejection and the reason. It is empty for every other `Ignored`.
+reason and, for a `GUARD` rejection, the guard and its detail, if it gave one. It is empty for every other `Ignored`.
 
 A `switch` over the variants reads all of them at once. A guard's name is a `GuardName`, and the `NAME` of its
 generated symbol is one, so the switch tells the guard it knows from the rest without a string literal:

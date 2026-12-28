@@ -12,6 +12,7 @@ import io.github.graphmaquina.example.order.Order;
 import io.github.graphmaquina.example.order.OrderActions;
 import io.github.graphmaquina.example.order.OrderActionsRefs;
 import io.github.graphmaquina.example.order.OrderId;
+import io.github.graphmaquina.example.order.OrderRefusal;
 import io.github.graphmaquina.example.order.OrderStatus;
 import io.github.graphmaquina.example.order.OrderTransition;
 import io.github.graphmaquina.example.order.Orders;
@@ -66,7 +67,8 @@ class EligibilityTest {
         orders.pay(order);
 
         assertThat(orders.canRetry(order)).isRejectedByGuardNamed(OrderActionsRefs.RetryBudgetLeft.NAME)
-                .hasReason("exhausted the 3 charge attempts");
+                .hasReason(OrderRefusal.CHARGE_ATTEMPTS_EXHAUSTED);
+        assertThat(orders.canRetry(order)).hasExplanation("exhausted the 3 charge attempts");
     }
 
     /** CANCEL leaves NEW and PAYMENT_DECLINED, so a check from PAID finds no edge and gives the state's reason. */
@@ -79,7 +81,7 @@ class EligibilityTest {
         assertThat(orders.canCancel(fresh, BATCH)).isEligible().from(OrderStatus.NEW);
         assertThat(orders.canCancel(declined, BATCH)).isEligible().from(OrderStatus.PAYMENT_DECLINED);
         assertThat(orders.canCancel(paid, BATCH)).hasNoTransition()
-                .hasReason("money was charged: requires a refund");
+                .hasReason(OrderRefusal.REFUND_REQUIRED);
     }
 
     /**

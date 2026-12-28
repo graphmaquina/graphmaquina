@@ -18,9 +18,6 @@ import static io.github.graphmaquina.test.fixtures.CallbackNames.QUOTA_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.READY_CONDITION;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.STALLED_CONDITION;
-import static io.github.graphmaquina.test.fixtures.Policy.DONE_IS_TERMINAL;
-import static io.github.graphmaquina.test.fixtures.Policy.FAILED_IS_TERMINAL;
-import static io.github.graphmaquina.test.fixtures.Policy.PREPARE_FIRST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -30,8 +27,10 @@ import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.RecoveryRule;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.dsl.StateGraph;
+import io.github.graphmaquina.name.HookName;
 import io.github.graphmaquina.test.fixtures.AutomaticDomain;
 import io.github.graphmaquina.test.fixtures.Policy;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Flow;
@@ -45,6 +44,7 @@ import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Step;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.TicketChange;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.TicketState;
 import io.github.graphmaquina.test.fixtures.SnapshotGraphs.Verdict;
+import io.github.graphmaquina.test.fixtures.TerminalText;
 import io.github.graphmaquina.test.fixtures.TestDomain;
 import io.github.graphmaquina.test.snapshot.GraphDiff;
 import io.github.graphmaquina.test.snapshot.GraphSnapshot;
@@ -56,6 +56,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -82,7 +84,7 @@ class GraphSnapshotTest {
             /machine/states\tio.github.graphmaquina.test.fixtures.SnapshotGraphs$Flow
             /machine/transitions\tio.github.graphmaquina.test.fixtures.SnapshotGraphs$Gate
             /policies/CLOSED/otherwise\tterminal state CLOSED accepts no transitions
-            /policies/OPEN/otherwise\tstay put
+            /policies/OPEN/otherwise\tSTAY_PUT
             /states/0\tOPEN
             /states/1\tCLOSED
             /states/count\t2
@@ -113,8 +115,8 @@ class GraphSnapshotTest {
             /machine/transitions\tio.github.graphmaquina.test.fixtures.TestDomain$Id
             /policies/DONE/otherwise\tterminal state DONE accepts no transitions
             /policies/FAILED/otherwise\tterminal state FAILED accepts no transitions
-            /policies/NEW/otherwise\tprepare first
-            /policies/READY/otherwise\tfinish only
+            /policies/NEW/otherwise\tPREPARE_FIRST
+            /policies/READY/otherwise\tFINISH_ONLY
             /states/0\tNEW
             /states/1\tREADY
             /states/2\tDONE
@@ -222,12 +224,38 @@ class GraphSnapshotTest {
     void everyStateCarriesItsRejectionPolicy() {
         GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.variant().build());
         Map<SnapshotPath, String> expected = new LinkedHashMap<>();
-        expected.put(path("/policies/DONE/otherwise"), DONE_IS_TERMINAL.text());
-        expected.put(path("/policies/FAILED/otherwise"), FAILED_IS_TERMINAL.text());
-        expected.put(path("/policies/NEW/otherwise"), PREPARE_FIRST.text());
-        expected.put(path("/policies/READY/otherwise"), Policy.ONLY_PREPARE.text());
-        expected.put(path("/policies/READY/rejects/PREPARE"), Policy.PREPARE_BELONGS_TO_NEW.text());
+        expected.put(path("/policies/DONE/otherwise"), TerminalText.DONE.text());
+        expected.put(path("/policies/FAILED/otherwise"), TerminalText.FAILED.text());
+        expected.put(path("/policies/NEW/otherwise"), Policy.PREPARE_FIRST.name());
+        expected.put(path("/policies/READY/otherwise"), Policy.ONLY_PREPARE.name());
+        expected.put(path("/policies/READY/rejects/PREPARE"), Policy.PREPARE_BELONGS_TO_NEW.name());
         assertEquals(expected, under(snapshot, "/policies/"));
+    }
+
+    /**
+     * What a constant says may change without a snapshot of the graph changing with it. A terminal state without a
+     * policy has no constant to name, so the text the library gives it is what is recorded.
+     */
+    @Test
+    void aDeclaredReasonIsRecordedByItsNameAndAGeneratedOneByItsText() {
+        String snapshot = GraphSnapshot.capture(StateGraph.define(TestDomain.KEY).initial(TestDomain.State.NEW)
+                .terminal(TestDomain.State.DONE).terminal(TestDomain.State.FAILED)
+                .statePolicy(TestDomain.State.NEW, Spoken.PREPARE_FIRST)
+                .reject(TestDomain.State.NEW, TestDomain.Id.FINISH, Spoken.MOVES_ON)
+                .statePolicy(TestDomain.State.READY, Spoken.MOVES_ON)
+                .transition(TestDomain.Id.PREPARE, TestDomain.State.NEW, TestDomain.State.READY).endTransition()
+                .transition(TestDomain.Id.FINISH, TestDomain.State.READY, TestDomain.State.DONE).endTransition()
+                .transition(TestDomain.Id.ABANDON, TestDomain.State.READY, TestDomain.State.FAILED).endTransition()
+                .build()).serialize();
+        assertEquals("""
+                /policies/DONE/otherwise\tterminal state DONE accepts no transitions
+                /policies/FAILED/otherwise\tterminal state FAILED accepts no transitions
+                /policies/NEW/otherwise\tPREPARE_FIRST
+                /policies/NEW/rejects/FINISH\tMOVES_ON
+                /policies/READY/otherwise\tMOVES_ON
+                """, snapshot.lines().filter((String line) -> line.startsWith("/policies/"))
+                        .collect(Collectors.joining("\n", "", "\n")));
+        assertTrue(snapshot.startsWith("graphmaquina-snapshot-v1\n"), snapshot);
     }
 
     @Test
@@ -522,11 +550,11 @@ class GraphSnapshotTest {
     void theGraphOfAChildIsNotPartOfItsParentsSnapshot() {
         GraphDefinition<String, Step, Move> child = SnapshotGraphs.branchGraph(true);
         GraphDefinition<String, Step, Move> reworded = StateGraph.define(MachineKey.of(String.class, Step.class,
-                Move.class)).initial(Step.A).terminal(Step.C).terminal(Step.B).statePolicy(Step.A, "a moves on")
+                Move.class)).initial(Step.A).terminal(Step.C).terminal(Step.B).statePolicy(Step.A, Spoken.MOVES_ON)
                 .transition(Move.ADVANCE, Step.A, Step.B).endTransition()
                 .transition(Move.SKIP, Step.A, Step.C).endTransition()
                 .build();
-        assertEquals(List.of(change(path("/policies/A/otherwise"), Policy.BRANCHES.text()).to("a moves on")),
+        assertEquals(List.of(change(path("/policies/A/otherwise"), Policy.BRANCHES.name()).to(Spoken.MOVES_ON.name())),
                 diff(child, reworded));
         assertEquals(GraphSnapshot.capture(SnapshotGraphs.submachineGraph(Verdict.DROP, child)).serialize(),
                 GraphSnapshot.capture(SnapshotGraphs.submachineGraph(Verdict.DROP, reworded)).serialize());
@@ -543,15 +571,15 @@ class GraphSnapshotTest {
 
     @Test
     void everyEscapedCharacterSurvivesTheRoundTrip() {
-        GraphSnapshot snapshot = GraphSnapshot.capture(
-                SnapshotGraphs.variant().policyReason("back\\slash\ttab\nline\rreturn ñ 世界").build());
+        GraphSnapshot snapshot = GraphSnapshot.capture(SnapshotGraphs.variant()
+                .hookName(new HookName("back\\slash\ttab\nline\rreturn ñ 世界")).build());
         assertTrue(snapshot.serialize().contains(
-                        "/policies/READY/otherwise\tback\\\\slash\\ttab\\nline\\rreturn ñ 世界\n"),
+                        "/transitions/NEW/PREPARE/afterCommit\tback\\\\slash\\ttab\\nline\\rreturn ñ 世界\n"),
                 snapshot.serialize());
         assertEquals(snapshot.fieldTexts(), GraphSnapshot.parse(snapshot.serialize()).fieldTexts());
         assertEquals("back\\slash\ttab\nline\rreturn ñ 世界",
                 GraphSnapshot.parse(snapshot.serialize()).fieldTexts()
-                        .get(new SnapshotPath("/policies/READY/otherwise")));
+                        .get(new SnapshotPath("/transitions/NEW/PREPARE/afterCommit")));
     }
 
     @Test
@@ -673,5 +701,19 @@ class GraphSnapshotTest {
     /** The publication machine whose first rule is {@code first} and whose second is the example's. */
     private static GraphDefinition<String, TicketState, TicketChange> firstRule(RecoveryRule<TicketChange> first) {
         return SnapshotGraphs.publication().rules(List.of(first, SnapshotGraphs.REJECTED_RULE)).build();
+    }
+
+    /** Reasons whose name, text and {@code toString()} all differ, so a snapshot shows which of them it records. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Spoken implements RejectionReason {
+
+        PREPARE_FIRST("nothing is prepared yet"),
+        MOVES_ON("a moves on");
+
+        private final String text;
+
+        @Override
+        public String toString() { return "spoken: " + text; }
     }
 }

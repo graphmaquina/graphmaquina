@@ -29,6 +29,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.Reaction;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionRecord;
@@ -42,6 +43,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -52,6 +54,24 @@ import org.junit.jupiter.api.Test;
  * nudges it, and a lot whose seal is a sub-machine show each case.
  */
 class AutomaticChainCompositionTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        JOB_STARTS("a job starts"),
+        JOB_IS_CHECKED("a job is checked"),
+        CHECKED_JOB_FINISHES("a checked job finishes"),
+        STAGED_JOB_SHIPS("a staged job ships"),
+        HELD_JOB_IS_RELEASED("a held job is released"),
+        BOARD_IS_NUDGED("a board is nudged"),
+        SEAL_IS_PRESSED("a seal is pressed"),
+        LOT_IS_SEALED("a lot is sealed"),
+        LOT_WAITS_FOR_ITS_SEAL("a lot waits for its seal"),
+        CLOSED_LOT_IS_ARCHIVED("a closed lot is archived");
+
+        private final String text;
+    }
 
     /** States of a job. */
     enum JobStatus { TODO, DOING, CHECKED, STAGED, HELD, DONE }
@@ -185,9 +205,9 @@ class AutomaticChainCompositionTest {
      */
     private GraphDefinition<Job, JobStatus, JobTransition> jobs() {
         return StateGraph.define(JOBS).initial(TODO).terminal(DONE).allowsCycle(DOING)
-                .statePolicy(TODO, "a job starts").statePolicy(DOING, "a job is checked")
-                .statePolicy(CHECKED, "a checked job finishes").statePolicy(STAGED, "a staged job ships")
-                .statePolicy(HELD, "a held job is released")
+                .statePolicy(TODO, Reason.JOB_STARTS).statePolicy(DOING, Reason.JOB_IS_CHECKED)
+                .statePolicy(CHECKED, Reason.CHECKED_JOB_FINISHES).statePolicy(STAGED, Reason.STAGED_JOB_SHIPS)
+                .statePolicy(HELD, Reason.HELD_JOB_IS_RELEASED)
                 .transition(START, TODO, DOING).afterCommit(new HookName("started"), (Job job) -> onStart.accept(job))
                     .endTransition()
                 .transition(CHECK, DOING, CHECKED).automatic().endTransition()
@@ -212,7 +232,7 @@ class AutomaticChainCompositionTest {
     /** The board graph: OPEN -NUDGE-> NUDGED, running {@link #nudge}, once every job on it is in {@code watched}. */
     private GraphDefinition<Board, BoardStatus, BoardTransition> boards(JobStatus watched) {
         return StateGraph.define(BOARDS).initial(BoardStatus.OPEN).terminal(BoardStatus.NUDGED)
-                .statePolicy(BoardStatus.OPEN, "a board is nudged")
+                .statePolicy(BoardStatus.OPEN, Reason.BOARD_IS_NUDGED)
                 .transition(BoardTransition.NUDGE, BoardStatus.OPEN, BoardStatus.NUDGED)
                     .action(new ActionName("nudge"), (TransitionContext<Board, BoardStatus, BoardTransition> ctx) -> {
                         nudge.accept(ctx);
@@ -246,13 +266,14 @@ class AutomaticChainCompositionTest {
     private static MachineRegistry lots() {
         GraphDefinition<Lot, SealStatus, SealMove> seals = StateGraph.define(SEALS)
                 .initial(SealStatus.UNSEALED).terminal(SealStatus.SEALED)
-                .statePolicy(SealStatus.UNSEALED, "a seal is pressed")
+                .statePolicy(SealStatus.UNSEALED, Reason.SEAL_IS_PRESSED)
                 .transition(SealMove.PRESS, SealStatus.UNSEALED, SealStatus.SEALED).automatic().endTransition()
                 .build();
         GraphDefinition<Lot, LotStage, LotMove> lots = StateGraph.define(LOTS)
                 .initial(LotStage.OPEN).terminal(LotStage.ARCHIVED)
-                .statePolicy(LotStage.OPEN, "a lot is sealed").statePolicy(LotStage.SEALING, "a lot waits for its seal")
-                .statePolicy(LotStage.CLOSED, "a closed lot is archived")
+                .statePolicy(LotStage.OPEN, Reason.LOT_IS_SEALED)
+                .statePolicy(LotStage.SEALING, Reason.LOT_WAITS_FOR_ITS_SEAL)
+                .statePolicy(LotStage.CLOSED, Reason.CLOSED_LOT_IS_ARCHIVED)
                 .transition(LotMove.SEAL, LotStage.OPEN, LotStage.SEALING).endTransition()
                 .transition(LotMove.CLOSE, LotStage.SEALING, LotStage.CLOSED).endTransition()
                 .transition(LotMove.ARCHIVE, LotStage.CLOSED, LotStage.ARCHIVED).automatic().endTransition()

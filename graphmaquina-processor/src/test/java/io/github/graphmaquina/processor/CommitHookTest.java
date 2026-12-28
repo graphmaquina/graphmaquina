@@ -211,8 +211,8 @@ class CommitHookTest {
         Map<TypeName, String> sources = TypedFixtures.graph(new FacadeHeader("""
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "submit first")
-                @DocsGraph.StatePolicy(state = REVIEW, otherwise = "publish next")
+                @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.SUBMIT_FIRST)
+                @DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.PUBLISH_NEXT)
                 """), new FacadeMembers("""
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW, \
                 afterCommit = DocActionsRefs.Notified.class)

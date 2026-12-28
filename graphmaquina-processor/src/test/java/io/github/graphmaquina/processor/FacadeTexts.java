@@ -63,7 +63,7 @@ final class FacadeTexts {
     static final String ENDS_ARCHIVED = "terminals = ARCHIVED";
 
     /** The line that makes an interface a generated machine. */
-    static final String GENERATED_MACHINE = "@GenerateGraphApi\n";
+    static final String GENERATED_MACHINE = "@GenerateGraphApi(reasons = Refusal.class)\n";
 
     /** The line of the shared set that holds the machine of the pages. */
     static final String PAGES_ACCESSOR = "    Pages pages();\n";

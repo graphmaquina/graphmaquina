@@ -11,8 +11,9 @@ explains how the first build gets there, which files each step writes, and how t
 ## How your flow annotations are generated
 
 You write the machine interface; GraphMaquina generates its annotation types before compiling your
-application. The generator writes `TicketsGraph` from the name and type parameters of `Tickets`. You do not
-need an already compiled `Tickets` class or an existing `TicketsGraph` to start.
+application. The generator writes `TicketsGraph` from the name and type parameters of `Tickets` and from the enum of
+rejection reasons that its marker names. You do not need an already compiled `Tickets` class or an existing
+`TicketsGraph` to start.
 
 There are three kinds of API:
 
@@ -27,15 +28,17 @@ There are three kinds of API:
 The generator creates the annotation types; you choose the flow by using those annotations. It does not
 infer transitions from action method bodies, and it never invents a transition identifier from a name. For
 example, `Machine<Ticket, TicketState, TicketTransition>` tells it that `initial`, `from` and `to` must use
-`TicketState` and that `id` and `onFailure` must use `TicketTransition`. Your
-`@TicketsGraph.Transition(id = ..., from = ..., to = ...)` declaration then specifies an actual edge.
+`TicketState` and that `id` and `onFailure` must use `TicketTransition`, and
+`@GenerateGraphApi(reasons = TicketRefusal.class)` tells it that the `otherwise` of a policy and the `reason` of a
+rejection must use `TicketRefusal`. Your `@TicketsGraph.Transition(id = ..., from = ..., to = ...)` declaration then
+specifies an actual edge.
 
 ### Start with a minimal machine
 
 First configure the [Gradle plugin](installation.md#configure-gradle) or the [Maven lifecycle](installation.md#configure-maven), including
-the annotation processor. Create `TicketState`, `TicketTransition`, `Ticket` and `TicketActions` from the
-[quickstart](quickstart.md). Then create
-`src/main/java/com/example/tickets/Tickets.java` with this initial content:
+the annotation processor. Create `TicketState`, `TicketTransition`, [`TicketRefusal`](quickstart.md#ticketrefusaljava),
+`Ticket` and `TicketActions` from the [quickstart](quickstart.md). Then create `Tickets.java` in the same directory,
+`src/main/java/com/example/tickets/`, with this initial content:
 
 ```java
 package com.example.tickets;
@@ -43,14 +46,15 @@ package com.example.tickets;
 import io.github.graphmaquina.annotation.GenerateGraphApi;
 import io.github.graphmaquina.api.Machine;
 
-@GenerateGraphApi
+@GenerateGraphApi(reasons = TicketRefusal.class)
 public interface Tickets extends Machine<Ticket, TicketState, TicketTransition> {
 }
 ```
 
 This is enough to generate the annotation vocabulary. It is not yet a complete, valid flow: the definition,
-policies and operations are added in the next step. The entity and both enums must be resolvable, and source
-files must contain valid Java syntax.
+policies and operations are added in the next step. The entity and the three enums must be resolvable, and source
+files must contain valid Java syntax. A marker without `reasons` stops the generation with an
+[`SG601`](diagnostics.md#generation-and-typed-binding-diagnostics) that names the machine and says what to write.
 
 From the application directory, run just generation with your chosen build tool:
 
@@ -97,7 +101,7 @@ compiles those generated implementations and application code that references th
 ### You can also write the complete flow immediately
 
 The initial generation-only step is optional: it is useful when you want the generated annotations available
-in the editor before writing the flow. You may instead create all seven complete quickstart files at once,
+in the editor before writing the flow. You may instead create all eight complete quickstart files at once,
 including references to `TicketsGraph`, `TicketRefs` and `TicketMachinesRuntime`, and run the normal build.
 
 This works on a clean checkout because reading Java syntax and checking Java types are separate operations:
@@ -113,8 +117,8 @@ This works on a clean checkout because reading Java syntax and checking Java typ
 
 The build generates from source before attempting application compilation. A clean checkout does not need a
 first compilation that fails, placeholder annotations, or a previously built JAR of your own machine. After
-changing machine names, state or transition enums, or exported members, run the same build again to
-regenerate the API.
+changing machine names, state or transition enums, the enum a machine names for its reasons, or exported members, run
+the same build again to regenerate the API.
 
 An editor may underline missing generated types before the first generation. Use the commands above and
 [refresh the generated roots](#ide-workflow); plain `javac` or an IDE build that bypasses the configured adapter

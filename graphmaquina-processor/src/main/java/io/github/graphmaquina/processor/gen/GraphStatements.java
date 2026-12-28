@@ -250,12 +250,12 @@ final class GraphStatements {
         }
         for (StatePolicyModel policy : model.policies()) {
             statements.add(List.of(".statePolicy(" + names.constantExpression(types, policy.state()) + ", "
-                    + new StringLiteral(policy.otherwise()) + ")"));
+                    + names.constantExpression(policy.otherwise()) + ")"));
         }
         for (RejectionModel rejection : model.rejections()) {
             statements.add(List.of(".reject(" + names.constantExpression(types, rejection.from()) + ", "
                     + names.constantExpression(types, rejection.transition()) + ", "
-                    + new StringLiteral(rejection.reason()) + ")"));
+                    + names.constantExpression(rejection.reason()) + ")"));
         }
         for (TransitionModel transition : model.allTransitions()) {
             for (StateName from : transition.from()) {

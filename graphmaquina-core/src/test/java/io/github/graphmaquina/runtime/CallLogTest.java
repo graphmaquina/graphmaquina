@@ -325,8 +325,8 @@ class CallLogTest {
         Backend backend = new Backend(Level.DEBUG);
         Doc doc = new Doc(1, REVIEW);
         CallLog rejected = CallLog.open(backend, Optional.empty());
-        rejected.end(new Outcome.Rejected<>(doc, REVIEW, SUBMIT, REVIEW_PUBLISHED, RejectionKind.NO_TRANSITION,
-                Optional.empty()));
+        rejected.end(new Outcome.Rejected<>(doc, REVIEW, SUBMIT, REVIEW_PUBLISHED,
+                RejectionKind.NO_TRANSITION, Optional.empty()));
         CallLog applied = CallLog.open(backend, Optional.empty());
         applied.entity(ref(doc));
         TransitionRecord<Doc, DocStatus, DocTransition> hop = Typed.record(DOCS,

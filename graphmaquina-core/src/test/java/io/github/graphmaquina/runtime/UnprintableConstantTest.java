@@ -1,9 +1,9 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocParts.SUBMIT_ACTION;
+import static io.github.graphmaquina.fixtures.SharedReasons.REFUSAL;
 import static io.github.graphmaquina.fixtures.SharedTexts.DRAFT_FOUND_PUBLISHED;
 import static io.github.graphmaquina.runtime.GivenReasons.GUARD_FAILED;
-import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static io.github.graphmaquina.runtime.Role.FAILING;
 import static io.github.graphmaquina.runtime.Role.GOOD;
 import static io.github.graphmaquina.runtime.Role.ROOT;
@@ -23,6 +23,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.MachineObserver;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
@@ -43,6 +44,7 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -56,6 +58,16 @@ import org.junit.jupiter.params.provider.MethodSource;
  * observers as the call's failure, and one that answers a display text changes no message.
  */
 class UnprintableConstantTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        SEAL_IS_CLOSED("a seal is closed"),
+        NOT_APPROVED("not approved");
+
+        private final String text;
+    }
 
     /** States of a paper, printed as a display text, and not printable at all while {@link #unprintable} holds one. */
     enum Stage {
@@ -108,7 +120,7 @@ class UnprintableConstantTest {
 
     /** The machine of a paper's seal, which the tests of an exit bind as a sub-machine. */
     static final GraphDefinition<Paper, Seal, SealMove> SEAL_GRAPH = StateGraph.define(SEALS).initial(Seal.OPEN)
-            .terminal(Seal.SEALED).statePolicy(Seal.OPEN, "a seal is closed")
+            .terminal(Seal.SEALED).statePolicy(Seal.OPEN, Reason.SEAL_IS_CLOSED)
             .transition(SealMove.CLOSE, Seal.OPEN, Seal.SEALED).endTransition()
             .build();
 
@@ -307,7 +319,7 @@ class UnprintableConstantTest {
                 .transition(Move.SUBMIT, Stage.DRAFT, Stage.REVIEW).endTransition()
                 .transition(Move.PUBLISH, Stage.REVIEW, Stage.PUBLISHED)
                     .guard(new GuardName("Approved"),
-                            (GuardContext<Paper, Stage, Move> ctx) -> GuardResult.reject("not approved"))
+                            (GuardContext<Paper, Stage, Move> ctx) -> GuardResult.reject(Reason.NOT_APPROVED))
                     .endTransition()
                 .transition(Move.ARCHIVE, Stage.PUBLISHED, Stage.ARCHIVED).endTransition()
                 .submachine(Stage.REVIEW, SEAL_GRAPH)
@@ -345,7 +357,7 @@ class UnprintableConstantTest {
             Outcome<Paper, Stage, Move> outcome = registry.of(PAPERS).execute(paper, Move.PUBLISH);
             assertEquals(OutcomeCode.RESERVED_EXIT, outcome.code());
             assertEquals("PUBLISH leaves REVIEW only when its sub-machine ends",
-                    ((Outcome.Rejected<Paper, Stage, Move>) outcome).reason());
+                    ((Outcome.Rejected<Paper, Stage, Move>) outcome).reason().text());
         }
         assertEquals(Stage.REVIEW, paper.stage());
     }

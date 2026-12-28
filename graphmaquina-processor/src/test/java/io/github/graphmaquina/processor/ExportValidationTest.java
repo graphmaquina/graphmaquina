@@ -262,7 +262,7 @@ class ExportValidationTest {
      */
     @Test
     void reportsTheOtherProblemsOfTheCompilationBesideAnExportThatDoesNotHold() {
-        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON,
+        Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER_WITH_A_STATE_TWICE,
                 Fixtures.DOCS_BODY);
         sources.put(new TypeName("fx.Audit"), """
                 package fx;
@@ -287,7 +287,7 @@ class ExportValidationTest {
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG604), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG103), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertEquals(2, result.errors().size(), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
@@ -306,13 +306,13 @@ class ExportValidationTest {
                         + "{ calls.add(\"publish\"); return ActionOutcome.ok(); }",
                 "@GraphAction public String publish(TransitionContext<Doc, DocStatus, DocTransition> ctx) "
                         + "{ return \"publish\"; }"));
-        sources.put(FxTypes.PAGES, Fixtures.PAGES_WITH_A_BLANK_REASON);
+        sources.put(FxTypes.PAGES, Fixtures.PAGES_WITH_A_STATE_TWICE);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG604), result.describe());
         assertEquals(0, result.countError(DiagnosticCode.SG505), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG103), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertFalse(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
         assertFalse(result.hasGenerated(FxTypes.PAGES_RUNTIME), result.describe());
     }

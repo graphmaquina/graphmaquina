@@ -8,6 +8,7 @@ import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.ElementNames;
 import io.github.graphmaquina.processor.model.MachineTypes;
+import io.github.graphmaquina.processor.model.ReasonConstant;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -212,6 +213,11 @@ final class Names {
     /** An expression that reads {@code transition}, an identifier of the machine {@code types}, from its enum. */
     String constantExpression(MachineTypes types, TransitionName transition) {
         return qualifier(types.transitionsElement()) + "." + transition;
+    }
+
+    /** An expression that reads {@code reason} from its enum. */
+    String constantExpression(ReasonConstant reason) {
+        return qualifier(reason.type()) + "." + reason.name();
     }
 
     /**

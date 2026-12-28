@@ -77,7 +77,7 @@ class GraphPartsTest {
      */
     private static Map<TypeName, String> everyKind() {
         Map<TypeName, String> sources = TypedSubmachineTest.bound(TypedSubmachineTest.BOUND + TypedFixtures.WATCH + """
-                @DocsGraph.Reject(from = DRAFT, transition = PUBLISH, reason = "a draft is reviewed first")
+                @DocsGraph.Reject(from = DRAFT, transition = PUBLISH, reason = Refusal.DRAFT_REVIEWED_FIRST)
                 @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
                 @DocsGraph.Transition(id = FAST, from = DRAFT, to = PUBLISHED, automatic = true,
                     guards = DocActionsRefs.Approved.class)

@@ -215,20 +215,20 @@ class GeneratedNamingTest {
 
     /**
      * A refused companion name withholds only what depends on it, here that companion alone: the round reports that
-     * refusal, {@code SG603}, and a machine and a set with problems of their own, {@code SG103} and {@code SG510},
+     * refusal, {@code SG603}, and a machine and a set with problems of their own, {@code SG102} and {@code SG510},
      * each once and nothing else.
      */
     @Test
     void aRefusedRuntimeNameDoesNotHideTheOtherProblemsOfItsRound() {
         Map<TypeName, String> sources = Fixtures.withPages(
-                Fixtures.DOCS_HEADER_WITH_A_BLANK_REASON, Fixtures.DOCS_BODY);
+                Fixtures.DOCS_HEADER_WITH_A_STATE_TWICE, Fixtures.DOCS_BODY);
         sources.put(FxTypes.PAGES_RUNTIME, Fixtures.WRITTEN_PAGES_RUNTIME);
         sources.put(FxTypes.SHELF, Fixtures.SHELF);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG103), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertEquals(1, result.countError(DiagnosticCode.SG510), result.describe());
         assertEquals(3, result.errors().size(), result.describe());
     }
@@ -258,13 +258,13 @@ class GeneratedNamingTest {
     @Test
     void aMachineWhoseRuntimeNameIsRefusedIsStillChecked() {
         Map<TypeName, String> sources = Fixtures.withPages(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY);
-        sources.put(FxTypes.PAGES, Fixtures.PAGES_WITH_A_BLANK_REASON);
+        sources.put(FxTypes.PAGES, Fixtures.PAGES_WITH_A_STATE_TWICE);
         sources.put(FxTypes.PAGES_RUNTIME, Fixtures.WRITTEN_PAGES_RUNTIME);
 
         Compilation.Result result = Compilation.compileTyped(sources);
 
         assertEquals(1, result.countError(DiagnosticCode.SG603), result.describe());
-        assertEquals(1, result.countError(DiagnosticCode.SG103), result.describe());
+        assertEquals(1, result.countError(DiagnosticCode.SG102), result.describe());
         assertEquals(2, result.errors().size(), result.describe());
         assertTrue(result.hasGenerated(FxTypes.DOCS_RUNTIME), result.describe());
     }
@@ -420,10 +420,10 @@ class GeneratedNamingTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @InterfacesGraph.Definition(initial = InterfaceStatus.OPEN, terminals = InterfaceStatus.DONE,
                     state = InterfaceRefs.Status.class, id = InterfaceRefs.Id.class)
-                @InterfacesGraph.StatePolicy(state = InterfaceStatus.OPEN, otherwise = "an interface is finished")
+                @InterfacesGraph.StatePolicy(state = InterfaceStatus.OPEN, otherwise = Refusal.INTERFACE_FINISHED)
                 public interface Interfaces extends Machine<Interface, InterfaceStatus, InterfaceTransition> {
                     @InterfacesGraph.Transition(id = InterfaceTransition.FINISH, from = InterfaceStatus.OPEN, \
                 to = InterfaceStatus.DONE)
@@ -436,11 +436,11 @@ class GeneratedNamingTest {
                 import io.github.graphmaquina.annotation.GraphPeers;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @GraphPeers(Interfaces.class)
                 @CasesGraph.Definition(initial = CaseStatus.OPEN, terminals = CaseStatus.CLOSED,
                     state = CaseRefs.Status.class, id = CaseRefs.Id.class, afterCommit = DefaultRefs.Closed.class)
-                @CasesGraph.StatePolicy(state = CaseStatus.OPEN, otherwise = "an open case is closed")
+                @CasesGraph.StatePolicy(state = CaseStatus.OPEN, otherwise = Refusal.CASE_CLOSED)
                 @CasesInterfaces.Watch(state = CaseStatus.OPEN, peers = CaseRefs.Parts.class, \
                 owner = InterfaceRefs.Owner.class,
                     rules = @CasesInterfaces.When(condition = DefaultRefs.Done.class, \
@@ -563,10 +563,10 @@ class GeneratedNamingTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @OrdersGraph.Definition(initial = OrderStatus.NEW, terminals = OrderStatus.PAID,
                     state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = "a new order is paid")
+                @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = fx.Refusal.ORDER_PAID)
                 public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
                 %s    @OrdersGraph.Transition(id = OrderTransition.PAY, from = OrderStatus.NEW, to = OrderStatus.PAID,
                         action = %s.Charge.class)

@@ -23,8 +23,8 @@ import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
 import static io.github.graphmaquina.fixtures.LogLines.lines;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO_REVIEWER;
 import static io.github.graphmaquina.fixtures.SharedTexts.toStringThrew;
-import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER_LIST;
 import static io.github.graphmaquina.runtime.GivenReasons.OUT_OF_REVIEWERS;
 import static io.github.graphmaquina.runtime.GivenReasons.REVIEWER_AWAY;
@@ -47,6 +47,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.Reaction;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.WatchCondition;
@@ -92,6 +93,8 @@ import java.util.function.BiConsumer;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -103,6 +106,18 @@ import org.junit.jupiter.api.Test;
  * read in {@link RuntimeLogBackendFailureTest}.
  */
 class RuntimeLogDebugTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        PENDING_ITEM_IS_PACKED_OR_CANCELLED("a pending item is packed or cancelled"),
+        ITEM_IN_PACKING_IS_PACKED("an item in packing is packed"),
+        NEW_ORDER_IS_CHARGED_OR_DECLINED("a new order is charged or declined"),
+        PAID_ORDER_SHIPS_OR_IS_CANCELLED_WITH_ITS_ITEM("a paid order ships or is cancelled with its item");
+
+        private final String text;
+    }
 
     /** An action that raises the level of the log, and one that calls its own machine again. */
     private static final ActionName RAISE_ACTION = new ActionName("Raise");
@@ -468,8 +483,8 @@ class RuntimeLogDebugTest {
     void aReevaluationWhoseStepBeganNamesItsEntityEvenWhenItFailsBeforeItsEdgeRuns() {
         GraphDefinition<Item, ItemStatus, ItemTransition> items = StateGraph.define(ITEMS)
                 .initial(ItemStatus.PENDING).terminal(ItemStatus.PACKED).terminal(ItemStatus.CANCELLED)
-                .statePolicy(ItemStatus.PENDING, "a pending item is packed or cancelled")
-                .statePolicy(ItemStatus.PACKING, "an item in packing is packed")
+                .statePolicy(ItemStatus.PENDING, Reason.PENDING_ITEM_IS_PACKED_OR_CANCELLED)
+                .statePolicy(ItemStatus.PACKING, Reason.ITEM_IN_PACKING_IS_PACKED)
                 .transition(ItemTransition.START_PACKING, ItemStatus.PENDING, ItemStatus.PACKING).endTransition()
                 .transition(ItemTransition.PACK, ItemStatus.PACKING, ItemStatus.PACKED).endTransition()
                 .transition(ItemTransition.CANCEL, ItemStatus.PENDING, ItemStatus.CANCELLED).endTransition()
@@ -482,8 +497,8 @@ class RuntimeLogDebugTest {
         GraphDefinition<Order, OrderStatus, OrderTransition> orders = StateGraph.define(ORDERS)
                 .initial(OrderStatus.NEW).terminal(OrderStatus.SHIPPED).terminal(OrderStatus.CANCELLED)
                 .terminal(OrderStatus.PAYMENT_DECLINED)
-                .statePolicy(OrderStatus.NEW, "a new order is charged or declined")
-                .statePolicy(OrderStatus.PAID, "a paid order ships or is cancelled with its item")
+                .statePolicy(OrderStatus.NEW, Reason.NEW_ORDER_IS_CHARGED_OR_DECLINED)
+                .statePolicy(OrderStatus.PAID, Reason.PAID_ORDER_SHIPS_OR_IS_CANCELLED_WITH_ITS_ITEM)
                 .transition(OrderTransition.CHARGE, OrderStatus.NEW, OrderStatus.PAID).endTransition()
                 .transition(OrderTransition.DECLINE, OrderStatus.NEW, OrderStatus.PAYMENT_DECLINED).endTransition()
                 .transition(OrderTransition.SHIP, OrderStatus.PAID, OrderStatus.SHIPPED).endTransition()

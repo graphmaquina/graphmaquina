@@ -20,8 +20,8 @@ import org.junit.jupiter.api.io.TempDir;
  * fragment of the "Recover by failure kind and exception type" section of its "Actions, guards and failure routes"
  * page the same way, as a compilation unit of its own, a third one every fragment of its "Compose machines" page, a
  * fourth one every fragment of its "The call's flow" page, and a fifth one every fragment of its "Check an operation
- * before you call it" page that quotes no file of the example, over stand-ins for the shop's order, its enums
- * included. This test runs no generator, so the annotated declarations of the recovery and
+ * before you call it" page that quotes no file of the example, over stand-ins for the shop's order, a payout and the
+ * account it pays, their enums included. This test runs no generator, so the annotated declarations of the recovery and
  * composition sections compile against stand-ins shaped like what the generator and the processor emit: the
  * {@code Transition} and {@code Recovery} annotations of the recovery section, and the billing example's graph and
  * pair vocabulary, symbols and set builder, beside stand-ins for its entities, enums and hosts, for the composition
@@ -57,8 +57,9 @@ class GuideOutcomeFragmentsTest {
     private static final String ELIGIBILITY_ANSWER_HEADING = "## Read the answer";
     private static final String ELIGIBILITY_FAILURE_HEADING = "## When a check cannot answer";
     private static final String ELIGIBILITY_ASYNC_HEADING = "## Asynchronous guards and the deadline";
-    /** The Java blocks of the eligibility page: the four this test compiles, and the eight GuideCopiesTest reads. */
-    private static final int ELIGIBILITY_BLOCKS = 12;
+    private static final String ELIGIBILITY_GUARD_HEADING = "## Check another machine from a guard";
+    /** The Java blocks of the eligibility page: the five this test compiles, and the eight GuideCopiesTest reads. */
+    private static final int ELIGIBILITY_BLOCKS = 13;
     private static final String FUTURE_PREFIX =
             "CompletableFuture<Outcome<Ticket, TicketState, TicketTransition>> pending =";
     private static final String OBSERVER_PREFIX =
@@ -71,6 +72,7 @@ class GuideOutcomeFragmentsTest {
             import io.github.graphmaquina.api.Outcome;
             import io.github.graphmaquina.api.OutcomeCode;
             import io.github.graphmaquina.api.OutcomeStatus;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.error.CallFailedException;
             import io.github.graphmaquina.name.GuardName;
             import io.github.graphmaquina.symbol.GuardSymbol;
@@ -84,6 +86,7 @@ class GuideOutcomeFragmentsTest {
 
                 enum TicketState { OPEN, REVIEW, DONE, FAILED }
                 enum TicketTransition { SUBMIT, APPROVE, DECLINE, RETOUCH, REJECT, AUTO_APPROVE }
+                enum TicketRefusal implements RejectionReason { NO_TITLE }
                 static final class Ticket { }
                 static final class TicketActions { }
                 // Shaped like the vocabulary the generator emits for the guard methods of TicketActions.
@@ -120,6 +123,7 @@ class GuideOutcomeFragmentsTest {
             import io.github.graphmaquina.api.GraphDefinition;
             import io.github.graphmaquina.api.MachineKey;
             import io.github.graphmaquina.api.Outcome;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.api.StateMachine;
             import io.github.graphmaquina.api.TransitionContext;
             import io.github.graphmaquina.dsl.StateGraph;
@@ -219,6 +223,7 @@ class GuideOutcomeFragmentsTest {
             import io.github.graphmaquina.api.MachineKey;
             import io.github.graphmaquina.api.Machines;
             import io.github.graphmaquina.api.Outcome;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.api.TransitionContext;
             import io.github.graphmaquina.dsl.StateGraph;
             import io.github.graphmaquina.runtime.MachineRegistry;
@@ -259,6 +264,23 @@ class GuideOutcomeFragmentsTest {
                 /** Identifiers of a subscription. */
                 enum SubscriptionTransition { START_RENEWAL, RENEWED, LAPSE }
 
+                /** Reasons of a payment. */
+                enum PaymentRefusal implements RejectionReason {
+                    AUTHORIZING("an authorization is captured, declined or voided");
+                    private final String text;
+                    PaymentRefusal(String text) { this.text = text; }
+                    @Override public String text() { return text; }
+                }
+                /** Reasons of a booking. */
+                enum BookingRefusal implements RejectionReason {
+                    BOOK_FIRST("a booking is booked first"),
+                    DEPOSIT_DECIDES("the deposit payment decides"),
+                    BALANCE_DECIDES("the balance payment decides");
+                    private final String text;
+                    BookingRefusal(String text) { this.text = text; }
+                    @Override public String text() { return text; }
+                }
+
                 /** Payment identifier stand-in. */
                 record PaymentId(String value) { }
                 /** Booking identifier stand-in. */
@@ -285,7 +307,6 @@ class GuideOutcomeFragmentsTest {
 
                 /** Payment facade stand-in. */
                 interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {
-                    String AUTHORIZING_REASON = "an authorization is captured, declined or voided";
                     Outcome<Payment, PaymentStatus, PaymentTransition> capture(Payment payment);
                 }
                 /** The port the asynchronous exit asks for a room. */
@@ -315,7 +336,7 @@ class GuideOutcomeFragmentsTest {
                     @Repeatable(StatePolicies.class)
                     @interface StatePolicy {
                         BookingStatus state();
-                        String otherwise();
+                        BookingRefusal otherwise();
                     }
                     /** Its container. */
                     @Target(ElementType.TYPE)
@@ -463,6 +484,14 @@ class GuideOutcomeFragmentsTest {
                 enum StayStatus { REQUESTED, PAYING, CONFIRMED, CANCELLED }
                 /** Identifiers of a stay. */
                 enum StayTransition { BOOK, CONFIRM, CANCEL }
+                /** Reasons of a stay. */
+                enum StayRefusal implements RejectionReason {
+                    BOOK_FIRST("a stay is booked first"),
+                    PAYMENT_DECIDES("the payment decides");
+                    private final String text;
+                    StayRefusal(String text) { this.text = text; }
+                    @Override public String text() { return text; }
+                }
                 /** A stay, which is its own payment. */
                 static final class Stay {
                     final String id;
@@ -552,7 +581,11 @@ class GuideOutcomeFragmentsTest {
             """;
 
     private static final String ELIGIBILITY_HEADER = """
+            import io.github.graphmaquina.annotation.GraphGuard;
             import io.github.graphmaquina.api.Eligibility;
+            import io.github.graphmaquina.api.GuardContext;
+            import io.github.graphmaquina.api.GuardResult;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.api.StateMachine;
             import io.github.graphmaquina.error.EligibilityCheckException;
             import java.util.concurrent.CompletableFuture;
@@ -569,6 +602,26 @@ class GuideOutcomeFragmentsTest {
                 static final class Order { }
                 /** Batch identifier stand-in, the input of a cancellation. */
                 record BatchId(String value) { }
+                /** States of a payout. */
+                enum PayoutStatus { READY, PAID }
+                /** Identifiers of a payout. */
+                enum PayoutTransition { PAY }
+                /** The constant of the payout's own that its guard gives. */
+                enum PayoutRefusal implements RejectionReason { PAYEE_NOT_READY }
+                /** States of an account. */
+                enum AccountStatus { NEW, ACTIVE }
+                /** Identifiers of an account. */
+                enum AccountTransition { ACTIVATE }
+                /** The account's reasons. */
+                enum AccountRefusal implements RejectionReason { NEW }
+                /** Account entity stand-in. */
+                static final class Account { }
+                /** Payout entity stand-in. */
+                record Payout(Account payee) { }
+                /** The payout's port to the check of the account machine. */
+                interface PayeeAccounts {
+                    Eligibility<Account, AccountStatus, AccountTransition> canActivate(Account account);
+                }
 
                 // --- "Check through the DSL", block 1 (both checks), wrapped in a method
                 static void ask(StateMachine<Order, OrderStatus, OrderTransition> machine, Order order) {
@@ -710,10 +763,10 @@ class GuideOutcomeFragmentsTest {
     }
 
     /**
-     * Compiles the four Java blocks of the eligibility page that quote no file of the example, one in each of the
-     * sections on the DSL, on reading the answer, on a check that cannot answer and on asynchronous guards, against
-     * the staged core jar. The page's other blocks quote the example, as GuideCopiesTest checks, so the page holds no
-     * Java block that neither test reads.
+     * Compiles the five Java blocks of the eligibility page that quote no file of the example, one in each of the
+     * sections on the DSL, on reading the answer, on a check that cannot answer, on asynchronous guards and on a guard
+     * that checks another machine, against the staged core jar. The page's other blocks quote the example, as
+     * GuideCopiesTest checks, so the page holds no Java block that neither test reads.
      */
     @Test
     void everyEligibilityFragmentOfTheGuideCompilesAgainstThePublishedCore(@TempDir Path workDir)
@@ -726,6 +779,7 @@ class GuideOutcomeFragmentsTest {
         assertJavaBlockCount(guide, ELIGIBILITY_ANSWER_HEADING, 1);
         assertJavaBlockCount(guide, ELIGIBILITY_FAILURE_HEADING, 1);
         assertJavaBlockCount(guide, ELIGIBILITY_ASYNC_HEADING, 1);
+        assertJavaBlockCount(guide, ELIGIBILITY_GUARD_HEADING, 1);
 
         StringBuilder source = new StringBuilder(ELIGIBILITY_HEADER);
         source.append(blockAfter(guide, ELIGIBILITY_DSL_HEADING, 1)).append("    }\n\n");
@@ -736,7 +790,10 @@ class GuideOutcomeFragmentsTest {
         source.append("    // --- \"Asynchronous guards and the deadline\", block 1, wrapped in a method\n");
         source.append("    static void later(StateMachine<Order, OrderStatus, OrderTransition> machine,\n");
         source.append("            Order order) {\n");
-        source.append(blockAfter(guide, ELIGIBILITY_ASYNC_HEADING, 1)).append("    }\n}\n");
+        source.append(blockAfter(guide, ELIGIBILITY_ASYNC_HEADING, 1)).append("    }\n\n");
+        source.append("    // --- \"Check another machine from a guard\", block 1, a guard on a host with its port\n");
+        source.append("    record PayoutGuards(PayeeAccounts accounts) {\n");
+        source.append(blockAfter(guide, ELIGIBILITY_GUARD_HEADING, 1)).append("    }\n}\n");
 
         assertCompile(workDir, Fragments.ELIGIBILITY, source);
     }

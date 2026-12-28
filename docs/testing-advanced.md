@@ -191,12 +191,12 @@ try (MachineRegistry registry = registry(orders())) {
     registry.of(ORDERS).execute(order, OrderChange.CHECKOUT);
     assertThat(registry.of(ORDERS).execute(order, OrderChange.PAY)).isRejected()
             .isReservedExit()
-            .hasReason("PAY leaves PAYING only when its sub-machine ends");
+            .hasExplanation("PAY leaves PAYING only when its sub-machine ends");
 
     registry.of(ORDERS).execute(order, OrderChange.ABANDON);
     assertThat(registry.of(PAYMENTS).execute(payment, PaymentChange.CAPTURE)).isRejected()
             .isDetached()
-            .hasReason("no parent holds it in PAYING");
+            .hasExplanation("no parent holds it in PAYING");
 }
 ```
 

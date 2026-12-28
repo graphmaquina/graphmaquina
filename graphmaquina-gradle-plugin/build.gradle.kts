@@ -184,8 +184,9 @@ tasks.test {
     systemProperty("graphmaquina.lombokVersion", libs.versions.lombok.get())
     systemProperty("graphmaquina.junitVersion", libs.versions.junit.get())
     // The cross-module scenarios, kept once in the processor's test resources as the package roots producer/ and
-    // consumer/: the fixtures build them as a multi-project build and as a consumer of the producer's jar, so a change
-    // to them reruns the tests.
+    // consumer/: the fixtures build them as a multi-project build and as a consumer of the producer's jar. Beside them,
+    // refusals/, loans/ and desk/ are the projects of a machine whose reasons another jar declares. A change to any of
+    // them reruns the tests.
     val crossModule = layout.projectDirectory.dir("../graphmaquina-processor/src/test/resources/cross-module")
     systemProperty("graphmaquina.crossModule", crossModule.asFile.absolutePath)
     inputs.dir(crossModule).withPropertyName("crossModuleScenarios")

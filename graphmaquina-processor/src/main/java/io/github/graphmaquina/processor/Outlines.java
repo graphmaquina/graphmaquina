@@ -24,7 +24,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -91,27 +90,24 @@ final class Outlines {
     }
 
     /**
-     * One policy per state that declares one and per terminal state, which inherits the stable generated text.
-     * A state that declares neither carries no policy, which is what {@code SG701} reports.
+     * One policy per state that declares one and per terminal state, with the identifiers the state rejects by name.
+     * Any other state carries no policy, which is what {@code SG701} reports.
      */
     private static List<PolicyOutline> policies(MachineModel model) {
-        Map<StateName, String> reasons = new LinkedHashMap<>();
+        Set<StateName> declared = new LinkedHashSet<>(model.terminals());
         for (StatePolicyModel policy : model.policies()) {
-            reasons.put(policy.state(), policy.otherwise());
+            declared.add(policy.state());
         }
-        Map<StateName, Map<TransitionName, String>> rejections = new LinkedHashMap<>();
+        Map<StateName, Set<TransitionName>> rejections = new LinkedHashMap<>();
         for (RejectionModel rejection : model.rejections()) {
-            rejections.computeIfAbsent(rejection.from(), (StateName state) -> new LinkedHashMap<>())
-                    .put(rejection.transition(), rejection.reason());
+            rejections.computeIfAbsent(rejection.from(), (StateName state) -> new LinkedHashSet<>())
+                    .add(rejection.transition());
         }
         List<PolicyOutline> policies = new ArrayList<>();
         for (StateName state : model.types().stateNames()) {
-            Optional<String> reason = Optional.ofNullable(reasons.get(state));
-            if (reason.isEmpty() && !model.terminals().contains(state)) {
-                continue;
+            if (declared.contains(state)) {
+                policies.add(new PolicyOutline(state, rejections.getOrDefault(state, Set.of())));
             }
-            policies.add(new PolicyOutline(state, reason.orElseGet(() -> PolicyOutline.terminalReason(state)),
-                    rejections.getOrDefault(state, Map.of())));
         }
         return policies;
     }

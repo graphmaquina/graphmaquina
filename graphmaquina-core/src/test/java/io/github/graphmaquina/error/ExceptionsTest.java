@@ -1,11 +1,11 @@
 package io.github.graphmaquina.error;
 
 import static io.github.graphmaquina.fixtures.CallbackNames.ACTION;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.JANUARY_EDGE;
-import static io.github.graphmaquina.fixtures.SharedTexts.NO;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_ENTITY;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_TRANSITION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -101,12 +101,13 @@ class ExceptionsTest {
     void anAbortHappensBeforeTheCommit() {
         for (CallPhase phase : List.of(CallPhase.COMMIT, CallPhase.HOOK, CallPhase.REACTIONS)) {
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                    () -> new TransitionAbortedException(CALL, phase, details(), NO));
+                    () -> new TransitionAbortedException(CALL, phase, details(), NO.text()));
             assertEquals("an abort happens before the commit, not in " + phase, refused.getMessage());
         }
         assertThrows(NullPointerException.class,
-                () -> new TransitionAbortedException(null, CallPhase.ACTION, details(), NO));
-        assertThrows(NullPointerException.class, () -> new TransitionAbortedException(CALL, null, details(), NO));
+                () -> new TransitionAbortedException(null, CallPhase.ACTION, details(), NO.text()));
+        assertThrows(NullPointerException.class,
+                () -> new TransitionAbortedException(CALL, null, details(), NO.text()));
     }
 
     /** Before an edge is resolved there is no destination to report, and none is invented. */

@@ -1,6 +1,7 @@
 package io.github.graphmaquina.semantics;
 
 import static io.github.graphmaquina.fixtures.CallbackNames.SUBMITTED;
+import static io.github.graphmaquina.fixtures.SharedReasons.BLOCKED;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
@@ -87,7 +88,7 @@ class GraphCascadeTest {
                 .transition(FAIL, REVIEW, DONE)
                     .guard(Names.NEVER_ADMITS, ctx -> {
                         guards.add(Names.NEVER_ADMITS.value());
-                        return GuardResult.reject("blocked");
+                        return GuardResult.reject(BLOCKED);
                     })
                     .action(Names.RECOVER, ctx -> ActionOutcome.failed("cannot recover either"))
                     .onFailure(AUTO_APPROVE).endTransition()

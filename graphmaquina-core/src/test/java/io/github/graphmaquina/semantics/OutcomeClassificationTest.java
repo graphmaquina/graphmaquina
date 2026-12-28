@@ -1,7 +1,7 @@
 package io.github.graphmaquina.semantics;
 
 import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
-import static io.github.graphmaquina.fixtures.SharedTexts.NOT_AUTOMATIC;
+import static io.github.graphmaquina.fixtures.SharedReasons.NOT_AUTOMATIC;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.AUTO_APPROVE;
 import static io.github.graphmaquina.fixtures.TicketMachineFixture.Id.FAIL;
@@ -22,6 +22,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.PeerView;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
@@ -39,6 +40,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -47,6 +50,15 @@ import org.junit.jupiter.api.Test;
  * cascade's provisional outcome, and an observer that classifies what it receives without a cast.
  */
 class OutcomeClassificationTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        APPROVAL_NEEDS_A_REVIEW_FIRST("approval needs a review first");
+
+        private final String text;
+    }
 
     /** The peer the watches read; no test changes its state. */
     final Ticket peer = new Ticket(9, OPEN);
@@ -66,7 +78,7 @@ class OutcomeClassificationTest {
         try (MachineRegistry registry = TicketMachineFixture.registry(TicketMachineFixture.builder().build())) {
             Outcome<Ticket, State, Id> result = registry.of(KEY).execute(new Ticket(1, OPEN), APPROVE);
             assertEquals(OutcomeCode.NO_TRANSITION, result.code());
-            assertEquals(Optional.of(TicketMachineFixture.SUBMIT_FIRST), result.explanation());
+            assertEquals(Optional.of(TicketMachineFixture.Reason.SUBMIT_FIRST.text()), result.explanation());
             assertEquals(List.of(), result.records());
         }
     }
@@ -74,7 +86,7 @@ class OutcomeClassificationTest {
     /** A reason declared for one identifier wins over the state's default, and the explanation is that reason. */
     @Test void aReasonDeclaredForTheIdentifierIsTheExplanation() {
         GraphDefinition<Ticket, State, Id> graph = TicketMachineFixture.builder()
-                .reject(OPEN, APPROVE, "approval needs a review first").build();
+                .reject(OPEN, APPROVE, Reason.APPROVAL_NEEDS_A_REVIEW_FIRST).build();
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Outcome<Ticket, State, Id> result = registry.of(KEY).execute(new Ticket(1, OPEN), APPROVE);
             assertEquals(OutcomeCode.NO_TRANSITION, result.code());
@@ -87,7 +99,7 @@ class OutcomeClassificationTest {
             Outcome<Ticket, State, Id> result = registry.of(KEY).execute(new Ticket(1, REVIEW), AUTO_APPROVE);
             assertEquals(OutcomeCode.GUARD_REJECTED, result.code());
             assertEquals(OutcomeStatus.REJECTED, result.status());
-            assertEquals(Optional.of(NOT_AUTOMATIC), result.explanation());
+            assertEquals(Optional.of(NOT_AUTOMATIC.text()), result.explanation());
             assertEquals(Optional.of(new GuardName("automatic")), result.asRejected().flatMap(Outcome.Rejected::guard));
         }
     }
@@ -155,7 +167,7 @@ class OutcomeClassificationTest {
         try (MachineRegistry registry = TicketMachineFixture.registry(graph)) {
             Outcome<Ticket, State, Id> result = registry.of(KEY).reevaluate(new Ticket(1, REVIEW));
             assertEquals(OutcomeCode.GUARD_REJECTED, result.code());
-            assertEquals(Optional.of(NOT_AUTOMATIC), result.explanation());
+            assertEquals(Optional.of(NOT_AUTOMATIC.text()), result.explanation());
             assertEquals(Optional.of(AUTO_APPROVE), result.requestedTransition());
         }
     }

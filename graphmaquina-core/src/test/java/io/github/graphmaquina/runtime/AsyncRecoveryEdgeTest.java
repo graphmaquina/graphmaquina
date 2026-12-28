@@ -26,6 +26,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.TransitionBuilder;
@@ -51,6 +52,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -62,6 +64,15 @@ import org.junit.jupiter.api.Test;
  * finally cleanup of pending stages, facade calls and test-owned workers.
  */
 class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        NO_RETRY_BUDGET_LEFT("no retry budget left");
+
+        private final String text;
+    }
 
     /** What the provider says when it refuses the action of SCHEDULE_RETRY. */
     private static final String RETRIES_REFUSED = "the provider refuses retries";
@@ -225,7 +236,7 @@ class AsyncRecoveryEdgeTest extends AsyncRecoveryHarness {
                             .guard(new GuardName("retry budget"),
                                     (GuardContext<Ticket, TicketState, TicketChange> ctx) -> {
                                 guarded.add(ctx.entity());
-                                return GuardResult.reject("no retry budget left");
+                                return GuardResult.reject(Reason.NO_RETRY_BUDGET_LEFT);
                             })
                             .action(RETRY_ACTION, recording(RETRY_ACTION))));
             Ticket recovering = new Ticket(1);

@@ -602,6 +602,7 @@ class SourceSelectionFunctionalTest {
                 import fx.ActionsRefs;
                 import fx.Order;
                 import fx.OrderRefs;
+                import fx.OrderRefusal;
                 import fx.Status;
                 import fx.Transition;
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
@@ -613,10 +614,10 @@ class SourceSelectionFunctionalTest {
                 import static fx.Transition.APPROVE;
 
                 /** A machine the build leaves out. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = OrderRefusal.class)
                 @OldOrdersGraph.Definition(initial = NEW, terminals = DONE,
                     state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-                @OldOrdersGraph.StatePolicy(state = NEW, otherwise = "a new order is approved")
+                @OldOrdersGraph.StatePolicy(state = NEW, otherwise = OrderRefusal.APPROVE_FIRST)
                 public interface OldOrders extends Machine<Order, Status, Transition> {
 
                     @OldOrdersGraph.Transition(id = APPROVE, from = NEW, to = DONE, action = ActionsRefs.Approve.class)

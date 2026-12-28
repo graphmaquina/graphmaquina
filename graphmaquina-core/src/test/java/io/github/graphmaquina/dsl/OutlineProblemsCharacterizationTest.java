@@ -1,7 +1,6 @@
 package io.github.graphmaquina.dsl;
 
 import static io.github.graphmaquina.fixtures.Digests.sha256;
-import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,7 +16,6 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
@@ -62,7 +60,7 @@ class OutlineProblemsCharacterizationTest {
         Set<StateName> allowed = new LinkedHashSet<>();
         for (int i = 0; i < size; i++) {
             states.add(state(i));
-            policies.add(new PolicyOutline(state(i), WHY, Map.of()));
+            policies.add(new PolicyOutline(state(i), Set.of()));
             if (random.nextInt(4) == 0) {
                 allowed.add(state(i));
             }

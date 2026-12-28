@@ -23,8 +23,8 @@ class RefusedMembersTest {
     private static final FacadeHeader HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
+            @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_SUBMITTED)
+            @DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.REVIEW_PUBLISHED)
             """ + EXTERNAL_PUBLICATION);
 
     /** What every message about the shape of a check opens with, up to the parameters it should have. */

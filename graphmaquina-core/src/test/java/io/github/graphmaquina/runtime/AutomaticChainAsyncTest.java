@@ -13,6 +13,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -34,6 +35,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeoutException;
 import java.util.function.IntFunction;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -46,7 +48,15 @@ import org.junit.jupiter.api.Test;
  */
 class AutomaticChainAsyncTest {
 
-    private static final String RUNNING_POLICY = "a runner runs";
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        RUNNING_POLICY("a runner runs"),
+        RUNNER_STARTS("a runner starts");
+
+        private final String text;
+    }
 
     /** The legs of a relay, from the start S0 to the finish S4. */
     enum Leg { S0, S1, S2, S3, S4 }
@@ -91,8 +101,8 @@ class AutomaticChainAsyncTest {
      */
     private StateMachine<Runner, Leg, Run> relay(Duration asyncTimeout) {
         GraphDefinition<Runner, Leg, Run> graph = StateGraph.define(RUNNERS).initial(Leg.S0).terminal(Leg.S4)
-                .statePolicy(Leg.S0, "a runner starts").statePolicy(Leg.S1, RUNNING_POLICY)
-                .statePolicy(Leg.S2, RUNNING_POLICY).statePolicy(Leg.S3, RUNNING_POLICY)
+                .statePolicy(Leg.S0, Reason.RUNNER_STARTS).statePolicy(Leg.S1, Reason.RUNNING_POLICY)
+                .statePolicy(Leg.S2, Reason.RUNNING_POLICY).statePolicy(Leg.S3, Reason.RUNNING_POLICY)
                 .transition(Run.RUN_1, Leg.S0, Leg.S1).endTransition()
                 .transition(Run.RUN_2, Leg.S1, Leg.S2).automatic()
                     .asyncAction(new ActionName("run2"), (TransitionContext<Runner, Leg, Run> ctx) -> stage.apply(2))

@@ -6,8 +6,8 @@ import static io.github.graphmaquina.fixtures.DocParts.WAITS_GUARD;
 import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedReasons.NEEDS_TITLE;
 import static io.github.graphmaquina.runtime.EligibilityLogTest.HAS_TITLE;
-import static io.github.graphmaquina.runtime.EligibilityLogTest.NEEDS_TITLE;
 import static io.github.graphmaquina.runtime.EligibilityLogTest.NO_TITLE_LIST;
 import static io.github.graphmaquina.runtime.EligibilityLogTest.titled;
 import static io.github.graphmaquina.runtime.GivenReasons.DISK_FULL;
@@ -136,7 +136,7 @@ class EligibilityLogBackendTest {
     void aBackendThatThrowsARuntimeExceptionNeverChangesARejection() {
         run(diskFull(), TitledDoc.D2, (Scene scene) ->
                 assertEquals(new Eligibility.Ineligible<>(scene.doc(), DRAFT, SUBMIT, NEEDS_TITLE,
-                        RejectionKind.GUARD, Optional.of(HAS_TITLE)), scene.check()));
+                        Optional.empty(), RejectionKind.GUARD, Optional.of(HAS_TITLE)), scene.check()));
     }
 
     @Test

@@ -78,6 +78,6 @@ class ExternalEdgeTest {
         Outcome.Rejected<Doc, DocStatus, DocTransition> rejected =
                 machine.execute(new Doc(1, ARCHIVED), SUBMIT).asRejected().orElseThrow();
 
-        assertEquals(ARCHIVED_IS_TERMINAL, rejected.reason());
+        assertEquals(ARCHIVED_IS_TERMINAL, rejected.reason().text());
     }
 }

@@ -15,7 +15,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
-import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -48,6 +47,7 @@ class PublicApiCompilationTest {
             import io.github.graphmaquina.api.Outcome;
             import io.github.graphmaquina.api.Reaction;
             import io.github.graphmaquina.api.RecoveryRule;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.test.ExitExpectation;
             import io.github.graphmaquina.test.GraphAssertions;
             import java.util.List;
@@ -66,6 +66,9 @@ class PublicApiCompilationTest {
 
                 /** A foreign transition identifier used in negative compilation cases. */
                 enum OtherId { PREPARE }
+
+                /** The reason accepted by the policy assertion. */
+                enum Refusal implements RejectionReason { NO }
 
                 /** A kind accepted by the recovery assertion. */
                 record Declined() implements FailureKind { }
@@ -87,7 +90,7 @@ class PublicApiCompilationTest {
                 }
 
                 public static void policy(GraphDefinition<String, State, Id> definition) {
-                    GraphAssertions.assertThat(definition).policy(State.NEW).rejects(Id.PREPARE, "no");
+                    GraphAssertions.assertThat(definition).policy(State.NEW).rejects(Id.PREPARE, Refusal.NO);
                 }
 
                 public static void reaction() {
@@ -157,7 +160,13 @@ class PublicApiCompilationTest {
 
     @Test
     void aForeignIdentifierIsRejectedOnThePolicyView(@TempDir Path workDir) throws IOException {
-        assertRejected(workDir, "rejects(Id.PREPARE, \"no\")", "rejects(OtherId.PREPARE, \"no\")");
+        assertRejected(workDir, "rejects(Id.PREPARE, Refusal.NO)", "rejects(OtherId.PREPARE, Refusal.NO)");
+    }
+
+    /** A reason is asserted by its constant, so its words are no expectation. */
+    @Test
+    void aTextIsRejectedAsTheReasonOfAPolicy(@TempDir Path workDir) throws IOException {
+        assertRejected(workDir, "rejects(Id.PREPARE, Refusal.NO)", "rejects(Id.PREPARE, \"no\")");
     }
 
     @Test
@@ -279,22 +288,11 @@ class PublicApiCompilationTest {
 
     /** The published classes plus the runtime they are compiled against; nothing else is on the path. */
     private static ClassPath publishedClasses() {
-        return new ClassPath(Stream.of(GraphAssertions.class, Outcome.class)
-                .map(PublicApiCompilationTest::locationOf)
-                .distinct()
-                .toList());
-    }
-
-    private static Path locationOf(Class<?> type) {
-        try {
-            return Path.of(type.getProtectionDomain().getCodeSource().getLocation().toURI());
-        } catch (URISyntaxException malformed) {
-            throw new IllegalStateException("cannot locate " + type.getName(), malformed);
-        }
+        return ClassPath.holding(GraphAssertions.class, Outcome.class);
     }
 
     private static List<Class<?>> publicTypes() throws IOException {
-        Path root = locationOf(GraphAssertions.class);
+        Path root = ClassPath.locationOf(GraphAssertions.class);
         assertTrue(Files.isDirectory(root), "this contract check reads the compiled classes from " + root);
         try (Stream<Path> files = Files.walk(root)) {
             return files.filter(path -> path.toString().endsWith(JavaFileObject.Kind.CLASS.extension))

@@ -12,6 +12,7 @@ import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
 import io.github.graphmaquina.codegen.fixture.Jdk;
 import io.github.graphmaquina.codegen.fixture.OtherPackages;
+import io.github.graphmaquina.codegen.fixture.Refusal;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.fixture.Shop;
 import io.github.graphmaquina.codegen.fixture.Unnamed;
@@ -54,7 +55,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Verifies that a machine facade is specialized to its entity, its state enum, its transition enum, the
- * constants of both and its peers.
+ * constants of both and its peers, and that its marker gives the enum of its rejection reasons.
  */
 class MachineHeadersTest {
 
@@ -75,6 +76,13 @@ class MachineHeadersTest {
     private static final String ORDER_WITH_ENUMS =
             "package shop; public class Order { public enum Status { OPEN } public enum Step { GO } }";
 
+    /** The machine whose marker names, or fails to name, the enum of its reasons. */
+    private static final TypeName TICKETS = new TypeName("shop.Tickets");
+    /** The marker of {@link #TICKETS}, without its elements. */
+    private static final String MARKER = "@GenerateGraphApi";
+    /** An enum of reasons of another package than {@link #TICKETS}. */
+    private static final TypeName SHORTAGE = new TypeName("stock.Shortage");
+
     @TempDir
     Path directory;
 
@@ -88,7 +96,7 @@ class MachineHeadersTest {
                 Fx.ORDERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Orders extends Base<Order, Status, DocTransition> {
                         default void probe() { MissingGeneratedType.run(); }
                     }
@@ -120,7 +128,7 @@ class MachineHeadersTest {
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     @GraphPeers({Bills.class})
                     public interface Orders extends Base<Order, Status, DocTransition> {}
                     """));
@@ -148,7 +156,7 @@ class MachineHeadersTest {
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     @GraphPeers({Bills.class, fx.Bills.class})
                     public interface Orders extends Base<Order, Status, DocTransition> {}
                     """));
@@ -186,7 +194,12 @@ class MachineHeadersTest {
     @Test
     void readsTheMemberTypeABaseNamesOverATypeParameter() {
         Map<TypeName, String> sources = machine();
-        sources.put(Fx.ORDERS, "package fx; public interface Orders extends Bases.Held {}");
+        sources.put(Fx.ORDERS, """
+                package fx;
+                @io.github.graphmaquina.annotation.GenerateGraphApi(
+                    reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
+                public interface Orders extends Bases.Held {}
+                """);
         sources.put(new TypeName("fx.Bases"), """
                 package fx;
                 public class Bases<Change> {
@@ -266,6 +279,8 @@ class MachineHeadersTest {
     private static String unobscured(PackageName packageName) {
         return """
             package %s;
+            @io.github.graphmaquina.annotation.GenerateGraphApi(
+                    reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             public interface Orders extends
                     io.github.graphmaquina.api.Machine<Object, Thread.State, java.time.DayOfWeek> {}
             """.formatted(packageName);
@@ -304,7 +319,7 @@ class MachineHeadersTest {
             package fx;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.annotation.GraphPeers;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             @GraphPeers({%s})
             public interface Orders extends Base<Order, Status, DocTransition> {}
             """.formatted(literals);
@@ -323,7 +338,7 @@ class MachineHeadersTest {
                     package com.Acme.docs;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Orders extends Machine<Order, Status, DocTransition> {}
                     """);
         List<Path> files = SourceFiles.write(directory, sources);
@@ -352,7 +367,7 @@ class MachineHeadersTest {
                     import fx.OrdersGraph.Definition;
                     import fx.OrdersGraph.*;
                     import static fx.PaymentActionsRefs.*;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     @GraphPeers({Bills.class})
                     @Definition(state = PaymentOrderRefs.Status.class, id = PaymentOrderRefs.Id.class)
                     public interface Orders extends Base<Order, Status, DocTransition> {
@@ -386,7 +401,7 @@ class MachineHeadersTest {
                 Fx.ORDERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Orders extends Base<Sub.Order, Sub.Status, Sub.Id> {}
                     """);
         List<Path> files = SourceFiles.write(directory, sources);
@@ -417,7 +432,7 @@ class MachineHeadersTest {
                     import a.*;
                     import b.*;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Orders extends Base<Order, Status, DocTransition> {}
                     """);
         List<Path> files = SourceFiles.write(directory, sources);
@@ -451,7 +466,7 @@ class MachineHeadersTest {
                     import c.Api.*;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Docs extends Machine<Doc, Status, Step> {
                         Tools tools();
                     }
@@ -479,13 +494,13 @@ class MachineHeadersTest {
                 Unnamed.PAGES, """
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Pages extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """,
                 Unnamed.DOCS, """
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     @GraphPeers(Pages.class)
                     public interface Docs extends Base<Doc> {}
                     """);
@@ -586,7 +601,7 @@ class MachineHeadersTest {
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Orders extends Machine<Order, Status, Status> {}
                     """);
         List<Path> files = SourceFiles.write(directory, sources);
@@ -619,6 +634,122 @@ class MachineHeadersTest {
     }
 
     /**
+     * A marker that names no enum is the one problem reported, though the policy above it gives its reason as text,
+     * which javac would refuse and the generator does not read: the refusal names the machine and what to write, at the
+     * marker.
+     */
+    @Test
+    void reportsAMachineThatNamesNoEnumOfRejectionReasons() {
+        String policy =
+                "@TicketsGraph.StatePolicy(state = Order.Status.OPEN, otherwise = \"an open order goes on\")\n";
+        for (String marker : List.of(MARKER, MARKER + "()")) {
+            assertRefusedAtTheMarker("the machine shop.Tickets names no enum of rejection reasons:"
+                    + " write @GenerateGraphApi(reasons = ...)", tickets(policy + marker));
+        }
+    }
+
+    @Test
+    void reportsAReasonEnumNoDeclarationResolves() {
+        assertRefusedAtTheMarker("the reason enum Missing declared by shop.Tickets is unresolved",
+                tickets("@GenerateGraphApi(reasons = Missing.class)"));
+    }
+
+    /** A record may implement {@code RejectionReason}, but no annotation takes a constant of it. */
+    @Test
+    void reportsAReasonTypeThatIsNotAnEnum() {
+        Map<TypeName, String> sources = tickets("@GenerateGraphApi(reasons = ARecord.class)");
+        sources.put(new TypeName("shop.ARecord"), """
+                package shop;
+                public record ARecord(String text) implements io.github.graphmaquina.api.RejectionReason {}
+                """);
+
+        assertRefusedAtTheMarker("the reason enum shop.ARecord declared by shop.Tickets is not an enum", sources);
+    }
+
+    /** The vocabulary types its reasons by the enum, so one its package cannot access is refused as a state enum is. */
+    @Test
+    void refusesAReasonEnumTheVocabularyCannotAccess() {
+        Map<TypeName, String> sources = tickets("@GenerateGraphApi(reasons = stock.Shortage.class)");
+        sources.put(SHORTAGE,
+                "package stock; enum Shortage implements io.github.graphmaquina.api.RejectionReason { SOLD_OUT }");
+
+        assertRefusedAtTheMarker("the reason enum stock.Shortage declared by shop.Tickets is not accessible to the"
+                + " vocabulary generated in package shop: stock.Shortage is not public and belongs to package stock",
+                sources);
+    }
+
+    /**
+     * javac reads the marker in the scope that encloses the facade, so an enum the facade nests is named through it, and
+     * its simple name alone names nothing. An enum that a dependency declares is read from its class file.
+     */
+    @Test
+    void resolvesAReasonEnumOfTheFacadeAndOneOfADependency() {
+        Map<TypeName, String> nesting = tickets("@GenerateGraphApi(reasons = Tickets.Refusal.class)");
+        nesting.put(TICKETS, nesting.get(TICKETS).replace("Order.Step> {}", """
+                Order.Step> {
+                    enum Refusal implements io.github.graphmaquina.api.RejectionReason { CLOSED }
+                }"""));
+        assertEquals(Map.of(TICKETS, new TypeName("shop.Tickets.Refusal")),
+                reasonTypes(nesting, SourceFiles.classpath()));
+        nesting.put(TICKETS, nesting.get(TICKETS).replace("Tickets.Refusal.class", "Refusal.class"));
+        assertRefusedAtTheMarker("the reason enum Refusal declared by shop.Tickets is unresolved", nesting);
+
+        List<Path> classpath = new ArrayList<>(SourceFiles.classpath());
+        classpath.add(SourceFiles.compileToJar(directory.resolve("library"), Map.of(SHORTAGE, """
+                package stock;
+                public enum Shortage implements io.github.graphmaquina.api.RejectionReason { SOLD_OUT }
+                """)));
+        assertEquals(Map.of(TICKETS, SHORTAGE),
+                reasonTypes(tickets("@GenerateGraphApi(reasons = stock.Shortage.class)"), classpath));
+    }
+
+    @Test
+    void resolvesOneReasonEnumForTheTwoMachinesThatNameIt() {
+        TypeName returns = new TypeName("shop.Returns");
+        Map<TypeName, String> sources = tickets("@GenerateGraphApi(reasons = Refusal.class)");
+        sources.put(returns, sources.get(TICKETS).replace("interface Tickets", "interface Returns"));
+        TypeName shared = new TypeName("shop.Refusal");
+        sources.put(shared,
+                "package shop; enum Refusal implements io.github.graphmaquina.api.RejectionReason { CLOSED }");
+
+        assertEquals(Map.of(TICKETS, shared, returns, shared), reasonTypes(sources, SourceFiles.classpath()));
+    }
+
+    /** The reason enum of each machine of {@code sources}, read against {@code classpath}. */
+    private Map<TypeName, TypeName> reasonTypes(Map<TypeName, String> sources, List<Path> classpath) {
+        Path root = Folder.SRC.in(directory);
+        SourceFiles.write(root, sources);
+        return Bootstrap.read(Requests.of(directory, List.of(root), classpath, Requests.COMPILATION)).reasonTypes();
+    }
+
+    /**
+     * The machine {@link #TICKETS} over {@link #ORDER_WITH_ENUMS}, annotated with {@code annotations}, the marker
+     * among them. Another annotation stands above them, so that the marker is not on the line where the declaration
+     * starts.
+     */
+    private static Map<TypeName, String> tickets(String annotations) {
+        return new LinkedHashMap<>(Map.of(
+                Shop.ORDER, ORDER_WITH_ENUMS,
+                TICKETS, """
+                    package shop;
+                    import io.github.graphmaquina.annotation.GenerateGraphApi;
+                    import io.github.graphmaquina.api.Machine;
+                    @Deprecated
+                    %s
+                    public interface Tickets extends Machine<Order, Order.Status, Order.Step> {}
+                    """.formatted(annotations)));
+    }
+
+    /** Asserts that {@link #TICKETS} of {@code sources} is refused with {@code message}, at the line of its marker. */
+    private void assertRefusedAtTheMarker(String message, Map<TypeName, String> sources) {
+        CodegenException failure = refusal(sources, TICKETS);
+        assertEquals(message, failure.getMessage());
+        assertEquals(new SourcePath("shop/Tickets.java"), failure.location().orElseThrow().path());
+        long above = sources.get(TICKETS).lines().takeWhile((String line) -> !line.startsWith(MARKER)).count();
+        assertEquals(above + 1, failure.location().orElseThrow().line());
+    }
+
+    /**
      * The vocabulary names its machine by a class literal, and the raw literal of a generic facade is not a
      * {@code Class<? extends Machine<?, ?, ?>>}: such a facade is refused before anything is generated for it.
      */
@@ -630,7 +761,7 @@ class MachineHeadersTest {
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Docs<X, Y> extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """);
         List<Path> files = SourceFiles.write(directory, sources);
@@ -661,7 +792,7 @@ class MachineHeadersTest {
                     public class Shop {
                         private enum Phase { OPEN, CLOSED }
                         enum Step { CLOSE }
-                        @GenerateGraphApi
+                        @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                         interface Flow extends Machine<Doc, Phase, Step> {}
                     }
                     """),
@@ -670,7 +801,7 @@ class MachineHeadersTest {
                     public class Shop {
                         enum Phase { OPEN, CLOSED }
                         private enum Step { CLOSE }
-                        @GenerateGraphApi
+                        @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                         interface Flow extends Machine<Doc, Phase, Step> {}
                     }
                     """),
@@ -680,7 +811,7 @@ class MachineHeadersTest {
                         enum Phase { OPEN, CLOSED }
                         enum Step { CLOSE }
                         private static class Hidden {
-                            @GenerateGraphApi
+                            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                             interface Flow extends Machine<Doc, Phase, Step> {}
                         }
                     }
@@ -729,7 +860,7 @@ class MachineHeadersTest {
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     @GraphPeers(stock.Stocks.class)
                     public interface Orders extends Machine<Order, Order.Status, Order.Step> {}
                     """,
@@ -740,7 +871,7 @@ class MachineHeadersTest {
                     package stock;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Stocks extends Machine<Stock, StockState, Move> {}
                     """));
 
@@ -756,38 +887,44 @@ class MachineHeadersTest {
 
     /**
      * A {@code type} of the package {@code fx} that hides the package {@code name} starts with from the vocabulary of
-     * {@link Fx#DOCS}, whose source has {@code imports} and spells its state enum {@code state}.
+     * {@link Fx#DOCS}, whose source imports the reason enum {@code reasons}, has {@code imports} and spells its state
+     * enum {@code state}.
      */
-    private record Obscurer(TypeName type, SpelledName name, String imports, SpelledName state) {
+    private record Obscurer(TypeName type, SpelledName name, TypeName reasons, String imports, SpelledName state) {
     }
 
     /**
      * Inside the vocabulary, a type of its package named like the first segment of a qualified name obscures the
      * package of that name (JLS 6.4.2), so the name would mean a member of that type. That is refused at the
      * facade, naming the type, for each package the vocabulary names: StateGraph's {@code io} package, the JDK's
-     * {@code java} package, the package of an enum, and the facade's own package.
+     * {@code java} package, the package of an enum, its reason enum included, and the facade's own package.
      */
     @Test
     void refusesAMachineWhosePackageObscuresAPackageItsVocabularyNames() {
         SpelledName nested = new SpelledName("Doc.Status");
+        TypeName refusal = TypeName.of(Refusal.class);
+        TypeName ofAnotherPackage = new TypeName("stock.Refusal");
         List<Obscurer> cases = List.of(
-                new Obscurer(Fx.NAMED_IO, OtherPackages.GRAPHMAQUINA, "", nested),
-                new Obscurer(Fx.NAMED_JAVA, new SpelledName("java.lang"), "", nested),
-                new Obscurer(Fx.NAMED_SHOP, SpelledName.of(Shop.STATUS), "import shop.Status;\n",
+                new Obscurer(Fx.NAMED_IO, OtherPackages.GRAPHMAQUINA, refusal, "", nested),
+                new Obscurer(Fx.NAMED_JAVA, new SpelledName("java.lang"), refusal, "", nested),
+                new Obscurer(Fx.NAMED_SHOP, SpelledName.of(Shop.STATUS), refusal, "import shop.Status;\n",
                         new SpelledName("Status")),
-                new Obscurer(Fx.NAMED_FX, SpelledName.of(Fx.DOCS), "", nested));
+                new Obscurer(new TypeName("fx.stock"), SpelledName.of(ofAnotherPackage), ofAnotherPackage, "", nested),
+                new Obscurer(Fx.NAMED_FX, SpelledName.of(Fx.DOCS), refusal, "", nested));
         for (Obscurer obscured : cases) {
             Path project = directory.resolve(obscured.type().value());
             List<Path> files = SourceFiles.write(project, Map.of(
                     obscured.type(), FxSources.emptyClass(obscured.type()),
                     Shop.STATUS, "package shop; public enum Status { DRAFT, LIVE }",
+                    ofAnotherPackage, "package stock; public enum Refusal { SOLD_OUT }",
                     Fx.DOC, FxSources.DOC_WITH_ENUMS,
                     Fx.DOCS, "package fx;\n" + obscured.imports() + """
                         import io.github.graphmaquina.annotation.GenerateGraphApi;
                         import io.github.graphmaquina.api.Machine;
-                        @GenerateGraphApi
+                        import %s;
+                        @GenerateGraphApi(reasons = Refusal.class)
                         public interface Docs extends Machine<Doc, %s, Doc.Step> {}
-                        """.formatted(obscured.state())));
+                        """.formatted(obscured.reasons(), obscured.state())));
             List<SourceUnit> units = SourceDeclarations.parse(project, files);
             try (DeclarationIndex index = DeclarationIndex.open(units, SourceFiles.classpath())) {
                 CodegenException failure =
@@ -816,7 +953,7 @@ class MachineHeadersTest {
                     import String.Doc;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Docs extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """));
         List<SourceUnit> units = SourceDeclarations.parse(directory, files);
@@ -843,7 +980,7 @@ class MachineHeadersTest {
                     package shop;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Orders extends Machine<Order, Order.Status, Order.Step> {}
                     """,
                 Fx.NAMED_SHOP, FxSources.emptyClass(Fx.NAMED_SHOP),
@@ -854,7 +991,7 @@ class MachineHeadersTest {
                     import io.github.graphmaquina.annotation.GraphPeers;
                     import io.github.graphmaquina.api.Machine;
                     import shop.Orders;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     @GraphPeers(Orders.class)
                     public interface Docs extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """));
@@ -874,7 +1011,7 @@ class MachineHeadersTest {
                 Fx.ORDERS, """
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Orders {}
                     """);
         List<Path> files = SourceFiles.write(directory, sources);
@@ -918,7 +1055,7 @@ class MachineHeadersTest {
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Docs extends Machine<Doc, Status, Step> {
                         enum Status { ARCHIVED }
                     }
@@ -927,7 +1064,7 @@ class MachineHeadersTest {
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Pages extends Base, Machine<Doc, Status, Step> {}
                     """);
         List<Path> files = SourceFiles.write(directory, sources);
@@ -954,7 +1091,7 @@ class MachineHeadersTest {
                     package fx;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Pages extends Machine<Doc, Status, Step> {}
                     """,
                 Fx.DOCS, """
@@ -962,7 +1099,7 @@ class MachineHeadersTest {
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.annotation.GraphPeers;
                     import io.github.graphmaquina.api.Machine;
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     @GraphPeers(Pages.class)
                     public interface Docs extends Machine<Doc, Status, Step> {
                         interface Pages {}

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.runtime.MachineRegistry;
 import io.github.graphmaquina.runtime.StateMachines;
@@ -13,6 +14,7 @@ import io.github.graphmaquina.test.StateSnapshot;
 import java.util.List;
 import java.util.Optional;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -28,6 +30,17 @@ class SameEntitySubmachineTest {
 
     /** Identifiers of a stay's transitions. {@code CONFIRM} and {@code CANCEL} are the exits of {@code PAYING}. */
     enum StayTransition { BOOK, CONFIRM, CANCEL }
+
+    /** The reasons a stay's machine declares for its refusals: what each state that is not terminal waits for. */
+    @Getter
+    @RequiredArgsConstructor
+    enum StayRefusal implements RejectionReason {
+
+        BOOK_FIRST("a stay is booked first"),
+        PAYMENT_DECIDES("the payment decides");
+
+        private final String text;
+    }
 
     /** The identifier of a stay. */
     record StayId(String value) { }
@@ -53,7 +66,7 @@ class SameEntitySubmachineTest {
             .terminal(PaymentStatus.CAPTURED)
             .terminal(PaymentStatus.DECLINED)
             .terminal(PaymentStatus.VOIDED)
-            .statePolicy(PaymentStatus.AUTHORIZING, Payments.AUTHORIZING_REASON)
+            .statePolicy(PaymentStatus.AUTHORIZING, PaymentRefusal.AUTHORIZING)
             .transition(PaymentTransition.CAPTURE, PaymentStatus.AUTHORIZING, PaymentStatus.CAPTURED)
                 .endTransition()
             .transition(PaymentTransition.DECLINE, PaymentStatus.AUTHORIZING, PaymentStatus.DECLINED)
@@ -66,8 +79,8 @@ class SameEntitySubmachineTest {
             .initial(StayStatus.REQUESTED)
             .terminal(StayStatus.CONFIRMED)
             .terminal(StayStatus.CANCELLED)
-            .statePolicy(StayStatus.REQUESTED, "a stay is booked first")
-            .statePolicy(StayStatus.PAYING, "the payment decides")
+            .statePolicy(StayStatus.REQUESTED, StayRefusal.BOOK_FIRST)
+            .statePolicy(StayStatus.PAYING, StayRefusal.PAYMENT_DECIDES)
             .transition(StayTransition.BOOK, StayStatus.REQUESTED, StayStatus.PAYING)
                 .endTransition()
             .transition(StayTransition.CONFIRM, StayStatus.PAYING, StayStatus.CONFIRMED)

@@ -13,12 +13,12 @@ import io.github.graphmaquina.api.Outcome;
  * The subscription machine: {@code RENEWAL} holds the renewal payment, the same {@link Payments} the bookings bind.
  * Every renewal enters {@code RENEWAL} again, which starts the payment again at its initial state.
  */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = SubscriptionRefusal.class)
 @GraphPeers(Payments.class)
 @SubscriptionsGraph.Definition(initial = ACTIVE, terminals = LAPSED, allowsCycle = {ACTIVE, RENEWAL},
         state = SubscriptionRefs.Status.class, id = SubscriptionRefs.Id.class)
-@SubscriptionsGraph.StatePolicy(state = ACTIVE,  otherwise = "a renewal is started first")
-@SubscriptionsGraph.StatePolicy(state = RENEWAL, otherwise = "the renewal payment decides")
+@SubscriptionsGraph.StatePolicy(state = ACTIVE,  otherwise = SubscriptionRefusal.RENEW_FIRST)
+@SubscriptionsGraph.StatePolicy(state = RENEWAL, otherwise = SubscriptionRefusal.RENEWAL_DECIDES)
 @SubscriptionsGraph.Transition(id = SubscriptionTransition.RENEWED, from = RENEWAL, to = ACTIVE)
 @SubscriptionsGraph.Transition(id = SubscriptionTransition.LAPSE, from = RENEWAL, to = LAPSED)
 @SubscriptionsPayments.Submachine(state = RENEWAL, child = SubscriptionRefs.Renewal.class,

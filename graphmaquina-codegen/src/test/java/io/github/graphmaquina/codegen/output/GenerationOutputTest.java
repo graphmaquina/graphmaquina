@@ -13,7 +13,7 @@ import io.github.graphmaquina.codegen.GenerationRequest;
 import io.github.graphmaquina.codegen.GenerationResult;
 import io.github.graphmaquina.codegen.StateGraphCodegen;
 import io.github.graphmaquina.codegen.ToolVersion;
-import io.github.graphmaquina.codegen.emit.ApiEmitter;
+import io.github.graphmaquina.codegen.fixture.Emission;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
@@ -875,11 +875,12 @@ class GenerationOutputTest {
     void leavesNoTemporaryManifestBehindWhenItCannotBeWritten() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         GenerationRequest request = request();
-        GenerationModel model = Bootstrap.inspect(request);
-        List<GeneratedSource> emitted = ApiEmitter.emit(model, request.compilationId());
+        Bootstrap.Inspection inspection = Bootstrap.read(request);
+        List<GeneratedSource> emitted = Emission.of(inspection, request.compilationId());
         ExportIndex dependency = new ExportIndex(2, ToolVersion.current(), OtherPackages.LIBRARY,
                 new GenerationModel(List.of(), List.of()), List.of(new TypeName("lib.Orders\ud800.Transition")));
-        CompileManifest manifest = ManifestAssembler.assemble(request, model, List.of(), emitted, List.of(dependency));
+        CompileManifest manifest = ManifestAssembler.assemble(request, inspection.model(), List.of(), emitted,
+                List.of(dependency));
 
         assertThrows(IOException.class, () -> GenerationOutput.publish(request, emitted, manifest));
 
@@ -900,14 +901,15 @@ class GenerationOutputTest {
     void publishesOnItsOwnAfterParsingTheOriginalSourcesWithoutResolvingThem() throws IOException {
         SourceFiles.write(sources(), ORIGINALS);
         GenerationRequest request = request();
-        GenerationModel model = Bootstrap.inspect(request);
-        List<GeneratedSource> emitted = ApiEmitter.emit(model, request.compilationId());
-        CompileManifest manifest = ManifestAssembler.assemble(request, model, List.of(), emitted, List.of());
+        Bootstrap.Inspection inspection = Bootstrap.read(request);
+        List<GeneratedSource> emitted = Emission.of(inspection, request.compilationId());
+        CompileManifest manifest = ManifestAssembler.assemble(request, inspection.model(), List.of(), emitted,
+                List.of());
         SourceFiles.write(sources(), Map.of(new TypeName("fx.Unresolved"), """
             package fx;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             public interface Unresolved extends Machine<Doc, MissingStatus, DocTransition> {}
             """));
         assertThrows(CodegenException.class, () -> Bootstrap.inspect(request));

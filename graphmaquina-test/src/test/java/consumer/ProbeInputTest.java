@@ -119,7 +119,7 @@ class ProbeInputTest {
                     ActionProbe.<Entity, State, Id>create(RECOVER_ACTION, trace).thenReturn(ActionOutcome.ok());
             GraphDefinition<Entity, State, Id> definition = StateGraph.define(KEY).initial(State.NEW)
                     .terminal(State.DONE).terminal(State.FAILED)
-                    .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                    .statePolicy(State.NEW, Policy.UNREAD).statePolicy(State.READY, Policy.UNREAD)
                     .transition(Id.PREPARE, State.NEW, State.READY).action(WORK_ACTION, work)
                         .onFailure(Id.RECOVER).failsOn(IllegalStateException.class).endTransition()
                     .transition(Id.RECOVER, State.NEW, State.FAILED).action(RECOVER_ACTION, recovery)
@@ -145,7 +145,7 @@ class ProbeInputTest {
         ControlledAsyncAction<Entity, State, Id> action = ControlledAsyncAction.create();
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                .statePolicy(State.NEW, Policy.UNREAD).statePolicy(State.READY, Policy.UNREAD)
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .asyncAction(PREPARE_ACTION, action).asyncGuard(GATE_GUARD, guard).timeout(BUDGET)
                     .endTransition()
@@ -231,7 +231,7 @@ class ProbeInputTest {
             ActionProbe<Entity, State, Id> action) {
         return StateGraph.define(KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                .statePolicy(State.NEW, Policy.UNREAD).statePolicy(State.READY, Policy.UNREAD)
                 .transition(Id.PREPARE, State.NEW, State.READY)
                     .action(PREPARE_ACTION, action).guard(GATE_GUARD, guard).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()

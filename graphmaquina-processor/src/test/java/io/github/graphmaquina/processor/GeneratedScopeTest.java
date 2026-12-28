@@ -785,10 +785,10 @@ class GeneratedScopeTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @DocsGraph.Definition(initial = DRAFT, terminals = {LIVE}, state = DocRefs.Status.class, \
                 id = DocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "only publish")
+                @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.ONLY_PUBLISH)
                 public interface Docs extends Machine<Doc, fx.Status, Step>%s {
                 %s
                     @DocsGraph.Transition(id = Step.PUBLISH, from = DRAFT, to = LIVE)

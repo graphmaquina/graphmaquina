@@ -6,12 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.fixture.Emission;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
-import io.github.graphmaquina.codegen.model.GenerationModel;
 import io.github.graphmaquina.codegen.name.CompilationId;
 import io.github.graphmaquina.codegen.name.SourcePath;
 import io.github.graphmaquina.codegen.name.TypeName;
@@ -165,14 +165,14 @@ class RecoveryVocabularyTest {
     /** The inventory names the annotations in the order the vocabulary declares them: Recovery after Transitions. */
     @Test
     void listsRecoveryInTheInventoryWhereTheVocabularyDeclaresIt() {
-        GenerationModel model = inspect(Requests.SOURCES, ORIGINALS);
+        Bootstrap.Inspection inspection = inspect(Requests.SOURCES, ORIGINALS);
         List<TypeName> declared =
-                AnnotationHeader.declaredBy(unit(ApiEmitter.emit(model, Requests.SOURCES), Fx.DOCS_GRAPH));
+                AnnotationHeader.declaredBy(unit(Emission.of(inspection, Requests.SOURCES), Fx.DOCS_GRAPH));
 
         assertEquals(List.of(Fx.DEFINITION, Fx.STATE_POLICY, Fx.STATE_POLICIES, Fx.TRANSITION, Fx.TRANSITIONS,
                 Fx.RECOVERY, Fx.REJECT, Fx.REJECTS, Fx.CHECK, Fx.CHOICE, Fx.AUTOMATIC_ORDER, Fx.AUTOMATIC_ORDERS),
-                ApiEmitter.annotationTypes(model));
-        assertEquals(ApiEmitter.annotationTypes(model), declared);
+                ApiEmitter.annotationTypes(inspection.model()));
+        assertEquals(ApiEmitter.annotationTypes(inspection.model()), declared);
     }
 
     @Test
@@ -288,17 +288,17 @@ class RecoveryVocabularyTest {
      */
     @Test
     void refusesANameWhoseFirstSegmentTheNestedRecoveryTakesOver() {
-        GenerationModel unnamed =
+        Bootstrap.Inspection unnamed =
                 inspect(NameCollision.COMPILATION, NameCollision.ofTickets(Fx.RECOVERY.simpleName()));
         CodegenException transition = assertThrows(CodegenException.class,
-                () -> ApiEmitter.emit(unnamed, NameCollision.COMPILATION));
+                () -> Emission.of(unnamed, NameCollision.COMPILATION));
         assertEquals(DiagnosticCode.SG603, transition.code());
         assertEquals("the vocabulary TicketsGraph cannot name the transition type Recovery of Tickets: inside it,"
                 + " Recovery means its own nested type TicketsGraph.Recovery", transition.getMessage());
         assertEquals(new SourcePath("unnamed/Tickets.java"), transition.location().orElseThrow().path());
 
         CompilationId inPackage = new CompilationId("packaged");
-        GenerationModel packaged = inspect(inPackage, Map.of(
+        Bootstrap.Inspection packaged = inspect(inPackage, Map.of(
                 new TypeName("Recovery.Doc"),
                     "package Recovery; /** Entity with nested enums for the package-segment collision fixture. */ "
                             + "public class Doc { /** State enum nested in Recovery.Doc for the " + DiagnosticCode.SG603
@@ -312,11 +312,12 @@ class RecoveryVocabularyTest {
                     import Recovery.Doc;
                     import io.github.graphmaquina.annotation.GenerateGraphApi;
                     import io.github.graphmaquina.api.Machine;
-                    /** Machine fixture referencing nested types in package Recovery for %s. */ @GenerateGraphApi
+                    /** Machine fixture referencing nested types in package Recovery for %s. */
+                    @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
                     public interface Docs extends Machine<Doc, Doc.Status, Doc.Step> {}
                     """.formatted(DiagnosticCode.SG603)));
         CodegenException state =
-                assertThrows(CodegenException.class, () -> ApiEmitter.emit(packaged, inPackage));
+                assertThrows(CodegenException.class, () -> Emission.of(packaged, inPackage));
         assertEquals(DiagnosticCode.SG603, state.code());
         assertEquals("the vocabulary DocsGraph cannot name the state type Recovery.Doc.Status of fx.Docs: inside it,"
                 + " Recovery means its own nested type DocsGraph.Recovery", state.getMessage());
@@ -325,14 +326,14 @@ class RecoveryVocabularyTest {
 
     /** The units emitted for {@link #ORIGINALS}. */
     private List<GeneratedSource> emitted() {
-        return ApiEmitter.emit(inspect(Requests.SOURCES, ORIGINALS), Requests.SOURCES);
+        return Emission.of(inspect(Requests.SOURCES, ORIGINALS), Requests.SOURCES);
     }
 
     /** Writes {@code originals} under a source root named after {@code compilation} and inspects them. */
-    private GenerationModel inspect(CompilationId compilation, Map<TypeName, String> originals) {
+    private Bootstrap.Inspection inspect(CompilationId compilation, Map<TypeName, String> originals) {
         Path sources = directory.resolve(compilation.value());
         SourceFiles.write(sources, originals);
-        return Bootstrap.inspect(Requests.of(directory, sources, compilation));
+        return Bootstrap.read(Requests.of(directory, sources, compilation));
     }
 
     /** Compiles {@link #ORIGINALS}, {@code usage} and {@code emitted} together under the strict options. */

@@ -31,6 +31,7 @@ import io.github.graphmaquina.internal.ListArgument;
 import io.github.graphmaquina.internal.Messages;
 import io.github.graphmaquina.internal.StateMember;
 import io.github.graphmaquina.internal.Subject;
+import io.github.graphmaquina.internal.Texts;
 import io.github.graphmaquina.internal.TypeArgument;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.UndeclaredThrowableException;
@@ -248,7 +249,7 @@ public final class MachineRegistry implements AutoCloseable {
                 Observers.class, Observers.Callback.class, PostCommitScope.class, Reentrancy.class,
                 Submachines.Hold.class, Submit.class, UnitOfWork.class, Watcher.NoOwner.class, StateMember.class,
                 Subject.Work.class, Borrower.class, Steps.GuardEnd.class, LogField.class,
-                TypeArgument.class, ListArgument.class, Capability.class, Limit.class);
+                TypeArgument.class, ListArgument.class, Capability.class, Limit.class, Texts.Printed.class);
     }
 
     /**

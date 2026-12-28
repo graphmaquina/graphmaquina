@@ -7,7 +7,6 @@ import static io.github.graphmaquina.fixtures.LetterEdges.X;
 import static io.github.graphmaquina.fixtures.LetterEdges.Z;
 import static io.github.graphmaquina.fixtures.Letters.A;
 import static io.github.graphmaquina.fixtures.Letters.B;
-import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -15,8 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -36,7 +36,6 @@ class MachineOutlineConstructionTest {
 
     private static final List<StateName> STATES = List.of(A, B);
     private static final List<TransitionName> CATALOG = List.of(Z, X);
-    private static final String REJECTED = "reason";
     private static final String STATES_REFUSED = "M: states must be non-empty and distinct";
 
     /** States that no outline declares, here or in {@link MachineOutlineValidatorTest}. */
@@ -168,7 +167,7 @@ class MachineOutlineConstructionTest {
     @Test
     void unknownPolicyStateIsRejected() {
         assertRejected("M: policy.state NOPE is not one of [A, B]", () -> new MachineOutline(MACHINE, STATES, CATALOG,
-                A, Set.of(), Set.of(), List.of(), List.of(new PolicyOutline(NoState.NOPE, WHY, Map.of())),
+                A, Set.of(), Set.of(), List.of(), List.of(new PolicyOutline(NoState.NOPE, Set.of())),
                 List.of()));
     }
 
@@ -176,7 +175,36 @@ class MachineOutlineConstructionTest {
     void unknownPolicyRejectionIsRejected() {
         assertRejected("M: policy.reject NOPE is not one of [Z, X]", () -> new MachineOutline(MACHINE, STATES, CATALOG,
                 A, Set.of(), Set.of(), List.of(),
-                List.of(new PolicyOutline(A, WHY, Map.of(NoTransition.NOPE, REJECTED))), List.of()));
+                List.of(new PolicyOutline(A, Set.of(NoTransition.NOPE))), List.of()));
+    }
+
+    /** An outline whose policy rejects {@code unknown}, in that order. */
+    private static MachineOutline rejecting(TransitionName... unknown) {
+        return new MachineOutline(MACHINE, STATES, CATALOG, A, Set.of(), Set.of(), List.of(),
+                List.of(new PolicyOutline(A, new LinkedHashSet<>(List.of(unknown)))), List.of());
+    }
+
+    /**
+     * Each of the two comes first once: a policy that lost the order of its identifiers would name the same one both
+     * times, whichever its own order is.
+     */
+    @Test
+    void theFirstUnknownPolicyRejectionIsNamed() {
+        assertRejected("M: policy.reject NOPE is not one of [Z, X]",
+                () -> rejecting(NoTransition.NOPE, NoTransition.MISSING));
+        assertRejected("M: policy.reject MISSING is not one of [Z, X]",
+                () -> rejecting(NoTransition.MISSING, NoTransition.NOPE));
+    }
+
+    @Test
+    void aPolicyHoldsAnUnmodifiableCopyOfItsRejections() {
+        Set<TransitionName> declared = new LinkedHashSet<>(CATALOG);
+        PolicyOutline policy = new PolicyOutline(A, declared);
+        declared.clear();
+        assertEquals(Set.copyOf(CATALOG), policy.rejected());
+        assertThrows(UnsupportedOperationException.class, () -> policy.rejected().clear());
+        assertEquals("rejected identifier", assertThrows(NullPointerException.class,
+                () -> new PolicyOutline(A, Collections.singleton(null))).getMessage());
     }
 
     @Test
@@ -262,7 +290,7 @@ class MachineOutlineConstructionTest {
     void onFailureWinsOverPolicyState() {
         assertRejected("M: transition.onFailure NOPE_FAIL is not one of [Z, X]", () -> new MachineOutline(MACHINE,
                 STATES, CATALOG, A, Set.of(), Set.of(), List.of(action(A, Z, B, Optional.of(NoTransition.NOPE_FAIL))),
-                List.of(new PolicyOutline(NoState.NOPE_POLICY_STATE, WHY, Map.of())), List.of()));
+                List.of(new PolicyOutline(NoState.NOPE_POLICY_STATE, Set.of())), List.of()));
     }
 
     @Test
@@ -278,14 +306,14 @@ class MachineOutlineConstructionTest {
     void recoveryWinsOverPolicyState() {
         assertRejected("M: transition.recovery NOPE_RECOVERY is not one of [Z, X]", () -> new MachineOutline(MACHINE,
                 STATES, CATALOG, A, Set.of(), Set.of(), List.of(edgeWithRecoveries(NoTransition.NOPE_RECOVERY)),
-                List.of(new PolicyOutline(NoState.NOPE_POLICY_STATE, WHY, Map.of())), List.of()));
+                List.of(new PolicyOutline(NoState.NOPE_POLICY_STATE, Set.of())), List.of()));
     }
 
     @Test
     void policyStateWinsOverPolicyRejection() {
         assertRejected("M: policy.state NOPE_STATE is not one of [A, B]", () -> new MachineOutline(MACHINE, STATES,
                 CATALOG, A, Set.of(), Set.of(), List.of(),
-                List.of(new PolicyOutline(NoState.NOPE_STATE, WHY, Map.of(NoTransition.NOPE_REJECT, REJECTED))),
+                List.of(new PolicyOutline(NoState.NOPE_STATE, Set.of(NoTransition.NOPE_REJECT))),
                 List.of()));
     }
 
@@ -293,7 +321,7 @@ class MachineOutlineConstructionTest {
     void policyRejectionWinsOverWatchState() {
         assertRejected("M: policy.reject NOPE_REJECT is not one of [Z, X]", () -> new MachineOutline(MACHINE, STATES,
                 CATALOG, A, Set.of(), Set.of(), List.of(),
-                List.of(new PolicyOutline(A, WHY, Map.of(NoTransition.NOPE_REJECT, REJECTED))),
+                List.of(new PolicyOutline(A, Set.of(NoTransition.NOPE_REJECT))),
                 List.of(new WatchOutline(NoState.NOPE_WATCH_STATE, List.of()))));
     }
 

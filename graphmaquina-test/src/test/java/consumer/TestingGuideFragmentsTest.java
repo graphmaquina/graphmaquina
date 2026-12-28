@@ -63,6 +63,7 @@ class TestingGuideFragmentsTest {
             import io.github.graphmaquina.api.Outcome;
             import io.github.graphmaquina.api.RecoveryRule;
             import io.github.graphmaquina.api.RejectionKind;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.api.StateMachine;
             import io.github.graphmaquina.api.StatesWritten;
             import io.github.graphmaquina.api.TransitionAction;
@@ -108,6 +109,29 @@ class TestingGuideFragmentsTest {
                 /** The transition identifiers of the publication example. */
                 enum PublicationChange {
                     PUBLISH, SCHEDULE_RETRY, RECORD_REJECTION, MARK_INTEGRATION_FAILED, RETRY, CLOSE
+                }
+
+                /** What a state of any of these machines says to an identifier it has no edge for. */
+                enum Refusal implements RejectionReason {
+                    PUBLISH_FIRST("publish the article first"),
+                    RETRY_EXPLICITLY("retry the publication explicitly"),
+                    CLOSE_THE_REJECTED("close the rejected publication"),
+                    CLOSE_AFTER_REVIEW("close after manual review"),
+                    CAPTURE_OR_DECLINE("capture or decline the authorization"),
+                    CHECK_OUT_FIRST("check the cart out first"),
+                    SETTLE_FIRST("settle the invoice first"),
+                    PAYMENT_DECIDES("the payment decides");
+
+                    private final String text;
+
+                    Refusal(String text) {
+                        this.text = text;
+                    }
+
+                    @Override
+                    public String text() {
+                        return text;
+                    }
                 }
 
                 /** Named failure kinds of the publication provider. */
@@ -177,10 +201,10 @@ class TestingGuideFragmentsTest {
                             .terminal(PublicationState.PUBLISHED)
                             .terminal(PublicationState.CLOSED)
                             .allowsCycle(PublicationState.READY)
-                            .statePolicy(PublicationState.READY, "publish the article first")
-                            .statePolicy(PublicationState.RETRY_PENDING, "retry the publication explicitly")
-                            .statePolicy(PublicationState.REJECTED_BY_PROVIDER, "close the rejected publication")
-                            .statePolicy(PublicationState.INTEGRATION_FAILED, "close after manual review");
+                            .statePolicy(PublicationState.READY, Refusal.PUBLISH_FIRST)
+                            .statePolicy(PublicationState.RETRY_PENDING, Refusal.RETRY_EXPLICITLY)
+                            .statePolicy(PublicationState.REJECTED_BY_PROVIDER, Refusal.CLOSE_THE_REJECTED)
+                            .statePolicy(PublicationState.INTEGRATION_FAILED, Refusal.CLOSE_AFTER_REVIEW);
                     return withAction.apply(builder.transition(PublicationChange.PUBLISH, PublicationState.READY,
                                     PublicationState.PUBLISHED))
                             .recover(PublicationFailures.Unavailable.class, PublicationChange.SCHEDULE_RETRY,
@@ -285,7 +309,7 @@ class TestingGuideFragmentsTest {
                             .initial(PaymentState.AUTHORIZING)
                             .terminal(PaymentState.CAPTURED)
                             .terminal(PaymentState.DECLINED)
-                            .statePolicy(PaymentState.AUTHORIZING, "capture or decline the authorization")
+                            .statePolicy(PaymentState.AUTHORIZING, Refusal.CAPTURE_OR_DECLINE)
                             .transition(PaymentChange.CAPTURE, PaymentState.AUTHORIZING, PaymentState.CAPTURED)
                             .endTransition()
                             .transition(PaymentChange.DECLINE, PaymentState.AUTHORIZING, PaymentState.DECLINED)
@@ -336,8 +360,8 @@ class TestingGuideFragmentsTest {
                             .terminal(OrderState.PAID)
                             .terminal(OrderState.REFUSED)
                             .terminal(OrderState.ABANDONED)
-                            .statePolicy(OrderState.CART, "check the cart out first")
-                            .statePolicy(OrderState.PAYING, "the payment decides")
+                            .statePolicy(OrderState.CART, Refusal.CHECK_OUT_FIRST)
+                            .statePolicy(OrderState.PAYING, Refusal.PAYMENT_DECIDES)
                             .transition(OrderChange.CHECKOUT, OrderState.CART, OrderState.PAYING).endTransition();
                     return bind.apply(pay.apply(builder.transition(OrderChange.PAY, OrderState.PAYING, OrderState.PAID))
                                     .endTransition()
@@ -378,8 +402,8 @@ class TestingGuideFragmentsTest {
                             .initial(InvoiceState.OPEN)
                             .terminal(InvoiceState.SETTLED)
                             .terminal(InvoiceState.UNPAID)
-                            .statePolicy(InvoiceState.OPEN, "settle the invoice first")
-                            .statePolicy(InvoiceState.SETTLING, "the payment decides")
+                            .statePolicy(InvoiceState.OPEN, Refusal.SETTLE_FIRST)
+                            .statePolicy(InvoiceState.SETTLING, Refusal.PAYMENT_DECIDES)
                             .transition(InvoiceChange.SETTLE, InvoiceState.OPEN, InvoiceState.SETTLING)
                             .endTransition()
                             .transition(InvoiceChange.CLEAR, InvoiceState.SETTLING, InvoiceState.SETTLED)

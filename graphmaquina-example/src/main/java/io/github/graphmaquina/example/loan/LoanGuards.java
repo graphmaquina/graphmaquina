@@ -25,23 +25,24 @@ public final class LoanGuards {
     @GraphGuard
     public GuardResult beforeDue(GuardContext<Loan, LoanStatus, LoanTransition> ctx) {
         return ctx.now().isBefore(ctx.entity().dueAt())
-                ? GuardResult.pass() : GuardResult.reject("the loan is past due");
+                ? GuardResult.pass() : GuardResult.reject(LoanRefusal.PAST_DUE);
     }
 
     @GraphGuard
     public GuardResult pastDue(GuardContext<Loan, LoanStatus, LoanTransition> ctx) {
-        return ctx.now().isAfter(ctx.entity().dueAt()) ? GuardResult.pass() : GuardResult.reject("the loan is not due");
+        return ctx.now().isAfter(ctx.entity().dueAt())
+                ? GuardResult.pass() : GuardResult.reject(new DueLater(ctx.entity().dueAt()));
     }
 
     @GraphGuard(propagates = ReservationsUnavailable.class)
     public GuardResult noWaitingReader(GuardContext<Loan, LoanStatus, LoanTransition> ctx) {
         return summary(ctx).waitingReaders() == 0
-                ? GuardResult.pass() : GuardResult.reject("a reader is waiting for the book");
+                ? GuardResult.pass() : GuardResult.reject(LoanRefusal.READER_WAITING);
     }
 
     @GraphGuard(propagates = ReservationsUnavailable.class)
     public GuardResult notHeldForCourse(GuardContext<Loan, LoanStatus, LoanTransition> ctx) {
-        return summary(ctx).heldForCourse() ? GuardResult.reject("the book is held for a course") : GuardResult.pass();
+        return summary(ctx).heldForCourse() ? GuardResult.reject(LoanRefusal.HELD_FOR_COURSE) : GuardResult.pass();
     }
 
     private ReservationSummary summary(GuardContext<Loan, LoanStatus, LoanTransition> ctx) {

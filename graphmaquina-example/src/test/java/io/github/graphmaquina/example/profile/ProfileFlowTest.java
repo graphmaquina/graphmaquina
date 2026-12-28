@@ -72,14 +72,14 @@ class ProfileFlowTest {
         Profile profile = new Profile(new ProfileId("p3"));
 
         assertThat(profiles.advance(profile)).isIgnored().hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED)
-                .rejections().single().transition(NAME).hasReason("the profile has no name");
+                .rejections().single().transition(NAME).hasReason(ProfileRefusal.NO_NAME);
         assertEquals(DRAFT, profile.status());
 
         profile.setName(ADA);
         assertThat(profiles.advance(profile)).isApplied().requestedTransition(NAME)
                 .hasEntityState(Profile::status, NAMED)
                 .automaticBlock().rejections().single().transition(ProfileTransition.COMPLETE)
-                .hasReason("the profile has no address");
+                .hasReason(ProfileRefusal.NO_ADDRESS);
         assertEquals(Optional.of(ADA), profile.name());
         assertEquals(Optional.empty(), profile.address());
     }

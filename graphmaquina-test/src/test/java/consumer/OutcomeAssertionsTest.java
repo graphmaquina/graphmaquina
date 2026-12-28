@@ -1,6 +1,8 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
+import static consumer.ReadyAt.Hour.DUSK;
+import static consumer.ReadyAt.Hour.NOON;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
 import static io.github.graphmaquina.test.fixtures.TestDomain.entity;
@@ -10,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.graphmaquina.api.FlowView;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.IgnoreReason;
 import io.github.graphmaquina.api.MachineKey;
@@ -18,6 +21,7 @@ import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.Reaction;
 import io.github.graphmaquina.api.RejectionKind;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.name.GuardName;
@@ -45,6 +49,7 @@ import java.util.function.Function;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -73,7 +78,7 @@ class OutcomeAssertionsTest {
     void aGuardRejectionIsNotTheAbsenceOfAnEdge() {
         Entity entity = entity(State.NEW);
         Outcome<Entity, State, Id> rejected = new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE,
-                Reason.NOT_READY.text(), RejectionKind.GUARD, Optional.of(FIRST_GUARD));
+                Reason.NOT_READY, RejectionKind.GUARD, Optional.of(FIRST_GUARD));
         OutcomeAssert.assertThat(rejected).isRejected().isRejectedByGuardNamed(FIRST_GUARD);
         assertThrows(GraphAssertionError.class,
                 () -> OutcomeAssert.assertThat(rejected).isRejected().hasNoTransition());
@@ -525,14 +530,36 @@ class OutcomeAssertionsTest {
     }
 
     @Test
-    void rejectedReasonIsComparedByValue() {
-        Entity entity = entity(State.NEW);
-        Outcome<Entity, State, Id> outcome = new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE,
-                new StringBuilder(Reason.NOT_READY.text()).toString(), RejectionKind.NO_TRANSITION, Optional.empty());
-        OutcomeAssert.assertThat(outcome).isRejected().hasReason(Reason.NOT_READY.text());
-        assertFailure(assertThrows(GraphAssertionError.class,
-                () -> OutcomeAssert.assertThat(outcome).isRejected().hasReason(Reason.READY.text())),
-                Context.REJECTED_OUTCOME, Property.REASON, Reason.READY.text(), Reason.NOT_READY.text());
+    void theRejectedReasonIsTheConstantOfTheRefusal() {
+        RejectedOutcomeAssert<Entity, State, Id> view =
+                OutcomeAssert.assertThat(rejected(entity(State.NEW), Optional.empty())).isRejected();
+        assertSame(view, view.hasReason(Reason.NOT_READY));
+        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasReason(Reason.READY)),
+                Context.REJECTED_OUTCOME, Property.REASON, Reason.READY, Reason.NOT_READY,
+                "rejected outcome: reason expected <READY> but was <NOT_READY>");
+    }
+
+    @Test
+    void theRejectedDetailIsComparedByValue() {
+        RejectedOutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(refused(new ReadyAt(NOON)))
+                .isRejected();
+        assertSame(view, view.hasReason(Reason.NOT_READY).hasDetail(new ReadyAt(NOON))
+                .hasExplanation("ready at noon"));
+        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasDetail(new ReadyAt(DUSK))),
+                Context.REJECTED_OUTCOME, Property.DETAIL, Optional.of(new ReadyAt(DUSK)),
+                Optional.of(new ReadyAt(NOON)), "rejected outcome: detail expected"
+                        + " <Optional[ReadyAt[hour=DUSK]]> but was <Optional[ReadyAt[hour=NOON]]>");
+        assertEquals(ArgumentError.NULL_EXPECTED.message(),
+                assertThrows(NullPointerException.class, () -> view.hasDetail(null)).getMessage());
+    }
+
+    @Test
+    void aRejectionThatGaveNoDetailHasNone() {
+        RejectedOutcomeAssert<Entity, State, Id> view =
+                OutcomeAssert.assertThat(rejected(entity(State.NEW), Optional.of(FIRST_GUARD))).isRejected();
+        assertFailure(assertThrows(GraphAssertionError.class, () -> view.hasDetail(new ReadyAt(NOON))),
+                Context.REJECTED_OUTCOME, Property.DETAIL, Optional.of(new ReadyAt(NOON)), Optional.empty(),
+                "rejected outcome: detail expected <Optional[ReadyAt[hour=NOON]]> but was <Optional.empty>");
     }
 
     // --- observed entity state ---------------------------------------------------------------------
@@ -695,8 +722,8 @@ class OutcomeAssertionsTest {
         List<StateMachine<Paper, Docs, Step>> holder = new ArrayList<>();
         GraphDefinition<Paper, Docs, Step> definition = StateGraph.define(PAPERS)
                 .initial(Docs.DRAFT).terminal(Docs.ARCHIVED).allowsCycle(Docs.REVIEW)
-                .statePolicy(Docs.DRAFT, "draft only reviews")
-                .statePolicy(Docs.REVIEW, "review returns or archives")
+                .statePolicy(Docs.DRAFT, Refusal.DRAFT_ONLY_REVIEWS)
+                .statePolicy(Docs.REVIEW, Refusal.RETURNS_OR_ARCHIVES)
                 .transition(Step.REVIEW, Docs.DRAFT, Docs.REVIEW)
                     .afterCommit(new HookName("onReview"), (Paper paper) -> holder.get(0).execute(paper, Step.RETURN))
                     .endTransition()
@@ -732,6 +759,17 @@ class OutcomeAssertionsTest {
 
     /** Transition identifiers of the paper machine. */
     enum Step { REVIEW, RETURN, ARCHIVE }
+
+    /** What {@link Docs#DRAFT} and {@link Docs#REVIEW} say to an identifier they have no edge for. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Refusal implements RejectionReason {
+
+        DRAFT_ONLY_REVIEWS("draft only reviews"),
+        RETURNS_OR_ARCHIVES("review returns or archives");
+
+        private final String text;
+    }
 
     /** Entity of the engine case: its state is written by the machine and read back by the assertions. */
     @Getter(AccessLevel.PACKAGE)
@@ -773,8 +811,14 @@ class OutcomeAssertionsTest {
 
     /** An empty guard is the absence of an edge; a named one is a guard that rejected the edge it guards. */
     private static Outcome.Rejected<Entity, State, Id> rejected(Entity entity, Optional<GuardName> guard) {
-        return new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, Reason.NOT_READY.text(),
+        return new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, Reason.NOT_READY,
                 guard.isPresent() ? RejectionKind.GUARD : RejectionKind.NO_TRANSITION, guard);
+    }
+
+    /** The rejection of a guard that gave {@code detail}. */
+    private static Outcome.Rejected<Entity, State, Id> refused(ReadyAt detail) {
+        return new Outcome.Rejected<>(entity(State.NEW), State.NEW, Id.PREPARE, detail.reason(), Optional.of(detail),
+                RejectionKind.GUARD, Optional.of(FIRST_GUARD), FlowView.empty());
     }
 
     private static Outcome.Ignored<Entity, State, Id> ignored(Entity entity) {

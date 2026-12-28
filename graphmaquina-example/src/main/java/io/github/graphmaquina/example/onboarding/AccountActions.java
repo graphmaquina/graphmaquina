@@ -22,17 +22,18 @@ public final class AccountActions {
 
     @GraphGuard
     public GuardResult infoComplete(GuardContext<Account, AccountStatus, AccountTransition> ctx) {
-        return ctx.entity().infoComplete() ? GuardResult.pass() : GuardResult.reject("personal info is incomplete");
+        return ctx.entity().infoComplete() ? GuardResult.pass() : GuardResult.reject(AccountRefusal.INFO_INCOMPLETE);
     }
 
     @GraphGuard
     public GuardResult addressComplete(GuardContext<Account, AccountStatus, AccountTransition> ctx) {
-        return ctx.entity().addressComplete() ? GuardResult.pass() : GuardResult.reject("address is incomplete");
+        return ctx.entity().addressComplete()
+                ? GuardResult.pass() : GuardResult.reject(AccountRefusal.ADDRESS_INCOMPLETE);
     }
 
     @GraphGuard
     public GuardResult premium(GuardContext<Account, AccountStatus, AccountTransition> ctx) {
-        return ctx.entity().premium() ? GuardResult.pass() : GuardResult.reject("the account is not premium");
+        return ctx.entity().premium() ? GuardResult.pass() : GuardResult.reject(AccountRefusal.NOT_PREMIUM);
     }
 
     /** An address the verifier cannot verify is a domain failure of its own kind, which the graph routes. */

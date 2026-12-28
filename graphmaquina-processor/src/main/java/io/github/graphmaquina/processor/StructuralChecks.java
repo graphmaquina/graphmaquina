@@ -56,9 +56,10 @@ import lombok.RequiredArgsConstructor;
  * <p>Everything about the assembled graph — policies, reachability, terminals, cycles, failure routes, watches and
  * the exits of sub-machines — is asked of {@link MachineOutlineValidator}, the very validator the DSL runs, so a
  * machine declared in either language is refused for the same reason under the same code. A key two edges claim,
- * a state given two policies, a rejection declared twice and a blank reason never reach it:
- * {@link TypedMachineModelBuilder} and {@link TypedPolicies} report them first, as that validator's {@code SG102}
- * and {@code SG103}, and no model is built.</p>
+ * a state given two policies and a rejection declared twice never reach it: {@link TypedMachineModelBuilder} and
+ * {@link TypedPolicies} report them first, as {@code SG102}, the code the DSL gives them, and no model is built. A
+ * blank reason is not reported here either: a compilation does not run the enum, so {@code build()} refuses the graph
+ * the companion declares, as {@code SG103}, as it refuses one written with the DSL.</p>
  */
 @RequiredArgsConstructor
 final class StructuralChecks {

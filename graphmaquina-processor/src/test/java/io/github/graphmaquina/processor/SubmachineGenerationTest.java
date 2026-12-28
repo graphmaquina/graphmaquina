@@ -213,10 +213,10 @@ class SubmachineGenerationTest {
             import static fx.PaymentStatus.*;
             import static fx.PaymentTransition.*;
             /** Machine of the billing fixture. */
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = Refusal.class)
             @PaymentsGraph.Definition(initial = PENDING, terminals = {CAPTURED, DECLINED},
                 state = PaymentRefs.Status.class, id = PaymentRefs.Id.class)
-            @PaymentsGraph.StatePolicy(state = PENDING, otherwise = "a payment is captured or declined")
+            @PaymentsGraph.StatePolicy(state = PENDING, otherwise = Refusal.PAYMENT_CAPTURED_OR_DECLINED)
             public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {
                 @PaymentsGraph.Transition(id = CAPTURE, from = PENDING, to = CAPTURED)
                 Outcome<Payment, PaymentStatus, PaymentTransition> capture(Payment payment);
@@ -235,13 +235,13 @@ class SubmachineGenerationTest {
             import static fx.BookingStatus.*;
             import static fx.BookingTransition.*;
             /** Machine of the billing fixture. */
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = Refusal.class)
             @GraphPeers(Payments.class)
             @BookingsGraph.Definition(initial = REQUESTED, terminals = {CONFIRMED, CANCELLED},
                 state = BookingRefs.Status.class, id = BookingRefs.Id.class)
-            @BookingsGraph.StatePolicy(state = REQUESTED, otherwise = "a booking is requested first")
-            @BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = "the deposit decides")
-            @BookingsGraph.StatePolicy(state = BALANCE, otherwise = "the balance decides")
+            @BookingsGraph.StatePolicy(state = REQUESTED, otherwise = Refusal.BOOKING_REQUESTED_FIRST)
+            @BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = Refusal.DEPOSIT_DECIDES)
+            @BookingsGraph.StatePolicy(state = BALANCE, otherwise = Refusal.BALANCE_DECIDES)
             @BookingsGraph.Transition(id = DEPOSIT_PAID, from = DEPOSIT, to = BALANCE)
             @BookingsGraph.Transition(id = BALANCE_PAID, from = BALANCE, to = CONFIRMED)
             @BookingsGraph.Transition(id = DECLINE, from = {DEPOSIT, BALANCE}, to = CANCELLED)
@@ -270,10 +270,10 @@ class SubmachineGenerationTest {
             import static fx.ReviewStatus.*;
             import static fx.ReviewTransition.*;
             /** Machine of the billing fixture. */
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = Refusal.class)
             @ReviewsGraph.Definition(initial = PENDING, terminals = APPROVED,
                 state = OrderRefs.Review.class, id = OrderRefs.Id.class)
-            @ReviewsGraph.StatePolicy(state = PENDING, otherwise = "an order is approved")
+            @ReviewsGraph.StatePolicy(state = PENDING, otherwise = Refusal.ORDER_APPROVED)
             public interface Reviews extends Machine<Order, ReviewStatus, ReviewTransition> {
                 @ReviewsGraph.Transition(id = APPROVE, from = PENDING, to = APPROVED)
                 Outcome<Order, ReviewStatus, ReviewTransition> approve(Order order);
@@ -290,13 +290,13 @@ class SubmachineGenerationTest {
             import static fx.OrderStatus.*;
             import static fx.OrderTransition.*;
             /** Machine of the billing fixture. */
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = Refusal.class)
             @GraphPeers({Reviews.class, Payments.class})
             @OrdersGraph.Definition(initial = NEW, terminals = {SETTLED, UNPAID},
                 state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-            @OrdersGraph.StatePolicy(state = NEW, otherwise = "an order is submitted first")
-            @OrdersGraph.StatePolicy(state = REVIEW, otherwise = "the review decides")
-            @OrdersGraph.StatePolicy(state = PAYING, otherwise = "the payment decides")
+            @OrdersGraph.StatePolicy(state = NEW, otherwise = Refusal.ORDER_SUBMITTED_FIRST)
+            @OrdersGraph.StatePolicy(state = REVIEW, otherwise = Refusal.THE_REVIEW_DECIDES)
+            @OrdersGraph.StatePolicy(state = PAYING, otherwise = Refusal.PAYMENT_DECIDES)
             @OrdersGraph.Transition(id = ACCEPT, from = REVIEW, to = PAYING)
             @OrdersGraph.Transition(id = SETTLE, from = PAYING, to = SETTLED)
             @OrdersGraph.Transition(id = FAIL, from = PAYING, to = UNPAID)
@@ -484,7 +484,7 @@ class SubmachineGenerationTest {
                         Outcome<Payment, PaymentStatus, PaymentTransition> captured =
                                 billing.payments().capture(deposit);
                         Outcome.Rejected<?, ?, ?> rejected = (Outcome.Rejected<?, ?, ?>) captured;
-                        return rejected.status() + " " + rejected.kind() + " " + rejected.reason() + " | "
+                        return rejected.status() + " " + rejected.kind() + " " + rejected.reason().text() + " | "
                                 + booking.status() + " " + deposit.status();
                         """));
     }
@@ -830,12 +830,12 @@ class SubmachineGenerationTest {
                 import static fx.RootState.*;
                 import static fx.RootId.*;
                 /** Root whose own entry and implicit starter exit start the intermediate child. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @GraphPeers({Mid.class, Starter.class})
                 @RootGraph.Definition(initial = OPEN, terminals = DONE, state = FlowRefs.Root.class,
                     id = FlowRefs.Id.class)
-                @RootGraph.StatePolicy(state = OPEN, otherwise = "enter or finish the starter")
-                @RootGraph.StatePolicy(state = BOUND, otherwise = "the child decides")
+                @RootGraph.StatePolicy(state = OPEN, otherwise = Refusal.STARTER_ENTERED_OR_FINISHED)
+                @RootGraph.StatePolicy(state = BOUND, otherwise = Refusal.CHILD_DECIDES)
                 @RootGraph.Transition(id = ACCEPT, from = OPEN, to = BOUND)
                 @RootGraph.Transition(id = FINISH, from = BOUND, to = DONE)
                 @RootStarter.Submachine(state = OPEN,
@@ -854,11 +854,11 @@ class SubmachineGenerationTest {
                 import static fx.MidState.*;
                 import static fx.MidId.*;
                 /** Intermediate child whose exit is selected by its terminal-initial leaf. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @GraphPeers(Leaf.class)
                 @MidGraph.Definition(initial = WAIT, terminals = DONE, state = FlowRefs.Mid.class,
                     id = FlowRefs.Id.class)
-                @MidGraph.StatePolicy(state = WAIT, otherwise = "the leaf decides")
+                @MidGraph.StatePolicy(state = WAIT, otherwise = Refusal.LEAF_DECIDES)
                 @MidGraph.Transition(id = FINISH, from = WAIT, to = DONE, action = ActionsRefs.WaitForExit.class)
                 @MidLeaf.Submachine(state = WAIT,
                     exits = @MidLeaf.Exit(on = LeafState.DONE, transition = FINISH))
@@ -877,10 +877,10 @@ class SubmachineGenerationTest {
                     import static fx.%1$sState.*;
                     import static fx.%1$sId.*;
                     /** Finite child of the initial-descendant fixture. */
-                    @GenerateGraphApi
+                    @GenerateGraphApi(reasons = Refusal.class)
                     @%1$sGraph.Definition(initial = %2$s, terminals = DONE, state = FlowRefs.%1$s.class,
                         id = FlowRefs.Id.class)
-                    @%1$sGraph.StatePolicy(state = OPEN, otherwise = "finish")
+                    @%1$sGraph.StatePolicy(state = OPEN, otherwise = Refusal.FINISH)
                     public interface %1$s extends Machine<Flow, %1$sState, %1$sId> {
                         @%1$sGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                         Outcome<Flow, %1$sState, %1$sId> finish(Flow entity);
@@ -892,7 +892,7 @@ class SubmachineGenerationTest {
                     + "public enum LeafState { DONE }\n");
             sources.put(FxTypes.FLOW, sources.get(FxTypes.FLOW).replace("LeafState.OPEN", "LeafState.DONE"));
             sources.put(LEAF_FACADE, sources.get(LEAF_FACADE)
-                    .replace("@LeafGraph.StatePolicy(state = OPEN, otherwise = \"finish\")\n", "")
+                    .replace("@LeafGraph.StatePolicy(state = OPEN, otherwise = Refusal.FINISH)\n", "")
                     .replace("    @LeafGraph.Transition(id = FINISH, from = OPEN, to = DONE)\n"
                             + "    Outcome<Flow, LeafState, LeafId> finish(Flow entity);\n", ""));
         }
@@ -964,10 +964,10 @@ class SubmachineGenerationTest {
                 import static fx.ChildState.*;
                 import static fx.ChildId.*;
                 /** Shared synchronous child of two distinct qualified parents. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @ChildrenGraph.Definition(initial = OPEN, terminals = DONE, state = ChildRefs.State.class,
                     id = ChildRefs.Id.class)
-                @ChildrenGraph.StatePolicy(state = OPEN, otherwise = "finish")
+                @ChildrenGraph.StatePolicy(state = OPEN, otherwise = Refusal.FINISH)
                 public interface Children extends Machine<Child, ChildState, ChildId> {
                     @ChildrenGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                     Outcome<Child, ChildState, ChildId> finish(Child child);
@@ -1017,11 +1017,11 @@ class SubmachineGenerationTest {
                 import static %s.State.*;
                 import static %s.Id.*;
                 /** Qualified parent whose shared label must not define semantic edge identity. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @GraphPeers(Children.class)
                 @ParentsGraph.Definition(initial = BOUND, terminals = DONE, state = EntityRefs.State.class,
                     id = EntityRefs.Id.class)
-                @ParentsGraph.StatePolicy(state = BOUND, otherwise = "the child decides")
+                @ParentsGraph.StatePolicy(state = BOUND, otherwise = fx.Refusal.CHILD_DECIDES)
                 @ParentsGraph.Transition(id = FINISH, from = BOUND, to = DONE%s)
                 @ParentsChildren.Submachine(state = BOUND, child = EntityRefs.Child.class,
                     parentLookup = LookupsRefs.Parent.class,

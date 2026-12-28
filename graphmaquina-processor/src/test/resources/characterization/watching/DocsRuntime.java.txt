@@ -51,9 +51,9 @@ public final class DocsRuntime implements Docs {
         graph = graph.initial(DocStatus.DRAFT);
         graph = graph.terminal(DocStatus.ARCHIVED);
         graph = graph.allowsCycle(DocStatus.REVIEW);
-        graph = graph.statePolicy(DocStatus.DRAFT, "a draft is sent to review");
-        graph = graph.statePolicy(DocStatus.REVIEW, "a review is published or sent back");
-        graph = graph.statePolicy(DocStatus.PUBLISHED, "a published doc can only be archived");
+        graph = graph.statePolicy(DocStatus.DRAFT, Refusal.DRAFT_SENT_TO_REVIEW);
+        graph = graph.statePolicy(DocStatus.REVIEW, Refusal.REVIEW_PUBLISHED_OR_SENT_BACK);
+        graph = graph.statePolicy(DocStatus.PUBLISHED, Refusal.PUBLISHED_ONLY_ARCHIVED);
         graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition();
         graph = graph.transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition();
         graph = graph.transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).action(new ActionName("publish"), (context) -> docActions.publish(context)).guard(new GuardName("approved"), (context) -> docActions.approved(context)).onFailure(DocTransition.RETURN).afterCommit(new HookName("notify"), (doc) -> docActions.notify(doc)).endTransition();
@@ -78,9 +78,9 @@ public final class DocsRuntime implements Docs {
         graph = graph.initial(DocStatus.DRAFT);
         graph = graph.terminal(DocStatus.ARCHIVED);
         graph = graph.allowsCycle(DocStatus.REVIEW);
-        graph = graph.statePolicy(DocStatus.DRAFT, "a draft is sent to review");
-        graph = graph.statePolicy(DocStatus.REVIEW, "a review is published or sent back");
-        graph = graph.statePolicy(DocStatus.PUBLISHED, "a published doc can only be archived");
+        graph = graph.statePolicy(DocStatus.DRAFT, Refusal.DRAFT_SENT_TO_REVIEW);
+        graph = graph.statePolicy(DocStatus.REVIEW, Refusal.REVIEW_PUBLISHED_OR_SENT_BACK);
+        graph = graph.statePolicy(DocStatus.PUBLISHED, Refusal.PUBLISHED_ONLY_ARCHIVED);
         graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).endTransition();
         graph = graph.transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW).endTransition();
         graph = graph.transition(DocTransition.PUBLISH, DocStatus.REVIEW, DocStatus.PUBLISHED).action(new ActionName("publish"), (context) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).publish(context)).guard(new GuardName("approved"), (context) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).approved(context)).onFailure(DocTransition.RETURN).afterCommit(new HookName("notify"), (doc) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).notify(doc)).endTransition();

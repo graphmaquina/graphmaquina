@@ -349,7 +349,7 @@ class TransitionRecorderTest {
         complete(recorder, TestDomain.KEY, new Outcome.Failed<>(entity, State.NEW, Id.PREPARE, State.READY,
                 Id.RECOVER, State.FAILED, Reason.BOOM.text(), Optional.empty(), List.of(), List.of()));
         complete(recorder, TestDomain.KEY,
-                new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, Reason.NOT_READY.text(),
+                new Outcome.Rejected<>(entity, State.NEW, Id.PREPARE, Reason.NOT_READY,
                 RejectionKind.GUARD, Optional.of(FIRST_GUARD)));
         complete(recorder, TestDomain.KEY, ignored(entity));
         OutcomeSequenceAssert<Entity, State, Id> view =
@@ -362,8 +362,8 @@ class TransitionRecorderTest {
                 () -> view.atIndex(1).isFailed().movedTo(State.READY)),
                 context.at(1).then(Part.AS_FAILED), Property.MOVED_TO, State.READY, State.FAILED);
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> view.atIndex(2).isRejected().hasReason(Reason.OTHER.text())),
-                context.at(2).then(Part.AS_REJECTED), Property.REASON, Reason.OTHER.text(), Reason.NOT_READY.text());
+                () -> view.atIndex(2).isRejected().hasReason(Reason.OTHER)),
+                context.at(2).then(Part.AS_REJECTED), Property.REASON, Reason.OTHER, Reason.NOT_READY);
         assertFailure(assertThrows(GraphAssertionError.class,
                 () -> view.atIndex(3).isIgnored().hasReason(IgnoreReason.NO_RULE_MATCHED)),
                 context.at(3).then(Part.AS_IGNORED), Property.REASON, IgnoreReason.NO_RULE_MATCHED,

@@ -1,6 +1,8 @@
 package consumer;
 
 import static consumer.GraphAssertionErrors.assertFailure;
+import static consumer.ReadyAt.Hour.DUSK;
+import static consumer.ReadyAt.Hour.NOON;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.FIRST_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.PAID_GUARD;
 import static io.github.graphmaquina.test.fixtures.CallbackNames.SECOND_GUARD;
@@ -147,20 +149,58 @@ class EligibilityAssertionsTest {
                 "eligibility: kind expected <RESERVED_EXIT> but was <DETACHED>");
     }
 
-    // --- the reason --------------------------------------------------------------------------------
+    // --- the reason, the detail and the explanation ------------------------------------------------
 
     @Test
-    void theReasonIsComparedByValue() {
+    void theReasonIsTheConstantOfTheRefusal() {
         EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(noEdge());
-        assertSame(view, view.hasReason(Reason.NOT_READY.text()));
+        assertSame(view, view.hasReason(Reason.NOT_READY));
     }
 
     @Test
     void anotherReasonIsNotTheReason() {
         assertFailure(assertThrows(GraphAssertionError.class,
-                () -> EligibilityAssert.assertThat(noEdge()).hasReason(Reason.READY.text())),
-                Context.ELIGIBILITY, Property.REASON, Reason.READY.text(), Reason.NOT_READY.text(),
-                "eligibility: reason expected <ready> but was <not ready>");
+                () -> EligibilityAssert.assertThat(noEdge()).hasReason(Reason.READY)),
+                Context.ELIGIBILITY, Property.REASON, Reason.READY, Reason.NOT_READY,
+                "eligibility: reason expected <READY> but was <NOT_READY>");
+    }
+
+    @Test
+    void theDetailIsComparedByValue() {
+        EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(refused(new ReadyAt(NOON)));
+        assertSame(view, view.hasReason(Reason.NOT_READY).hasDetail(new ReadyAt(NOON))
+                .hasExplanation("ready at noon"));
+    }
+
+    @Test
+    void anotherDetailIsNotTheDetail() {
+        assertFailure(assertThrows(GraphAssertionError.class,
+                () -> EligibilityAssert.assertThat(refused(new ReadyAt(NOON))).hasDetail(new ReadyAt(DUSK))),
+                Context.ELIGIBILITY, Property.DETAIL, Optional.of(new ReadyAt(DUSK)), Optional.of(new ReadyAt(NOON)),
+                "eligibility: detail expected <Optional[ReadyAt[hour=DUSK]]> but was <Optional[ReadyAt[hour=NOON]]>");
+    }
+
+    @Test
+    void aRefusalThatGaveNoDetailHasNone() {
+        assertFailure(assertThrows(GraphAssertionError.class,
+                () -> EligibilityAssert.assertThat(guardRejected(FIRST_GUARD)).hasDetail(new ReadyAt(NOON))),
+                Context.ELIGIBILITY, Property.DETAIL, Optional.of(new ReadyAt(NOON)), Optional.empty(),
+                "eligibility: detail expected <Optional[ReadyAt[hour=NOON]]> but was <Optional.empty>");
+    }
+
+    @Test
+    void theExplanationIsTheTextOfTheReasonWhenThereIsNoDetail() {
+        EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(noEdge());
+        assertSame(view, view.hasExplanation(Reason.NOT_READY.text()));
+    }
+
+    @Test
+    void anotherTextIsNotTheExplanation() {
+        assertFailure(assertThrows(GraphAssertionError.class, () -> EligibilityAssert.assertThat(
+                        refused(new ReadyAt(NOON))).hasExplanation(Reason.NOT_READY.text())),
+                Context.ELIGIBILITY, Property.EXPLANATION, Optional.of(Reason.NOT_READY.text()),
+                Optional.of("ready at noon"),
+                "eligibility: explanation expected <Optional[not ready]> but was <Optional[ready at noon]>");
     }
 
     // --- what an eligible answer cannot meet -------------------------------------------------------
@@ -221,7 +261,7 @@ class EligibilityAssertionsTest {
     @Test
     void everyExpectationReturnsTheViewSoThatAChainKeepsItsTypes() {
         EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(guardRejected(FIRST_GUARD));
-        assertSame(view, view.isIneligible().isRejectedByGuardNamed(FIRST_GUARD).hasReason(Reason.NOT_READY.text())
+        assertSame(view, view.isIneligible().isRejectedByGuardNamed(FIRST_GUARD).hasReason(Reason.NOT_READY)
                 .from(State.NEW).transition(Id.PREPARE));
     }
 
@@ -271,6 +311,8 @@ class EligibilityAssertionsTest {
         EligibilityAssert<Entity, State, Id> view = EligibilityAssert.assertThat(none);
         assertThrows(NullPointerException.class, () -> view.isRejectedByGuardNamed(null));
         assertThrows(NullPointerException.class, () -> view.hasReason(null));
+        assertThrows(NullPointerException.class, () -> view.hasDetail(null));
+        assertThrows(NullPointerException.class, () -> view.hasExplanation(null));
         assertThrows(NullPointerException.class, () -> view.from(null));
         assertThrows(NullPointerException.class, () -> view.transition(null));
     }
@@ -288,7 +330,7 @@ class EligibilityAssertionsTest {
     void anAnswerOfTheEngineNamesTheGuardThatRefuses() {
         Entity entity = entity(State.READY);
         GraphAssertions.assertThat(engine().eligibility(entity, Id.FINISH))
-                .isIneligible().isRejectedByGuardNamed(PAID_GUARD).hasReason(Reason.NOT_PAID.text())
+                .isIneligible().isRejectedByGuardNamed(PAID_GUARD).hasReason(Reason.NOT_PAID)
                 .from(State.READY).transition(Id.FINISH);
     }
 
@@ -296,7 +338,7 @@ class EligibilityAssertionsTest {
     void anAnswerOfTheEngineSaysThatNoEdgeLeavesTheState() {
         Entity entity = entity(State.NEW);
         GraphAssertions.assertThat(engine().eligibility(entity, Id.FINISH))
-                .hasNoTransition().hasReason(PREPARE_FIRST.text()).from(State.NEW).transition(Id.FINISH);
+                .hasNoTransition().hasReason(PREPARE_FIRST).from(State.NEW).transition(Id.FINISH);
     }
 
     // --- fixtures ----------------------------------------------------------------------------------
@@ -310,7 +352,10 @@ class EligibilityAssertionsTest {
                 view.isRejectedByGuardNamed(FIRST_GUARD)),
         DETACHED("isDetached", EligibilityAssert::isDetached),
         RESERVED_EXIT("isReservedExit", EligibilityAssert::isReservedExit),
-        REASON("hasReason", (EligibilityAssert<Entity, State, Id> view) -> view.hasReason(Reason.NOT_READY.text()));
+        REASON("hasReason", (EligibilityAssert<Entity, State, Id> view) -> view.hasReason(Reason.NOT_READY)),
+        DETAIL("hasDetail", (EligibilityAssert<Entity, State, Id> view) -> view.hasDetail(new ReadyAt(NOON))),
+        EXPLANATION("hasExplanation", (EligibilityAssert<Entity, State, Id> view) ->
+                view.hasExplanation(Reason.NOT_READY.text()));
 
         private final String labelText;
         private final Consumer<EligibilityAssert<Entity, State, Id>> expectation;
@@ -323,13 +368,13 @@ class EligibilityAssertionsTest {
     private static StateMachine<Entity, State, Id> engine() {
         GraphDefinition<Entity, State, Id> graph = StateGraph.define(TestDomain.KEY)
                 .initial(State.NEW).terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, PREPARE_FIRST.text())
-                .statePolicy(State.READY, FINISH_ONLY.text())
+                .statePolicy(State.NEW, PREPARE_FIRST)
+                .statePolicy(State.READY, FINISH_ONLY)
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE)
                     .guard(PAID_GUARD, (GuardContext<Entity, State, Id> context) ->
-                            GuardResult.reject(Reason.NOT_PAID.text()))
+                            GuardResult.reject(Reason.NOT_PAID))
                     .endTransition()
                 .build();
         return StateMachines.from(graph).state(Entity::state, Entity::setState).build();
@@ -348,13 +393,19 @@ class EligibilityAssertionsTest {
         return ineligible(Reason.NOT_READY, RejectionKind.NO_TRANSITION);
     }
 
+    /** The refusal of a guard that gave {@code detail}. */
+    private static Eligibility<Entity, State, Id> refused(ReadyAt detail) {
+        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE, detail.reason(),
+                Optional.of(detail), RejectionKind.GUARD, Optional.of(FIRST_GUARD));
+    }
+
     private static Eligibility<Entity, State, Id> guardRejected(GuardName guard) {
-        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE, Reason.NOT_READY.text(),
-                RejectionKind.GUARD, Optional.of(guard));
+        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE,
+                Reason.NOT_READY, Optional.empty(), RejectionKind.GUARD, Optional.of(guard));
     }
 
     private static Eligibility<Entity, State, Id> ineligible(Reason reason, RejectionKind kind) {
-        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE, reason.text(), kind,
-                Optional.empty());
+        return new Eligibility.Ineligible<>(entity(State.NEW), State.NEW, Id.PREPARE, reason,
+                Optional.empty(), kind, Optional.empty());
     }
 }

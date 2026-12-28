@@ -59,7 +59,8 @@ final class OutcomeFlows {
             throw undated;
         }
         trail.add(new FlowEntry.Rejected(tx.callKey(), tx.callEntity(), rejected.from(), rejected.transition(),
-                rejected.kind(), rejected.reason(), rejected.guard(), at));
+                rejected.refusal().kind(), rejected.refusal().reason(), rejected.refusal().detail(),
+                rejected.refusal().guard(), at));
         return frozen(tx, trail);
     }
 
@@ -117,7 +118,8 @@ final class OutcomeFlows {
      * its destination is named; a request that matched no edge and a sub-machine that no parent holds selected none.
      */
     private static void recordRejectedStep(Transaction tx, StepResult.Rejected<?, ?> rejected) {
-        boolean selected = rejected.kind() == RejectionKind.GUARD || rejected.kind() == RejectionKind.RESERVED_EXIT;
+        RejectionKind kind = rejected.refusal().kind();
+        boolean selected = kind == RejectionKind.GUARD || kind == RejectionKind.RESERVED_EXIT;
         tx.recordRootStep(rejected.from(), rejected.transition(), selected
                 ? destinationOf(tx.registry().anyMachineFor(tx.callKey()), rejected.from(), rejected.transition())
                 : Optional.empty());

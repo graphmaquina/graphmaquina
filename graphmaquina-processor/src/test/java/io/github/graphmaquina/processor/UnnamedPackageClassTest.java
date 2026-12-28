@@ -265,10 +265,10 @@ class UnnamedPackageClassTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @OrdersGraph.Definition(initial = shop.Statuses.OrderStatus.NEW,
                     terminals = shop.Statuses.OrderStatus.PAID, state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = shop.Statuses.OrderStatus.NEW, otherwise = "a new order is paid")
+                @OrdersGraph.StatePolicy(state = shop.Statuses.OrderStatus.NEW, otherwise = fx.Refusal.ORDER_PAID)
                 public interface Orders
                         extends Machine<Order, shop.Statuses.OrderStatus, shop.Statuses.OrderTransition> {
                     @OrdersGraph.Transition(id = shop.Statuses.OrderTransition.PAY,
@@ -318,10 +318,10 @@ class UnnamedPackageClassTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @OrdersGraph.Definition(initial = OrderStatus.NEW, terminals = OrderStatus.PAID,
                     state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = "a new order is paid")
+                @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = fx.Refusal.ORDER_PAID)
                 public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
                     @OrdersGraph.Transition(id = OrderTransition.PAY, from = OrderStatus.NEW, to = OrderStatus.PAID,
                         action = ShopHostsPaymentsRefs.Charge.class)
@@ -786,10 +786,10 @@ class UnnamedPackageClassTest {
                 import io.github.graphmaquina.api.Outcome;
                 import static dep.BillStatus.*;
                 import static dep.BillTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @BillsGraph.Definition(initial = OPEN, terminals = PAID, state = BillRefs.Status.class,
                     id = BillRefs.Id.class)
-                @BillsGraph.StatePolicy(state = OPEN, otherwise = "a bill is settled")
+                @BillsGraph.StatePolicy(state = OPEN, otherwise = fx.Refusal.BILL_SETTLED)
                 public interface Bills extends Machine<Bill, BillStatus, BillTransition> {
                     @BillsGraph.Transition(id = SETTLE, from = OPEN, to = PAID, action = BillActionsRefs.Settle.class)
                     Outcome<Bill, BillStatus, BillTransition> settle(Bill bill);
@@ -816,10 +816,10 @@ class UnnamedPackageClassTest {
                 import shop.Statuses.OrderTransition;
                 import static shop.Statuses.OrderStatus.*;
                 import static shop.Statuses.OrderTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @OrdersGraph.Definition(initial = NEW, terminals = {PAID, CANCELLED},
                     state = ModelOrderRefs.Status.class, id = ModelOrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = NEW, otherwise = "a new order is paid or cancelled")
+                @OrdersGraph.StatePolicy(state = NEW, otherwise = fx.Refusal.ORDER_PAID_OR_CANCELLED)
                 public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
                     @OrdersGraph.Transition(id = PAY, from = NEW, to = PAID, action = HostsPaymentsRefs.Charge.class)
                     Outcome<Order, OrderStatus, OrderTransition> pay(Order order);
@@ -899,12 +899,12 @@ class UnnamedPackageClassTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @OrdersGraph.Definition(initial = shop.Statuses.OrderStatus.NEW,
                     terminals = {shop.Statuses.OrderStatus.PAID, shop.Statuses.OrderStatus.CANCELLED},
                     state = ShopModelOrderRefs.Status.class, id = ShopModelOrderRefs.Id.class)
                 @OrdersGraph.StatePolicy(state = shop.Statuses.OrderStatus.NEW,
-                    otherwise = "a new order is paid or cancelled")
+                    otherwise = fx.Refusal.ORDER_PAID_OR_CANCELLED)
                 public interface Orders
                         extends Machine<shop.Model.Order, shop.Statuses.OrderStatus, shop.Statuses.OrderTransition> {
                     @OrdersGraph.Transition(id = shop.Statuses.OrderTransition.PAY,
@@ -1025,10 +1025,10 @@ class UnnamedPackageClassTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @BillsGraph.Definition(initial = Statuses.BillStatus.OPEN, terminals = Statuses.BillStatus.PAID,
                     state = BillRefs.Status.class, id = BillRefs.Id.class)
-                @BillsGraph.StatePolicy(state = Statuses.BillStatus.OPEN, otherwise = "a bill is settled")
+                @BillsGraph.StatePolicy(state = Statuses.BillStatus.OPEN, otherwise = fx.Refusal.BILL_SETTLED)
                 public interface Bills extends Machine<Bill, Statuses.BillStatus, Statuses.BillTransition> {
                     @BillsGraph.Transition(id = Statuses.BillTransition.SETTLE, from = Statuses.BillStatus.OPEN,
                         to = Statuses.BillStatus.PAID, action = HostsPaymentsRefs.Settle.class)
@@ -1082,10 +1082,10 @@ class UnnamedPackageClassTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @OrdersGraph.Definition(initial = dep.Statuses.BillStatus.NEW, terminals = dep.Statuses.BillStatus.PAID,
                     state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = dep.Statuses.BillStatus.NEW, otherwise = "a new order is paid")
+                @OrdersGraph.StatePolicy(state = dep.Statuses.BillStatus.NEW, otherwise = fx.Refusal.ORDER_PAID)
                 public interface Orders extends Machine<Order, dep.Statuses.BillStatus, dep.Statuses.BillTransition> {
                     @OrdersGraph.Transition(id = dep.Statuses.BillTransition.PAY, from = dep.Statuses.BillStatus.NEW,
                         to = dep.Statuses.BillStatus.PAID, action = DepHostsPaymentsRefs.Charge.class)
@@ -1175,10 +1175,10 @@ class UnnamedPackageClassTest {
                 import model.Order;
                 import model.OrderStatus;
                 import model.OrderTransition;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @OrdersGraph.Definition(initial = OrderStatus.NEW, terminals = OrderStatus.PAID,
                     state = model.OrderRefs.Status.class, id = model.OrderRefs.Id.class)
-                @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = "a new order is paid")
+                @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = fx.Refusal.ORDER_PAID)
                 public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
                     @OrdersGraph.Transition(id = OrderTransition.PAY, from = OrderStatus.NEW, to = OrderStatus.PAID,
                         action = PaymentsRefs.Charge.class)

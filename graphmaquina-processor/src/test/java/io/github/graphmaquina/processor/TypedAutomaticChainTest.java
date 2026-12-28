@@ -118,7 +118,7 @@ class TypedAutomaticChainTest {
     private static Map<TypeName, String> ladder() {
         Map<TypeName, String> sources = TypedFixtures.graph(Chain.ON_ADVANCE.in(TypedFixtures.STRAIGHT_HEADER)
                 .replace(FacadeTexts.ENDS_PUBLISHED, FacadeTexts.ENDS_ARCHIVED).with("""
-                @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a published document is archived")
+                @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = Refusal.PUBLISHED_ARCHIVED)
                 @DocsGraph.Transition(id = SLOW, from = PUBLISHED, to = ARCHIVED, automatic = true)
                 """), operations(true));
         sources.put(FxTypes.DOC_TRANSITION, """

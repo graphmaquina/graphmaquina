@@ -21,9 +21,9 @@ class TransitionValuesTest {
     private static final FacadeHeader KINDS_HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = RETIRED, allowsCycle = REVIEW,
                 state = DocRefs.Status.class, id = DocRefs.Id.class, afterCommit = DocActionsRefs.Notified.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or returned")
-            @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = "a publication is retired by the archive")
+            @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_SUBMITTED)
+            @DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.REVIEW_PUBLISHED_OR_RETURNED)
+            @DocsGraph.StatePolicy(state = PUBLISHED, otherwise = Refusal.PUBLICATION_RETIRED_BY_ARCHIVE)
             @DocsGraph.Transition(id = RETURN, from = REVIEW, to = DRAFT)
             @DocsGraph.Transition(id = FAST, from = DRAFT, to = PUBLISHED, automatic = true)
             @DocsGraph.Transition(id = PEEK, from = REVIEW, to = REVIEW, gate = true)

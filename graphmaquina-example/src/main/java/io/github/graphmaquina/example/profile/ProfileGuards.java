@@ -14,13 +14,13 @@ public final class ProfileGuards {
 
     @GraphGuard
     public static GuardResult hasName(GuardContext<Profile, ProfileStatus, ProfileTransition> ctx) {
-        return ctx.entity().name().isPresent() ? GuardResult.pass() : GuardResult.reject("the profile has no name");
+        return ctx.entity().name().isPresent() ? GuardResult.pass() : GuardResult.reject(ProfileRefusal.NO_NAME);
     }
 
     @GraphGuard
     public static GuardResult hasAddress(GuardContext<Profile, ProfileStatus, ProfileTransition> ctx) {
         return ctx.entity().address().isPresent()
                 ? GuardResult.pass()
-                : GuardResult.reject("the profile has no address");
+                : GuardResult.reject(ProfileRefusal.NO_ADDRESS);
     }
 }

@@ -44,6 +44,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
@@ -85,6 +86,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -98,6 +101,17 @@ import org.junit.jupiter.params.provider.MethodSource;
  * theme, each of which reaches the text only through its role.
  */
 class GraphvizExporterTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        CLOSES_ONCE("closes once"),
+        DRAFT_GOES_FORWARD_OR_IS_ARCHIVED("a draft goes forward or is archived"),
+        REVIEW_ONLY_PUBLISHES("review only publishes");
+
+        private final String text;
+    }
 
     private static GraphDefinition<Order, OrderStatus, OrderTransition> orderGraph() {
         return OrderGraphs.order(
@@ -146,7 +160,7 @@ class GraphvizExporterTest {
     private static <S extends Enum<S>> GraphView everyOtherStateTerminal(Class<S> states) {
         S[] declared = states.getEnumConstants();
         GraphBuilder<Object, S, Close> graph = StateGraph.define(MachineKey.of(Object.class, states, Close.class))
-                .initial(declared[0]).statePolicy(declared[0], "closes once");
+                .initial(declared[0]).statePolicy(declared[0], Reason.CLOSES_ONCE);
         for (int i = 1; i < declared.length; i++) {
             graph = graph.terminal(declared[i])
                     .transition(Close.values()[i - 1], declared[0], declared[i]).endTransition();
@@ -182,8 +196,8 @@ class GraphvizExporterTest {
     void parallelEdgesAreBothDrawn() {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = StateGraph.define(Keys.DOCS)
                 .initial(DocStatus.DRAFT).terminal(DocStatus.ARCHIVED)
-                .statePolicy(DocStatus.DRAFT, "a draft goes forward or is archived")
-                .statePolicy(DocStatus.REVIEW, "review only publishes")
+                .statePolicy(DocStatus.DRAFT, Reason.DRAFT_GOES_FORWARD_OR_IS_ARCHIVED)
+                .statePolicy(DocStatus.REVIEW, Reason.REVIEW_ONLY_PUBLISHES)
                 .statePolicy(DocStatus.PUBLISHED, PUBLISHED_ONLY_ARCHIVES)
                 .transition(DocTransition.SUBMIT, DocStatus.DRAFT, DocStatus.REVIEW)
                     .action(CallbackNames.ACTION,

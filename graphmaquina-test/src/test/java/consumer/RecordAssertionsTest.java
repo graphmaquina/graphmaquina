@@ -14,6 +14,7 @@ import io.github.graphmaquina.api.ActionOutcome;
 import io.github.graphmaquina.api.ActionRecord;
 import io.github.graphmaquina.api.ActionStatus;
 import io.github.graphmaquina.api.CascadePolicy;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionKind;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
@@ -46,6 +47,7 @@ import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -793,6 +795,17 @@ class RecordAssertionsTest {
     /** Transition identifiers of the tag machine. */
     enum Sticking { STICK }
 
+    /** What {@link Crate#OPEN} and {@link TagState#LOOSE} say to an identifier they have no edge for. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Refusal implements RejectionReason {
+
+        SEALS_OR_IS_DISCARDED("an open box either seals or is discarded"),
+        ONLY_STICKS("a loose tag only sticks");
+
+        private final String text;
+    }
+
     /** Parent entity of the engine cases, written by the machine and read back by the assertions. */
     @Getter(AccessLevel.PACKAGE)
     @AllArgsConstructor(access = AccessLevel.PACKAGE)
@@ -826,7 +839,7 @@ class RecordAssertionsTest {
     private MachineRegistry registry() {
         GraphDefinition<Box, Crate, Handling> boxes = StateGraph.define(BOXES)
                 .initial(Crate.OPEN).terminal(Crate.SEALED).terminal(Crate.DISCARDED)
-                .statePolicy(Crate.OPEN, "an open box either seals or is discarded")
+                .statePolicy(Crate.OPEN, Refusal.SEALS_OR_IS_DISCARDED)
                 .transition(Handling.SEAL, Crate.OPEN, Crate.SEALED).action(SEAL_BOX,
                         (TransitionContext<Box, Crate, Handling> ctx) -> sealBox.process(ctx))
                     .endTransition()
@@ -836,7 +849,7 @@ class RecordAssertionsTest {
                 .build();
         GraphDefinition<Tag, TagState, Sticking> tags = StateGraph.define(TAGS)
                 .initial(TagState.LOOSE).terminal(TagState.STUCK)
-                .statePolicy(TagState.LOOSE, "a loose tag only sticks")
+                .statePolicy(TagState.LOOSE, Refusal.ONLY_STICKS)
                 .transition(Sticking.STICK, TagState.LOOSE, TagState.STUCK).action(STICK_TAG,
                         (TransitionContext<Tag, TagState, Sticking> ctx) -> stickTag.process(ctx))
                     .endTransition()

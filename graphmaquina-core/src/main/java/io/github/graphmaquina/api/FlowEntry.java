@@ -1,5 +1,6 @@
 package io.github.graphmaquina.api;
 
+import io.github.graphmaquina.internal.Reasons;
 import io.github.graphmaquina.name.GuardName;
 import java.time.Instant;
 import java.util.Optional;
@@ -71,12 +72,30 @@ public sealed interface FlowEntry permits FlowEntry.Hop, FlowEntry.Start, FlowEn
      *     call requested none
      * @param kind why the request was refused
      * @param reason the reason of the rejection
+     * @param detail what the guard gave with its reason, if anything; empty for every other kind
      * @param guard the guard that rejected, for a {@link RejectionKind#GUARD} rejection
      * @param at when the call returned the rejection
      */
     record Rejected(@NonNull MachineKey<?, ?, ?> key, @NonNull Object entity, @NonNull Enum<?> from,
-                    @NonNull Enum<?> transition, @NonNull RejectionKind kind, @NonNull String reason,
-                    @NonNull Optional<GuardName> guard, @NonNull Instant at) implements FlowEntry { }
+                    @NonNull Enum<?> transition, @NonNull RejectionKind kind,
+                    @NonNull RejectionReason reason, @NonNull Optional<RejectionDetail<?>> detail,
+                    @NonNull Optional<GuardName> guard, @NonNull Instant at) implements FlowEntry {
+
+        /** The reason as a constant of {@code type}; empty for another enum's and for one the library words. */
+        public <R extends Enum<R> & RejectionReason> Optional<R> reason(@NonNull Class<R> type) {
+            return Rejections.reason(reason, type);
+        }
+
+        /** The detail as a {@code type}; empty when the refusal has none or has one of another type. */
+        public <D extends RejectionDetail<?>> Optional<D> detail(@NonNull Class<D> type) {
+            return Rejections.detail(detail, type);
+        }
+
+        /** The refusal in words, as {@link Outcome#explanation()} gives it. */
+        public String text() {
+            return Reasons.text(reason, detail);
+        }
+    }
 
     /**
      * The failure that ended the call, the last entry of a call that threw a {@code CallFailedException}, when the

@@ -32,6 +32,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.PeerView;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
@@ -63,6 +64,7 @@ import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -80,6 +82,19 @@ import org.junit.jupiter.params.provider.MethodSource;
  * throws fails the guard and leaves the thread able to run the next call.
  */
 class NestedCheckTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        /** The policy of an open folder. */
+        OPEN_FOLDER("an open folder files its doc"),
+        FILING_FOLDER_IS_ABANDONED_OR_CLOSES(
+                "a filing folder is abandoned, or closes once its doc is archived"),
+        FILING_FOLDER_CLOSES("a filing folder closes");
+
+        private final String text;
+    }
 
     /** States of a folder, which holds its doc while it is FILING. */
     enum FolderStatus { OPEN, FILING, CLOSED }
@@ -110,9 +125,6 @@ class NestedCheckTest {
         @Override
         public String toString() { return "Folder#" + id; }
     }
-
-    /** The policy of an open folder. */
-    private static final String OPEN_FOLDER = "an open folder files its doc";
 
     /**
      * The doc machine of a registry of its own, whose SUBMIT and DISCARD edges {@code submit} and {@code discard}
@@ -177,8 +189,8 @@ class NestedCheckTest {
         GraphDefinition<Doc, DocStatus, DocTransition> children = docs(submit);
         GraphBuilder<Folder, FolderStatus, FolderTransition> graph = StateGraph.define(FOLDERS)
                 .initial(FolderStatus.OPEN).terminal(FolderStatus.CLOSED)
-                .statePolicy(FolderStatus.OPEN, OPEN_FOLDER)
-                .statePolicy(FolderStatus.FILING, "a filing folder is abandoned, or closes once its doc is archived")
+                .statePolicy(FolderStatus.OPEN, Reason.OPEN_FOLDER)
+                .statePolicy(FolderStatus.FILING, Reason.FILING_FOLDER_IS_ABANDONED_OR_CLOSES)
                 .transition(FolderTransition.FILE, FolderStatus.OPEN, FolderStatus.FILING).endTransition();
         graph = abandon.apply(graph.transition(FolderTransition.ABANDON, FolderStatus.FILING, FolderStatus.CLOSED))
                 .endTransition();
@@ -755,8 +767,8 @@ class NestedCheckTest {
     private static GraphDefinition<Folder, FolderStatus, FolderTransition> keepingFolders(
             AtomicReference<PeerView<Doc, DocStatus, DocTransition>> kept) {
         return StateGraph.define(FOLDERS).initial(FolderStatus.OPEN).terminal(FolderStatus.CLOSED)
-                .statePolicy(FolderStatus.OPEN, OPEN_FOLDER)
-                .statePolicy(FolderStatus.FILING, "a filing folder closes")
+                .statePolicy(FolderStatus.OPEN, Reason.OPEN_FOLDER)
+                .statePolicy(FolderStatus.FILING, Reason.FILING_FOLDER_CLOSES)
                 .transition(FolderTransition.FILE, FolderStatus.OPEN, FolderStatus.FILING).endTransition()
                 .transition(FolderTransition.CLOSE, FolderStatus.FILING, FolderStatus.CLOSED).endTransition()
                 .watch(FolderStatus.OPEN, DOCS, (Folder each) -> List.of(each.doc()), (Doc doc) -> Optional.empty())

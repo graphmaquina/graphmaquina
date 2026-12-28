@@ -33,15 +33,9 @@ class RefusedGraphDeclarationsTest {
     @Test
     void sg102ARejectionDeclaredTwice() {
         assertErrors(header("""
-                @DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = "a draft is not archived")
-                @DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = "publish it first")
+                @DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = Refusal.DRAFT_NOT_ARCHIVED)
+                @DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = Refusal.PUBLISH_IT_FIRST)
                 """), "[" + DiagnosticCode.SG102 + "] the state DRAFT rejects ARCHIVE twice");
-    }
-
-    @Test
-    void sg103ARejectionWithABlankReason() {
-        assertErrors(header("@DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = \" \")\n"),
-                "[" + DiagnosticCode.SG103 + "] the rejection of ARCHIVE in DRAFT has a blank reason");
     }
 
     /** Nothing else is wrong with the edge, and it is not merged into the graph as one that leaves no state. */

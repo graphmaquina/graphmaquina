@@ -6,6 +6,7 @@ import io.github.graphmaquina.diagnostic.DiagnosticCode;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
 import io.github.graphmaquina.processor.model.MachineTypes;
+import io.github.graphmaquina.processor.model.ReasonConstant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -47,6 +48,17 @@ final class TypedValues {
             return new MemberName(constant.getSimpleName().toString());
         }
         throw new IllegalArgumentException(describe(value) + " is not an enum constant");
+    }
+
+    /**
+     * The constant {@code value} holds for a reason, with the enum that declares it, and empty when it holds anything
+     * else: javac has already refused such a value. The element is typed by the one enum the marker of the machine
+     * names, so there is no other to compare it with.
+     */
+    static Optional<ReasonConstant> reason(AnnotationValue value) {
+        return value.getValue() instanceof VariableElement constant
+                && constant.getEnclosingElement() instanceof TypeElement reasons
+                ? Optional.of(new ReasonConstant(reasons, constantName(value))) : Optional.empty();
     }
 
     /**

@@ -22,10 +22,10 @@ class MisplacedVocabularyTest {
             package shop;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = fx.Refusal.class)
             @OrdersGraph.Definition(initial = OrderStatus.NEW, terminals = OrderStatus.PAID, \
             state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-            @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = "a new order is paid")
+            @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = fx.Refusal.ORDER_PAID)
             public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
             }
             """;
@@ -139,10 +139,10 @@ class MisplacedVocabularyTest {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import io.github.graphmaquina.api.Machine;
                 import io.github.graphmaquina.api.Outcome;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @RefundsGraph.Definition(initial = RefundStatus.OPEN, terminals = RefundStatus.DONE, \
                 state = RefundRefs.Status.class, id = RefundRefs.Id.class)
-                @RefundsGraph.StatePolicy(state = RefundStatus.OPEN, otherwise = "an open refund is closed")
+                @RefundsGraph.StatePolicy(state = RefundStatus.OPEN, otherwise = fx.Refusal.REFUND_CLOSED)
                 public interface Refunds extends Machine<Refund, RefundStatus, RefundTransition> {
                 %s}
                 """.formatted(refundsBody));
@@ -156,7 +156,7 @@ class MisplacedVocabularyTest {
     @Test
     void sg606VocabularyOnAnythingButTheFacade() {
         Map<TypeName, String> sources = Fixtures.withDocs(Fixtures.DOCS_HEADER, Fixtures.DOCS_BODY.with("""
-                    @DocsGraph.StatePolicy(state = ARCHIVED, otherwise = "nested")
+                    @DocsGraph.StatePolicy(state = ARCHIVED, otherwise = fx.Refusal.NESTED)
                     interface Nested { }
                 """));
         sources.put(FxTypes.DOC_SERVICE, """
@@ -164,7 +164,7 @@ class MisplacedVocabularyTest {
                 import io.github.graphmaquina.api.Outcome;
                 import static fx.DocStatus.*;
                 import static fx.DocTransition.*;
-                @DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = "elsewhere")
+                @DocsGraph.Reject(from = DRAFT, transition = ARCHIVE, reason = Refusal.ELSEWHERE)
                 public class DocService {
                     @DocsGraph.Transition(id = RETURN, from = PUBLISHED, to = DRAFT)
                     @DocsGraph.Transition(id = RETURN, from = ARCHIVED, to = DRAFT)

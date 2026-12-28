@@ -229,10 +229,10 @@ class TypedSubmachineTest {
                 import static fx.PageStatus.*;
                 import static fx.pages.PageTransition.*;
                 /** Child of the inaccessible transition fixture. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @PagesGraph.Definition(initial = OPEN, terminals = DONE,
                     state = PageRefs.Status.class, id = PageRefs.Id.class)
-                @PagesGraph.StatePolicy(state = OPEN, otherwise = "a page is finished")
+                @PagesGraph.StatePolicy(state = OPEN, otherwise = fx.Refusal.PAGE_FINISHED)
                 public interface Pages extends Machine<Page, PageStatus, PageTransition> {
                     @PagesGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                     Outcome<Page, PageStatus, PageTransition> finish(Page page);
@@ -356,10 +356,10 @@ class TypedSubmachineTest {
                 import static fx.ReviewStatus.*;
                 import static fx.ReviewTransition.*;
                 /** The same-entity review machine fixture. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @ReviewsGraph.Definition(initial = PENDING, terminals = APPROVED,
                     state = DocRefs.Review.class, id = DocRefs.Id.class)
-                @ReviewsGraph.StatePolicy(state = PENDING, otherwise = "a review is approved")
+                @ReviewsGraph.StatePolicy(state = PENDING, otherwise = Refusal.REVIEW_APPROVED)
                 public interface Reviews extends Machine<Doc, ReviewStatus, ReviewTransition> {
                     @ReviewsGraph.Transition(id = APPROVE, from = PENDING, to = APPROVED)
                     Outcome<Doc, ReviewStatus, ReviewTransition> approve(Doc doc);
@@ -379,7 +379,7 @@ class TypedSubmachineTest {
         sources.put(FxTypes.PAGES, sources.get(FxTypes.PAGES)
                 .replace(imported, imported + PEERS_IMPORT)
                 .replace(FacadeTexts.GENERATED_MACHINE, """
-                        @GenerateGraphApi
+                        @GenerateGraphApi(reasons = Refusal.class)
                         @GraphPeers(Docs.class)
                         @PagesDocs.Submachine(state = OPEN, child = PageRefs.Doc.class, parent = DocRefs.Current.class,
                             exits = @PagesDocs.Exit(on = DocStatus.PUBLISHED, transition = CLOSE))

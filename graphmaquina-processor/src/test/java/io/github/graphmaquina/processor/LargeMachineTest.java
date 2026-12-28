@@ -40,6 +40,7 @@ class LargeMachineTest {
     private static final TypeName ITEM_ACTIONS = new TypeName("big.ItemActions");
     private static final TypeName ITEM_STATUS = new TypeName("big.ItemStatus");
     private static final TypeName ITEM_TRANSITION = new TypeName("big.ItemTransition");
+    private static final TypeName ITEM_REFUSAL = new TypeName("big.ItemRefusal");
 
     /** The field of the companion that holds the key of the machine. */
     private static final MemberName KEY = new MemberName("KEY");
@@ -131,15 +132,25 @@ class LargeMachineTest {
     }
 
     /**
-     * The machine {@code big.Items}: ten states in a line, a policy for each but the terminal one, a rejection, and
-     * {@code edges} edges, the {@code t}-th leaving state {@code t % 9} for the next one through the identifier
-     * {@code Tt}, each running the action {@code advance} and every tenth asking the guard {@code allowed} first,
-     * both of {@code membership} in {@code big.ItemActions}.
+     * The machine {@code big.Items}: ten states in a line, a policy for each but the terminal one, a rejection, each
+     * with a reason of its own, and {@code edges} edges, the {@code t}-th leaving state {@code t % 9} for the next one
+     * through the identifier {@code Tt}, each running the action {@code advance} and every tenth asking the guard
+     * {@code allowed} first, both of {@code membership} in {@code big.ItemActions}.
      */
     private static Map<TypeName, String> machine(int edges, Membership membership) {
         Map<TypeName, String> sources = new LinkedHashMap<>();
         sources.put(ITEM_STATUS, EnumSources.numbered(ITEM_STATUS, STATE, STATES));
         sources.put(ITEM_TRANSITION, EnumSources.numbered(ITEM_TRANSITION, TRANSITION, edges));
+        sources.put(ITEM_REFUSAL, """
+                package big;
+                import io.github.graphmaquina.api.RejectionReason;
+                public enum ItemRefusal implements RejectionReason {
+                    R0, R1, R2, R3, R4, R5, R6, R7, R8, T0_LEAVES_S0_ONLY;
+                    @Override public String text() {
+                        return this == T0_LEAVES_S0_ONLY ? "T0 leaves S0 only" : "no " + ordinal();
+                    }
+                }
+                """);
         sources.put(new TypeName("big.Item"), """
                 package big;
                 import io.github.graphmaquina.annotation.GraphProperty;
@@ -185,14 +196,14 @@ class LargeMachineTest {
                 import io.github.graphmaquina.api.Machine;
                 import static big.ItemStatus.*;
                 import static big.ItemTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = ItemRefusal.class)
                 @ItemsGraph.Definition(initial = S0, terminals = S9, state = ItemRefs.Status.class,
                     id = ItemRefs.Id.class)
-                @ItemsGraph.Reject(from = S5, transition = T0, reason = "T0 leaves S0 only")
+                @ItemsGraph.Reject(from = S5, transition = T0, reason = ItemRefusal.T0_LEAVES_S0_ONLY)
                 """);
         for (int s = 0; s < STATES - 1; s++) {
-            facade.append("@ItemsGraph.StatePolicy(state = S").append(s).append(", otherwise = \"no ").append(s)
-                    .append("\")\n");
+            facade.append("@ItemsGraph.StatePolicy(state = S").append(s).append(", otherwise = ItemRefusal.R").append(s)
+                    .append(")\n");
         }
         for (int t = 0; t < edges; t++) {
             int from = t % (STATES - 1);
@@ -210,14 +221,15 @@ class LargeMachineTest {
             throws ReflectiveOperationException {
         Class states = result.load(ITEM_STATUS);
         Class transitions = result.load(ITEM_TRANSITION);
+        Class reasons = result.load(ITEM_REFUSAL);
         MachineKey key = (MachineKey) result.load(ITEMS_RUNTIME).getField(KEY.value()).get(null);
         GraphBuilder graph = StateGraph.define(key);
         graph = graph.initial(state(states, 0));
         graph = graph.terminal(state(states, STATES - 1));
         for (int s = 0; s < STATES - 1; s++) {
-            graph = graph.statePolicy(state(states, s), "no " + s);
+            graph = graph.statePolicy(state(states, s), reason(reasons, s));
         }
-        graph = graph.reject(state(states, 5), transition(transitions, 0), "T0 leaves S0 only");
+        graph = graph.reject(state(states, 5), transition(transitions, 0), reason(reasons, STATES - 1));
         for (int t = 0; t < edges; t++) {
             int from = t % (STATES - 1);
             TransitionBuilder edge = graph.transition(transition(transitions, t),
@@ -241,5 +253,11 @@ class LargeMachineTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Enum transition(Class transitions, int index) {
         return Enum.valueOf(transitions, String.valueOf(TRANSITION) + index);
+    }
+
+    /** The reason of number {@code index}: that of the state of that number, and after those the one of the rejection. */
+    @SuppressWarnings("rawtypes")
+    private static Enum reason(Class reasons, int index) {
+        return (Enum) reasons.getEnumConstants()[index];
     }
 }

@@ -27,7 +27,6 @@ import io.github.graphmaquina.name.TransitionName;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -40,11 +39,11 @@ import org.junit.jupiter.api.Test;
  * <p>The corpus enumerates the bitmask of the nine edges three states admit, crossed with the three shapes a
  * cycle permission takes, with and without a terminal state, and with no policy, one per state, or one per
  * state that also rejects identifiers. The declared fixtures that follow carry what the enumeration cannot
- * express: duplicate keys, blank reasons, recoveries that are their own key, absent or without an action, recovery
- * transitions on two edges that share a key, a watch on a terminal state, a watch on an identifier that leaves
- * nowhere, and the fixtures of {@link MachineOutlineValidatorTest}, large circulants included, except the five whose
- * names hold a slash: the frozen validator keys an edge by its printed form and answers those differently from the
- * live one.
+ * express: duplicate keys, a second policy of a state, recoveries that are their own key, absent or without an
+ * action, recovery transitions on two edges that share a key, a watch on a terminal state, a watch on an identifier
+ * that leaves nowhere, and the fixtures of {@link MachineOutlineValidatorTest}, large circulants included, except the
+ * five whose names hold a slash: the frozen validator keys an edge by its printed form and answers those differently
+ * from the live one.
  *
  * <p>No outline of the corpus declares an automatic edge, an automatic order or a continuing route, so the rules of
  * {@link AutomaticRules} and {@link ContinuationRules} never fire here and the frozen validator needs none of them:
@@ -57,13 +56,12 @@ class OutlineValidationDifferentialTest {
      * Every code the frozen validator can report, which is every structural code but the five of the automatic
      * vocabulary; the corpus is worthless if it does not reach all of them.
      */
-    private static final List<DiagnosticCode> EVERY_CODE = List.of(DiagnosticCode.SG102, DiagnosticCode.SG103,
+    private static final List<DiagnosticCode> EVERY_CODE = List.of(DiagnosticCode.SG102,
             DiagnosticCode.SG202, DiagnosticCode.SG203, DiagnosticCode.SG204,
             DiagnosticCode.SG205, DiagnosticCode.SG301, DiagnosticCode.SG401,
             DiagnosticCode.SG402, DiagnosticCode.SG507, DiagnosticCode.SG701,
             DiagnosticCode.SG702);
 
-    private static final String REASON = "reject";
     private static final List<StateName> STATES = List.of(A, B, C);
     private static final List<TransitionName> CATALOG =
             IntStream.range(0, 9).mapToObj(OutlineValidationDifferentialTest::id).toList();
@@ -138,12 +136,11 @@ class OutlineValidationDifferentialTest {
         return List.copyOf(transitions);
     }
 
-    /** One policy per state, whose reason is {@link #REASON}; the rejecting shape also names an identifier. */
+    /** One policy per state; the rejecting shape also names an identifier. */
     private static List<PolicyOutline> declaredPolicies(boolean rejecting) {
         List<PolicyOutline> policies = new ArrayList<>();
         for (StateName state : STATES) {
-            Map<TransitionName, String> rejections = rejecting ? Map.of(id(0), REASON) : Map.of();
-            policies.add(new PolicyOutline(state, REASON, rejections));
+            policies.add(new PolicyOutline(state, rejecting ? Set.of(id(0)) : Set.of()));
         }
         return List.copyOf(policies);
     }
@@ -158,9 +155,9 @@ class OutlineValidationDifferentialTest {
         outlines.add(outline(new MachineName("edge-declared-twice"), Set.of(C), everywhere,
                 List.of(move(A, id(1), B), move(B, id(5), C), move(C, id(6), A), move(C, id(6), A)),
                 PLAIN, List.of()));
-        outlines.add(outline(new MachineName("blank-reasons"), Set.of(), everywhere, RING,
-                List.of(new PolicyOutline(A, " ", Map.of(id(1), " ")), new PolicyOutline(A, "twice", Map.of()),
-                        new PolicyOutline(B, "", Map.of()), new PolicyOutline(C, REASON, Map.of(id(6), ""))),
+        outlines.add(outline(new MachineName("policy-declared-twice"), Set.of(), everywhere, RING,
+                List.of(new PolicyOutline(A, Set.of(id(1))), new PolicyOutline(A, Set.of()),
+                        new PolicyOutline(B, Set.of()), new PolicyOutline(C, Set.of(id(6)))),
                 List.of()));
         outlines.add(outline(new MachineName("recoveries"), Set.of(), everywhere,
                 List.of(action(A, id(1), B, Optional.of(id(1))), action(B, id(5), C, Optional.of(id(3))),
@@ -207,7 +204,7 @@ class OutlineValidationDifferentialTest {
                 List.of(new WatchOutline(ARCHIVED, List.of(SUBMIT)))));
         outlines.add(DocOutlines.of(Set.of(),
                 move(DRAFT, SUBMIT, REVIEW), move(REVIEW, SEND_BACK, DRAFT), move(PUBLISHED, ARCHIVE, ARCHIVED)));
-        outlines.add(DocOutlines.withDuplicatesAndABlankReason());
+        outlines.add(DocOutlines.withDuplicates());
         outlines.add(DocOutlines.of(Set.of(REVIEW),
                 new TransitionOutline(DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, Optional.of(DISCARD)),
                 new TransitionOutline(DRAFT, DISCARD, ARCHIVED, TransitionKind.MOVE, Optional.empty()),

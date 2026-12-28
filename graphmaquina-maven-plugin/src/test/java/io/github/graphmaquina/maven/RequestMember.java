@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 enum RequestMember {
 
     PROJECT_DIRECTORY("projectDirectory"),
+    CLASSPATH("classpath"),
     COMPILATION_ID("compilationId"),
     RELEASE("release"),
     ENCODING("encoding");

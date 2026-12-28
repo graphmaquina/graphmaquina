@@ -14,10 +14,10 @@ import io.github.graphmaquina.api.Outcome;
  * The payment machine, the reusable child: four states and three edges. It declares no parent and no peer; the
  * bookings and the subscriptions bind it as a sub-machine from their own side.
  */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = PaymentRefusal.class)
 @PaymentsGraph.Definition(initial = AUTHORIZING, terminals = {CAPTURED, DECLINED, VOIDED},
         state = PaymentRefs.Status.class, id = PaymentRefs.Id.class)
-@PaymentsGraph.StatePolicy(state = AUTHORIZING, otherwise = Payments.AUTHORIZING_REASON)
+@PaymentsGraph.StatePolicy(state = AUTHORIZING, otherwise = PaymentRefusal.AUTHORIZING)
 public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {
 
     @PaymentsGraph.Transition(id = PaymentTransition.CAPTURE, from = AUTHORIZING, to = CAPTURED)
@@ -31,6 +31,4 @@ public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransit
 
     @PaymentsGraph.Transition(id = PaymentTransition.VOID, from = AUTHORIZING, to = VOIDED)
     Outcome<Payment, PaymentStatus, PaymentTransition> voidPayment(Payment payment);
-
-    String AUTHORIZING_REASON = "an authorization is captured, declined or voided";
 }

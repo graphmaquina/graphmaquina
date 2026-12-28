@@ -22,8 +22,11 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 import static io.github.graphmaquina.gradle.CrossModuleProject.CONSUMER;
+import static io.github.graphmaquina.gradle.CrossModuleProject.DESK;
 import static io.github.graphmaquina.gradle.CrossModuleProject.FIXED;
+import static io.github.graphmaquina.gradle.CrossModuleProject.LOANS;
 import static io.github.graphmaquina.gradle.CrossModuleProject.PRODUCER;
+import static io.github.graphmaquina.gradle.CrossModuleProject.REFUSALS;
 import static io.github.graphmaquina.gradle.CrossModuleProject.UNUSED;
 import static io.github.graphmaquina.gradle.FixtureTask.COMPILE_JAVA;
 import static io.github.graphmaquina.gradle.FixtureTask.EXPORT_DOT;
@@ -44,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * of its items, items of the producer, is packed. The consumer receives the producer once as the jar a real build of
  * the producer assembled, and once as a project of the same multi-project build; a jar stripped of its export index is
  * refused, naming the jar, and a library producer that keeps the module of its enums off its consumers' compile
- * classpath is reported as missing them.
+ * classpath is reported as missing them. A machine may also name reasons that another module declares.
  */
 class CrossModuleFunctionalTest {
 
@@ -53,6 +56,17 @@ class CrossModuleFunctionalTest {
      * its first item is packed and after its last.
      */
     private static final String BOTH_SCENARIOS = "CONFIRMED CAPTURED / PAID SHIPPED";
+
+    /**
+     * What the program of the loans prints, one line for each refusal: the kind, the constant, the day the detail
+     * carries and the words. The refusals are those of a guard, of a {@code Reject}, of a policy and of the terminal
+     * state, which has no constant.
+     */
+    private static final List<String> REFUSALS_READ = List.of(
+            "refused: GUARD Optional[ON_LOAN] Optional[2027-01-09] the copy is on loan until 2027-01-09",
+            "refused: NO_TRANSITION Optional[NOTHING_LENT] Optional.empty nothing was lent yet",
+            "refused: NO_TRANSITION Optional[ALREADY_LENT] Optional.empty the copy is already lent",
+            "refused: NO_TRANSITION Optional.empty Optional.empty terminal state RETURNED accepts no transitions");
 
     /** The packages of the producer, which no source root of the consumer of its jar may hold. */
     private static final List<String> PRODUCER_PACKAGES = List.of("pay", "stock");
@@ -196,7 +210,29 @@ class CrossModuleFunctionalTest {
         assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.in(CONSUMER).path()).getOutcome());
         assertTrue(printsBothScenarios(result), result::getOutput);
         assertEquals(List.of(producer.resolve("build/classes/java/main").toString()),
-                consumerClasspathUnder(build, producer));
+                classpathUnder(build, CONSUMER, producer));
+    }
+
+    /**
+     * {@code refusals} declares the reasons of the loans, an enum and the record of a detail, without the plugin and
+     * without the processor; {@code loans} declares the machine that names them, and {@code desk} runs it and reads
+     * each refusal by those types. The generation of the loans finds the enum in the jar of {@code refusals} and
+     * nowhere else of that project.
+     */
+    @Test
+    void aMachineTakesItsReasonsFromAnotherJar() throws IOException {
+        PluginFixture build = PluginFixture.reasonsOfAnotherModule(tempDirectory, FIXTURE_REPOSITORY);
+
+        BuildResult result = build.run(RUN_SCENARIO.in(DESK), REFRESH_DEPENDENCIES, STACKTRACE);
+
+        Path refusals = build.projectDirectory().resolve(REFUSALS.directory()).toRealPath();
+        assertEquals(null, result.task(GENERATE.in(REFUSALS).path()), result::getOutput);
+        assertEquals(TaskOutcome.SUCCESS, result.task(GENERATE.in(LOANS).path()).getOutcome());
+        assertEquals(TaskOutcome.SUCCESS, result.task(COMPILE_JAVA.in(LOANS).path()).getOutcome());
+        assertEquals(REFUSALS_READ, result.getOutput().lines()
+                .filter((String line) -> line.startsWith("refused: ")).toList(), result::getOutput);
+        assertEquals(List.of(refusals.resolve("build/libs/refusals-1.0.0.jar").toString()),
+                classpathUnder(build, LOANS, refusals));
     }
 
     /**
@@ -319,11 +355,13 @@ class CrossModuleFunctionalTest {
     }
 
     /**
-     * The entries of the classpath the consumer's generation request of {@code build} lists that lie under
-     * {@code root}, in the request's order.
+     * The entries of the classpath the generation request of {@code project} lists that lie under {@code root}, in
+     * the request's order.
      */
-    private static List<String> consumerClasspathUnder(PluginFixture build, Path root) throws IOException {
-        Path request = build.projectDirectory().resolve("consumer/build/graphmaquina/main/request.json");
+    private static List<String> classpathUnder(PluginFixture build, CrossModuleProject project, Path root)
+            throws IOException {
+        Path request = build.projectDirectory().resolve(
+                project.file(FixtureSourceSet.MAIN.workDirectory().resolve(PluginFixture.REQUEST_FILE)));
         JsonObject parsed = JsonParser.parseString(Files.readString(request, StandardCharsets.UTF_8))
                 .getAsJsonObject();
         return parsed.getAsJsonArray(RequestField.CLASSPATH.key()).asList().stream()

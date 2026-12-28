@@ -37,11 +37,12 @@ final class Checks {
      * scope is held at 0 meanwhile, and restored by a store as the first statement of the finally. The application code
      * the engine runs for the check outside its own scope, which runs from the claim of the cell to its release, as
      * {@link Reentrancy} says, is, besides that identity function and equals, the log's backend, as the log reads its
-     * levels and logs the start, verdict and failed lines, with the identity text and the failure reason that those
-     * lines and {@link #failed} print: it runs in the enclosing scope, under that scope's rules, but as no guard does,
-     * so it cannot start a check. The check belongs to the request of the call or check whose guard started it, when
-     * one did; otherwise to {@code request}, as a choice check runs each of its candidates in one, or, when it is
-     * empty, to a request of its own on the clock of {@code machine}, as {@link RequestScope} says.
+     * levels and logs the start, verdict and failed lines, with the identity text, the text of a refusal and the
+     * failure reason that those lines and {@link #failed} print: it runs in the enclosing scope, under that scope's
+     * rules, but as no guard does, so it cannot start a check. The check belongs to the request of the call or check
+     * whose guard started it, when one did; otherwise to {@code request}, as a choice check runs each of its candidates
+     * in one, or, when it is empty, to a request of its own on the clock of {@code machine}, as {@link RequestScope}
+     * says.
      */
     static <E, S extends Enum<S>, T extends Enum<T>> Eligibility<E, S, T> check(
             DefaultStateMachine<E, S, T> machine, E entity, T transition, Optional<Object> input,
@@ -73,14 +74,14 @@ final class Checks {
      * own, {@code uow}, nested in the call or check whose guard started it, if any; the first statements of the finally
      * restore {@code cell} with stores before the contexts the step handed out are invalidated, whatever the step
      * throws. A step refused on the way is {@link Eligibility.Ineligible}, with the state it read and the reason, the
-     * kind and the guard of the refusal; a step admitted is {@link Eligibility.Eligible}, with the state it read. The
-     * verdict line is logged once the cell is restored, as an end line is; so is the failed line of the
+     * detail, the kind and the guard of the refusal; a step admitted is {@link Eligibility.Eligible}, with the state it
+     * read. The verdict line is logged once the cell is restored, as an end line is; so is the failed line of the
      * {@link EligibilityCheckException} that {@link #failed} builds when the step throws anything but an Error, which
-     * the check then throws, or the guard's own throwable that {@link Propagation#ofCheck} finds in its place. An
-     * Error propagates as itself, with no failed line, whichever line of the log throws it. Anything else that the
-     * backend throws is contained by the log, as {@link CallLog} says: it loses the line and changes nothing in the
-     * check, except that an InterruptedException interrupts the thread again, as for a call, so that a later wait of
-     * the check, for an asynchronous guard, ends as interrupted and fails the check.
+     * the check then throws, or the guard's own throwable that {@link Propagation#ofCheck} finds in its place. An Error
+     * propagates as itself, with no failed line, whichever line of the log throws it. Anything else that the backend
+     * throws is contained by the log, as {@link CallLog} says: it loses the line and changes nothing in the check,
+     * except that an InterruptedException interrupts the thread again, as for a call, so that a later wait of the
+     * check, for an asynchronous guard, ends as interrupted and fails the check.
      */
     private static <E, S extends Enum<S>, T extends Enum<T>> Eligibility<E, S, T> admitted(
             Reentrancy.Cell cell, UnitOfWork uow, DefaultStateMachine<E, S, T> machine, E entity, T transition,
@@ -139,8 +140,8 @@ final class Checks {
     private static <E, S extends Enum<S>, T extends Enum<T>> Eligibility<E, S, T> verdict(
             E entity, T transition, StepResult<S, T> step) {
         if (step instanceof StepResult.Rejected<S, T> rejected) {
-            return new Eligibility.Ineligible<>(entity, rejected.from(), transition, rejected.reason(),
-                    rejected.kind(), rejected.guard());
+            return new Eligibility.Ineligible<>(entity, rejected.from(), transition, rejected.refusal().reason(),
+                    rejected.refusal().detail(), rejected.refusal().kind(), rejected.refusal().guard());
         }
         return new Eligibility.Eligible<>(entity, step.from(), transition);
     }

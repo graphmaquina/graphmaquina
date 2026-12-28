@@ -31,9 +31,6 @@ import org.junit.jupiter.api.Test;
  */
 class OnboardingFlowTest {
 
-    /** What the guard of an incomplete address says. The test that the guide quotes writes it out. */
-    private static final String ADDRESS_REASON = "address is incomplete";
-
     final FakeAddressVerifier verifier = new FakeAddressVerifier();
     final OnboardingMachines onboarding = OnboardingMachinesRuntime.builder(new AccountActions(verifier)).build();
     final Accounts accounts = onboarding.accounts();
@@ -75,7 +72,7 @@ class OnboardingFlowTest {
 
         assertEquals(INFO_SET, account.status());
         Outcome.Ignored<?, ?, ?> block = outcome.automaticBlock().orElseThrow();
-        assertEquals("address is incomplete", block.rejections().getFirst().reason());
+        assertEquals(AccountRefusal.ADDRESS_INCOMPLETE, block.rejections().getFirst().reason());
         assertThat(outcome).isApplied().automaticBlock().hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED)
                 .rejections().single().transition(COMPLETE_ADDRESS)
                         .isRejectedByGuardNamed(AccountActionsRefs.AddressComplete.NAME);
@@ -120,7 +117,7 @@ class OnboardingFlowTest {
         Outcome<Account, AccountStatus, AccountTransition> outcome = accounts.touch(account);
 
         assertThat(outcome).isApplied().movedTo(PASSWORD_SET).hasEntityState(Account::status, INFO_SET)
-                .automaticBlock().rejections().single().hasReason(ADDRESS_REASON);
+                .automaticBlock().rejections().single().hasReason(AccountRefusal.ADDRESS_INCOMPLETE);
     }
 
     @Test
@@ -135,7 +132,7 @@ class OnboardingFlowTest {
         incomplete.setInfoComplete(true);
         BadRequestException blocked =
                 assertThrows(BadRequestException.class, () -> controller.setPassword(incomplete));
-        assertEquals(ADDRESS_REASON, blocked.getMessage());
+        assertEquals("address is incomplete", blocked.getMessage());
         assertEquals(INFO_SET, incomplete.status());
 
         verifier.refuse();

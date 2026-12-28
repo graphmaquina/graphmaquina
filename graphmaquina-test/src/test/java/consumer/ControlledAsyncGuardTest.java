@@ -17,6 +17,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.name.ActionName;
 import io.github.graphmaquina.runtime.MachineRegistry;
@@ -42,6 +43,7 @@ import java.util.concurrent.TimeUnit;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -52,8 +54,6 @@ import org.junit.jupiter.api.Test;
  * type.
  */
 class ControlledAsyncGuardTest {
-
-    private static final String CLOSED_FOR_THE_DAY = "closed for the day";
 
     private static final MachineKey<Parcel, Status, Move> PARCEL =
             MachineKey.of(Parcel.class, Status.class, Move.class);
@@ -79,10 +79,10 @@ class ControlledAsyncGuardTest {
             assertSame(parcel, call.call().entity());
             assertEquals(Status.NEW, call.call().from());
             assertEquals(Status.SENT, call.call().to());
-            assertTrue(call.complete(GuardResult.reject(CLOSED_FOR_THE_DAY)));
+            assertTrue(call.complete(GuardResult.reject(Refusal.CLOSED_FOR_THE_DAY)));
             AsyncAssertions.await(result, GENEROUS).isRejected()
                     .isRejectedByGuardNamed(GATE_GUARD)
-                    .hasReason(CLOSED_FOR_THE_DAY)
+                    .hasReason(Refusal.CLOSED_FOR_THE_DAY)
                     .hasRecordedState(Status.NEW);
             assertEquals(List.of(), send.invocations());
             assertEquals(Status.NEW, parcel.status());
@@ -101,16 +101,16 @@ class ControlledAsyncGuardTest {
             PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult> call = gate.awaitInvocation(GENEROUS);
             List<PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult>> recorded = gate.invocations();
             assertEquals(List.of(call), recorded);
-            assertTrue(call.complete(GuardResult.reject(CLOSED_FOR_THE_DAY)));
-            AsyncAssertions.await(firstResult, GENEROUS).isRejected().hasReason(CLOSED_FOR_THE_DAY);
+            assertTrue(call.complete(GuardResult.reject(Refusal.CLOSED_FOR_THE_DAY)));
+            AsyncAssertions.await(firstResult, GENEROUS).isRejected().hasReason(Refusal.CLOSED_FOR_THE_DAY);
 
             Parcel later = new Parcel(EntityId.LATER, Status.NEW);
             CompletableFuture<Outcome<Parcel, Status, Move>> secondResult =
                     registry.of(PARCEL).async().execute(later, Move.SEND);
             PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult> laterCall =
                     gate.awaitInvocation(GENEROUS);
-            assertTrue(laterCall.complete(GuardResult.reject("still closed")));
-            AsyncAssertions.await(secondResult, GENEROUS).isRejected().hasReason("still closed");
+            assertTrue(laterCall.complete(GuardResult.reject(Refusal.STILL_CLOSED)));
+            AsyncAssertions.await(secondResult, GENEROUS).isRejected().hasReason(Refusal.STILL_CLOSED);
             List<PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult>> history = gate.invocations();
             assertEquals(List.of(call, laterCall), history, BoundedWaits.FIRST_ENTERED_IS_LISTED_FIRST);
             assertSame(first, history.get(0).call().entity());
@@ -153,7 +153,7 @@ class ControlledAsyncGuardTest {
                 assertEquals(2, history.size());
                 assertSame(first, history.get(0).call().entity());
                 assertSame(second, history.get(1).call().entity());
-                assertTrue(secondCall.complete(GuardResult.reject(CLOSED_FOR_THE_DAY)));
+                assertTrue(secondCall.complete(GuardResult.reject(Refusal.CLOSED_FOR_THE_DAY)));
                 AsyncAssertions.await(secondResult, GENEROUS).isRejected().hasEntitySameAs(second);
             } finally {
                 releaseFirst.countDown();
@@ -162,7 +162,7 @@ class ControlledAsyncGuardTest {
             PendingInvocation<GuardCall<Parcel, Status, Move>, GuardResult> firstCall =
                     gate.awaitInvocation(GENEROUS);
             assertSame(first, firstCall.call().entity());
-            assertTrue(firstCall.complete(GuardResult.reject(CLOSED_FOR_THE_DAY)));
+            assertTrue(firstCall.complete(GuardResult.reject(Refusal.CLOSED_FOR_THE_DAY)));
             AsyncAssertions.await(firstResult, GENEROUS).isRejected().hasEntitySameAs(first);
         }
     }
@@ -382,7 +382,7 @@ class ControlledAsyncGuardTest {
                                                  AsyncTransitionAction<Parcel, Status, Move> action) {
         GraphDefinition<Parcel, Status, Move> graph = StateGraph.define(PARCEL)
                 .initial(Status.NEW).terminal(Status.SENT)
-                .statePolicy(Status.NEW, "only sending")
+                .statePolicy(Status.NEW, Refusal.ONLY_SENDING)
                 .transition(Move.SEND, Status.NEW, Status.SENT)
                     .asyncAction(new ActionName("send"), action).asyncGuard(GATE_GUARD, guard).endTransition()
                 .build();
@@ -397,6 +397,18 @@ class ControlledAsyncGuardTest {
 
     /** Transition identifiers of the parcel machine. */
     private enum Move { SEND }
+
+    /** The answers of the guard that refuses, and what {@link Status#NEW} says to an identifier it has no edge for. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Refusal implements RejectionReason {
+
+        CLOSED_FOR_THE_DAY("closed for the day"),
+        STILL_CLOSED("still closed"),
+        ONLY_SENDING("only sending");
+
+        private final String text;
+    }
 
     /** Entity of the parcel machine: an id and a mutable {@link Status}. */
     @Getter(AccessLevel.PACKAGE)

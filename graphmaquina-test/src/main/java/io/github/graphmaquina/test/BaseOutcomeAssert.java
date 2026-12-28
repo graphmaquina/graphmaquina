@@ -111,9 +111,10 @@ public abstract class BaseOutcomeAssert<E, S extends Enum<S>, T extends Enum<T>,
     }
 
     /**
-     * The reason given for this outcome, compared by value: the graph author's, or the library's fixed text for a
-     * terminal state that declares no policy and for a detached sub-machine or a reserved exit, or, for an advance or
-     * a choice that admitted no candidate, the text that joins the rejection of each one it tried.
+     * The text that explains this outcome, compared by value: the graph author's, which for a rejection with a detail
+     * is that of the detail, or the library's fixed text for a terminal state that declares no policy and for a
+     * detached sub-machine or a reserved exit, or, for an advance or a choice that admitted no candidate, the text that
+     * joins the rejection of each one it tried.
      */
     public SELF hasExplanation(@NonNull String expectedExplanation) {
         Optional<String> wanted = Optional.of(expectedExplanation);

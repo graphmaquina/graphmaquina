@@ -1,7 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
-import static io.github.graphmaquina.runtime.GivenReasons.PARENT_ONLY_COMPLETES;
+import static io.github.graphmaquina.fixtures.SharedReasons.PARENT_ONLY_COMPLETES;
 import static io.github.graphmaquina.runtime.Role.PARENT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -13,6 +13,7 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeStatus;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -35,6 +37,15 @@ import org.junit.jupiter.api.Test;
  * too, so the check is refused as held, whether the log is short or long.
  */
 class HeldLookupReentryTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        NODE_ONLY_GOES("a node only goes");
+
+        private final String text;
+    }
 
     /** States of a node. */
     enum Status { A, B }
@@ -117,7 +128,7 @@ class HeldLookupReentryTest {
     /** The edge GO of the nodes, from A to B, with the guard {@code checks}. */
     private static TransitionBuilder<Node, Status, Step> going(TransitionGuard<Node, Status, Step> checks) {
         return StateGraph.define(NODES).initial(Status.A)
-                .terminal(Status.B).statePolicy(Status.A, "a node only goes")
+                .terminal(Status.B).statePolicy(Status.A, Reason.NODE_ONLY_GOES)
                 .transition(Step.GO, Status.A, Status.B)
                 .guard(CallbackNames.CHECKS, checks);
     }

@@ -31,7 +31,7 @@ class GraphContractTest {
         GraphDefinition<Ticket, State, Id> graph = TicketGraphFixture.builder().build();
         GraphAssertions.assertThat(graph).hasNoTransition(OPEN, APPROVE)
                 .hasTransitionsExactly(OPEN, SUBMIT).transition(OPEN, SUBMIT).hasTarget(REVIEW);
-        GraphAssertions.assertThat(graph).policy(OPEN).hasDefaultReason(Policy.SUBMIT_FIRST.text());
+        GraphAssertions.assertThat(graph).policy(OPEN).hasDefaultReason(Policy.SUBMIT_FIRST);
     }
 
     @Test

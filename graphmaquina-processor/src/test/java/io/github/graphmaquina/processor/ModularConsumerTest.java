@@ -32,6 +32,14 @@ class ModularConsumerTest {
                 UnaryOperator.identity());
         Map<TypeName, String> consumer = TypedFixtures.minimal();
         consumer.put(new TypeName("module-info"), "module " + CONSUMER + " { requires java.compiler; }\n");
+        // The package fx of the module hides the one of the class path, which holds the reasons of the other fixtures.
+        consumer.put(new TypeName("fx.Refusal"), """
+                package fx;
+                public enum Refusal implements io.github.graphmaquina.api.RejectionReason {
+                    PUBLISH_BEFORE_FINISHING;
+                    @Override public String text() { return "publish before finishing"; }
+                }
+                """);
         consumer.put(new TypeName("shop.Own"), "package shop;\npublic final class Own { }\n");
 
         Compilation.Result result = Compilation.compilePrepared(Compilation.prepare(consumer, List.of(jar)),
@@ -64,10 +72,10 @@ class ModularConsumerTest {
                 import shop.PageRefs;
                 import shop.PageStatus;
                 import shop.PageTransition;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = fx.Refusal.class)
                 @PagesGraph.Definition(initial = PageStatus.OPEN, terminals = PageStatus.DONE,
                         state = PageRefs.Status.class, id = PageRefs.Id.class)
-                @PagesGraph.StatePolicy(state = PageStatus.OPEN, otherwise = "a page is finished")
+                @PagesGraph.StatePolicy(state = PageStatus.OPEN, otherwise = fx.Refusal.PAGE_FINISHED)
                 @PagesGraph.Transition(id = PageTransition.FINISH, from = PageStatus.OPEN, to = PageStatus.DONE)
                 public interface Pages extends Machine<Page, PageStatus, PageTransition> { }
                 """);

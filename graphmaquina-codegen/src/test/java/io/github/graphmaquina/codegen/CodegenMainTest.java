@@ -142,6 +142,30 @@ class CodegenMainTest {
                 CommandLine.run(Operation.GENERATE, request));
     }
 
+    /**
+     * A machine whose marker names no enum of reasons is reported in one line, which says what to write and where, and
+     * nothing is generated. Its policy gives a text, which javac would refuse and the generator does not read.
+     */
+    @Test
+    void reportsAMachineWithoutAReasonEnumInOneLine() throws IOException {
+        Map<TypeName, String> sources = new LinkedHashMap<>(ORIGINALS);
+        sources.put(Fx.DOCS, """
+                package fx;
+                import io.github.graphmaquina.annotation.GenerateGraphApi;
+                import io.github.graphmaquina.api.Machine;
+                @GenerateGraphApi
+                @DocsGraph.StatePolicy(state = DocStatus.DRAFT, otherwise = "a draft is published")
+                public interface Docs extends Machine<Doc, DocStatus, DocTransition> {}
+                """);
+        Path request = request(SourceFiles.classpath(), sources);
+
+        assertEquals(new CommandLine(1, List.of(), List.of("graphmaquina: generate failed for " + request + ": ["
+                + DiagnosticCode.SG601 + "] the machine fx.Docs names no enum of rejection reasons: write"
+                + " @GenerateGraphApi(reasons = ...) (at originals/fx/Docs.java:4:1)")),
+                CommandLine.run(Operation.GENERATE, request));
+        assertFalse(Files.exists(bootstrap()));
+    }
+
     @Test
     void namesTheExportAmongTheOperationsItAccepts() throws IOException {
         Invocation unknown = run(Operation.EXPORT, request());

@@ -5,6 +5,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardRef;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.RecoveryRule;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StatePolicy;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionSpec;
@@ -24,11 +25,13 @@ import lombok.Getter;
  * action, guards, fallback recovery identifier, the exception types its failsOn lists, recovery rules, timeout
  * and hook, the rejection policy of every state, the watches with their peers and rules, and the sub-machines
  * with their child machines and exits. It carries what a diagram leaves out, so two definitions that render
- * identically still differ here, and it carries names, types and declared values such as timeouts and rejection
- * reasons, never lambdas or the identity of a callback, so a snapshot is stable across runs.
+ * identically still differ here, and it carries names, types and declared values such as timeouts,
+ * never lambdas or the identity of a callback, so a snapshot is stable across runs.
  *
  * <p>Absence is not recorded: a pair of an origin and an identifier with no edge has no path at all. What the
- * state would answer such a request with lives in its policy instead.
+ * state would answer such a request with lives in its policy instead: {@code /policies/<state>/otherwise} and
+ * {@code /policies/<state>/rejects/<id>} hold the name of the declared constant, so new words for a reason change no
+ * snapshot, and {@code otherwise} holds the library's text for a terminal state that declares no policy.
  *
  * <p>The recovery rules of an edge live under {@code /transitions/<from>/<id>/recoveries}: their {@code count},
  * then for the rule at index {@code <i>} its failure kind at {@code <i>/kind}, its recovery identifier at
@@ -227,10 +230,15 @@ public final class GraphSnapshot {
     private static <S extends Enum<S>, T extends Enum<T>> void capturePolicy(
             Map<SnapshotPath, String> fieldTexts, StatePolicy<S, T> policy) {
         SnapshotPath path = SnapshotPath.root(Segment.POLICIES).named(policy.state());
-        fieldTexts.put(path.child(Segment.OTHERWISE), policy.otherwise());
-        for (Map.Entry<T, String> rejection : policy.rejectionReasons().entrySet()) {
-            fieldTexts.put(path.child(Segment.REJECTS).named(rejection.getKey()), rejection.getValue());
+        fieldTexts.put(path.child(Segment.OTHERWISE), recorded(policy.otherwise()));
+        for (Map.Entry<T, RejectionReason> rejection : policy.rejectionReasons().entrySet()) {
+            fieldTexts.put(path.child(Segment.REJECTS).named(rejection.getKey()), recorded(rejection.getValue()));
         }
+    }
+
+    /** The name of a constant, whatever its {@code toString()} says, or the text of a reason the library words. */
+    private static String recorded(RejectionReason reason) {
+        return reason instanceof Enum<?> constant ? constant.name() : reason.text();
     }
 
     /** The child machine of a sub-machine, by its key's three types, and the exit of each terminal state. */

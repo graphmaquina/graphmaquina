@@ -29,8 +29,8 @@ final class TypedFixtures {
     static final FacadeHeader REVIEW_HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
+            @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_SENT_TO_REVIEW)
+            @DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.REVIEW_PUBLISHED)
             """);
 
     /** The line of the page of {@link #watching()} that reads its document. */
@@ -51,8 +51,8 @@ final class TypedFixtures {
     static final FacadeHeader RETURNING_HEADER = new FacadeHeader("""
             @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED, allowsCycle = REVIEW,
                 state = DocRefs.Status.class, id = DocRefs.Id.class)
-            @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-            @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published or sent back")
+            @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_SENT_TO_REVIEW)
+            @DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.REVIEW_PUBLISHED_OR_SENT_BACK)
             """);
 
     /** That header with the edge that sends the review back. */
@@ -105,10 +105,10 @@ final class TypedFixtures {
                 import io.github.graphmaquina.annotation.GenerateGraphApi;
                 import static fx.DocStatus.*;
                 import static fx.DocTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "publish before finishing")
+                @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.PUBLISH_BEFORE_FINISHING)
                 public interface Docs extends Machine<Doc, DocStatus, DocTransition> {
                     @DocsGraph.Transition(id = PUBLISH, from = DRAFT, to = PUBLISHED, \
                 action = DocActionsRefs.Publish.class)
@@ -267,10 +267,10 @@ final class TypedFixtures {
                 import io.github.graphmaquina.api.Outcome;
                 import static fx.PageStatus.*;
                 import static fx.PageTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 @PagesGraph.Definition(initial = OPEN, terminals = DONE,
                     state = PageRefs.Status.class, id = PageRefs.Id.class)
-                @PagesGraph.StatePolicy(state = OPEN, otherwise = "a page is finished")
+                @PagesGraph.StatePolicy(state = OPEN, otherwise = Refusal.PAGE_FINISHED)
                 public interface Pages extends Machine<Page, PageStatus, PageTransition> {
                     @PagesGraph.Transition(id = FINISH, from = OPEN, to = DONE)
                     Outcome<Page, PageStatus, PageTransition> finish(Page page);
@@ -348,12 +348,12 @@ final class TypedFixtures {
                 import io.github.graphmaquina.api.Outcome;
                 import static fx.DocStatus.*;
                 import static fx.DocTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 """ + peers.line() + """
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is sent to review")
-                @DocsGraph.StatePolicy(state = REVIEW, otherwise = "the pages decide when a review is published")
+                @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_SENT_TO_REVIEW)
+                @DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.PAGES_DECIDE_PUBLICATION)
                 """ + watchSource + """
                 public interface Docs extends Machine<Doc, DocStatus, DocTransition> {
                     @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
@@ -403,7 +403,7 @@ final class TypedFixtures {
                 import io.github.graphmaquina.api.Outcome;
                 import static fx.DocStatus.*;
                 import static fx.DocTransition.*;
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = Refusal.class)
                 """ + header + FacadeTexts.OPENING
                 + members + "}\n";
     }

@@ -160,7 +160,7 @@ public final class SnapshotGraphs {
      */
     public static GraphDefinition<String, Step, Move> cycleGraph(Step initial) {
         return StateGraph.define(STEP_KEY).initial(initial).terminal(Step.C).allowsCycle(Step.A)
-                .statePolicy(Step.A, "a only goes to b").statePolicy(Step.B, "b is open")
+                .statePolicy(Step.A, Policy.ONLY_TO_B).statePolicy(Step.B, Policy.B_IS_OPEN)
                 .transition(Move.ADVANCE, Step.A, Step.B)
                     .action(CallbackNames.ADVANCE_ACTION, STEP_ACTION).endTransition()
                 .transition(Move.BACK, Step.B, Step.A).endTransition()
@@ -175,7 +175,7 @@ public final class SnapshotGraphs {
      */
     public static GraphDefinition<String, Step, Move> asyncGuardGraph() {
         return StateGraph.define(STEP_KEY).initial(Step.A).terminal(Step.C)
-                .statePolicy(Step.A, "a advances or skips").statePolicy(Step.B, "b only finishes")
+                .statePolicy(Step.A, Policy.ADVANCES_OR_SKIPS).statePolicy(Step.B, Policy.B_ONLY_FINISHES)
                 .transition(Move.ADVANCE, Step.A, Step.B).action(CallbackNames.ADVANCE_ACTION, STEP_ACTION)
                     .asyncGuard(CallbackNames.QUOTA_GUARD, STEP_ASYNC_GUARD).endTransition()
                 .transition(Move.SKIP, Step.A, Step.C).endTransition()
@@ -190,11 +190,11 @@ public final class SnapshotGraphs {
      */
     public static GraphDefinition<String, Step, Move> branchGraph(boolean terminalB) {
         GraphBuilder<String, Step, Move> start = StateGraph.define(STEP_KEY).initial(Step.A).terminal(Step.C)
-                .statePolicy(Step.A, Policy.BRANCHES.text());
+                .statePolicy(Step.A, Policy.BRANCHES);
         if (terminalB) {
             start = start.terminal(Step.B);
         } else {
-            start = start.statePolicy(Step.B, Policy.NO_WAY_BACK.text())
+            start = start.statePolicy(Step.B, Policy.NO_WAY_BACK)
                     .transition(Move.SKIP, Step.B, Step.C).endTransition();
         }
         return start.transition(Move.ADVANCE, Step.A, Step.B).endTransition()
@@ -205,7 +205,7 @@ public final class SnapshotGraphs {
     /** Two states and one edge: every path of the snapshot fits in one assertion. */
     public static GraphDefinition<String, Flow, Gate> minimalGraph() {
         return StateGraph.define(FLOW_KEY).initial(Flow.OPEN).terminal(Flow.CLOSED)
-                .statePolicy(Flow.OPEN, Policy.STAY_PUT.text())
+                .statePolicy(Flow.OPEN, Policy.STAY_PUT)
                 .transition(Gate.CLOSE, Flow.OPEN, Flow.CLOSED).endTransition()
                 .build();
     }
@@ -216,7 +216,7 @@ public final class SnapshotGraphs {
      */
     public static GraphDefinition<String, Flow, Gate> identityGraph(Gate transition) {
         return StateGraph.define(FLOW_KEY).initial(Flow.OPEN).terminal(Flow.CLOSED)
-                .statePolicy(Flow.OPEN, Policy.STAY_PUT.text())
+                .statePolicy(Flow.OPEN, Policy.STAY_PUT)
                 .transition(transition, Flow.OPEN, Flow.CLOSED)
                     .action(CallbackNames.CLOSE_ACTION, FLOW_ACTION).endTransition()
                 .build();
@@ -238,7 +238,7 @@ public final class SnapshotGraphs {
     public static GraphDefinition<String, Stage, Verdict> submachineGraph(Verdict exitOfC,
                                                                           GraphDefinition<String, Step, Move> child) {
         return StateGraph.define(STAGE_KEY).initial(Stage.DRAFT).terminal(Stage.ACCEPTED).terminal(Stage.DROPPED)
-                .statePolicy(Stage.DRAFT, "submit the draft").statePolicy(Stage.REVIEW, "the review decides")
+                .statePolicy(Stage.DRAFT, Policy.SUBMIT_THE_DRAFT).statePolicy(Stage.REVIEW, Policy.REVIEW_DECIDES)
                 .transition(Verdict.SUBMIT, Stage.DRAFT, Stage.REVIEW).endTransition()
                 .transition(Verdict.ACCEPT, Stage.REVIEW, Stage.ACCEPTED).endTransition()
                 .transition(Verdict.DROP, Stage.REVIEW, Stage.DROPPED).endTransition()
@@ -269,9 +269,9 @@ public final class SnapshotGraphs {
         private Class<? extends Throwable> failsOn = IOException.class;
         private HookName hookName = CallbackNames.AUDIT_HOOK;
         /** The reason {@code READY} gives an identifier that has no reason of its own. */
-        private String policyReason = Policy.ONLY_PREPARE.text();
+        private Policy policyReason = Policy.ONLY_PREPARE;
         /** The reason {@code READY} declares for {@code PREPARE}, which has no edge from there. */
-        private String rejectReason = Policy.PREPARE_BELONGS_TO_NEW.text();
+        private Policy rejectReason = Policy.PREPARE_BELONGS_TO_NEW;
         private Duration timeout = Duration.ofSeconds(1);
         /** Picks between two peer classes that share the simple name {@code Date} under different packages. */
         private boolean sqlPeer;
@@ -281,7 +281,7 @@ public final class SnapshotGraphs {
         public GraphDefinition<String, State, Id> build() {
             TransitionBuilder<String, State, Id> edge = StateGraph.define(KEY).initial(State.NEW)
                     .terminal(State.DONE).terminal(State.FAILED)
-                    .statePolicy(State.NEW, Policy.PREPARE_FIRST.text())
+                    .statePolicy(State.NEW, Policy.PREPARE_FIRST)
                     .statePolicy(State.READY, policyReason)
                     .reject(State.READY, Id.PREPARE, rejectReason)
                     .transition(Id.PREPARE, State.NEW, State.READY).asyncAction(actionName, ACTION);
@@ -352,10 +352,10 @@ public final class SnapshotGraphs {
             TransitionBuilder<String, TicketState, TicketChange> publish = StateGraph.define(TICKET_KEY)
                     .initial(TicketState.READY).terminal(TicketState.PUBLISHED).terminal(TicketState.CLOSED)
                     .allowsCycle(TicketState.READY)
-                    .statePolicy(TicketState.READY, Policy.PUBLISH_THE_TICKET.text())
-                    .statePolicy(TicketState.RETRY_PENDING, Policy.RETRY_EXPLICITLY.text())
-                    .statePolicy(TicketState.REJECTED_BY_PROVIDER, Policy.CLOSE_THE_REJECTED.text())
-                    .statePolicy(TicketState.INTEGRATION_FAILED, Policy.CLOSE_AFTER_REVIEW.text())
+                    .statePolicy(TicketState.READY, Policy.PUBLISH_THE_TICKET)
+                    .statePolicy(TicketState.RETRY_PENDING, Policy.RETRY_EXPLICITLY)
+                    .statePolicy(TicketState.REJECTED_BY_PROVIDER, Policy.CLOSE_THE_REJECTED)
+                    .statePolicy(TicketState.INTEGRATION_FAILED, Policy.CLOSE_AFTER_REVIEW)
                     .transition(TicketChange.PUBLISH, TicketState.READY, TicketState.PUBLISHED)
                     .action(CallbackNames.PUBLISH_ACTION, PUBLISH_ACTION);
             for (RecoveryRule<TicketChange> rule : rules) {

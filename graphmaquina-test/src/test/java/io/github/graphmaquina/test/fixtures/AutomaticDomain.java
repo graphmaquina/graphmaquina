@@ -53,9 +53,9 @@ public final class AutomaticDomain {
     private static GraphDefinition<Entity, State, Id> graph(boolean prepareAutomatic, AutomaticChain chain) {
         TransitionBuilder<Entity, State, Id> prepare = StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).automaticChain(chain)
-                .statePolicy(State.NEW, Policy.PREPARE_FIRST.text())
-                .statePolicy(State.READY, Policy.FINISH_ONLY.text())
-                .statePolicy(State.FAILED, "a failed entity only finishes")
+                .statePolicy(State.NEW, Policy.PREPARE_FIRST)
+                .statePolicy(State.READY, Policy.FINISH_ONLY)
+                .statePolicy(State.FAILED, Policy.FAILED_ONLY_FINISHES)
                 .transition(Id.PREPARE, State.NEW, State.READY);
         return (prepareAutomatic ? prepare.automatic() : prepare)
                     .action(PREPARE_ACTION, (TransitionContext<Entity, State, Id> ctx) -> ActionOutcome.ok())

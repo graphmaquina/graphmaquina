@@ -69,7 +69,6 @@ final class FxTypes {
     static final TypeName CONDITIONS = new TypeName("fx.Conditions");
     static final TypeName OTHER = new TypeName("fx.Other");
     static final TypeName STAGES = new TypeName("fx.Stages");
-    static final TypeName TEXTS = new TypeName("fx.Texts");
     static final TypeName EXTERNAL = new TypeName("fx.external");
     static final TypeName OTHER_MARKER = new TypeName("fx.OtherMarker");
     static final TypeName BROKEN = new TypeName("fx.Broken");

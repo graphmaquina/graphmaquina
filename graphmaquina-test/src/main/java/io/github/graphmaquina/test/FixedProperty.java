@@ -41,6 +41,7 @@ public enum FixedProperty implements CheckedProperty {
     CYCLES,
     DEFAULT_REASON,
     DEPTH,
+    DETAIL,
     ENTITY,
     ENTITY_AUTOMATIC_STEPS,
     ENTITY_REACTIONS,

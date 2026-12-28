@@ -19,13 +19,13 @@ import io.github.graphmaquina.api.Outcome;
  * <p>Exits are declared on the interface, not on operations: an exit runs only when its payment ends, so no
  * operation may declare one.</p>
  */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = BookingRefusal.class)
 @GraphPeers(Payments.class)
 @BookingsGraph.Definition(initial = REQUESTED, terminals = {CONFIRMED, CANCELLED},
         state = BookingRefs.Status.class, id = BookingRefs.Id.class)
-@BookingsGraph.StatePolicy(state = REQUESTED, otherwise = "a booking is booked first")
-@BookingsGraph.StatePolicy(state = DEPOSIT,   otherwise = "the deposit payment decides")
-@BookingsGraph.StatePolicy(state = BALANCE,   otherwise = "the balance payment decides")
+@BookingsGraph.StatePolicy(state = REQUESTED, otherwise = BookingRefusal.BOOK_FIRST)
+@BookingsGraph.StatePolicy(state = DEPOSIT,   otherwise = BookingRefusal.DEPOSIT_DECIDES)
+@BookingsGraph.StatePolicy(state = BALANCE,   otherwise = BookingRefusal.BALANCE_DECIDES)
 @BookingsGraph.Transition(id = BookingTransition.DEPOSIT_PAID, from = DEPOSIT, to = BALANCE,
         action = BookingActionsRefs.HoldRoom.class, onFailure = BookingTransition.NO_ROOM)
 @BookingsGraph.Transition(id = BookingTransition.NO_ROOM, from = DEPOSIT, to = CANCELLED)

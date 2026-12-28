@@ -2,6 +2,7 @@ package io.github.graphmaquina.api;
 
 import io.github.graphmaquina.internal.FailureTypes;
 import io.github.graphmaquina.internal.Messages;
+import io.github.graphmaquina.internal.Reasons;
 import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.Optional;
@@ -59,12 +60,13 @@ public sealed interface Outcome<E, S extends Enum<S>, T extends Enum<T>>
     }
 
     /**
-     * The reason given for this result: the reason of the state policy or of the guard for a rejection, and the reason
-     * the action returned for a failure. The graph's author writes them all, except the fixed texts the library
-     * generates: for a terminal state that declares no policy, and for a {@link RejectionKind#DETACHED} or
-     * {@link RejectionKind#RESERVED_EXIT} rejection. An ignored outcome of {@link IgnoreReason#NO_CANDIDATE_ADMITTED},
-     * of an advance or a choice, gives a text the library composes from the reasons of its rejections, as
-     * {@link Ignored#explanation()} says.
+     * The reason given for this result, in words: for a rejection, the text of the detail its guard gave, or else that
+     * of the reason of the guard or of the state policy, and, for a failure, the reason the action returned. A text of
+     * a rejection that answers null or throws when it is read prints as a marker that says so. The graph's author
+     * writes them all, except the fixed texts the library generates: for a terminal state that declares no policy, and
+     * for a {@link RejectionKind#DETACHED} or {@link RejectionKind#RESERVED_EXIT} rejection. An ignored outcome of
+     * {@link IgnoreReason#NO_CANDIDATE_ADMITTED}, of an advance or a choice, gives a text the library composes from the
+     * texts of its rejections, as {@link Ignored#explanation()} says.
      * Empty for an applied outcome, for any other ignored one, whose why is its {@link IgnoreReason}, and for a
      * failure that carries a cause because a declared throwable type, of failsOn or of a recovery rule, routed it from
      * an exception: that reason is composed from the exception and may carry internal details, so it stays in the
@@ -323,7 +325,7 @@ public sealed interface Outcome<E, S extends Enum<S>, T extends Enum<T>>
         /**
          * For {@link IgnoreReason#NO_CANDIDATE_ADMITTED}, of an advance or a choice,
          * {@code no candidate was admitted: } followed by one entry per rejection, in order, joined by
-         * {@code "; "}: {@code <T> (<kind>[ <guard>]): <reason>}, the identifier and the kind by {@code name()}, as in
+         * {@code "; "}: {@code <T> (<kind>[ <guard>]): <text>}, the identifier and the kind by {@code name()}, as in
          * {@code COMPLETE_ADDRESS (GUARD addressComplete): address is incomplete}. Empty for any other reason.
          */
         @Override
@@ -335,7 +337,7 @@ public sealed interface Outcome<E, S extends Enum<S>, T extends Enum<T>>
             for (Eligibility.Ineligible<E, S, T> rejection : rejections) {
                 entries.add(rejection.transition().name() + " (" + rejection.kind().name()
                         + rejection.guard().map((GuardName guard) -> " " + guard).orElse("") + "): "
-                        + rejection.reason());
+                        + Reasons.text(rejection.reason(), rejection.detail()));
             }
             return Optional.of(entries.toString());
         }
@@ -351,23 +353,36 @@ public sealed interface Outcome<E, S extends Enum<S>, T extends Enum<T>>
      * identifier, as {@link RejectionKind#NO_TRANSITION} says, a guard rejected, the entity is a sub-machine whose
      * parent does not hold it, or the identifier is an exit of the sub-machine bound to {@code from}, which no request
      * may ask for from there. No action ran and nothing was written, though on a guard rejection the guards up to the
-     * rejecting one ran. {@code guard} names that guard, and is empty for every other kind. It reports no destination.
-     * Only a root call returns it: inside a cascade, a rejection aborts the root instead. The reason is never blank.
+     * rejecting one ran. {@code guard} names that guard, and {@code detail} is what it gave with its reason, if
+     * anything; both are empty for every other kind, and the constructor refuses them there. It reports no destination.
+     * Only a root call returns it: inside a cascade, a rejection aborts the root instead.
      * {@code flow} is the call's flow, as {@link Outcome#flow()} says, and the constructor without it gives
      * {@link FlowView#empty()}.
      */
     record Rejected<E, S extends Enum<S>, T extends Enum<T>>(
-            @NonNull E entity, @NonNull S from, @NonNull T transition, @NonNull String reason,
+            @NonNull E entity, @NonNull S from, @NonNull T transition, @NonNull RejectionReason reason,
+            @NonNull Optional<RejectionDetail<?>> detail,
             @NonNull RejectionKind kind,
             @NonNull Optional<GuardName> guard,
             @NonNull FlowView flow) implements Outcome<E, S, T> {
         public Rejected {
-            Rejections.check(reason, kind, guard);
+            Rejections.check(detail, kind, guard);
         }
 
-        /** Builds a rejection whose flow is {@link FlowView#empty()}. */
-        public Rejected(E entity, S from, T transition, String reason, RejectionKind kind, Optional<GuardName> guard) {
-            this(entity, from, transition, reason, kind, guard, FlowView.empty());
+        /** Builds a rejection without a detail, whose flow is {@link FlowView#empty()}. */
+        public Rejected(E entity, S from, T transition, RejectionReason reason, RejectionKind kind,
+                        Optional<GuardName> guard) {
+            this(entity, from, transition, reason, Optional.empty(), kind, guard, FlowView.empty());
+        }
+
+        /** The reason as a constant of {@code type}; empty for another enum's and for one the library words. */
+        public <R extends Enum<R> & RejectionReason> Optional<R> reason(@NonNull Class<R> type) {
+            return Rejections.reason(reason, type);
+        }
+
+        /** The detail as a {@code type}; empty when the refusal has none or has one of another type. */
+        public <D extends RejectionDetail<?>> Optional<D> detail(@NonNull Class<D> type) {
+            return Rejections.detail(detail, type);
         }
 
         @Override
@@ -397,7 +412,7 @@ public sealed interface Outcome<E, S extends Enum<S>, T extends Enum<T>>
 
         @Override
         public Optional<String> explanation() {
-            return Optional.of(reason);
+            return Optional.of(Reasons.text(reason, detail));
         }
 
         @Override

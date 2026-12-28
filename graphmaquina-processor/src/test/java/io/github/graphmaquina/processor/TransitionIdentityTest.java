@@ -63,7 +63,7 @@ class TransitionIdentityTest {
     @Test
     void sg701AStateWithNoPolicy() {
         Compilation.Result result = compile(Fixtures.DOCS_HEADER.replace(
-                "@DocsGraph.StatePolicy(state = REVIEW, otherwise = \"a review is published or sent back\")\n", ""),
+                "@DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.REVIEW_PUBLISHED_OR_SENT_BACK)\n", ""),
                 BODY);
         assertTrue(result.hasError(DiagnosticCode.SG701), result.describe());
     }
@@ -71,7 +71,7 @@ class TransitionIdentityTest {
     @Test
     void sg702ARejectionOfAnIdentifierThatStateDeclares() {
         Compilation.Result result = compile(Fixtures.DOCS_HEADER.with(
-                "@DocsGraph.Reject(from = REVIEW, transition = PUBLISH, reason = \"already declared\")\n"), BODY);
+                "@DocsGraph.Reject(from = REVIEW, transition = PUBLISH, reason = Refusal.ALREADY_DECLARED)\n"), BODY);
         assertTrue(result.hasError(DiagnosticCode.SG702), result.describe());
     }
 

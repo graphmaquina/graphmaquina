@@ -30,15 +30,15 @@ import io.github.graphmaquina.api.Outcome;
  * the account, and the chain goes on into review, which the operation close ends. The automatic edges have no
  * operation: the chain runs them, and so does {@code advance}. The processor generates AccountsRuntime.
  */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = AccountRefusal.class)
 @AccountsGraph.Definition(initial = NEW, terminals = {ACTIVE, PREMIUM, CLOSED}, allowsCycle = PASSWORD_SET,
         state = AccountRefs.Status.class, id = AccountRefs.Id.class)
-@AccountsGraph.StatePolicy(state = NEW, otherwise = Accounts.NEW_REASON)
-@AccountsGraph.StatePolicy(state = PASSWORD_SET, otherwise = Accounts.PASSWORD_SET_REASON)
-@AccountsGraph.StatePolicy(state = INFO_SET, otherwise = Accounts.INFO_SET_REASON)
-@AccountsGraph.StatePolicy(state = ADDRESS_SET, otherwise = Accounts.ADDRESS_SET_REASON)
-@AccountsGraph.StatePolicy(state = FLAGGED, otherwise = Accounts.FLAGGED_REASON)
-@AccountsGraph.StatePolicy(state = REVIEW, otherwise = Accounts.REVIEW_REASON)
+@AccountsGraph.StatePolicy(state = NEW, otherwise = AccountRefusal.NEW)
+@AccountsGraph.StatePolicy(state = PASSWORD_SET, otherwise = AccountRefusal.PASSWORD_SET)
+@AccountsGraph.StatePolicy(state = INFO_SET, otherwise = AccountRefusal.INFO_SET)
+@AccountsGraph.StatePolicy(state = ADDRESS_SET, otherwise = AccountRefusal.ADDRESS_SET)
+@AccountsGraph.StatePolicy(state = FLAGGED, otherwise = AccountRefusal.FLAGGED)
+@AccountsGraph.StatePolicy(state = REVIEW, otherwise = AccountRefusal.REVIEW)
 @AccountsGraph.Transition(id = COMPLETE_INFO, from = PASSWORD_SET, to = INFO_SET, automatic = true,
         guards = AccountActionsRefs.InfoComplete.class)
 @AccountsGraph.Transition(id = COMPLETE_ADDRESS, from = INFO_SET, to = ADDRESS_SET, automatic = true,
@@ -62,11 +62,4 @@ public interface Accounts extends Machine<Account, AccountStatus, AccountTransit
 
     @AccountsGraph.Transition(id = CLOSE, from = REVIEW, to = CLOSED)
     Outcome<Account, AccountStatus, AccountTransition> close(Account account);
-
-    String NEW_REASON = "a new account sets its password";
-    String PASSWORD_SET_REASON = "an account completes its personal info";
-    String INFO_SET_REASON = "an account completes its address";
-    String ADDRESS_SET_REASON = "an account is activated";
-    String FLAGGED_REASON = "a flagged account is reviewed";
-    String REVIEW_REASON = "a reviewed account is closed";
 }

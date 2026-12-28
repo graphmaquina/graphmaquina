@@ -71,7 +71,7 @@ class OperationInputProcessorTest {
                     Optional<Verdict> value = ctx.input(Verdict.class);
                     guardHadInput = value.isPresent();
                     guardSeen = value.orElse(null);
-                    return value.map((Verdict v) -> v.accepted() ? GuardResult.pass() : GuardResult.reject("no"))
+                    return value.map((Verdict v) -> v.accepted() ? GuardResult.pass() : GuardResult.reject(Refusal.NO))
                             .orElseGet(GuardResult::pass);
                 }
                 @GraphAction public ActionOutcome publish(TransitionContext<Doc, DocStatus, DocTransition> ctx) {

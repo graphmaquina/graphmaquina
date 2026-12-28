@@ -150,7 +150,9 @@ class BootstrapTest {
     @Test
     void refusesAMachineOrASetDeclaredAsALocalInterface() {
         Map<Class<? extends Annotation>, String> declarations = Map.of(
-                GenerateGraphApi.class, "@GenerateGraphApi interface Notes extends Machine<Object, State, Id> {}",
+                GenerateGraphApi.class,
+                "@GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)"
+                        + " interface Notes extends Machine<Object, State, Id> {}",
                 StateGraphs.class, "@StateGraphs interface Shelf extends Machines {}");
         for (Map.Entry<Class<? extends Annotation>, String> declaration : declarations.entrySet()) {
             String marker = declaration.getKey().getSimpleName();
@@ -267,7 +269,7 @@ class BootstrapTest {
             package fx;
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = io.github.graphmaquina.codegen.fixture.Refusal.class)
             public interface %s extends Machine<Object, Thread.State, java.time.DayOfWeek> {}
             """.formatted(type.simpleName());
     }

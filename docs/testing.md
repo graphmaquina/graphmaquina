@@ -87,8 +87,7 @@ trail entries would need overloads with the same erasure, so each keeps its own 
 `StartsAssert.assertThat`, `JournalAssert.assertThat` and `TrailAssert.assertThat`; inside a chain they are reached as
 `records()`, `reactions()`, `automaticSteps()`, `starts()`, `journal()` and `trail()`. The overload
 is chosen from the subject's static type, and the chain keeps the entity, state and transition types of that
-subject, so the two enums of the machine under test are the only ones the compiler accepts along it. `ORDER_ID` is the
-`OrderId` that the shop's tests give an order:
+subject. `ORDER_ID` is the `OrderId` the shop's tests give an order, and `OrderRefusal` the enum of its reasons:
 
 ```java
 @Test
@@ -96,15 +95,19 @@ void anIdentifierWithNoEdgeFromTheCurrentStateIsRejectedByTheNodePolicy() {
     Order order = new Order(ORDER_ID);
 
     assertThat(orders.ship(order)).isRejected()
-            .hasReason("cannot ship without payment")
+            .hasReason(OrderRefusal.UNPAID)
             .hasNoTransition()
             .requestedTransition(OrderTransition.SHIP);
     assertThat(order, Order::status).isIn(OrderStatus.NEW);
 }
 ```
 
-The chain carries three type parameters — the entity, the state enum and the transition enum — so a
-constant of another machine's catalogue does not compile inside it.
+The chain carries three type parameters — the entity, the state enum and the transition enum — so where one of its
+views takes a state or an identifier, one of another machine does not compile. A method given the key of another
+machine, such as `forEntity(key, entity)` or `forChild(key, child)`, goes by that machine's types for what belongs to
+that machine, and a trail's `hasHopsExactly` takes the identifiers of any machine. The compiler does not check whose
+enum a reason comes from: `hasReason` takes any `RejectionReason`, so `ItemRefusal.PACKING_FIRST` compiles in the chain
+above, and the test fails when it runs.
 
 ## What each entry point checks
 
@@ -112,16 +115,16 @@ constant of another machine's catalogue does not compile inside it.
 | --- | --- | --- |
 | Graph definition | `assertThat(definition)` | initial state, terminal set, presence or absence of async, the identifiers declared from a state, the absence of one identifier, the absence of a watch or of a sub-machine, `automaticFrom(state)`: the automatic identifiers of a state in the order they are tried, and `hasAutomaticChain(chain)`: when the machine takes its automatic edges |
 | One edge | `assertThat(definition).transition(from, id)` | destination, kind, action name and sync/async mode, guard names and modes in order, fallback failure identifier, `failsOn` classes, recovery rules in declaration order, timeout, after-commit hook, `isAutomatic()` or `isManual()`, `isGate()`, `isExternal()`, and whether the `onFailure` route or a recovery rule continues the chain |
-| One node's policy | `assertThat(definition).policy(state)` | `hasDefaultReason`, and `rejects(id, reason)`: the reason that identifier gets, its own or the default, which also requires that no edge is keyed by it |
+| One node's policy | `assertThat(definition).policy(state)` | `hasDefaultReason`, and `rejects(id, reason)`: the reason that identifier gets, its own or the default, which also requires that no edge is keyed by it. The library words the default of a terminal state that declares no policy: check its text with `definition.policy(DONE).otherwise().text()` |
 | A watched state | `assertThat(definition).watch(state)` | the peer machine and the ordered watch rules, each naming the identifier it executes |
 | A bound state | `assertThat(definition).submachine(state, childKey)` | that the state holds that child machine, and its exits in declaration order, each the identifier of the parent that a terminal state of the child selects |
 | Reachability | `assertThat(definition).topology()` | nodes, successors, reachable set, an explicit walk, the shortest path, absence of a path, cycles |
 | Outcome | `assertThat(outcome)` | the variant, then `from`, the requested identifier, recorded state, live entity state, entity identity, `hasStatus`, `hasCode`, `hasExplanation` or `hasNoExplanation`, plus `records()`, `reactions()`, `automaticSteps()`, `starts()` and `flow()`, and the searches `automaticFailure()`, `automaticAbort()` and `automaticBlock()`, also with a `MachineKey` to select one machine's attempts, with their `hasNoAutomatic…` counterparts |
 | Applied outcome | `assertThat(outcome).isApplied()` | `movedTo` |
 | Failed outcome | `assertThat(outcome).isFailed()` | `hasTarget`, `hasFailureTransition`, `movedTo`, failure kind, reason, cause |
-| Rejected outcome | `assertThat(outcome).isRejected()` | reason, `hasNoTransition()` for `RejectionKind.NO_TRANSITION`, `isRejectedByGuardNamed` for `GUARD`, given the guard symbol's `NAME`, `isDetached()` for `DETACHED` and `isReservedExit()` for `RESERVED_EXIT` |
+| Rejected outcome | `assertThat(outcome).isRejected()` | reason, `hasDetail(detail)`, `hasNoTransition()` for `RejectionKind.NO_TRANSITION`, `isRejectedByGuardNamed` for `GUARD`, given the guard symbol's `NAME`, `isDetached()` for `DETACHED` and `isReservedExit()` for `RESERVED_EXIT` |
 | Ignored outcome | `assertThat(outcome).isIgnored()` | `hasReason(IgnoreReason.NO_WATCH)`, `NO_RULE_MATCHED`, `NO_AUTOMATIC_TRANSITION` or `NO_CANDIDATE_ADMITTED`, and for the last `rejections()`, one eligibility view per candidate the `advance` or the `choose` tried |
-| [Eligibility](eligibility.md#test-a-check) | `assertThat(eligibility)` | `isEligible()` or `isIneligible()`; of a refusal, `hasNoTransition()`, `isRejectedByGuardNamed` with the guard symbol's `NAME`, `isDetached()`, `isReservedExit()` and `hasReason`; of both, `from` and `transition` |
+| [Eligibility](eligibility.md#test-a-check) | `assertThat(eligibility)` | `isEligible()` or `isIneligible()`; of a refusal, `hasNoTransition()`, `isRejectedByGuardNamed` with the guard symbol's `NAME`, `isDetached()`, `isReservedExit()`, `hasReason`, `hasDetail` and `hasExplanation`; of both, `from` and `transition` |
 | [Choice eligibility](choices.md#test-a-choice) | `assertThat(choiceEligibility)` | `chose(id)` or `admittedNone()`; of both, `from` and `rejections()`, one eligibility view per refusal: of the candidates before the one chosen, or of every candidate |
 | Transition records | `.records()`, a trail's `.hops()`, or `TransitionRecordsAssert.assertThat(list)` | size, exact content, and per entity: from, transition, to, kind, action, depth |
 | Reactions | `.reactions()`, or `ReactionsAssert.assertThat(list)` | size, absence of aborts directly or recursively, and per entity: `isDone()` with its nested outcome, or `isAborted()` with its cause |
@@ -130,7 +133,7 @@ constant of another machine's catalogue does not compile inside it.
 | The call's flow | `.flow()`, or `assertThat(flow)` | the root entity by reference, the value of a key by equality, the absence of a value, the keys in the order of their writes, plus `trail()` |
 | The call's trail | `.trail()`, or `TrailAssert.assertThat(list)` | size, the class of every entry in order, the identifier of every hop in order, that no instant goes back, and the kind of the final rejection or the phase of the final failure, plus `hops()`, the records of its hops |
 | Engine failure | `assertThat(captureFailure(() -> ...))` | abort, cascade abort, commit failure, after-commit failure, invalid graph; cause identity or type; cascade path; journal; phase, states written and the failing call; the hops and starts of an after-commit failure; the call's flow |
-| Action result, guard result | `assertThat(actionOutcome)`, `assertThat(guardResult)` | ok or failed, pass or rejected, the reason, and the failure kind of a failed action |
+| Action result, guard result | `assertThat(actionOutcome)`, `assertThat(guardResult)` | ok or failed, pass or rejected, the reason, the detail of a rejection, and the failure kind of a failed action |
 | Live entity | `assertThat(entity, Order::status)` | the state the getter reads at that moment |
 | Completed calls | `TransitionRecorder.assertRecorded()` | size, the sequence of machine keys, the sequence of outcome statuses, and the outcome sequence of one entity |
 | Tracked entities | `StateSnapshot` | which of the tracked entities moved since the capture, and that none did |
@@ -247,7 +250,8 @@ version line comes one `path TAB value` line per field, each ending in a line fe
 carriage return escaped; `GraphSnapshot.fieldTexts()` returns the map from each `SnapshotPath` to its value in that
 canonical order. Fields live under `/machine/…`, `/states/<i>`, `/catalog/<i>`, `/transitions/<from>/<id>/…`, with
 recovery rules under `recoveries/<i>/kind`, `transition` and `failsOn`, `/policies/…`, `/watches/…` and
-`/submachines/<state>/{child/…, exits/<terminal>}`; a missing edge has no path at all. An automatic edge adds
+`/submachines/<state>/{child/…, exits/<terminal>}`; a missing edge has no path at all. A policy records the names of its
+constants, never their words, or the library's text for a terminal state that declares none. An automatic edge adds
 `/transitions/<from>/<id>/automatic`, a continuing `onFailure` route `onFailureContinues` and a continuing rule
 `recoveries/<i>/continues`, each `true` and written only when set, and a state with two or more automatic edges the
 order they are tried in, at `/automaticOrder/<state>/count` and `/automaticOrder/<state>/<i>`. A machine that takes its

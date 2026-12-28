@@ -50,9 +50,9 @@ import lombok.RequiredArgsConstructor;
  *       scope, under that scope's rules: the entity's identity function and, when an enclosing scope holds an entity
  *       of that machine, its identity's equals, before the check starts, as it tells whether the entity is held; the
  *       log's backend, as the check reads its levels and logs its start, verdict and failed lines; and the identity
- *       text and the failure reason that those lines and the check's {@code EligibilityCheckException} print. There a
- *       read or a cascade through a context of the enclosing call is as allowed as in the guard that started the
- *       check. It still cannot start a check.</li>
+ *       text, the text of a refusal and the failure reason that those lines and the check's
+ *       {@code EligibilityCheckException} print. There a read or a cascade through a context of the enclosing call is
+ *       as allowed as in the guard that started the check. It still cannot start a check.</li>
  * </ul>
  * After-commit hooks run once the transaction has released the thread, so they can start transitions and checks; a
  * watch reaction runs the edge its rule selected as a root of its own, once the watch's functions are done, and each

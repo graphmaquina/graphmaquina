@@ -1,8 +1,8 @@
 # Quickstart: a complete ticket machine
 
 Configure the build first, with Gradle or Maven, as the [installation page](installation.md) shows. Then create
-the following seven files under `src/main/java/com/example/tickets/`. Both build configurations compile them, and
-they require no Lombok, framework or external service. You can write all seven files
+the following eight files under `src/main/java/com/example/tickets/`. Both build configurations compile them, and
+they require no Lombok, framework or external service. You can write all eight files
 before the first build; [the generation walkthrough](generation.md#how-your-flow-annotations-are-generated) explains why
 the references to generated annotations are valid in this workflow.
 
@@ -16,6 +16,7 @@ approved by a person, auto-approved by a rule, retouched in place, or rejected b
 
 - [TicketState.java](#ticketstatejava)
 - [TicketTransition.java](#tickettransitionjava)
+- [TicketRefusal.java](#ticketrefusaljava)
 - [Ticket.java](#ticketjava)
 - [TicketActions.java](#ticketactionsjava)
 - [Tickets.java](#ticketsjava)
@@ -44,8 +45,38 @@ public enum TicketTransition {
 }
 ```
 
-Two enums, never one. `TicketState` names where a ticket can be; `TicketTransition` names the edges it can
-take. You write both: GraphMaquina derives no identifier from an action name, a method name or a destination.
+States and identifiers are two enums, never one. `TicketState` names where a ticket can be; `TicketTransition` names
+the edges it can take. You write both: GraphMaquina derives no identifier from an action name, a method name or a destination.
+
+## TicketRefusal.java
+
+```java
+package com.example.tickets;
+
+import io.github.graphmaquina.api.RejectionReason;
+
+public enum TicketRefusal implements RejectionReason {
+    SUBMIT_FIRST("submit the ticket first"),
+    REVIEW_REQUIRED("approval requires review"),
+    IN_REVIEW("approve, reject or retouch the ticket"),
+    NO_TITLE("a ticket needs a title");
+
+    private final String text;
+
+    TicketRefusal(String text) {
+        this.text = text;
+    }
+
+    @Override
+    public String text() {
+        return text;
+    }
+}
+```
+
+These are the reasons the machine refuses a request for. The caller decides on the constant, and `text()` words it for
+the logs and the messages. The method needs that very name: an enum without it, or with a `getText()` in its place, also
+compiles, and is worded by the names of its constants.
 
 ## Ticket.java
 
@@ -112,7 +143,7 @@ public final class TicketActions {
     @GraphGuard
     public GuardResult hasTitle(GuardContext<Ticket, TicketState, TicketTransition> ctx) {
         return ctx.entity().getTitle().isBlank()
-                ? GuardResult.reject("a ticket needs a title")
+                ? GuardResult.reject(TicketRefusal.NO_TITLE)
                 : GuardResult.pass();
     }
 
@@ -158,7 +189,7 @@ import io.github.graphmaquina.annotation.GenerateGraphApi;
 import io.github.graphmaquina.api.Machine;
 import io.github.graphmaquina.api.Outcome;
 
-@GenerateGraphApi
+@GenerateGraphApi(reasons = TicketRefusal.class)
 @TicketsGraph.Definition(
     initial = TicketState.OPEN,
     terminals = {TicketState.DONE, TicketState.FAILED},
@@ -166,14 +197,12 @@ import io.github.graphmaquina.api.Outcome;
     state = TicketRefs.State.class,
     id = TicketRefs.Id.class,
     afterCommit = TicketActionsRefs.Committed.class)
-@TicketsGraph.StatePolicy(state = TicketState.OPEN, otherwise = "submit the ticket first")
-@TicketsGraph.StatePolicy(
-    state = TicketState.REVIEW,
-    otherwise = "approve, reject or retouch the ticket")
+@TicketsGraph.StatePolicy(state = TicketState.OPEN, otherwise = TicketRefusal.SUBMIT_FIRST)
+@TicketsGraph.StatePolicy(state = TicketState.REVIEW, otherwise = TicketRefusal.IN_REVIEW)
 @TicketsGraph.Reject(
     from = TicketState.OPEN,
     transition = TicketTransition.APPROVE,
-    reason = "approval requires review")
+    reason = TicketRefusal.REVIEW_REQUIRED)
 // DECLINE has no method: it is the failure route that SUBMIT names in onFailure
 @TicketsGraph.Transition(
     id = TicketTransition.DECLINE,
@@ -229,8 +258,8 @@ enough, and `OPEN` may be listed too because it lies on one. `DECLINE` has no me
 names in `onFailure`, and it is resolved from `SUBMIT`'s origin.
 
 `TicketsGraph`, `TicketRefs` and `TicketActionsRefs` do not exist in handwritten source. The generator writes
-them before javac compiles this interface, using `@GenerateGraphApi`, `Machine<Ticket, TicketState, TicketTransition>`
-and the marked members. See [the first-generation walkthrough](generation.md#how-your-flow-annotations-are-generated) for the
+them before javac compiles this interface, using the enum that `@GenerateGraphApi` names,
+`Machine<Ticket, TicketState, TicketTransition>` and the marked members. See [the first-generation walkthrough](generation.md#how-your-flow-annotations-are-generated) for the
 minimal-interface and complete-source workflows. Do not create placeholder versions of these classes.
 
 ## TicketMachines.java
@@ -303,7 +332,8 @@ public final class App {
             Outcome<Ticket, TicketState, TicketTransition> refusal = tickets.approve(fresh);
             require(
                 refusal.code() == OutcomeCode.NO_TRANSITION
-                    && refusal.explanation().equals(Optional.of("approval requires review")),
+                    && refusal.asRejected().flatMap(rejected -> rejected.reason(TicketRefusal.class))
+                        .equals(Optional.of(TicketRefusal.REVIEW_REQUIRED)),
                 "APPROVE leaves no edge from OPEN");
 
             Ticket revised = new Ticket("T-5", "Revise the wording", true);
@@ -375,7 +405,7 @@ sequenceDiagram
     Tickets->>Ticket: getState() is OPEN
     Tickets->>Guard: hasTitle(ctx)
     alt the title is blank, as for T-2
-        Guard-->>Tickets: GuardResult.reject("a ticket needs a title")
+        Guard-->>Tickets: GuardResult.reject(TicketRefusal.NO_TITLE)
         Tickets-->>App: Rejected, code GUARD_REJECTED, the ticket stays OPEN
     else the title is present
         Guard-->>Tickets: GuardResult.pass()

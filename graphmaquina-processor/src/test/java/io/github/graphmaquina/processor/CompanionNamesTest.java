@@ -44,8 +44,8 @@ class CompanionNamesTest {
         Map<TypeName, String> sources = TypedFixtures.graph(new FacadeHeader("""
                 @DocsGraph.Definition(initial = DRAFT, terminals = PUBLISHED,
                     state = DocRefs.Status.class, id = DocRefs.Id.class)
-                @DocsGraph.StatePolicy(state = DRAFT, otherwise = "a draft is submitted")
-                @DocsGraph.StatePolicy(state = REVIEW, otherwise = "a review is published")
+                @DocsGraph.StatePolicy(state = DRAFT, otherwise = Refusal.DRAFT_SUBMITTED)
+                @DocsGraph.StatePolicy(state = REVIEW, otherwise = Refusal.REVIEW_PUBLISHED)
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW)
                 @DocsGraph.Transition(id = PUBLISH, from = REVIEW, to = PUBLISHED)
                 @DocsGraph.Transition(id = RETURN, from = REVIEW, to = REVIEW, gate = true)

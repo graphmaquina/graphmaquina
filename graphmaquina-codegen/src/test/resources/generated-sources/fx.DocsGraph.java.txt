@@ -53,7 +53,7 @@ public final class DocsGraph {
         /** {@return the states whose refusals the policy words; with none, it words nothing} */
         fx.DocStatus[] state();
         /** {@return the reason an identifier with no edge from one of those states is refused with} */
-        java.lang.String otherwise();
+        io.github.graphmaquina.codegen.fixture.Refusal otherwise();
     }
 
     /**
@@ -180,7 +180,7 @@ public final class DocsGraph {
         /** {@return the identifier refused} */
         fx.DocTransition transition();
         /** {@return the reason the identifier is refused with} */
-        java.lang.String reason();
+        io.github.graphmaquina.codegen.fixture.Refusal reason();
     }
 
     /**

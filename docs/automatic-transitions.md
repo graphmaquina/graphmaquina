@@ -82,17 +82,18 @@ order tried. An attempt never returns `Rejected`, since it requests no identifie
 
 The guards of the onboarding, in
 [AccountActions](../graphmaquina-example/src/main/java/io/github/graphmaquina/example/onboarding/AccountActions.java),
-refuse with the reason the caller reads:
+refuse with a constant of `AccountRefusal`, the enum of the machine's reasons:
 
 ```java
 @GraphGuard
 public GuardResult infoComplete(GuardContext<Account, AccountStatus, AccountTransition> ctx) {
-    return ctx.entity().infoComplete() ? GuardResult.pass() : GuardResult.reject("personal info is incomplete");
+    return ctx.entity().infoComplete() ? GuardResult.pass() : GuardResult.reject(AccountRefusal.INFO_INCOMPLETE);
 }
 
 @GraphGuard
 public GuardResult addressComplete(GuardContext<Account, AccountStatus, AccountTransition> ctx) {
-    return ctx.entity().addressComplete() ? GuardResult.pass() : GuardResult.reject("address is incomplete");
+    return ctx.entity().addressComplete()
+            ? GuardResult.pass() : GuardResult.reject(AccountRefusal.ADDRESS_INCOMPLETE);
 }
 ```
 
@@ -384,7 +385,7 @@ Outcome<Account, AccountStatus, AccountTransition> outcome = accounts.setPasswor
 
 assertEquals(INFO_SET, account.status());
 Outcome.Ignored<?, ?, ?> block = outcome.automaticBlock().orElseThrow();
-assertEquals("address is incomplete", block.rejections().getFirst().reason());
+assertEquals(AccountRefusal.ADDRESS_INCOMPLETE, block.rejections().getFirst().reason());
 assertThat(outcome).isApplied().automaticBlock().hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED)
         .rejections().single().transition(COMPLETE_ADDRESS)
                 .isRejectedByGuardNamed(AccountActionsRefs.AddressComplete.NAME);
@@ -401,13 +402,13 @@ a guard. Otherwise it answers with the state the account reached. `theController
 public AccountStatus setPassword(Account account) {
     Outcome<Account, AccountStatus, AccountTransition> outcome = accounts.setPassword(account);
     if (outcome instanceof Outcome.Rejected<Account, AccountStatus, AccountTransition> rejected) {
-        throw new BadRequestException(rejected.reason());
+        throw new BadRequestException(rejected.explanation().orElseThrow());
     }
     outcome.automaticFailure().ifPresent((Outcome.Failed<?, ?, ?> failure) -> {
         throw new BadRequestException(failure.reason());
     });
     outcome.automaticBlock().ifPresent((Outcome.Ignored<?, ?, ?> block) -> {
-        throw new BadRequestException(block.rejections().getFirst().reason());
+        throw new BadRequestException(block.rejections().getFirst().explanation().orElseThrow());
     });
     return account.status();
 }
@@ -432,20 +433,19 @@ covers the rest of what a database transaction does not get from the in-memory c
 ## The same graph with the DSL
 
 [OnboardingDslTest](../graphmaquina-example/src/test/java/io/github/graphmaquina/example/onboarding/OnboardingDslTest.java)
-declares the onboarding's graph with the [DSL](dsl.md). It checks that the graph's structural snapshot is the
-annotated graph's, and that a machine built from it takes a complete account to `ACTIVE` in the call that sets its
-password:
+declares the onboarding's graph with the [DSL](dsl.md). It checks that the graph's structural snapshot is the annotated
+graph's, and that a machine built from it takes a complete account to `ACTIVE` in the call that sets its password:
 
 ```java
 static GraphDefinition<Account, AccountStatus, AccountTransition> graph(AccountActions actions) {
     return StateGraph.define(MachineKey.of(Account.class, AccountStatus.class, AccountTransition.class))
             .initial(NEW).terminal(ACTIVE).terminal(PREMIUM).terminal(CLOSED).allowsCycle(PASSWORD_SET)
-            .statePolicy(NEW, Accounts.NEW_REASON)
-            .statePolicy(PASSWORD_SET, Accounts.PASSWORD_SET_REASON)
-            .statePolicy(INFO_SET, Accounts.INFO_SET_REASON)
-            .statePolicy(ADDRESS_SET, Accounts.ADDRESS_SET_REASON)
-            .statePolicy(FLAGGED, Accounts.FLAGGED_REASON)
-            .statePolicy(REVIEW, Accounts.REVIEW_REASON)
+            .statePolicy(NEW, AccountRefusal.NEW)
+            .statePolicy(PASSWORD_SET, AccountRefusal.PASSWORD_SET)
+            .statePolicy(INFO_SET, AccountRefusal.INFO_SET)
+            .statePolicy(ADDRESS_SET, AccountRefusal.ADDRESS_SET)
+            .statePolicy(FLAGGED, AccountRefusal.FLAGGED)
+            .statePolicy(REVIEW, AccountRefusal.REVIEW)
             .transition(SET_PASSWORD, NEW, PASSWORD_SET).endTransition()
             .transition(TOUCH, PASSWORD_SET, PASSWORD_SET).endTransition()
             .transition(COMPLETE_INFO, PASSWORD_SET, INFO_SET).automatic()

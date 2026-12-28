@@ -32,6 +32,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.PeerView;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -64,6 +65,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -75,6 +77,17 @@ import org.junit.jupiter.api.Test;
  * its poison, and the cycle a recovery makes when it cascades back into the ticket in flight.
  */
 class CascadeRecoveryTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        DRAFT_LISTING_GOES_LIVE_OR_IS_SUSPENDED("a draft listing goes live or is suspended"),
+        LIVE_LISTING_IS_ONLY_WITHDRAWN("a live listing is only withdrawn"),
+        SUSPENDED_LISTING_IS_ONLY_WITHDRAWN("a suspended listing is only withdrawn");
+
+        private final String text;
+    }
 
     /** States of a listing, the peer that a ticket's publication puts live. */
     enum ListingState { DRAFT, LIVE, SUSPENDED, WITHDRAWN }
@@ -142,9 +155,9 @@ class CascadeRecoveryTest {
             TransitionAction<Listing, ListingState, ListingChange> suspend) {
         return StateGraph.define(LISTINGS)
                 .initial(ListingState.DRAFT).terminal(ListingState.WITHDRAWN)
-                .statePolicy(ListingState.DRAFT, "a draft listing goes live or is suspended")
-                .statePolicy(ListingState.LIVE, "a live listing is only withdrawn")
-                .statePolicy(ListingState.SUSPENDED, "a suspended listing is only withdrawn")
+                .statePolicy(ListingState.DRAFT, Reason.DRAFT_LISTING_GOES_LIVE_OR_IS_SUSPENDED)
+                .statePolicy(ListingState.LIVE, Reason.LIVE_LISTING_IS_ONLY_WITHDRAWN)
+                .statePolicy(ListingState.SUSPENDED, Reason.SUSPENDED_LISTING_IS_ONLY_WITHDRAWN)
                 .transition(ListingChange.GO_LIVE, ListingState.DRAFT, ListingState.LIVE)
                         .action(GO_LIVE_ACTION, goLive)
                         .recover(PublicationFailures.Rejected.class, ListingChange.SUSPEND)

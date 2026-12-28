@@ -26,8 +26,8 @@ final class CrossModuleSources {
         return FixtureSources.read(root().resolve("consumer"));
     }
 
-    /** The directory that holds both sides. */
-    static Path root() {
+    /** The directory that holds both sides, beside the package roots of the loans, which the build plugins' tests run. */
+    private static Path root() {
         return BuildDirectory.CROSS_MODULE.path();
     }
 }

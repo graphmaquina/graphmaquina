@@ -1,8 +1,9 @@
 package io.github.graphmaquina.fixtures;
 
 /**
- * The texts that several test classes write alike: a value or a reason that a test gives and reads back, and messages
- * of the library. Each message is written out here, never read from the library, so a test that compares with it pins it.
+ * The texts that several test classes write alike: a value or a failure's reason that a test gives and reads back, and
+ * messages of the library. Each message is written out here, never read from the library, so a test that compares with
+ * it pins it. The reasons that a test refuses with are constants of {@link SharedReasons} and of the enums of a machine.
  */
 public final class SharedTexts {
 
@@ -14,15 +15,6 @@ public final class SharedTexts {
 
     /** The reason a test gives for a failure. */
     public static final String DECLINED = "declined";
-
-    /** The reason a test gives for a rejection, where any text is one. */
-    public static final String NO = "no";
-
-    /** The reason of what is closed: a guard or a state that admits nothing. */
-    public static final String CLOSED = "closed";
-
-    /** The reason of the policy of a state, where any text is one. */
-    public static final String WHY = "why";
 
     /** The identity of the only entity of a test. */
     public static final String ONLY_ID = "one";
@@ -95,17 +87,8 @@ public final class SharedTexts {
     /** What the failure of the service that a guard asks says. */
     public static final String KYC_UNAVAILABLE = "kyc unavailable";
 
-    /** The reason of a guard named gate. */
-    public static final String GATE_CLOSED = "gate closed";
-
     /** Why the library refuses to move a child that no parent holds, when MONDAY is the state that binds it. */
     public static final String NOT_HELD_IN_MONDAY = "no parent holds it in MONDAY";
-
-    /** The reason of a state policy. */
-    public static final String NOT_FROM_HERE = "not from here";
-
-    /** The reason of the guard that refuses AUTO_APPROVE. */
-    public static final String NOT_AUTOMATIC = "not automatic";
 
     /** The message of the library that goes on with the class of the transitions and the constant that is not of it. */
     public static final String FOREIGN_TRANSITION = "transition must belong to ";

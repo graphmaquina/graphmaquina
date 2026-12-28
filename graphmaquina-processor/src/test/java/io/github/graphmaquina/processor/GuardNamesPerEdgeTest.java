@@ -27,7 +27,7 @@ class GuardNamesPerEdgeTest {
             import io.github.graphmaquina.api.GuardResult;
             public final class Reviews {
                 @GraphGuard public GuardResult approved(GuardContext<Doc, DocStatus, DocTransition> context) {
-                    return GuardResult.reject("the review is not done");
+                    return GuardResult.reject(Refusal.REVIEW_NOT_DONE);
                 }
             }
             """;

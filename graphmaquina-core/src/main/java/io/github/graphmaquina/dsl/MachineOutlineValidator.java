@@ -24,8 +24,8 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 
 /**
- * Structural checks over a {@link MachineOutline}: unique keys, policies and their reasons, the kinds of the edges,
- * terminals, reachability, cycles, failure routes, watches and sub-machines, and, when none of those found a problem,
+ * Structural checks over a {@link MachineOutline}: unique keys, policies, the kinds of the edges, terminals,
+ * reachability, cycles, failure routes, watches and sub-machines, and, when no problem was found,
  * the automatic orders, the cycles of the automatic edges and the continuing routes ({@link AutomaticRules} and
  * {@link ContinuationRules}). The failure routes of an edge are the identifiers
  * its recovery rules name and the one its {@code onFailure} names. A gate is neither an exit of a state that is not
@@ -109,20 +109,11 @@ public final class MachineOutlineValidator {
                         DiagnosticMessages.describeSecondPolicy(policy.state()));
                 continue;
             }
-            if (policy.otherwise().isBlank()) {
-                problems.add(DiagnosticCode.SG103, index.stateIndex(policy.state()), -1,
-                        DiagnosticMessages.describeBlankPolicy(List.of(policy.state())));
-            }
-            for (Map.Entry<TransitionName, String> rejection : policy.rejectionReasons().entrySet()) {
-                if (rejection.getValue().isBlank()) {
-                    problems.add(DiagnosticCode.SG103,
-                            index.stateIndex(policy.state()), index.transitionIndex(rejection.getKey()),
-                            DiagnosticMessages.describeBlankRejection(policy.state(), rejection.getKey()));
-                }
-                if (byKey.containsKey(new EdgeKey(policy.state(), rejection.getKey()))) {
+            for (TransitionName rejected : policy.rejected()) {
+                if (byKey.containsKey(new EdgeKey(policy.state(), rejected))) {
                     problems.add(DiagnosticCode.SG702,
-                            index.stateIndex(policy.state()), index.transitionIndex(rejection.getKey()),
-                            policy.state() + " both declares and rejects " + rejection.getKey());
+                            index.stateIndex(policy.state()), index.transitionIndex(rejected),
+                            policy.state() + " both declares and rejects " + rejected);
                 }
             }
         }

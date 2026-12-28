@@ -186,7 +186,7 @@ class AutomaticOutcomeAssertionsTest {
                 withSteps(entity, done(entity, blockedAttempt(entity)))).automaticBlock();
         blocked.hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED);
         blocked.rejections().hasSize(1).single().isIneligible().isRejectedByGuardNamed(OPEN_GUARD)
-                .hasReason(Reason.NOT_YET.text()).transition(Id.FINISH).from(State.READY);
+                .hasReason(Reason.NOT_YET).transition(Id.FINISH).from(State.READY);
     }
 
     @Test
@@ -210,8 +210,8 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = entity(State.READY);
         Outcome<?, ?, ?> foreign =
                 new Outcome.Ignored<>(EntityId.FOREIGN.text(), Other.A, IgnoreReason.NO_CANDIDATE_ADMITTED,
-                List.of(new Eligibility.Ineligible<>(EntityId.FOREIGN.text(), Other.A, Other.GO, Reason.REFUSED.text(),
-                        RejectionKind.NO_TRANSITION,
+                List.of(new Eligibility.Ineligible<>(EntityId.FOREIGN.text(), Other.A, Other.GO,
+                        Reason.REFUSED, Optional.empty(), RejectionKind.NO_TRANSITION,
                         Optional.empty())));
         OutcomeAssert<Entity, State, Id> view =
                 OutcomeAssert.assertThat(withSteps(entity, done(EntityId.FOREIGN.text(), foreign)));
@@ -302,7 +302,8 @@ class AutomaticOutcomeAssertionsTest {
         Outcome<String, PeerState, PeerId> peerBlocked = new Outcome.Ignored<>(EntityId.PEER.text(), PeerState.A,
                 IgnoreReason.NO_CANDIDATE_ADMITTED,
                 List.of(new Eligibility.Ineligible<>(EntityId.PEER.text(), PeerState.A, PeerId.GO,
-                        Reason.REFUSED.text(), RejectionKind.GUARD, Optional.of(PEER_GUARD))));
+                        Reason.REFUSED, Optional.empty(), RejectionKind.GUARD,
+                        Optional.of(PEER_GUARD))));
         Outcome<String, PeerState, PeerId> peerRun =
                 new Outcome.Applied<>(EntityId.PEER.text(), PeerState.A, PeerId.GO, PeerState.B,
                         List.of(), List.of(), List.of(), FlowView.empty(),
@@ -380,7 +381,8 @@ class AutomaticOutcomeAssertionsTest {
         Entity entity = entity(State.READY);
         Outcome<Entity, State, Id2> foreign = new Outcome.Ignored<>(entity, State.READY,
                 IgnoreReason.NO_CANDIDATE_ADMITTED, List.of(new Eligibility.Ineligible<>(entity, State.READY,
-                        Id2.FINISH, Reason.REFUSED.text(), RejectionKind.GUARD, Optional.of(SIBLING_GUARD))));
+                        Id2.FINISH, Reason.REFUSED, Optional.empty(), RejectionKind.GUARD,
+                        Optional.of(SIBLING_GUARD))));
         OutcomeAssert<Entity, State, Id> view = OutcomeAssert.assertThat(withSteps(entity,
                 new AutomaticStep.Done(SIBLING, entity, foreign)));
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, view::automaticBlock);
@@ -459,8 +461,9 @@ class AutomaticOutcomeAssertionsTest {
     /** An attempt whose only candidate, FINISH, was refused by its guard {@code open}. */
     private static Outcome.Ignored<Entity, State, Id> blockedAttempt(Entity entity) {
         return new Outcome.Ignored<>(entity, State.READY, IgnoreReason.NO_CANDIDATE_ADMITTED,
-                List.of(new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH, Reason.NOT_YET.text(),
-                        RejectionKind.GUARD, Optional.of(OPEN_GUARD))));
+                List.of(new Eligibility.Ineligible<>(entity, State.READY, Id.FINISH,
+                        Reason.NOT_YET, Optional.empty(), RejectionKind.GUARD,
+                        Optional.of(OPEN_GUARD))));
     }
 
     private static AutomaticStep.Done done(Object entity, Outcome<?, ?, ?> outcome) {

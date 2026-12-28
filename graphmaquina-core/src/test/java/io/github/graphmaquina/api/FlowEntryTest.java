@@ -4,6 +4,7 @@ import static io.github.graphmaquina.fixtures.DocStatus.DRAFT;
 import static io.github.graphmaquina.fixtures.DocStatus.REVIEW;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedReasons.CLOSED;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -17,6 +18,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Stream;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -26,8 +30,18 @@ import org.junit.jupiter.api.function.Executable;
  */
 class FlowEntryTest {
 
+    /** The words that the entries of these tests give, as a failure and as a refusal. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        R("r");
+
+        private final String text;
+    }
+
     private static final Instant AT = Instant.ofEpochSecond(1);
-    private static final String REASON = "r";
+    private static final String REASON = Reason.R.text();
+    private static final RejectionReason REJECTION = Reason.R;
 
     private static TransitionRecord<Doc, ?, ?> record(Doc doc) {
         return new TransitionRecord<>(DOCS, doc, DRAFT, SUBMIT, REVIEW, TransitionKind.MOVE, Optional.empty(), 0);
@@ -39,7 +53,7 @@ class FlowEntryTest {
 
     /** The components that the entries of a trail are made of. */
     private enum Component {
-        HOP, RECOVERY, AT, FAILED, REASON, CAUSE, KIND, START, KEY, ENTITY, FROM, TRANSITION, GUARD, FAILURE;
+        HOP, RECOVERY, AT, FAILED, REASON, CAUSE, KIND, START, KEY, ENTITY, FROM, TRANSITION, DETAIL, GUARD, FAILURE;
 
         /** The component as the message of a refusal spells it. */
         private String text() {
@@ -77,36 +91,46 @@ class FlowEntryTest {
                 new NullComponent(FlowEntry.Start.class, Component.START, () -> new FlowEntry.Start(null, AT)),
                 new NullComponent(FlowEntry.Start.class, Component.AT, () ->
                         new FlowEntry.Start(start(doc, new Doc(2, DRAFT)), null)),
-                new NullComponent(FlowEntry.Rejected.class, Component.KEY, () ->
-                        new FlowEntry.Rejected(null, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION, REASON,
-                                Optional.empty(), AT)),
-                new NullComponent(FlowEntry.Rejected.class, Component.ENTITY, () ->
-                        new FlowEntry.Rejected(DOCS, null, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION, REASON,
-                                Optional.empty(), AT)),
-                new NullComponent(FlowEntry.Rejected.class, Component.FROM, () ->
-                        new FlowEntry.Rejected(DOCS, doc, null, SUBMIT, RejectionKind.NO_TRANSITION, REASON,
-                                Optional.empty(), AT)),
-                new NullComponent(FlowEntry.Rejected.class, Component.TRANSITION, () ->
-                        new FlowEntry.Rejected(DOCS, doc, DRAFT, null, RejectionKind.NO_TRANSITION, REASON,
-                                Optional.empty(), AT)),
-                new NullComponent(FlowEntry.Rejected.class, Component.KIND, () ->
-                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, null, REASON, Optional.empty(), AT)),
-                new NullComponent(FlowEntry.Rejected.class, Component.REASON, () ->
-                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION, null,
-                                Optional.empty(), AT)),
-                new NullComponent(FlowEntry.Rejected.class, Component.GUARD, () ->
-                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION, REASON, null,
-                                AT)),
-                new NullComponent(FlowEntry.Rejected.class, Component.AT, () ->
-                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION, REASON,
-                                Optional.empty(), null)),
                 new NullComponent(FlowEntry.Failed.class, Component.FAILURE, () -> new FlowEntry.Failed(null, AT)),
                 new NullComponent(FlowEntry.Failed.class, Component.AT, () -> new FlowEntry.Failed(failure, null)));
     }
 
+    private static List<NullComponent> nullComponentsOfARejection() {
+        Doc doc = new Doc(1, DRAFT);
+        return List.of(
+                new NullComponent(FlowEntry.Rejected.class, Component.KEY, () ->
+                        new FlowEntry.Rejected(null, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION,
+                                REJECTION, Optional.empty(), Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.ENTITY, () ->
+                        new FlowEntry.Rejected(DOCS, null, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION,
+                                REJECTION, Optional.empty(), Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.FROM, () ->
+                        new FlowEntry.Rejected(DOCS, doc, null, SUBMIT, RejectionKind.NO_TRANSITION,
+                                REJECTION, Optional.empty(), Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.TRANSITION, () ->
+                        new FlowEntry.Rejected(DOCS, doc, DRAFT, null, RejectionKind.NO_TRANSITION,
+                                REJECTION, Optional.empty(), Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.KIND, () ->
+                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, null, REJECTION, Optional.empty(),
+                                Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.REASON, () ->
+                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION, null,
+                                Optional.empty(), Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.DETAIL, () ->
+                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION,
+                                REJECTION, null, Optional.empty(), AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.GUARD, () ->
+                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION,
+                                REJECTION, Optional.empty(), null, AT)),
+                new NullComponent(FlowEntry.Rejected.class, Component.AT, () ->
+                        new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.NO_TRANSITION,
+                                REJECTION, Optional.empty(), Optional.empty(), null)));
+    }
+
     @Test
     void everyEntryRefusesANullComponentByName() {
-        for (NullComponent absent : nullComponents()) {
+        for (NullComponent absent : Stream.concat(nullComponents().stream(), nullComponentsOfARejection().stream())
+                .toList()) {
             NullPointerException error =
                     assertThrows(NullPointerException.class, absent.call(), absent.toString());
             assertTrue(error.getMessage().startsWith(absent.component().text() + " "),
@@ -126,10 +150,10 @@ class FlowEntryTest {
         assertNotEquals(new FlowEntry.Hop(record(doc), Optional.empty(), AT),
                 new FlowEntry.Hop(record(doc), Optional.empty(), Instant.ofEpochSecond(2)));
         assertEquals(new FlowEntry.Start(start(doc, doc), AT), new FlowEntry.Start(start(doc, doc), AT));
-        assertEquals(new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.GUARD, "closed",
-                        Optional.of(new GuardName("Ready")), AT),
-                new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.GUARD, "closed",
-                        Optional.of(new GuardName("Ready")), AT));
+        assertEquals(new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.GUARD, CLOSED,
+                        Optional.empty(), Optional.of(new GuardName("Ready")), AT),
+                new FlowEntry.Rejected(DOCS, doc, DRAFT, SUBMIT, RejectionKind.GUARD, CLOSED,
+                        Optional.empty(), Optional.of(new GuardName("Ready")), AT));
         assertEquals(AT, new FlowEntry.Start(start(doc, doc), AT).at());
     }
 

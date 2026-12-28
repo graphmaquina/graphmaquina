@@ -154,6 +154,8 @@ class CrossModuleGuideTest {
 
     /** Every source of both sides of the scenarios. */
     private static Collection<String> scenarios() {
-        return FixtureSources.read(CrossModuleSources.root()).values();
+        List<String> sources = new ArrayList<>(CrossModuleSources.producer().values());
+        sources.addAll(CrossModuleSources.consumer().values());
+        return sources;
     }
 }

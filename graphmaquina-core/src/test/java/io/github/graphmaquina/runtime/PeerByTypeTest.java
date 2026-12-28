@@ -21,6 +21,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.PeerView;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
@@ -47,6 +48,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -57,6 +60,15 @@ import org.junit.jupiter.api.Test;
  * registry is closed.
  */
 class PeerByTypeTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        UNPACKED("unpacked");
+
+        private final String text;
+    }
 
     final AtomicReference<Thread> guardThread = new AtomicReference<>();
 
@@ -84,7 +96,7 @@ class PeerByTypeTest {
                                 (GuardContext<Order, OrderStatus, OrderTransition> ctx) -> {
                                     guardThread.set(Thread.currentThread());
                                     return ctx.peer(Facades.Items.class).allIn(ctx.entity().items(), ItemStatus.PACKED)
-                                            ? GuardResult.pass() : GuardResult.reject("unpacked");
+                                            ? GuardResult.pass() : GuardResult.reject(Reason.UNPACKED);
                                 }))
                         .state(Order::status, Order::setStatus).identity(Order::id).asyncTimeout(Duration.ofSeconds(5))
                         .as(Facades.Orders.class))

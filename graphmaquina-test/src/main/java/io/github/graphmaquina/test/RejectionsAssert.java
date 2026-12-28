@@ -12,8 +12,8 @@ import lombok.RequiredArgsConstructor;
  * {@link IgnoredOutcomeAssert#rejections()}; or the refusals of a choice check, in the caller's order, obtained from
  * {@link ChoiceEligibilityAssert#rejections()}: those of the candidates before the one it chose, or of every candidate
  * when it admitted none. Each one is read with the view of an ineligible
- * answer, {@link EligibilityAssert}, so its kind, guard, reason, origin and identifier are asserted as the eligibility
- * check asserts them.
+ * answer, {@link EligibilityAssert}, so its kind, guard, reason, detail, origin and identifier are asserted as the
+ * eligibility check asserts them.
  *
  * @param <E> entity type of the machine
  * @param <S> state enum of the machine

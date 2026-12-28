@@ -39,9 +39,9 @@ import lombok.SneakyThrows;
  *
  * <p>Every stage works on real files, laid out the way a build does: {@code originals/} holds the fixture,
  * {@code bootstrap/} the sources the generator emits, {@code processor/} the ones the processor emits,
- * {@code classes/} the compiled result and {@code work/} the manifest and the inventories. Compilation always uses
- * the project's own strict options, {@code -Xlint:all,-serial -Werror}, so a fixture that only compiles under
- * laxer rules is a failure here.</p>
+ * {@code classes/} the compiled result and {@code work/} the manifest and the inventories. Compilation uses the
+ * project's own strict options, {@code -Xlint:all,-serial -Werror}, so a fixture that only compiles under laxer rules
+ * is a failure here; {@link #compileAllowingWarnings} alone leaves {@code -Werror} out, for a build that does.</p>
  */
 final class Compilation {
 
@@ -54,8 +54,11 @@ final class Compilation {
     /** The option of javac that compiles, unprocessed, the sources it finds on the source path. */
     static final String IMPLICIT_CLASSES = "-implicit:class";
 
+    /** The option of javac that fails a compilation with a warning. */
+    private static final String FAIL_ON_WARNINGS = "-Werror";
+
     /** The options of javac that make an error of every warning the project does not accept. */
-    static final List<String> STRICT = List.of("-Xlint:all,-serial", "-Werror");
+    static final List<String> STRICT = List.of("-Xlint:all,-serial", FAIL_ON_WARNINGS);
 
     /** How javac words its refusal of a name it does not resolve. */
     static final String CANNOT_FIND_SYMBOL = "cannot find symbol";
@@ -346,11 +349,23 @@ final class Compilation {
      */
     @SneakyThrows
     static Result compilePrepared(Prepared prepared, List<String> extra) {
-        GenerationRequest request = prepared.request();
-        CompilationOutputs.prepare(request);
-        Result result = compileWithoutLifecycle(prepared, extra);
+        CompilationOutputs.prepare(prepared.request());
+        return completed(prepared, compileWithoutLifecycle(prepared, extra));
+    }
+
+    /** Compiles {@code prepared} with the same warnings on, but without failing on them. */
+    @SneakyThrows
+    static Result compileAllowingWarnings(Prepared prepared) {
+        CompilationOutputs.prepare(prepared.request());
+        List<String> options = options(prepared);
+        options.remove(FAIL_ON_WARNINGS);
+        return completed(prepared, run(sources(prepared), options, prepared.request()));
+    }
+
+    /** {@code result}, that of a compilation of {@code prepared}, which is completed first when it succeeded. */
+    private static Result completed(Prepared prepared, Result result) throws IOException {
         if (result.success()) {
-            CompilationOutputs.complete(request);
+            CompilationOutputs.complete(prepared.request());
         }
         return result;
     }
@@ -361,13 +376,23 @@ final class Compilation {
      * nothing publishes an index, or one that corrupts the manifest after the generator wrote it.
      */
     static Result compileWithoutLifecycle(Prepared prepared, List<String> extra) {
-        GenerationRequest request = prepared.request();
-        List<Path> files = new ArrayList<>(javaFiles(request.sources().get(0)));
-        files.addAll(javaFiles(request.sourcesOutput()));
-        List<String> options = new ArrayList<>(standardOptions(request));
-        options.add(manifestOption(prepared));
+        List<String> options = options(prepared);
         options.addAll(extra);
-        return run(files, options, request);
+        return run(sources(prepared), options, prepared.request());
+    }
+
+    /** The originals and the bootstrap of {@code prepared}. */
+    private static List<Path> sources(Prepared prepared) {
+        List<Path> files = new ArrayList<>(javaFiles(prepared.request().sources().get(0)));
+        files.addAll(javaFiles(prepared.request().sourcesOutput()));
+        return files;
+    }
+
+    /** The options javac compiles {@code prepared} with, in a list the caller may change. */
+    private static List<String> options(Prepared prepared) {
+        List<String> options = standardOptions(prepared.request());
+        options.add(manifestOption(prepared));
+        return options;
     }
 
     /**

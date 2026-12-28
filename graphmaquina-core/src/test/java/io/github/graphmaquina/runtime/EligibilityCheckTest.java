@@ -19,9 +19,9 @@ import static io.github.graphmaquina.fixtures.DocTransition.DISCARD;
 import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedReasons.REFUSAL;
 import static io.github.graphmaquina.fixtures.SharedTexts.ARCHIVED_IS_TERMINAL;
 import static io.github.graphmaquina.fixtures.SharedTexts.BOOM;
-import static io.github.graphmaquina.runtime.GivenReasons.REFUSAL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -39,6 +39,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.api.TransitionGuard;
@@ -52,8 +53,10 @@ import io.github.graphmaquina.fixtures.DocReasons;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.GuardProbe;
+import io.github.graphmaquina.internal.EngineReason;
 import io.github.graphmaquina.name.GuardName;
 import io.github.graphmaquina.name.HookName;
+import io.github.graphmaquina.name.StateName;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -70,6 +73,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -85,6 +90,16 @@ import org.junit.jupiter.params.provider.MethodSource;
  * watch or observer runs, it records no trail, and a context a guard kept is stale once the check ends.
  */
 class EligibilityCheckTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        MISSING_DOCUMENT("missing document"),
+        LATER("later");
+
+        private final String text;
+    }
 
     private static final GuardName VERDICT_GUARD = new GuardName("verdict");
 
@@ -103,23 +118,27 @@ class EligibilityCheckTest {
     }
 
     /** The answer a GUARD refusal of SUBMIT from DRAFT gives for {@code doc}. */
-    private static Eligibility<Doc, DocStatus, DocTransition> refusedBy(Doc doc, GuardName guard, String reason) {
-        return new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, reason, RejectionKind.GUARD,
-                Optional.of(guard));
+    private static Eligibility<Doc, DocStatus, DocTransition> refusedBy(Doc doc, GuardName guard,
+            RejectionReason reason) {
+        return new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, reason, Optional.empty(),
+                RejectionKind.GUARD, Optional.of(guard));
     }
 
     /** A state, an identifier that has no edge from it, and the reason of the state's policy. */
     static Stream<Arguments> missingEdges() {
-        return Stream.of(Arguments.of(DRAFT, PUBLISH, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED),
-                Arguments.of(ARCHIVED, SUBMIT, ARCHIVED_IS_TERMINAL));
+        return Stream.of(
+                Arguments.of(DRAFT, PUBLISH, DocReasons.DRAFT_SUBMITTED_OR_DISCARDED,
+                        DocReasons.DRAFT_SUBMITTED_OR_DISCARDED.text()),
+                Arguments.of(ARCHIVED, SUBMIT, EngineReason.terminal(StateName.of(ARCHIVED)), ARCHIVED_IS_TERMINAL));
     }
 
     @ParameterizedTest
     @MethodSource("missingEdges")
-    void noEdgeAnswersThePolicyReason(DocStatus state, DocTransition id, String reason) {
+    void noEdgeAnswersThePolicyReason(DocStatus state, DocTransition id, RejectionReason reason, String words) {
         Doc doc = new Doc(1, state);
-        assertEquals(new Eligibility.Ineligible<>(doc, state, id, reason, RejectionKind.NO_TRANSITION,
-                Optional.empty()), plain().eligibility(doc, id));
+        assertEquals(new Eligibility.Ineligible<>(doc, state, id, reason, Optional.empty(),
+                RejectionKind.NO_TRANSITION, Optional.empty()), plain().eligibility(doc, id));
+        assertEquals(Optional.of(words), plain().eligibility(doc, id).explanation());
     }
 
     @Test
@@ -132,7 +151,7 @@ class EligibilityCheckTest {
                 .build();
         Doc doc = new Doc(1, REVIEW);
         assertEquals(new Eligibility.Ineligible<>(doc, REVIEW, SUBMIT, ALREADY_IN_REVIEW,
-                RejectionKind.NO_TRANSITION, Optional.empty()),
+                Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty()),
                 DocMachines.registry(graph).of(DOCS).eligibility(doc, SUBMIT));
     }
 
@@ -145,7 +164,7 @@ class EligibilityCheckTest {
         StateMachine<Doc, DocStatus, DocTransition> m = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(CallbackNames.REFUSE, (TransitionContext<Doc, DocStatus, DocTransition> ctx) ->
-                                ActionOutcome.failed(REFUSAL))
+                                ActionOutcome.failed(REFUSAL.text()))
                         .onFailure(DISCARD));
         Doc doc = new Doc(1, DRAFT);
         assertEquals(new Eligibility.Eligible<>(doc, DRAFT, DISCARD), m.eligibility(doc, DISCARD));
@@ -178,13 +197,13 @@ class EligibilityCheckTest {
         GuardProbe<Doc, DocStatus, DocTransition> a = new GuardProbe<>();
         GuardProbe<Doc, DocStatus, DocTransition> b = new GuardProbe<>();
         GuardProbe<Doc, DocStatus, DocTransition> c = new GuardProbe<>();
-        b.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject("missing document");
+        b.verdict = (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(Reason.MISSING_DOCUMENT);
         Doc doc = new Doc(1, DRAFT);
         Eligibility<Doc, DocStatus, DocTransition> answer = machine(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .guard(A_GUARD, a).guard(B_GUARD, b).guard(C_GUARD, c))
                 .eligibility(doc, SUBMIT);
-        assertEquals(refusedBy(doc, B_GUARD, "missing document"), answer);
+        assertEquals(refusedBy(doc, B_GUARD, Reason.MISSING_DOCUMENT), answer);
         assertEquals(List.of(1, 1, 0), List.of(a.calls, b.calls, c.calls));
     }
 
@@ -222,10 +241,10 @@ class EligibilityCheckTest {
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .asyncGuard(REMOTE_GUARD, (GuardContext<Doc, DocStatus, DocTransition> ctx) ->
-                                CompletableFuture.supplyAsync(() -> GuardResult.reject("later"),
+                                CompletableFuture.supplyAsync(() -> GuardResult.reject(Reason.LATER),
                                         CompletableFuture.delayedExecutor(20, TimeUnit.MILLISECONDS))));
         Doc doc = new Doc(1, DRAFT);
-        assertEquals(refusedBy(doc, REMOTE_GUARD, "later"),
+        assertEquals(refusedBy(doc, REMOTE_GUARD, Reason.LATER),
                 DocMachines.registry(graph, Duration.ofSeconds(10)).of(DOCS).eligibility(doc, SUBMIT));
     }
 

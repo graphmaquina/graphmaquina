@@ -84,11 +84,11 @@ class TestDomainTest {
     @Test
     void everyStateCarriesTheRejectionPolicyItDeclaredOrTheGeneratedTerminalOne() {
         GraphDefinition<Entity, State, Id> graph = TestDomain.graph(TIMEOUT);
-        assertEquals(Policy.PREPARE_FIRST.text(), graph.policy(State.NEW).otherwise());
-        assertEquals(Policy.FINISH_ONLY.text(), graph.policy(State.READY).otherwise());
-        assertEquals(Policy.DONE_IS_TERMINAL.text(), graph.policy(State.DONE).otherwise());
-        assertEquals(Policy.FAILED_IS_TERMINAL.text(), graph.policy(State.FAILED).otherwise());
-        assertEquals(Policy.PREPARE_FIRST.text(), graph.policy(State.NEW).reasonFor(Id.ABANDON));
+        assertEquals(Policy.PREPARE_FIRST, graph.policy(State.NEW).otherwise());
+        assertEquals(Policy.FINISH_ONLY, graph.policy(State.READY).otherwise());
+        assertEquals(TerminalText.DONE.text(), graph.policy(State.DONE).otherwise().text());
+        assertEquals(TerminalText.FAILED.text(), graph.policy(State.FAILED).otherwise().text());
+        assertEquals(Policy.PREPARE_FIRST, graph.policy(State.NEW).reasonFor(Id.ABANDON));
     }
 
     @Test
@@ -119,8 +119,8 @@ class TestDomainTest {
     private static GraphDefinition<Entity, State, Id> graphWithoutAsyncEdges() {
         return StateGraph.define(TestDomain.KEY).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Policy.PREPARE_FIRST.text())
-                .statePolicy(State.READY, Policy.FINISH_ONLY.text())
+                .statePolicy(State.NEW, Policy.PREPARE_FIRST)
+                .statePolicy(State.READY, Policy.FINISH_ONLY)
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()

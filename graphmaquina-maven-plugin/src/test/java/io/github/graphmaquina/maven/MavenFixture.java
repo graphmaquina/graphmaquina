@@ -130,7 +130,7 @@ public final class MavenFixture {
                     StringBuilder line = new StringBuilder("BILLING ").append(call).append(' ')
                             .append(outcome.status());
                     if (outcome instanceof Outcome.Rejected<?, ?, ?> rejected) {
-                        line.append(' ').append(rejected.kind()).append(' ').append(rejected.reason());
+                        line.append(' ').append(rejected.kind()).append(' ').append(rejected.reason().text());
                     }
                     for (TransitionRecord<?, ?, ?> hop : outcome.records()) {
                         line.append(' ').append(hop.from()).append('-').append(hop.transition())
@@ -151,8 +151,9 @@ public final class MavenFixture {
 
     /**
      * Writes the consumer project of {@code src/test/resources/it/basic/pom.xml} with the shared adapter domain
-     * — {@code fx.Status}, {@code fx.Transition}, {@code fx.Order}, {@code fx.Actions}, {@code fx.Orders} and
-     * the unmarked {@code fx.Unrelated} — and the settings file that resolves StateGraph from {@code repository}.
+     * — {@code fx.Status}, {@code fx.Transition}, {@code fx.Order}, {@code fx.Actions}, {@code fx.OrderRefusal},
+     * {@code fx.Orders} and the unmarked {@code fx.Unrelated} — and the settings file that resolves StateGraph from
+     * {@code repository}.
      *
      * @param directory the temporary directory to materialize the project under
      * @param repository the file Maven repository the StateGraph artifacts were published to
@@ -224,8 +225,40 @@ public final class MavenFixture {
      */
     public MavenFixture reactor() throws IOException {
         becomeParentOf(List.of(FixtureProject.REACTOR_PRODUCER, FixtureProject.REACTOR_CONSUMER));
-        writeModule(FixtureProject.REACTOR_PRODUCER, crossModuleSources(CrossModuleSide.PRODUCER));
-        return writeModule(FixtureProject.REACTOR_CONSUMER, crossModuleSources(CrossModuleSide.CONSUMER));
+        writeModule(FixtureProject.REACTOR_PRODUCER, crossModuleSources(CrossModuleProject.PRODUCER));
+        return writeModule(FixtureProject.REACTOR_CONSUMER, crossModuleSources(CrossModuleProject.CONSUMER));
+    }
+
+    /**
+     * Turns this project into the {@code pom} parent of three modules, each holding the sources
+     * {@link #crossModuleSources} reads for it: {@code refusals}, an enum of reasons and a detail, which takes nothing
+     * from this parent and depends on core alone; {@code loans}, the machine that names that enum; and {@code desk},
+     * the program that runs it. {@code loans} and {@code desk} inherit from this parent as the modules of
+     * {@link #reactor} do. Call it on a fixture of {@link #project} with no sources.
+     *
+     * @return a fixture bound to the {@code desk} module; {@link #run} on the fixture this method was called on builds
+     *     the parent and the three modules in one reactor
+     * @throws IOException if the projects cannot be rewritten
+     */
+    public MavenFixture reasonsReactor() throws IOException {
+        becomeParentOf(List.of(FixtureProject.REFUSALS, FixtureProject.LOANS, FixtureProject.DESK));
+        writeModule(FixtureProject.REFUSALS, crossModuleSources(CrossModuleProject.REFUSALS));
+        writeModule(FixtureProject.LOANS, crossModuleSources(CrossModuleProject.LOANS));
+        return writeModule(FixtureProject.DESK, crossModuleSources(CrossModuleProject.DESK));
+    }
+
+    /** The jar the {@code package} phase of {@code module}, a module of this parent, writes. */
+    Path jarOf(FixtureProject module) {
+        return directory.resolve(module.directory()).resolve(module.jar());
+    }
+
+    /** The classpath the request of the main generation of {@code module}, a module of this parent, lists. */
+    List<Path> generationClasspathOf(FixtureProject module) {
+        JsonObject request = readJson(directory.resolve(module.directory())
+                .resolve(GenerationFile.REQUEST.in(SourceSet.MAIN)));
+        return request.getAsJsonArray(RequestMember.CLASSPATH.toString()).asList().stream()
+                .map((JsonElement entry) -> Path.of(entry.getAsString()))
+                .toList();
     }
 
     /** Makes this project's POM the {@code pom} parent of {@code modules} and removes its own sources. */
@@ -387,7 +420,7 @@ public final class MavenFixture {
                 """);
     }
 
-    /** The action host and the machine facade of the order graph. */
+    /** The action host, the reasons and the machine facade of the order graph. */
     private static void addActionsAndFacade(Map<ClassName, String> sources) {
         sources.put(SharedDomain.ACTIONS, """
                 package fx;
@@ -405,7 +438,43 @@ public final class MavenFixture {
                     }
                 }
                 """);
+        addReasons(sources, new ClassName("fx.OrderRefusal"), """
+                APPROVE_FIRST("a new order is approved")
+                """);
         sources.put(SharedDomain.ORDERS, orders(SharedDomain.ORDERS, SharedDomain.APPROVE_ACTION));
+    }
+
+    /**
+     * Adds {@code type}, an enum of rejection reasons in plain Java whose text is the words of each constant.
+     *
+     * @param sources the sources the enum joins
+     * @param type the name of the enum
+     * @param constants its constants in their order, one a line, each with its words
+     */
+    private static void addReasons(Map<ClassName, String> sources, ClassName type, String constants) {
+        int dot = type.value().lastIndexOf('.');
+        sources.put(type, """
+                package %1$s;
+
+                import io.github.graphmaquina.api.RejectionReason;
+
+                /** Why a machine of this package refuses a request. */
+                public enum %2$s implements RejectionReason {
+                %3$s;
+
+                    private final String text;
+
+                    %2$s(String text) {
+                        this.text = text;
+                    }
+
+                    @Override
+                    public String text() {
+                        return text;
+                    }
+                }
+                """.formatted(type.value().substring(0, dot), type.value().substring(dot + 1),
+                constants.indent(4).stripTrailing()));
     }
 
     /**
@@ -431,10 +500,10 @@ public final class MavenFixture {
                 import static fx.Transition.APPROVE;
 
                 /** The machine of the fixture. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = OrderRefusal.class)
                 @%1$sGraph.Definition(initial = NEW, terminals = DONE,
                     state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-                @%1$sGraph.StatePolicy(state = NEW, otherwise = "a new order is approved")
+                @%1$sGraph.StatePolicy(state = NEW, otherwise = OrderRefusal.APPROVE_FIRST)
                 public interface %1$s extends Machine<Order, Status, Transition> {
 
                     @%1$sGraph.Transition(id = APPROVE, from = NEW, to = DONE, action = ActionsRefs.%2$s.class)
@@ -457,6 +526,12 @@ public final class MavenFixture {
         addProviderExceptions(sources);
         addTicket(sources);
         addTicketActions(sources);
+        addReasons(sources, new ClassName("fxr.TicketRefusal"), """
+                PUBLISH_FIRST("publish the ticket"),
+                RETRY_EXPLICITLY("retry the publication explicitly"),
+                CLOSE_REJECTED("close the rejected ticket"),
+                CLOSE_AFTER_REVIEW("close after manual review")
+                """);
         addPublicationMachine(sources);
         addPublicationProgram(sources);
         return sources;
@@ -622,13 +697,13 @@ public final class MavenFixture {
                 import static fxr.TicketState.RETRY_PENDING;
 
                 /** The publication machine: a failure of PUBLISH takes the route its kind or its type selects. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = TicketRefusal.class)
                 @TicketsGraph.Definition(initial = READY, terminals = {PUBLISHED, CLOSED}, allowsCycle = READY,
                     state = TicketRefs.Status.class, id = TicketRefs.Id.class)
-                @TicketsGraph.StatePolicy(state = READY, otherwise = "publish the ticket")
-                @TicketsGraph.StatePolicy(state = RETRY_PENDING, otherwise = "retry the publication explicitly")
-                @TicketsGraph.StatePolicy(state = REJECTED_BY_PROVIDER, otherwise = "close the rejected ticket")
-                @TicketsGraph.StatePolicy(state = INTEGRATION_FAILED, otherwise = "close after manual review")
+                @TicketsGraph.StatePolicy(state = READY, otherwise = TicketRefusal.PUBLISH_FIRST)
+                @TicketsGraph.StatePolicy(state = RETRY_PENDING, otherwise = TicketRefusal.RETRY_EXPLICITLY)
+                @TicketsGraph.StatePolicy(state = REJECTED_BY_PROVIDER, otherwise = TicketRefusal.CLOSE_REJECTED)
+                @TicketsGraph.StatePolicy(state = INTEGRATION_FAILED, otherwise = TicketRefusal.CLOSE_AFTER_REVIEW)
                 @TicketsGraph.Transition(id = TicketChange.SCHEDULE_RETRY, from = READY, to = RETRY_PENDING)
                 @TicketsGraph.Transition(id = TicketChange.RECORD_REJECTION, from = READY, to = REJECTED_BY_PROVIDER)
                 @TicketsGraph.Transition(id = TicketChange.MARK_INTEGRATION_FAILED, from = READY,
@@ -724,7 +799,15 @@ public final class MavenFixture {
         addPaymentEntity(sources);
         addBookingEntity(sources);
         addLedger(sources);
+        addReasons(sources, new ClassName("fxs.PaymentRefusal"), """
+                CAPTURED_OR_DECLINED("a payment is captured or declined")
+                """);
         addPaymentMachine(sources);
+        addReasons(sources, new ClassName("fxs.BookingRefusal"), """
+                REQUEST_FIRST("a booking is requested first"),
+                DEPOSIT_DECIDES("the deposit decides"),
+                BALANCE_DECIDES("the balance decides")
+                """);
         addBookingMachine(sources);
         addBillingSet(sources);
         sources.put(BOOKKEEPING_PROGRAM, BOOKKEEPING);
@@ -902,10 +985,10 @@ public final class MavenFixture {
                 import static fxs.PaymentTransition.DECLINE;
 
                 /** The payment machine, the child: it ends captured or declined. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = PaymentRefusal.class)
                 @PaymentsGraph.Definition(initial = PENDING, terminals = {CAPTURED, DECLINED},
                     state = PaymentRefs.Status.class, id = PaymentRefs.Id.class)
-                @PaymentsGraph.StatePolicy(state = PENDING, otherwise = "a payment is captured or declined")
+                @PaymentsGraph.StatePolicy(state = PENDING, otherwise = PaymentRefusal.CAPTURED_OR_DECLINED)
                 public interface Payments extends Machine<Payment, PaymentStatus, PaymentTransition> {
 
                     @PaymentsGraph.Transition(id = CAPTURE, from = PENDING, to = CAPTURED)
@@ -941,13 +1024,13 @@ public final class MavenFixture {
                  * The booking machine, the parent: its deposit runs in DEPOSIT and its balance in BALANCE, and the end
                  * of each payment selects the exit of its node.
                  */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = BookingRefusal.class)
                 @GraphPeers(Payments.class)
                 @BookingsGraph.Definition(initial = REQUESTED, terminals = {CONFIRMED, CANCELLED},
                     state = BookingRefs.Status.class, id = BookingRefs.Id.class)
-                @BookingsGraph.StatePolicy(state = REQUESTED, otherwise = "a booking is requested first")
-                @BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = "the deposit decides")
-                @BookingsGraph.StatePolicy(state = BALANCE, otherwise = "the balance decides")
+                @BookingsGraph.StatePolicy(state = REQUESTED, otherwise = BookingRefusal.REQUEST_FIRST)
+                @BookingsGraph.StatePolicy(state = DEPOSIT, otherwise = BookingRefusal.DEPOSIT_DECIDES)
+                @BookingsGraph.StatePolicy(state = BALANCE, otherwise = BookingRefusal.BALANCE_DECIDES)
                 @BookingsGraph.Transition(id = DEPOSIT_PAID, from = DEPOSIT, to = BALANCE)
                 @BookingsGraph.Transition(id = BALANCE_PAID, from = BALANCE, to = CONFIRMED)
                 @BookingsGraph.Transition(id = DECLINE, from = {DEPOSIT, BALANCE}, to = CANCELLED)
@@ -1035,7 +1118,7 @@ public final class MavenFixture {
                 """);
     }
 
-    /** The action host and the machine of the test graph. */
+    /** The action host, the reasons and the machine of the test graph. */
     private static void addTicketMachine(Map<ClassName, String> sources) {
         sources.put(new ClassName("fxt.TicketActions"), """
                 package fxt;
@@ -1053,6 +1136,9 @@ public final class MavenFixture {
                     }
                 }
                 """);
+        addReasons(sources, new ClassName("fxt.TicketRefusal"), """
+                RESOLVE_FIRST("an open ticket is resolved")
+                """);
         sources.put(SharedDomain.TICKETS, """
                 package fxt;
 
@@ -1065,10 +1151,10 @@ public final class MavenFixture {
                 import static fxt.Step.RESOLVE;
 
                 /** The machine of the test source set. */
-                @GenerateGraphApi
+                @GenerateGraphApi(reasons = TicketRefusal.class)
                 @TicketsGraph.Definition(initial = OPEN, terminals = CLOSED,
                     state = TicketRefs.Status.class, id = TicketRefs.Id.class)
-                @TicketsGraph.StatePolicy(state = OPEN, otherwise = "an open ticket is resolved")
+                @TicketsGraph.StatePolicy(state = OPEN, otherwise = TicketRefusal.RESOLVE_FIRST)
                 public interface Tickets extends Machine<Ticket, Level, Step> {
 
                     @TicketsGraph.Transition(id = RESOLVE, from = OPEN, to = CLOSED,
@@ -1079,16 +1165,16 @@ public final class MavenFixture {
     }
 
     /**
-     * The sources of one side of the two cross-module scenarios, kept once as package roots in the processor's test
+     * The sources of one project of the cross-module builds, kept once as package roots in the processor's test
      * resources, whose directory the build names in {@link BuildProperty#CROSS_MODULE}. Each {@code .java} file is
-     * keyed by its qualified name, its path relative to the side without the extension, in sorted order.
+     * keyed by its qualified name, its path relative to that root without the extension, in sorted order.
      *
-     * @param side the side
-     * @return a mutable copy of that side's sources
+     * @param project the project
+     * @return a mutable copy of that project's sources
      */
     @SneakyThrows
-    static Map<ClassName, String> crossModuleSources(CrossModuleSide side) {
-        Path root = BuildProperty.CROSS_MODULE.path().resolve(side.toString());
+    static Map<ClassName, String> crossModuleSources(CrossModuleProject project) {
+        Path root = BuildProperty.CROSS_MODULE.path().resolve(project.toString());
         Map<ClassName, String> sources = new LinkedHashMap<>();
         try (Stream<Path> walk = Files.walk(root)) {
             for (Path file : walk.filter((Path entry) -> entry.toString().endsWith(SOURCE_SUFFIX)).sorted().toList()) {

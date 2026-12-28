@@ -3,8 +3,7 @@ package io.github.graphmaquina.dsl;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
-import io.github.graphmaquina.api.RecoveryRule;
-import io.github.graphmaquina.api.StatePolicy;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionKey;
 import io.github.graphmaquina.api.TransitionSpec;
@@ -15,7 +14,6 @@ import io.github.graphmaquina.internal.DiagnosticMessages;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.internal.ListArgument;
 import io.github.graphmaquina.internal.Messages;
-import io.github.graphmaquina.internal.Reasons;
 import io.github.graphmaquina.internal.Subject;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
@@ -55,8 +53,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
     private final Set<S> terminals;
     private final Set<S> cycleAllowed;
     private Optional<AutomaticChain> automaticChain = Optional.empty();
-    private final Map<S, String> otherwiseReasons;
-    private final Map<S, Map<T, String>> rejectionReasons;
+    private final PolicyDrafts<S, T> policies;
     private final List<OrderDeclaration<S, T>> automaticOrders = new ArrayList<>();
     private final List<TransitionDraft<E, S, T>> drafts = new ArrayList<>();
     private final List<TransitionSpec<E, S, T>> declared = new ArrayList<>();
@@ -74,8 +71,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         this.catalog = key.transitions().getEnumConstants();
         this.terminals = EnumSet.noneOf(key.states());
         this.cycleAllowed = EnumSet.noneOf(key.states());
-        this.otherwiseReasons = new EnumMap<>(key.states());
-        this.rejectionReasons = new EnumMap<>(key.states());
+        this.policies = new PolicyDrafts<>(key.states(), problems);
         this.watches = new EnumMap<>(key.states());
     }
 
@@ -145,26 +141,21 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
     }
 
     @Override
-    public GraphBuilder<E, S, T> statePolicy(@NonNull S state, @NonNull String otherwise) {
+    public <R extends Enum<R> & RejectionReason> GraphBuilder<E, S, T> statePolicy(@NonNull S state,
+                                                                                   @NonNull R otherwise) {
         requireUnbuilt();
         requireState(state);
-        if (otherwiseReasons.putIfAbsent(state, otherwise) != null) {
-            problems.add(DiagnosticCode.SG102,
-                    state.ordinal(), -1, DiagnosticMessages.describeSecondPolicy(StateName.of(state)));
-        }
+        policies.otherwise(state, otherwise);
         return this;
     }
 
     @Override
-    public GraphBuilder<E, S, T> reject(@NonNull S state, @NonNull T transition, @NonNull String reason) {
+    public <R extends Enum<R> & RejectionReason> GraphBuilder<E, S, T> reject(@NonNull S state, @NonNull T transition,
+                                                                              @NonNull R reason) {
         requireUnbuilt();
         requireState(state);
         requireTransition(transition);
-        Map<T, String> forState = rejectionReasons.computeIfAbsent(state, (S ignored) -> new LinkedHashMap<>());
-        if (forState.putIfAbsent(transition, reason) != null) {
-            problems.add(DiagnosticCode.SG102, state.ordinal(), transition.ordinal(),
-                    DiagnosticMessages.describeSecondRejection(StateName.of(state), TransitionName.of(transition)));
-        }
+        policies.reject(state, transition, reason);
         return this;
     }
 
@@ -256,21 +247,21 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         ordered.sort(Comparator.comparingInt((TransitionSpec<E, S, T> spec) -> spec.from().ordinal())
                 .thenComparingInt((TransitionSpec<E, S, T> spec) -> spec.transition().ordinal())
                 .thenComparingInt((TransitionSpec<E, S, T> spec) -> spec.to().ordinal()));
-        Map<S, StatePolicy<S, T>> policies = resolvePolicies();
         Map<S, WatchSpec<E, S, T, ?, ?, ?>> watchSpecs = resolveWatches();
         // A missing initial state, or a draft that was never closed or could not be assembled, leaves the machine
         // without an edge it was meant to have, and every structural check downstream would report noise about a
         // graph nobody wrote.
         if (problems.isEmpty()) {
-            MachineOutlineValidator.validate(outline(ordered, policies, watchSpecs), problems);
+            policies.check();
+            MachineOutlineValidator.validate(outline(ordered, watchSpecs), problems);
         }
         // SG805 reads only the children, which were built before this graph: it is checked whatever else was found.
         CompositionCycles.check(key, submachines, problems);
         if (!problems.isEmpty()) {
             throw new InvalidGraphException(key, problems.sorted());
         }
-        return new DslGraphDefinition<>(key, states, initial.orElseThrow(), terminals, ordered, policies, watchSpecs,
-                resolveSubmachines(), firstOrders(), chain());
+        return new DslGraphDefinition<>(key, states, initial.orElseThrow(), terminals, ordered,
+                policies.resolve(terminals), watchSpecs, resolveSubmachines(), firstOrders(), chain());
     }
 
     /** What the graph declared, or {@link AutomaticChain#AFTER_COMMIT}. */
@@ -298,26 +289,6 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         return resolved;
     }
 
-    /**
-     * A declared policy wins; a terminal without one gets the stable generated text. A policy holding a blank
-     * reason is left out, because {@link StatePolicy} refuses it and the validator reports it as SG103.
-     */
-    private Map<S, StatePolicy<S, T>> resolvePolicies() {
-        Map<S, StatePolicy<S, T>> resolved = new EnumMap<>(key.states());
-        for (S state : states) {
-            Optional<String> otherwise = Optional.ofNullable(otherwiseReasons.get(state));
-            if (otherwise.isEmpty() && terminals.contains(state)) {
-                otherwise = Optional.of(PolicyOutline.terminalReason(StateName.of(state)));
-            }
-            Map<T, String> reasons = rejectionReasons.getOrDefault(state, Map.of());
-            if (otherwise.isEmpty() || otherwise.get().isBlank() || Reasons.anyBlank(reasons.values())) {
-                continue;
-            }
-            resolved.put(state, new StatePolicy<>(state, otherwise.get(), reasons));
-        }
-        return resolved;
-    }
-
     private Map<S, WatchSpec<E, S, T, ?, ?, ?>> resolveWatches() {
         Map<S, WatchSpec<E, S, T, ?, ?, ?>> resolved = new LinkedHashMap<>();
         for (Map.Entry<S, WatchDraft<E, S, T, ?, ?, ?>> entry : watches.entrySet()) {
@@ -329,7 +300,7 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         return resolved;
     }
 
-    private MachineOutline outline(List<TransitionSpec<E, S, T>> ordered, Map<S, StatePolicy<S, T>> policies,
+    private MachineOutline outline(List<TransitionSpec<E, S, T>> ordered,
                                    Map<S, WatchSpec<E, S, T, ?, ?, ?>> watchSpecs) {
         List<StateName> stateNames = new ArrayList<>();
         for (S state : states) {
@@ -339,8 +310,6 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
         for (T transition : catalog) {
             catalogNames.add(TransitionName.of(transition));
         }
-        List<TransitionOutline> edges = edgeOutlines(ordered);
-        List<PolicyOutline> policyOutlines = policyOutlines(policies);
         List<WatchOutline> watchOutlines = watchOutlines(watchSpecs);
         Set<StateName> terminalNames = new LinkedHashSet<>();
         for (S state : terminals) {
@@ -360,51 +329,9 @@ final class DefaultGraphBuilder<E, S extends Enum<S>, T extends Enum<T>> impleme
                     declaration.transitions().stream().map(TransitionName::of).toList()));
         }
         return new MachineOutline(EdgeTexts.nameOf(key), stateNames, catalogNames,
-                StateName.of(initial.orElseThrow()), terminalNames, cycleNames, edges, policyOutlines, watchOutlines,
+                StateName.of(initial.orElseThrow()), terminalNames, cycleNames,
+                ordered.stream().map(TransitionOutline::of).toList(), policies.outlines(terminals), watchOutlines,
                 submachineOutlines, orderOutlines, chain());
-    }
-
-    /** The outline of each edge of {@code ordered}, in that order, with the identifiers its recovery rules name. */
-    private List<TransitionOutline> edgeOutlines(List<TransitionSpec<E, S, T>> ordered) {
-        List<TransitionOutline> edges = new ArrayList<>();
-        for (TransitionSpec<E, S, T> spec : ordered) {
-            List<TransitionName> recoveries = new ArrayList<>();
-            Set<TransitionName> continuing = new LinkedHashSet<>();
-            for (RecoveryRule<T> rule : spec.recoveryRules()) {
-                recoveries.add(TransitionName.of(rule.transition()));
-                if (rule.continueChain()) {
-                    continuing.add(TransitionName.of(rule.transition()));
-                }
-            }
-            edges.add(new TransitionOutline(StateName.of(spec.from()), TransitionName.of(spec.transition()),
-                    StateName.of(spec.to()), spec.kind(), spec.onFailure().map(TransitionName::of), recoveries,
-                    !spec.guards().isEmpty(), spec.automatic(), spec.onFailureContinues(), List.copyOf(continuing),
-                    spec.gate(), spec.external(), spec.afterCommit().isPresent()));
-        }
-        return edges;
-    }
-
-    /**
-     * The outline of the policy of each state that declares one or is terminal, in state order: the declared text,
-     * else the resolved one of {@code policies}, else the generated text of a terminal, with its declared rejectionReasons.
-     */
-    private List<PolicyOutline> policyOutlines(Map<S, StatePolicy<S, T>> policies) {
-        List<PolicyOutline> policyOutlines = new ArrayList<>();
-        for (S state : states) {
-            Optional<String> otherwise = Optional.ofNullable(otherwiseReasons.get(state));
-            if (otherwise.isEmpty() && !terminals.contains(state)) {
-                continue;
-            }
-            String text = otherwise
-                    .or(() -> Optional.ofNullable(policies.get(state)).map(StatePolicy::otherwise))
-                    .orElseGet(() -> PolicyOutline.terminalReason(StateName.of(state)));
-            Map<TransitionName, String> declaredRejections = new LinkedHashMap<>();
-            for (Map.Entry<T, String> rejection : rejectionReasons.getOrDefault(state, Map.of()).entrySet()) {
-                declaredRejections.put(TransitionName.of(rejection.getKey()), rejection.getValue());
-            }
-            policyOutlines.add(new PolicyOutline(StateName.of(state), text, declaredRejections));
-        }
-        return policyOutlines;
     }
 
     /** The outline of each watch of {@code watchSpecs}, in its order, with the identifiers its rules select. */

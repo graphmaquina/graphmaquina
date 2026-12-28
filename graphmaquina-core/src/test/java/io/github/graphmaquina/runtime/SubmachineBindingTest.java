@@ -24,6 +24,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.api.TransitionContext;
@@ -56,6 +57,7 @@ import java.util.logging.LogRecord;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -68,6 +70,21 @@ import org.junit.jupiter.api.Test;
  * node it enters. An identifier that a binding maps as an exit is refused from the bound node as RESERVED_EXIT.
  */
 class SubmachineBindingTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        LEDGER_SETTLES_A_PAYMENT_OR_HOLDS_A_BOOKING("a ledger settles a payment or holds a booking"),
+        SETTLEMENT_CLOSES_OR_FAILS("a settlement closes or fails"),
+        HOLD_CLOSES_OR_FAILS("a hold closes or fails"),
+        CHECK_IS_READ("a check is read"),
+        CHECK_IS_SIGNED("a check is signed"),
+        FIRST_REVIEW_IS_ESCALATED_OR_DECIDED("a first review is escalated or decided"),
+        SECOND_REVIEW_IS_DECIDED("a second review is decided");
+
+        private final String text;
+    }
 
     /** States of a ledger: it settles a payment or holds a booking, then closes or fails. */
     enum LedgerStatus { OPEN, SETTLING, HOLDING, CLOSED, FAILED }
@@ -140,9 +157,9 @@ class SubmachineBindingTest {
     private GraphDefinition<Ledger, LedgerStatus, LedgerTransition> ledgerGraph() {
         return StateGraph.define(LEDGERS)
                 .initial(LedgerStatus.OPEN).terminal(LedgerStatus.CLOSED).terminal(LedgerStatus.FAILED)
-                .statePolicy(LedgerStatus.OPEN, "a ledger settles a payment or holds a booking")
-                .statePolicy(LedgerStatus.SETTLING, "a settlement closes or fails")
-                .statePolicy(LedgerStatus.HOLDING, "a hold closes or fails")
+                .statePolicy(LedgerStatus.OPEN, Reason.LEDGER_SETTLES_A_PAYMENT_OR_HOLDS_A_BOOKING)
+                .statePolicy(LedgerStatus.SETTLING, Reason.SETTLEMENT_CLOSES_OR_FAILS)
+                .statePolicy(LedgerStatus.HOLDING, Reason.HOLD_CLOSES_OR_FAILS)
                 .transition(LedgerTransition.SETTLE, LedgerStatus.OPEN, LedgerStatus.SETTLING).endTransition()
                 .transition(LedgerTransition.HOLD, LedgerStatus.OPEN, LedgerStatus.HOLDING).endTransition()
                 .transition(LedgerTransition.CLOSE, LedgerStatus.SETTLING, LedgerStatus.CLOSED).endTransition()
@@ -238,15 +255,15 @@ class SubmachineBindingTest {
         Claim claim = new Claim(ClaimStage.FIRST_REVIEW, ReviewCheck.READING);
         GraphDefinition<Claim, ReviewCheck, CheckStep> checks = StateGraph.define(CHECKS)
                 .initial(ReviewCheck.PENDING).terminal(ReviewCheck.SIGNED)
-                .statePolicy(ReviewCheck.PENDING, "a check is read")
-                .statePolicy(ReviewCheck.READING, "a check is signed")
+                .statePolicy(ReviewCheck.PENDING, Reason.CHECK_IS_READ)
+                .statePolicy(ReviewCheck.READING, Reason.CHECK_IS_SIGNED)
                 .transition(CheckStep.READ, ReviewCheck.PENDING, ReviewCheck.READING).endTransition()
                 .transition(CheckStep.SIGN, ReviewCheck.READING, ReviewCheck.SIGNED).endTransition()
                 .build();
         GraphDefinition<Claim, ClaimStage, ClaimStep> claims = StateGraph.define(CLAIMS)
                 .initial(ClaimStage.FIRST_REVIEW).terminal(ClaimStage.DECIDED)
-                .statePolicy(ClaimStage.FIRST_REVIEW, "a first review is escalated or decided")
-                .statePolicy(ClaimStage.SECOND_REVIEW, "a second review is decided")
+                .statePolicy(ClaimStage.FIRST_REVIEW, Reason.FIRST_REVIEW_IS_ESCALATED_OR_DECIDED)
+                .statePolicy(ClaimStage.SECOND_REVIEW, Reason.SECOND_REVIEW_IS_DECIDED)
                 .transition(ClaimStep.ESCALATE, ClaimStage.FIRST_REVIEW, ClaimStage.SECOND_REVIEW)
                     .action(new ActionName("Escalate"), (TransitionContext<Claim, ClaimStage, ClaimStep> ctx) -> {
                         ctx.cascade(CHECKS, ctx.entity(), CheckStep.READ);

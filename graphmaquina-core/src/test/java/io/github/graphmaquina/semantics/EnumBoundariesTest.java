@@ -1,6 +1,6 @@
 package io.github.graphmaquina.semantics;
 
-import static io.github.graphmaquina.fixtures.SharedTexts.NO;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;

@@ -73,8 +73,8 @@ class ShipmentFlowTest {
         RejectionsAssert<Shipment, ShipmentStatus, ShipmentTransition> rejections =
                 assertThat(shipments.observe(shipment, new CarrierReport(CarrierEvent.RETURNED))).isIgnored()
                         .hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED).rejections().hasSize(2);
-        rejections.atIndex(0).hasNoTransition().hasReason(Shipments.DELIVERED_REASON).transition(RETURN);
-        rejections.atIndex(1).hasNoTransition().hasReason(Shipments.DELIVERED_REASON).transition(DELIVER);
+        rejections.atIndex(0).hasNoTransition().hasReason(ShipmentRefusal.DELIVERED).transition(RETURN);
+        rejections.atIndex(1).hasNoTransition().hasReason(ShipmentRefusal.DELIVERED).transition(DELIVER);
         assertThat(shipments.canObserve(shipment, new CarrierReport(CarrierEvent.RETURNED)))
                 .admittedNone().from(DELIVERED);
     }

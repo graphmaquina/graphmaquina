@@ -20,12 +20,12 @@ import io.github.graphmaquina.api.Outcome;
  * itself, so the edge only tells the graph that LOST is reachable. The two closed states share one policy. The
  * processor generates LoansRuntime.
  */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = LoanRefusal.class)
 @LoansGraph.Definition(initial = BORROWED, terminals = {RETURNED, LOST},
         state = LoanRefs.Status.class, id = LoanRefs.Id.class)
-@LoansGraph.StatePolicy(state = BORROWED, otherwise = Loans.BORROWED_REASON)
-@LoansGraph.StatePolicy(state = OVERDUE, otherwise = Loans.OVERDUE_REASON)
-@LoansGraph.StatePolicy(state = {RETURNED, LOST}, otherwise = Loans.CLOSED_REASON)
+@LoansGraph.StatePolicy(state = BORROWED, otherwise = LoanRefusal.BORROWED)
+@LoansGraph.StatePolicy(state = OVERDUE, otherwise = LoanRefusal.OVERDUE)
+@LoansGraph.StatePolicy(state = {RETURNED, LOST}, otherwise = LoanRefusal.CLOSED)
 @LoansGraph.Transition(id = REQUEST_EXTENSION, from = BORROWED, to = BORROWED, gate = true,
         guards = {LoanGuardsRefs.BeforeDue.class, LoanGuardsRefs.NoWaitingReader.class,
                 LoanGuardsRefs.NotHeldForCourse.class})
@@ -43,8 +43,4 @@ public interface Loans extends Machine<Loan, LoanStatus, LoanTransition> {
     /** Whether an extension would be granted now: the guards of the gate, which nothing executes. */
     @LoansGraph.Check(id = REQUEST_EXTENSION)
     Eligibility<Loan, LoanStatus, LoanTransition> canRequestExtension(Loan loan);
-
-    String BORROWED_REASON = "a borrowed book is returned, marked overdue or reported lost";
-    String OVERDUE_REASON = "an overdue book is returned or reported lost";
-    String CLOSED_REASON = "the loan is closed";
 }

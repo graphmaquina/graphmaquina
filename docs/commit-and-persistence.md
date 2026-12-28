@@ -338,7 +338,7 @@ persistence context concurrently without the application's own coordination.
 A single `Definition.afterCommit` declaration covers every committed hop of the machine:
 
 ```java
-@GenerateGraphApi
+@GenerateGraphApi(reasons = DocumentRefusal.class)
 @DocumentsGraph.Definition(
     initial = DRAFT,
     terminals = ARCHIVED,
@@ -346,8 +346,8 @@ A single `Definition.afterCommit` declaration covers every committed hop of the 
     id = DocumentRefs.Id.class,
     // names the save hook below, run after every committed hop
     afterCommit = DocumentPersistenceRefs.Save.class)
-@DocumentsGraph.StatePolicy(state = DRAFT, otherwise = "publish before archiving")
-@DocumentsGraph.StatePolicy(state = PUBLISHED, otherwise = "archive next")
+@DocumentsGraph.StatePolicy(state = DRAFT, otherwise = DocumentRefusal.PUBLISH_FIRST)
+@DocumentsGraph.StatePolicy(state = PUBLISHED, otherwise = DocumentRefusal.ARCHIVE_NEXT)
 public interface Documents extends Machine<Document, DocumentStatus, DocumentChange> {
     @DocumentsGraph.Transition(id = DocumentChange.PUBLISH, from = DRAFT, to = PUBLISHED)
     Outcome<Document, DocumentStatus, DocumentChange> publish(Document document);
@@ -370,10 +370,12 @@ public final class DocumentPersistence {
 }
 ```
 
-`Documents`, `Document`, `DocumentStatus`, `DocumentChange` and `DocumentPersistence` are public types and
-belong in separate files, each with the usual annotation and API imports and `import static ...DocumentStatus.*`
-for the state constants; `DocumentChange` is the enum `{ PUBLISH, ARCHIVE }`. `Document` exports `id` and
-`status` the same way described under Properties and accessors.
+`Documents`, `Document`, `DocumentStatus`, `DocumentChange`, `DocumentRefusal` and `DocumentPersistence` are public types
+and belong in separate files, each with the usual annotation and API imports and `import static ...DocumentStatus.*`
+for the state constants; `DocumentChange` is the enum `{ PUBLISH, ARCHIVE }`, and `DocumentRefusal`, written as
+[TicketRefusal.java](quickstart.md#ticketrefusaljava) is, has the reasons `PUBLISH_FIRST("publish before archiving")` and
+`ARCHIVE_NEXT("archive next")`. `Document` exports `id` and `status` the same way described under Properties and
+accessors.
 
 Assemble `Documents` into a `@StateGraphs` set as the quickstart shows, and inject `DocumentPersistence` through
 that set's generated builder, providing your repository's save operation. If an edge declares a replacement hook,

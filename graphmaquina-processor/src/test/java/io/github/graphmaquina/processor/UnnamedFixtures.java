@@ -15,10 +15,10 @@ final class UnnamedFixtures {
             import io.github.graphmaquina.annotation.GenerateGraphApi;
             import io.github.graphmaquina.api.Machine;
             import io.github.graphmaquina.api.Outcome;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = fx.Refusal.class)
             @OrdersGraph.Definition(initial = OrderStatus.NEW, terminals = OrderStatus.PAID,
                 state = OrderRefs.Status.class, id = OrderRefs.Id.class)
-            @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = "a new order is paid")
+            @OrdersGraph.StatePolicy(state = OrderStatus.NEW, otherwise = fx.Refusal.ORDER_PAID)
             public interface Orders extends Machine<Order, OrderStatus, OrderTransition> {
                 @OrdersGraph.Transition(id = OrderTransition.PAY, from = OrderStatus.NEW, to = OrderStatus.PAID)
                 Outcome<Order, OrderStatus, OrderTransition> pay(Order order);

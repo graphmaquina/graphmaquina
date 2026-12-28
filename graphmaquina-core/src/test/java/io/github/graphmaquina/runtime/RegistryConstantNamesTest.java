@@ -1,7 +1,7 @@
 package io.github.graphmaquina.runtime;
 
+import static io.github.graphmaquina.fixtures.SharedReasons.WHY;
 import static io.github.graphmaquina.fixtures.SharedTexts.FOREIGN_TRANSITION;
-import static io.github.graphmaquina.fixtures.SharedTexts.WHY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -13,6 +13,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineCall;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.PeerView;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.GraphBuilder;
@@ -26,6 +27,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -35,6 +38,16 @@ import org.junit.jupiter.api.Test;
  * overriding {@code toString()} nor one that throws changes the refusal.
  */
 class RegistryConstantNamesTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        STARTS("starts"),
+        WAITS("waits");
+
+        private final String text;
+    }
 
     /** A box with a stage and, for its sub-machine, a step. */
     static final class Box {
@@ -111,7 +124,7 @@ class RegistryConstantNamesTest {
     /** The states of a box, each with its policy, and no edge yet. */
     private static GraphBuilder<Box, Stage, Move> boxStates() {
         return StateGraph.define(BOXES).initial(Stage.START).terminal(Stage.END)
-                .statePolicy(Stage.START, "starts").statePolicy(Stage.WAIT, "waits");
+                .statePolicy(Stage.START, Reason.STARTS).statePolicy(Stage.WAIT, Reason.WAITS);
     }
 
     /** START -GO-> WAIT, which holds {@code child}, and the exit WAIT -FINISH-> END, asynchronous when asked. */

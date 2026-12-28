@@ -1,7 +1,7 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocParts.ALWAYS;
-import static io.github.graphmaquina.fixtures.SharedTexts.CLOSED;
+import static io.github.graphmaquina.fixtures.SharedReasons.CLOSED;
 import static io.github.graphmaquina.fixtures.SharedTexts.DECLINED;
 import static io.github.graphmaquina.fixtures.SharedTexts.NULL_INPUT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,6 +19,7 @@ import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.PeerView;
 import io.github.graphmaquina.api.Reaction;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionAction;
 import io.github.graphmaquina.api.TransitionContext;
@@ -42,6 +43,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -52,6 +55,15 @@ import org.junit.jupiter.api.Test;
  * apart.
  */
 class OperationInputTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        INELIGIBLE("ineligible");
+
+        private final String text;
+    }
 
     /** States of the entity machine. */
     enum S { OPEN, DONE, FAILED }
@@ -129,7 +141,7 @@ class OperationInputTest {
         Entity e = new Entity();
         StateMachine<Entity, S, T> m = machine(
                 (GuardContext<Entity, S, T> ctx) -> ctx.input(Verdict.class).orElseThrow().eligible()
-                        ? GuardResult.pass() : GuardResult.reject("ineligible"),
+                        ? GuardResult.pass() : GuardResult.reject(Reason.INELIGIBLE),
                 (TransitionContext<Entity, S, T> ctx) -> { fail("action must not run"); return ActionOutcome.ok(); },
                 (TransitionContext<Entity, S, T> ctx) -> ActionOutcome.ok());
         assertInstanceOf(Outcome.Rejected.class, m.execute(e, T.WORK, new Verdict(false)));

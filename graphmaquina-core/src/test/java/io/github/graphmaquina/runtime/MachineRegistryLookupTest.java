@@ -7,10 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.UnknownPeerMachineException;
 import java.util.List;
 import java.util.Set;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -22,6 +25,15 @@ import org.junit.jupiter.params.provider.ValueSource;
  * 8 machines the lookup compares key references first, so the sizes cover one machine, the limit and one more.
  */
 class MachineRegistryLookupTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        OPEN_ENTITY_IS_CLOSED("an open entity is closed");
+
+        private final String text;
+    }
 
     /** States of every machine here. */
     enum Phase { OPEN, CLOSED }
@@ -37,7 +49,7 @@ class MachineRegistryLookupTest {
     private static <E> StateMachines.Builder<E, Phase, Move> machineOver(Class<E> entity) {
         GraphDefinition<E, Phase, Move> graph = StateGraph.define(MachineKey.of(entity, Phase.class, Move.class))
                 .initial(Phase.OPEN).terminal(Phase.CLOSED)
-                .statePolicy(Phase.OPEN, "an open entity is closed")
+                .statePolicy(Phase.OPEN, Reason.OPEN_ENTITY_IS_CLOSED)
                 .transition(Move.CLOSE, Phase.OPEN, Phase.CLOSED).endTransition()
                 .build();
         return StateMachines.from(graph)

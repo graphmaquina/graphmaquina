@@ -6,9 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.codegen.CodegenException;
+import io.github.graphmaquina.codegen.fixture.Emission;
 import io.github.graphmaquina.codegen.fixture.Folder;
 import io.github.graphmaquina.codegen.fixture.Fx;
 import io.github.graphmaquina.codegen.fixture.FxSources;
+import io.github.graphmaquina.codegen.fixture.Refusal;
 import io.github.graphmaquina.codegen.fixture.Requests;
 import io.github.graphmaquina.codegen.model.GeneratedSource;
 import io.github.graphmaquina.codegen.model.GenerationModel;
@@ -48,6 +50,8 @@ class WatchVocabularyTest {
     private static final TypeName NOTES = new TypeName("fx.Notes");
     /** A machine of another package, which only a dependency can declare. */
     private static final TypeName BILLS = new TypeName("other.Bills");
+    /** The reason enum of {@link Fx#DOCS}, for the models a test makes up. */
+    private static final Map<TypeName, TypeName> REASONS_OF_DOCS = Map.of(Fx.DOCS, TypeName.of(Refusal.class));
 
     @TempDir
     Path directory;
@@ -165,7 +169,7 @@ class WatchVocabularyTest {
 
     @Test
     void emitsAPairVocabularyThatUsesBothEnumsAndRepeatsThroughItsContainer() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
+        List<GeneratedSource> emitted = Emission.of(inspection(), Requests.COMPILATION);
 
         String watch = content(emitted, Fx.DOCS_PAGES);
         assertTrue(watch.contains("machine = fx.Docs.class, peer = fx.Pages.class"), watch);
@@ -188,7 +192,7 @@ class WatchVocabularyTest {
      */
     @Test
     void declaresTheOwnerOfAPeerAsAPropertyOrAnExportedLookup() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
+        List<GeneratedSource> emitted = Emission.of(inspection(), Requests.COMPILATION);
 
         String watch = content(emitted, Fx.DOCS_PAGES);
         assertTrue(watch.contains(OWNER_ELEMENTS), watch);
@@ -208,7 +212,7 @@ class WatchVocabularyTest {
     /** A rule moves the owner, so only the owner's own identifiers type its {@code transition}. */
     @Test
     void refusesATransitionOfThePeerInTheOwnerSlotOfARule() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(model(), Requests.COMPILATION);
+        List<GeneratedSource> emitted = Emission.of(inspection(), Requests.COMPILATION);
 
         SourceFiles.Compilation compilation = compile(emitted, Map.of(new TypeName("use.WrongTransition"), """
             package use;
@@ -259,7 +263,7 @@ class WatchVocabularyTest {
                 Fx.DOC_TRANSITION, List.of(Fx.SUBMIT),
                 List.of(BILLS), new SourceLocation(Fx.DOCS_PATH, 7L, 1L));
         CodegenException failure = assertThrows(CodegenException.class,
-                () -> ApiEmitter.emit(new GenerationModel(List.of(owner), List.of()),
+                () -> ApiEmitter.emit(new GenerationModel(List.of(owner), List.of()), REASONS_OF_DOCS, List.of(),
                 Requests.COMPILATION));
 
         assertEquals(DiagnosticCode.SG608, failure.code());
@@ -283,7 +287,7 @@ class WatchVocabularyTest {
                 new SourceLocation(new SourcePath("src/main/java/other/Bills.java"), 3L, 1L));
         GenerationModel model = new GenerationModel(List.of(owner), List.of());
 
-        List<GeneratedSource> emitted = ApiEmitter.emit(model, List.of(bills),
+        List<GeneratedSource> emitted = ApiEmitter.emit(model, REASONS_OF_DOCS, List.of(bills),
                 Requests.COMPILATION);
 
         TypeName pair = new TypeName("fx.DocsBills");
@@ -295,10 +299,21 @@ class WatchVocabularyTest {
         assertTrue(ApiEmitter.annotationTypes(model, List.of(bills)).contains(new TypeName("fx.DocsBills.Watch")));
     }
 
+    /** The reason enum of every machine of the model is given beside it: the refusal names the machine without one. */
+    @Test
+    void refusesAModelWithAMachineWhoseReasonEnumIsNotGiven() {
+        GenerationModel model = new GenerationModel(List.of(graph(Fx.DOCS, List.of())), List.of());
+
+        NullPointerException failure = assertThrows(NullPointerException.class,
+                () -> ApiEmitter.emit(model, Map.of(), List.of(), Requests.COMPILATION));
+        assertEquals("reasonTypes lacks the machine fx.Docs", failure.getMessage());
+        assertEquals(2, ApiEmitter.emit(model, REASONS_OF_DOCS, List.of(), Requests.COMPILATION).size());
+    }
+
     @Test
     void emitsTheCompilationCarrierEvenForAnEmptyModel() {
-        List<GeneratedSource> emitted = ApiEmitter.emit(new GenerationModel(List.of(), List.of()),
-                new CompilationId("io.github.graphmaquina:empty:main"));
+        List<GeneratedSource> emitted = ApiEmitter.emit(new GenerationModel(List.of(), List.of()), Map.of(),
+                List.of(), new CompilationId("io.github.graphmaquina:empty:main"));
 
         assertEquals(1, emitted.size(), () -> String.valueOf(emitted));
         GeneratedSource carrier = emitted.get(0);
@@ -321,10 +336,10 @@ class WatchVocabularyTest {
                 new SourceLocation(SourcePath.of(SourceFiles.source(Path.of(""), facade)), 1L, 1L));
     }
 
-    private GenerationModel model() {
+    private Bootstrap.Inspection inspection() {
         Path sources = Folder.SOURCES.in(directory);
         SourceFiles.write(sources, ORIGINALS);
-        return Bootstrap.inspect(Requests.of(directory, sources, Requests.COMPILATION));
+        return Bootstrap.read(Requests.of(directory, sources, Requests.COMPILATION));
     }
 
     private SourceFiles.Compilation compile(List<GeneratedSource> emitted, Map<TypeName, String> usage) {

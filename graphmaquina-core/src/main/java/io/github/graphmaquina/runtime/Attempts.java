@@ -168,7 +168,8 @@ final class Attempts {
                 tx.log().trace(0, refused(rejected));
             }
             rejections.add(new Eligibility.Ineligible<>(entity, rejected.from(), rejected.transition(),
-                    rejected.reason(), rejected.kind(), rejected.guard()));
+                    rejected.refusal().reason(), rejected.refusal().detail(), rejected.refusal().kind(),
+                    rejected.refusal().guard()));
         }
         return new StepResult.Ignored<>(rejections.get(0).from(), IgnoreReason.NO_CANDIDATE_ADMITTED, rejections);
     }
@@ -180,10 +181,10 @@ final class Attempts {
 
     /**
      * The text of the TRACE line of a rejected candidate:
-     * {@code candidate <T> refused <kind>[ guard=<name>]: <reason>}, the reason as given.
+     * {@code candidate <T> refused <kind>[ guard=<name>]: <text>}, the text of the refusal as given.
      */
     private static String refused(StepResult.Rejected<?, ?> rejected) {
-        return tried(rejected.transition()) + " refused " + rejected.kind().name()
-                + LogField.showGuard(rejected.guard()) + ": " + rejected.reason();
+        return tried(rejected.transition()) + " refused " + rejected.refusal().kind().name()
+                + LogField.showGuard(rejected.refusal().guard()) + ": " + rejected.refusal().text();
     }
 }

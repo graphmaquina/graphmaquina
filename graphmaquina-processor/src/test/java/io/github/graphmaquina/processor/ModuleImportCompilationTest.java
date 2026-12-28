@@ -66,7 +66,7 @@ class ModuleImportCompilationTest {
             import io.github.graphmaquina.api.Outcome;
             import static fx.DocStatus.*;
             import static fx.DocTransition.*;
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = Refusal.class)
             """ + TypedFixtures.REVIEW_CYCLE_HEADER + """
             public interface Docs extends Machine<Doc, DocStatus, DocTransition> {
                 @DocsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW,

@@ -3,6 +3,7 @@ package io.github.graphmaquina.dsl;
 import io.github.graphmaquina.api.AutomaticChain;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -34,10 +35,10 @@ public interface GraphBuilder<E, S extends Enum<S>, T extends Enum<T>> {
     GraphBuilder<E, S, T> automaticChain(AutomaticChain chain);
 
     /** The reason a request with no edge from {@code state} is rejected, unless a more specific one was declared. */
-    GraphBuilder<E, S, T> statePolicy(S state, String otherwise);
+    <R extends Enum<R> & RejectionReason> GraphBuilder<E, S, T> statePolicy(S state, R otherwise);
 
     /** The reason this very identifier is rejected from {@code state}. Only valid where no edge is declared. */
-    GraphBuilder<E, S, T> reject(S state, T transition, String reason);
+    <R extends Enum<R> & RejectionReason> GraphBuilder<E, S, T> reject(S state, T transition, R reason);
 
     /**
      * Declares the order in which the automatic edges leaving {@code from} are listed by

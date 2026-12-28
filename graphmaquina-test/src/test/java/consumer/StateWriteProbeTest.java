@@ -382,7 +382,7 @@ class StateWriteProbeTest {
     private static GraphDefinition<Order, State, Id> orderGraph(TransitionAction<Order, State, Id> prepare) {
         return StateGraph.define(ORDER).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                .statePolicy(State.NEW, Policy.UNREAD).statePolicy(State.READY, Policy.UNREAD)
                 .transition(Id.PREPARE, State.NEW, State.READY).action(PREPARE_ACTION, prepare).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()
@@ -392,7 +392,7 @@ class StateWriteProbeTest {
     private static GraphDefinition<Item, State, Id> itemGraph() {
         return StateGraph.define(ITEM).initial(State.NEW)
                 .terminal(State.DONE).terminal(State.FAILED)
-                .statePolicy(State.NEW, Policy.UNREAD.text()).statePolicy(State.READY, Policy.UNREAD.text())
+                .statePolicy(State.NEW, Policy.UNREAD).statePolicy(State.READY, Policy.UNREAD)
                 .transition(Id.PREPARE, State.NEW, State.READY).endTransition()
                 .transition(Id.RECOVER, State.NEW, State.FAILED).endTransition()
                 .transition(Id.FINISH, State.READY, State.DONE).endTransition()

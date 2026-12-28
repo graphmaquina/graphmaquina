@@ -26,6 +26,7 @@ import io.github.graphmaquina.api.FailureKind;
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -38,6 +39,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Graph definitions of the account fixture machine, an onboarding whose steps after the password are automatic:
@@ -50,14 +53,25 @@ import java.util.function.Function;
  */
 public final class AccountGraphs {
 
-    /** The reason the guard infoComplete rejects with. */
-    public static final String INFO_INCOMPLETE = "personal info is incomplete";
+    /** The reasons of the guards and of the policies of the account machine. */
+    @Getter
+    @RequiredArgsConstructor
+    public enum Reason implements RejectionReason {
+        /** The reason the guard infoComplete rejects with. */
+        INFO_INCOMPLETE("personal info is incomplete"),
+        /** The reason the guard addressComplete rejects with. */
+        ADDRESS_INCOMPLETE("address is incomplete"),
+        /** The reason the guard premium rejects with. */
+        NOT_PREMIUM("the account is not premium"),
+        NEW_ACCOUNT_SETS_ITS_PASSWORD("a new account sets its password"),
+        ACCOUNT_COMPLETES_ITS_PERSONAL_INFO("an account completes its personal info"),
+        ACCOUNT_COMPLETES_ITS_ADDRESS("an account completes its address"),
+        ACCOUNT_IS_ACTIVATED("an account is activated"),
+        FLAGGED_ACCOUNT_IS_REVIEWED("a flagged account is reviewed"),
+        REVIEWED_ACCOUNT_IS_CLOSED("a reviewed account is closed");
 
-    /** The reason the guard addressComplete rejects with. */
-    public static final String ADDRESS_INCOMPLETE = "address is incomplete";
-
-    /** The reason the guard premium rejects with. */
-    public static final String NOT_PREMIUM = "the account is not premium";
+        private final String text;
+    }
 
     private AccountGraphs() { }
 
@@ -136,12 +150,12 @@ public final class AccountGraphs {
         TransitionBuilder<Account, AccountStatus, AccountTransition> password = StateGraph.define(ACCOUNTS)
                 .automaticChain(chain)
                 .initial(NEW).terminal(ACTIVE).terminal(PREMIUM).terminal(CLOSED).allowsCycle(PASSWORD_SET)
-                .statePolicy(NEW, "a new account sets its password")
-                .statePolicy(PASSWORD_SET, "an account completes its personal info")
-                .statePolicy(INFO_SET, "an account completes its address")
-                .statePolicy(ADDRESS_SET, "an account is activated")
-                .statePolicy(FLAGGED, "a flagged account is reviewed")
-                .statePolicy(REVIEW, "a reviewed account is closed")
+                .statePolicy(NEW, Reason.NEW_ACCOUNT_SETS_ITS_PASSWORD)
+                .statePolicy(PASSWORD_SET, Reason.ACCOUNT_COMPLETES_ITS_PERSONAL_INFO)
+                .statePolicy(INFO_SET, Reason.ACCOUNT_COMPLETES_ITS_ADDRESS)
+                .statePolicy(ADDRESS_SET, Reason.ACCOUNT_IS_ACTIVATED)
+                .statePolicy(FLAGGED, Reason.FLAGGED_ACCOUNT_IS_REVIEWED)
+                .statePolicy(REVIEW, Reason.REVIEWED_ACCOUNT_IS_CLOSED)
                 .transition(SET_PASSWORD, NEW, PASSWORD_SET);
         TransitionBuilder<Account, AccountStatus, AccountTransition> address = hooked(password, passwordSet)
                 .endTransition()
@@ -149,13 +163,14 @@ public final class AccountGraphs {
                 .transition(COMPLETE_INFO, PASSWORD_SET, INFO_SET).automatic()
                     .guard(new GuardName("infoComplete"),
                             (GuardContext<Account, AccountStatus, AccountTransition> ctx) ->
-                            ctx.entity().infoComplete() ? GuardResult.pass() : GuardResult.reject(INFO_INCOMPLETE))
+                            ctx.entity().infoComplete()
+                                    ? GuardResult.pass() : GuardResult.reject(Reason.INFO_INCOMPLETE))
                     .endTransition()
                 .transition(COMPLETE_ADDRESS, INFO_SET, ADDRESS_SET).automatic()
                     .guard(new GuardName("addressComplete"),
                             (GuardContext<Account, AccountStatus, AccountTransition> ctx) ->
                             ctx.entity().addressComplete()
-                                    ? GuardResult.pass() : GuardResult.reject(ADDRESS_INCOMPLETE))
+                                    ? GuardResult.pass() : GuardResult.reject(Reason.ADDRESS_INCOMPLETE))
                     .action(new ActionName("verify"),
                             (TransitionContext<Account, AccountStatus, AccountTransition> ctx) ->
                             verifier.verify(ctx.entity()));
@@ -168,7 +183,7 @@ public final class AccountGraphs {
                 .transition(CLOSE, REVIEW, CLOSED).endTransition()
                 .transition(ACTIVATE_PREMIUM, ADDRESS_SET, PREMIUM).automatic()
                     .guard(new GuardName("premium"), (GuardContext<Account, AccountStatus, AccountTransition> ctx) ->
-                            ctx.entity().premium() ? GuardResult.pass() : GuardResult.reject(NOT_PREMIUM))
+                            ctx.entity().premium() ? GuardResult.pass() : GuardResult.reject(Reason.NOT_PREMIUM))
                     .endTransition()
                 .transition(ACTIVATE, ADDRESS_SET, ACTIVE).automatic().endTransition()
                 .automaticOrder(ADDRESS_SET, List.of(ACTIVATE_PREMIUM, ACTIVATE))

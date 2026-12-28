@@ -49,9 +49,9 @@ public final class DocsRuntime implements Docs {
         graph = graph.initial(DocStatus.DRAFT);
         graph = graph.terminal(DocStatus.RETIRED);
         graph = graph.allowsCycle(DocStatus.REVIEW);
-        graph = graph.statePolicy(DocStatus.DRAFT, "a draft is submitted");
-        graph = graph.statePolicy(DocStatus.REVIEW, "a review is published or returned");
-        graph = graph.statePolicy(DocStatus.PUBLISHED, "a publication is retired by the archive");
+        graph = graph.statePolicy(DocStatus.DRAFT, Refusal.DRAFT_SUBMITTED);
+        graph = graph.statePolicy(DocStatus.REVIEW, Refusal.REVIEW_PUBLISHED_OR_RETURNED);
+        graph = graph.statePolicy(DocStatus.PUBLISHED, Refusal.PUBLICATION_RETIRED_BY_ARCHIVE);
         graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).afterCommit(new HookName("notified"), (doc) -> docActions.notified(doc)).endTransition();
         graph = graph.transition(DocTransition.FAST, DocStatus.DRAFT, DocStatus.PUBLISHED).automatic().afterCommit(new HookName("notified"), (doc) -> docActions.notified(doc)).endTransition();
         graph = graph.transition(DocTransition.PEEK, DocStatus.REVIEW, DocStatus.REVIEW).gate().endTransition();
@@ -75,9 +75,9 @@ public final class DocsRuntime implements Docs {
         graph = graph.initial(DocStatus.DRAFT);
         graph = graph.terminal(DocStatus.RETIRED);
         graph = graph.allowsCycle(DocStatus.REVIEW);
-        graph = graph.statePolicy(DocStatus.DRAFT, "a draft is submitted");
-        graph = graph.statePolicy(DocStatus.REVIEW, "a review is published or returned");
-        graph = graph.statePolicy(DocStatus.PUBLISHED, "a publication is retired by the archive");
+        graph = graph.statePolicy(DocStatus.DRAFT, Refusal.DRAFT_SUBMITTED);
+        graph = graph.statePolicy(DocStatus.REVIEW, Refusal.REVIEW_PUBLISHED_OR_RETURNED);
+        graph = graph.statePolicy(DocStatus.PUBLISHED, Refusal.PUBLICATION_RETIRED_BY_ARCHIVE);
         graph = graph.transition(DocTransition.RETURN, DocStatus.REVIEW, DocStatus.DRAFT).afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).notified(doc)).endTransition();
         graph = graph.transition(DocTransition.FAST, DocStatus.DRAFT, DocStatus.PUBLISHED).automatic().afterCommit(new HookName("notified"), (doc) -> UnboundCollaborator.of(DocActions.class, DocsRuntime.class).notified(doc)).endTransition();
         graph = graph.transition(DocTransition.PEEK, DocStatus.REVIEW, DocStatus.REVIEW).gate().endTransition();

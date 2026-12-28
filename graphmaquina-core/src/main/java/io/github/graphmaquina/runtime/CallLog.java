@@ -37,8 +37,8 @@ import lombok.RequiredArgsConstructor;
  *   <li>An entity is printed only as an {@link EntityRef} the engine already holds, through {@link #show}: a line
  *       never calls an identity function, a getter or an entity's own {@code toString()}, unless the application put
  *       the entity in the flow under a visible key, whose {@code flow-put} and {@code hook-flow-put} lines print the
- *       value's {@code toString()}. The enum constants a line names are printed by {@code name()}; a reason or an
- *       error is printed as it was given.</li>
+ *       value's {@code toString()}. The enum constants a line names are printed by {@code name()}, a refusal by its
+ *       text, as {@link Outcome#explanation()} gives it, and the reason of a failure or an error as it was given.</li>
  *   <li>Anything but an Error that the backend throws, a checked exception included, never reaches the call: a level
  *       it was asked about counts as off, and a line it was given is dropped. An InterruptedException interrupts the
  *       thread again. An Error propagates.</li>
@@ -240,8 +240,8 @@ final class CallLog {
      * The verdict of an eligibility check, on one line. For an eligible one,
      * {@code end verdict=ELIGIBLE transition=<T> state=<state> entity=<ref> elapsed=<us>}; for an ineligible one,
      * {@code end verdict=INELIGIBLE transition=<T> kind=<kind>[ guard=<name>] state=<state> entity=<ref>
-     * reason="<reason>" elapsed=<us>}, the reason printed as given, unescaped. {@code <T>} is the identifier the check
-     * asked about, and the state is the one the check read.
+     * reason="<text>" elapsed=<us>}, the text of the refusal, as {@link Eligibility#explanation()} gives it, unescaped.
+     * {@code <T>} is the identifier the check asked about, and the state is the one the check read.
      */
     void checked(Eligibility<?, ?, ?> verdict) {
         switch (verdict) {
@@ -251,7 +251,8 @@ final class CallLog {
             case Eligibility.Ineligible<?, ?, ?> ineligible -> debug("end verdict=INELIGIBLE transition="
                     + ineligible.transition().name() + LogField.showKind(ineligible.kind())
                     + LogField.showGuard(ineligible.guard()) + LogField.showState(ineligible.from()) + entityField()
-                    + LogField.showReason(ineligible.reason()) + LogField.showElapsed(startNanos));
+                    + LogField.showReason(ineligible.explanation().orElseThrow())
+                    + LogField.showElapsed(startNanos));
         }
     }
 

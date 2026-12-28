@@ -15,6 +15,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.StatesWritten;
 import io.github.graphmaquina.dsl.GraphBuilder;
@@ -31,6 +32,7 @@ import io.github.graphmaquina.name.GuardName;
 import java.util.List;
 import java.util.Optional;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -40,6 +42,16 @@ import org.junit.jupiter.api.Test;
  * without writing, with AutomaticChainExceededException. A ladder of automatic edges counts the levels.
  */
 class AutomaticChainLimitTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        CLIMBER_CLIMBS("a climber climbs"),
+        TOP_IS_CLOSED("the top is closed");
+
+        private final String text;
+    }
 
     /** The rungs of a ladder, from the ground R0 to the top R12. */
     enum Rung { R0, R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12 }
@@ -78,7 +90,7 @@ class AutomaticChainLimitTest {
         GraphBuilder<Climber, Rung, Climb> graph = StateGraph.define(LADDERS).initial(Rung.R0).terminal(Rung.R12)
                 .transition(Climb.CLIMB_1, Rung.R0, Rung.R1).endTransition();
         for (int rung = 0; rung < 12; rung++) {
-            graph = graph.statePolicy(Rung.values()[rung], "a climber climbs");
+            graph = graph.statePolicy(Rung.values()[rung], Reason.CLIMBER_CLIMBS);
         }
         for (int rung = 2; rung < 12; rung++) {
             graph = graph.transition(Climb.values()[rung - 1], Rung.values()[rung - 1], Rung.values()[rung])
@@ -99,7 +111,7 @@ class AutomaticChainLimitTest {
     }
 
     private void closeTheTop() {
-        top.verdict = (GuardContext<Climber, Rung, Climb> ctx) -> GuardResult.reject("the top is closed");
+        top.verdict = (GuardContext<Climber, Rung, Climb> ctx) -> GuardResult.reject(Reason.TOP_IS_CLOSED);
     }
 
     /** The cause of the last step of {@code outcome}, which aborted on the limit. */

@@ -84,4 +84,21 @@ class SourceWriterTest {
     void onlyPrintableAsciiIsWrittenAsItIs() {
         assertEquals("a ~ \\u007f \\u00e9 \\u001f\n", new SourceWriter().line("a ~ \u007f \u00e9 \u001f").toString());
     }
+
+    /** No encoding represents an unpaired surrogate, not even UTF-8, so it is escaped as any other UTF-16 unit is. */
+    @Test
+    void anUnpairedSurrogateIsEscaped() {
+        assertEquals("half \\ud800 pair\n", new SourceWriter().line("half \uD800 pair").toString());
+    }
+
+    /**
+     * A backslash starts a Unicode escape only after an even run of backslashes. A literal doubles every backslash of
+     * its text, so the escape of a character that follows one still reads as that character, and the text of an escape
+     * that follows one still reads as text.
+     */
+    @Test
+    void anEscapeInALiteralFollowsAnEvenRunOfBackslashes() {
+        assertEquals("\"\\\\\\u20ac and \\\\u0041\"\n",
+                new SourceWriter().line(new StringLiteral("\\\u20ac and \\u0041").toString()).toString());
+    }
 }

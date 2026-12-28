@@ -25,11 +25,11 @@ import static io.github.graphmaquina.fixtures.FlowSamples.SECOND_BATCH;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
 import static io.github.graphmaquina.fixtures.Keys.ITEMS;
 import static io.github.graphmaquina.fixtures.Keys.ORDERS;
+import static io.github.graphmaquina.fixtures.SharedReasons.NO_REVIEWER;
 import static io.github.graphmaquina.fixtures.SharedTexts.REVIEWER_UNAVAILABLE;
 import static io.github.graphmaquina.fixtures.TrailFixtures.hopOf;
 import static io.github.graphmaquina.fixtures.TrailFixtures.recording;
 import static io.github.graphmaquina.runtime.GivenReasons.CARD_DECLINED;
-import static io.github.graphmaquina.runtime.GivenReasons.NO_REVIEWER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -241,7 +241,7 @@ class TrailTest {
                             if (ctx.entity() == thrown) {
                                 throw unavailable;
                             }
-                            return ActionOutcome.failed(Declined.class, NO_REVIEWER);
+                            return ActionOutcome.failed(Declined.class, NO_REVIEWER.text());
                         })
                         .failsOn(IllegalStateException.class).onFailure(DISCARD),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard.action(ARCHIVE_ACTION,
@@ -256,7 +256,7 @@ class TrailTest {
             routed = registry.of(DOCS).execute(thrown, SUBMIT);
         }
         Outcome.Failed<Doc, DocStatus, DocTransition> first = declined.asFailed().orElseThrow();
-        FlowEntry.Recovery kinded = new FlowEntry.Recovery(SUBMIT, GivenReasons.NO_REVIEWER, Optional.empty(),
+        FlowEntry.Recovery kinded = new FlowEntry.Recovery(SUBMIT, NO_REVIEWER.text(), Optional.empty(),
                 Optional.of(Declined.class));
         assertEquals(List.of(new FlowEntry.Hop(declined.records().get(0), Optional.of(kinded), TickingClock.at(2))),
                 declined.flow().trail());
@@ -280,7 +280,7 @@ class TrailTest {
     @Test
     void aThrowableARecoveryRuleRoutesLeavesTheRulesKindOnTheRecoveryHop() {
         Doc doc = new Doc(1, DRAFT);
-        IllegalArgumentException refused = new IllegalArgumentException(NO_REVIEWER);
+        IllegalArgumentException refused = new IllegalArgumentException(NO_REVIEWER.text());
         GraphDefinition<Doc, DocStatus, DocTransition> graph = docs(
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit
                         .action(REVIEW_ACTION, (TransitionContext<Doc, DocStatus, DocTransition> ctx) -> {

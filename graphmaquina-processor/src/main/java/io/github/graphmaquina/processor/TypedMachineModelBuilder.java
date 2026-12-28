@@ -50,9 +50,8 @@ import javax.lang.model.type.TypeMirror;
  *
  * <p>Everything the model must hold beyond that is a rule about a graph and not about a declaration, so it is
  * asked of {@link StructuralChecks}: the signature of an operation and the full outline of the graph. A key two
- * edges claim is reported here instead, and a state given two policies, a rejection declared twice and a blank reason
- * by {@link TypedPolicies}, as {@code SG102} and {@code SG103}, the codes the outline check gives a duplicate and a
- * blank reason.</p>
+ * edges claim is reported here instead, and a state given two policies and a rejection declared twice by
+ * {@link TypedPolicies}, as {@code SG102}, the code {@code build()} gives a duplicate in the DSL.</p>
  *
  * <p>Only what the companion can implement is accepted. The operations, the checks and the choices are read from the
  * abstract methods the facade declares itself, so an abstract method it inherits from another interface than

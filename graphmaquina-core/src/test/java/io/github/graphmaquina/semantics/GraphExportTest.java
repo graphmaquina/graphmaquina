@@ -17,6 +17,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.PeerView;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StatePolicy;
 import io.github.graphmaquina.api.SubmachineSpec;
 import io.github.graphmaquina.api.TransitionKind;
@@ -46,6 +47,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -55,6 +57,16 @@ import org.junit.jupiter.api.Test;
  * declaration order, policies as node attributes, labels, and the way {@code GraphView.of} fetches each state's watch.
  */
 class GraphExportTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        CLOSE_IT_FIRST("close it first"),
+        CLOSE_IT_AGAIN("close it again");
+
+        private final String text;
+    }
 
     @Test void exportContainsOnlyRealEdges() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
@@ -91,11 +103,11 @@ class GraphExportTest {
     /** A policy is a node attribute, never an arrow to a state the request could not reach. */
     @Test void policiesAreNodeAttributesAndNeverEdges() {
         GraphDefinition<Ticket,State,Id> graph = TicketMachineFixture.builder()
-                .reject(OPEN, APPROVE, TicketMachineFixture.APPROVAL_REQUIRES_REVIEW).build();
+                .reject(OPEN, APPROVE, TicketMachineFixture.Reason.APPROVAL_REQUIRES_REVIEW).build();
         GraphView view = GraphView.of(graph);
         PolicyView open = view.policies().get(0);
         assertEquals(StateName.of(OPEN), open.state());
-        assertEquals(TicketMachineFixture.SUBMIT_FIRST, open.otherwise());
+        assertEquals(TicketMachineFixture.Reason.SUBMIT_FIRST.text(), open.otherwise());
         assertEquals(Map.of(TransitionName.of(APPROVE), "approval requires review"), open.rejectionReasons());
         String dot = GraphvizExporter.render(view);
         assertTrue(dot.contains("tooltip=\"otherwise: submit first; APPROVE: approval requires review\""), dot);
@@ -108,9 +120,28 @@ class GraphExportTest {
     /** CLOSE moves the desk on; the ten others are only ever rejected. */
     enum Request { CLOSE, ALPHA, BRAVO, CHARLIE, DELTA, ECHO, FOXTROT, GOLF, HOTEL, INDIA, JULIETT }
 
-    /** Why {@code state}, OPEN or CLOSED, rejects {@code request}. */
-    private static String refusalOf(Request request, Desk state) {
-        return "no " + request.name() + (state == Desk.OPEN ? " while open" : " once closed");
+    private static String refusal(String request, String when) {
+        return "no " + request + when;
+    }
+
+    /** Why OPEN rejects each of the ten: the constant of the name of the request. */
+    private enum WhileOpen implements RejectionReason {
+        ALPHA, BRAVO, CHARLIE, DELTA, ECHO, FOXTROT, GOLF, HOTEL, INDIA, JULIETT;
+
+        @Override
+        public String text() {
+            return refusal(name(), " while open");
+        }
+    }
+
+    /** Why CLOSED rejects each of the ten. */
+    private enum OnceClosed implements RejectionReason {
+        ALPHA, BRAVO, CHARLIE, DELTA, ECHO, FOXTROT, GOLF, HOTEL, INDIA, JULIETT;
+
+        @Override
+        public String text() {
+            return refusal(name(), " once closed");
+        }
     }
 
     /**
@@ -126,14 +157,14 @@ class GraphExportTest {
         MachineKey<Object, Desk, Request> key = MachineKey.of(Object.class, Desk.class, Request.class);
         GraphBuilder<Object, Desk, Request> desk = StateGraph.define(key)
                 .initial(Desk.OPEN).terminal(Desk.DONE)
-                .statePolicy(Desk.OPEN, "close it first").statePolicy(Desk.CLOSED, "close it again")
+                .statePolicy(Desk.OPEN, Reason.CLOSE_IT_FIRST).statePolicy(Desk.CLOSED, Reason.CLOSE_IT_AGAIN)
                 .transition(Request.CLOSE, Desk.OPEN, Desk.CLOSED).endTransition()
                 .transition(Request.CLOSE, Desk.CLOSED, Desk.DONE).endTransition();
         for (Request request : declared) {
-            desk = desk.reject(Desk.OPEN, request, refusalOf(request, Desk.OPEN));
+            desk = desk.reject(Desk.OPEN, request, WhileOpen.valueOf(request.name()));
         }
         for (Request request : declared.reversed()) {
-            desk = desk.reject(Desk.CLOSED, request, refusalOf(request, Desk.CLOSED));
+            desk = desk.reject(Desk.CLOSED, request, OnceClosed.valueOf(request.name()));
         }
         GraphDefinition<Object, Desk, Request> graph = desk.build();
         assertEquals(List.of(declared, declared.reversed()),

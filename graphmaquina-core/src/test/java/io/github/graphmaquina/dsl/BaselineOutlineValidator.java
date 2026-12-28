@@ -18,17 +18,20 @@ import java.util.Set;
 
 /**
  * The frozen structural validation of commit {@code 278640e}, kept only so that tests can compare against it.
- * It is a verbatim copy of {@code MachineOutlineValidator} as that commit published it, with five edits and no
+ * It is a verbatim copy of {@code MachineOutlineValidator} as that commit published it, with six edits and no
  * others: the type is package-private and renamed, its private constructor follows the new name, the Lombok
  * {@code @NonNull} on the public entry point is dropped with its import because Lombok was not yet on the test
  * compile classpath, this comment replaces the original's own, and {@code failureRoutes} first runs
  * {@code recoveryRoutes}, which checks the recovery transitions {@link TransitionOutline} gained after that
- * commit the way this copy checks onFailure, once per distinct identifier. The two changes since are structural: the
+ * commit the way this copy checks onFailure, once per distinct identifier, and the two checks of a blank reason,
+ * {@code SG103}, are gone, because {@link PolicyOutline} no longer holds the reasons they read: the {@code build()} of
+ * the DSL reports them. The two changes since are structural: the
  * longer methods are cut into helpers that make the same calls in the same order, to meet the size checks of the
  * test sources, and each code is the {@code DiagnosticCode} constant of the same name, which {@code Problems} takes
  * in place of a string since the codes were declared in one place. Nothing else was touched, nothing here may be copied back into production, and nothing here may be
  * optimised: its whole value is that it computes the problems the way the base did, and for an outline without
- * recovery transitions it answers exactly what the base answered. The graph code it calls is not frozen: it builds
+ * recovery transitions, whose policies the base would have read with reasons that are not blank, it answers exactly
+ * what the base answered. The graph code it calls is not frozen: it builds
  * and queries the live {@code Graph} and runs the live {@code StrongComponents.find} and {@code cycleWitness}, so
  * the differential compares validator logic and not graph algorithms; the cycle search and the cycle witness have
  * their own frozen-copy differentials ({@code CycleEnumerationDifferentialTest},
@@ -88,27 +91,17 @@ final class BaselineOutlineValidator {
 
     private static void policyReasons(MachineOutline outline, Map<String, TransitionOutline> byKey,
             PolicyOutline policy, Problems problems) {
-        if (policy.otherwise().isBlank()) {
-            problems.add(DiagnosticCode.SG103, outline.indexOf(policy.state()), -1,
-                    "the policy of " + policy.state() + " has a blank reason");
-        }
-        for (Map.Entry<TransitionName, String> rejection : policy.rejectionReasons().entrySet()) {
+        for (TransitionName rejection : policy.rejected()) {
             rejectionFindings(outline, byKey, policy, rejection, problems);
         }
     }
 
     private static void rejectionFindings(MachineOutline outline, Map<String, TransitionOutline> byKey,
-            PolicyOutline policy, Map.Entry<TransitionName, String> rejection, Problems problems) {
-        if (rejection.getValue().isBlank()) {
-            problems.add(DiagnosticCode.SG103,
-                    outline.indexOf(policy.state()), outline.indexOfTransition(rejection.getKey()),
-                    "the rejection of " + rejection.getKey() + " in " + policy.state()
-                            + " has a blank reason");
-        }
-        if (byKey.containsKey(policy.state() + "/" + rejection.getKey())) {
+            PolicyOutline policy, TransitionName rejection, Problems problems) {
+        if (byKey.containsKey(policy.state() + "/" + rejection)) {
             problems.add(DiagnosticCode.SG702,
-                    outline.indexOf(policy.state()), outline.indexOfTransition(rejection.getKey()),
-                    policy.state() + " both declares and rejects " + rejection.getKey());
+                    outline.indexOf(policy.state()), outline.indexOfTransition(rejection),
+                    policy.state() + " both declares and rejects " + rejection);
         }
     }
 

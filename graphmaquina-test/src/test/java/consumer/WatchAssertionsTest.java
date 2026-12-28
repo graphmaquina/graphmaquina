@@ -268,7 +268,7 @@ class WatchAssertionsTest {
         return StateGraph.define(MachineKey.of(String.class, WatchState.class, WatchId.class))
                 .initial(WatchState.WAITING)
                 .terminal(WatchState.DONE).terminal(WatchState.CANCELLED)
-                .statePolicy(WatchState.WAITING, Policy.UNREAD.text())
+                .statePolicy(WatchState.WAITING, Policy.UNREAD)
                 .transition(WatchId.FINISH, WatchState.WAITING, WatchState.DONE).endTransition()
                 .transition(WatchId.AGAIN, WatchState.WAITING, WatchState.DONE).endTransition()
                 .transition(WatchId.CANCEL, WatchState.WAITING, WatchState.CANCELLED).endTransition();

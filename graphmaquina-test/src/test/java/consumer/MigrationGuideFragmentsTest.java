@@ -82,6 +82,7 @@ class MigrationGuideFragmentsTest {
             import io.github.graphmaquina.api.Machines;
             import io.github.graphmaquina.api.Outcome;
             import io.github.graphmaquina.api.OutcomeCode;
+            import io.github.graphmaquina.api.RejectionReason;
             import io.github.graphmaquina.api.TransitionContext;
             import java.time.Duration;
             import java.time.Instant;
@@ -115,6 +116,18 @@ class MigrationGuideFragmentsTest {
     private static final String LIFECYCLE_FIXTURES = """
             public enum DocumentState { DRAFT, REVIEW, PUBLISHED }
             public enum DocumentTransition { SUBMIT, COMMENT, PUBLISH, SEND_BACK, WITHDRAW }
+            public enum DocumentRefusal implements RejectionReason {
+                SUBMIT_FIRST("submit the document"),
+                IN_REVIEW("publish, comment on or withdraw the document"),
+                NO_TITLE("a document needs a title");
+
+                private final String text;
+
+                DocumentRefusal(String text) { this.text = text; }
+
+                @Override
+                public String text() { return text; }
+            }
             public final class Document {
                 @GraphProperty
                 private final String id;
@@ -148,7 +161,7 @@ class MigrationGuideFragmentsTest {
                 @GraphGuard
                 public static GuardResult hasTitle(GuardContext<Document, DocumentState, DocumentTransition> ctx) {
                     return ctx.entity().getTitle().isBlank()
-                            ? GuardResult.reject("a document needs a title")
+                            ? GuardResult.reject(DocumentRefusal.NO_TITLE)
                             : GuardResult.pass();
                 }
 
@@ -164,7 +177,7 @@ class MigrationGuideFragmentsTest {
                 @GraphHook
                 public static void withdrawn(Document document) { }
             }
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = DocumentRefusal.class)
             @DocumentsGraph.Definition(
                 initial = DRAFT,
                 terminals = PUBLISHED,
@@ -172,8 +185,8 @@ class MigrationGuideFragmentsTest {
                 state = DocumentRefs.State.class,
                 id = DocumentRefs.Id.class,
                 afterCommit = DocumentLifecycleRefs.OnHop.class)
-            @DocumentsGraph.StatePolicy(state = DRAFT, otherwise = "submit the document")
-            @DocumentsGraph.StatePolicy(state = REVIEW, otherwise = "publish, comment on or withdraw the document")
+            @DocumentsGraph.StatePolicy(state = DRAFT, otherwise = DocumentRefusal.SUBMIT_FIRST)
+            @DocumentsGraph.StatePolicy(state = REVIEW, otherwise = DocumentRefusal.IN_REVIEW)
             @DocumentsGraph.Transition(id = SEND_BACK, from = REVIEW, to = DRAFT)
             public interface Documents extends Machine<Document, DocumentState, DocumentTransition> {
                 @DocumentsGraph.Transition(id = SUBMIT, from = DRAFT, to = REVIEW,
@@ -287,6 +300,20 @@ class MigrationGuideFragmentsTest {
     private static final String WIZARD_FIXTURES = """
             public enum WizardState { STEP_ONE, STEP_TWO, PAUSED, RESUMING, DONE }
             public enum WizardTransition { NEXT, FINISH, PAUSE, RESUME, BACK_TO_ONE, BACK_TO_TWO }
+            public enum WizardRefusal implements RejectionReason {
+                NEXT_OR_PAUSE("go on to step two or pause"),
+                FINISH_OR_PAUSE("finish or pause"),
+                RESUME_FIRST("resume the wizard"),
+                RETURNING("the wizard is returning to its step"),
+                PAUSED_ELSEWHERE("the wizard was paused at another step");
+
+                private final String text;
+
+                WizardRefusal(String text) { this.text = text; }
+
+                @Override
+                public String text() { return text; }
+            }
             public final class Wizard {
                 @GraphProperty
                 private final String id;
@@ -355,6 +382,30 @@ class MigrationGuideFragmentsTest {
             public enum ApplicationTransition { START, HOLD, RESUME, CHECKED }
             public enum CheckStatus { IDENTITY, INCOME, DONE }
             public enum CheckTransition { VERIFY_IDENTITY, VERIFY_INCOME, RESTORE_INCOME }
+            public enum ApplicationRefusal implements RejectionReason {
+                START_FIRST("start the checks"),
+                CHECKS_DECIDE("the checks decide, or hold the application"),
+                RESUME_FIRST("resume the application");
+
+                private final String text;
+
+                ApplicationRefusal(String text) { this.text = text; }
+
+                @Override
+                public String text() { return text; }
+            }
+            public enum CheckRefusal implements RejectionReason {
+                IDENTITY_FIRST("verify the identity"),
+                INCOME_FIRST("verify the income"),
+                PROOF_GONE("the income proof is gone");
+
+                private final String text;
+
+                CheckRefusal(String text) { this.text = text; }
+
+                @Override
+                public String text() { return text; }
+            }
             public final class Application {
                 @GraphProperty
                 private final String id;
@@ -390,17 +441,17 @@ class MigrationGuideFragmentsTest {
                         GuardContext<Application, CheckStatus, CheckTransition> ctx) {
                     return ctx.entity().isIncomeProofKept()
                             ? GuardResult.pass()
-                            : GuardResult.reject("the income proof is gone");
+                            : GuardResult.reject(CheckRefusal.PROOF_GONE);
                 }
             }
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = CheckRefusal.class)
             @ChecksGraph.Definition(
                 initial = IDENTITY,
                 terminals = DONE,
                 state = ApplicationRefs.Check.class,
                 id = ApplicationRefs.Id.class)
-            @ChecksGraph.StatePolicy(state = IDENTITY, otherwise = "verify the identity")
-            @ChecksGraph.StatePolicy(state = INCOME, otherwise = "verify the income")
+            @ChecksGraph.StatePolicy(state = IDENTITY, otherwise = CheckRefusal.IDENTITY_FIRST)
+            @ChecksGraph.StatePolicy(state = INCOME, otherwise = CheckRefusal.INCOME_FIRST)
             @ChecksGraph.Transition(id = RESTORE_INCOME, from = IDENTITY, to = INCOME,
                 guards = CheckRulesRefs.IncomeProofKept.class)
             public interface Checks extends Machine<Application, CheckStatus, CheckTransition> {
@@ -410,7 +461,7 @@ class MigrationGuideFragmentsTest {
                 @ChecksGraph.Transition(id = VERIFY_INCOME, from = INCOME, to = DONE)
                 Outcome<Application, CheckStatus, CheckTransition> verifyIncome(Application application);
             }
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = ApplicationRefusal.class)
             @GraphPeers(Checks.class)
             @ApplicationsGraph.Definition(
                 initial = DRAFT,
@@ -418,9 +469,9 @@ class MigrationGuideFragmentsTest {
                 allowsCycle = ON_HOLD,
                 state = ApplicationRefs.Status.class,
                 id = ApplicationRefs.Id.class)
-            @ApplicationsGraph.StatePolicy(state = DRAFT, otherwise = "start the checks")
-            @ApplicationsGraph.StatePolicy(state = CHECKS, otherwise = "the checks decide, or hold the application")
-            @ApplicationsGraph.StatePolicy(state = ON_HOLD, otherwise = "resume the application")
+            @ApplicationsGraph.StatePolicy(state = DRAFT, otherwise = ApplicationRefusal.START_FIRST)
+            @ApplicationsGraph.StatePolicy(state = CHECKS, otherwise = ApplicationRefusal.CHECKS_DECIDE)
+            @ApplicationsGraph.StatePolicy(state = ON_HOLD, otherwise = ApplicationRefusal.RESUME_FIRST)
             @ApplicationsGraph.Transition(id = CHECKED, from = CHECKS, to = APPROVED)
             @ApplicationsChecks.Submachine(state = CHECKS,
                 exits = @ApplicationsChecks.Exit(on = DONE, transition = CHECKED))
@@ -510,6 +561,20 @@ class MigrationGuideFragmentsTest {
             public enum PackingTransition { PACK, SHIP }
             public enum InvoiceStatus { OPEN, SENT }
             public enum InvoiceTransition { SEND }
+            public enum OrderRefusal implements RejectionReason {
+                PAY_FIRST("pay the order"),
+                PACK_FIRST("pack the order"),
+                SHIPS_ONCE_PAID("the order ships once it is paid"),
+                NOT_PAID("the order is not paid"),
+                SEND_FIRST("send the invoice");
+
+                private final String text;
+
+                OrderRefusal(String text) { this.text = text; }
+
+                @Override
+                public String text() { return text; }
+            }
             public final class Order {
                 @GraphProperty
                 private final String id;
@@ -536,13 +601,13 @@ class MigrationGuideFragmentsTest {
                 public void setInvoice(InvoiceStatus invoice) { this.invoice = invoice; }
             }
             // a third region, which only this test declares, to move the order without the two others
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = OrderRefusal.class)
             @OrderInvoicesGraph.Definition(
                 initial = OPEN,
                 terminals = SENT,
                 state = OrderRefs.Invoice.class,
                 id = OrderRefs.Id.class)
-            @OrderInvoicesGraph.StatePolicy(state = OPEN, otherwise = "send the invoice")
+            @OrderInvoicesGraph.StatePolicy(state = OPEN, otherwise = OrderRefusal.SEND_FIRST)
             public interface OrderInvoices extends Machine<Order, InvoiceStatus, InvoiceTransition> {
                 @OrderInvoicesGraph.Transition(id = SEND, from = OPEN, to = SENT)
                 Outcome<Order, InvoiceStatus, InvoiceTransition> send(Order order);
@@ -578,7 +643,7 @@ class MigrationGuideFragmentsTest {
                     assertThat(machines.packing().pack(order)).isApplied().movedTo(PACKED).automaticBlock()
                             .hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED).rejections().single()
                             .transition(SHIP).isRejectedByGuardNamed(new GuardName("paid"))
-                            .hasReason("the order is not paid");
+                            .hasReason(OrderRefusal.NOT_PAID);
                     Outcome<Order, PaymentStatus, PaymentTransition> paid = machines.payments().pay(order);
                     assertThat(paid).isApplied().movedTo(PAID).automaticSteps().isEmpty();
                     assertEquals(SHIPPED, order.getPacking());
@@ -616,6 +681,18 @@ class MigrationGuideFragmentsTest {
     private static final String TIMER_FIXTURES = """
             public enum ReservationState { HELD, CONFIRMED, EXPIRED }
             public enum ReservationTransition { CONFIRM, EXTEND, EXPIRE }
+            public enum ReservationRefusal implements RejectionReason {
+                CONFIRM_OR_EXTEND("confirm or extend the reservation"),
+                CONFIRM_EXTEND_OR_EXPIRE("confirm, extend or expire the reservation"),
+                NOT_EXPIRED("the reservation has not expired yet");
+
+                private final String text;
+
+                ReservationRefusal(String text) { this.text = text; }
+
+                @Override
+                public String text() { return text; }
+            }
             public final class Reservation {
                 @GraphProperty
                 private final String id;
@@ -649,14 +726,14 @@ class MigrationGuideFragmentsTest {
                 }
             }
             // the automatic variant, which the guide describes in prose: the scheduler calls advance
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = ReservationRefusal.class)
             @TimedReservationsGraph.Definition(
                 initial = HELD,
                 terminals = {CONFIRMED, EXPIRED},
                 allowsCycle = HELD,
                 state = ReservationRefs.State.class,
                 id = ReservationRefs.Id.class)
-            @TimedReservationsGraph.StatePolicy(state = HELD, otherwise = "confirm or extend the reservation")
+            @TimedReservationsGraph.StatePolicy(state = HELD, otherwise = ReservationRefusal.CONFIRM_OR_EXTEND)
             @TimedReservationsGraph.Transition(id = EXPIRE, from = HELD, to = EXPIRED, automatic = true,
                 guards = ReservationGuardsRefs.Expired.class)
             public interface TimedReservations extends Machine<Reservation, ReservationState, ReservationTransition> {
@@ -679,14 +756,14 @@ class MigrationGuideFragmentsTest {
 
     /** The facade that the timer section's operation block goes into, up to that block. */
     private static final String RESERVATIONS_HEAD = """
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = ReservationRefusal.class)
             @ReservationsGraph.Definition(
                 initial = HELD,
                 terminals = {CONFIRMED, EXPIRED},
                 allowsCycle = HELD,
                 state = ReservationRefs.State.class,
                 id = ReservationRefs.Id.class)
-            @ReservationsGraph.StatePolicy(state = HELD, otherwise = "confirm, extend or expire the reservation")
+            @ReservationsGraph.StatePolicy(state = HELD, otherwise = ReservationRefusal.CONFIRM_EXTEND_OR_EXPIRE)
             public interface Reservations extends Machine<Reservation, ReservationState, ReservationTransition> {
                 @ReservationsGraph.Transition(id = CONFIRM, from = HELD, to = CONFIRMED)
                 Outcome<Reservation, ReservationState, ReservationTransition> confirm(Reservation reservation);
@@ -730,7 +807,7 @@ class MigrationGuideFragmentsTest {
                     now.set(HELD_AT.plus(Duration.ofMinutes(14)));
                     assertThat(reservations.expire(reservation)).isRejected()
                             .isRejectedByGuardNamed(new GuardName("expired"))
-                            .hasReason("the reservation has not expired yet");
+                            .hasReason(ReservationRefusal.NOT_EXPIRED);
                     assertEquals(HELD, reservation.getState());
                 }
 
@@ -777,6 +854,19 @@ class MigrationGuideFragmentsTest {
     private static final String DEFERRED_FIXTURES = """
             public enum OrderStatus { NEW, PROCESSING, READY, SHIPPED, CANCELLED }
             public enum OrderTransition { START, CANCEL, FINISH, SHIP, CANCEL_WHEN_READY }
+            public enum OrderRefusal implements RejectionReason {
+                START_OR_CANCEL("start or cancel the order"),
+                IN_PROCESS("the order is being processed"),
+                SHIP_OR_CANCEL("ship or cancel the order"),
+                NO_CANCELLATION("no cancellation is pending");
+
+                private final String text;
+
+                OrderRefusal(String text) { this.text = text; }
+
+                @Override
+                public String text() { return text; }
+            }
             public final class Order {
                 @GraphProperty
                 private final String id;
@@ -804,15 +894,15 @@ class MigrationGuideFragmentsTest {
 
     /** The annotations of the facade before the deferred section's annotation block. */
     private static final String ORDERS_HEAD = """
-            @GenerateGraphApi
+            @GenerateGraphApi(reasons = OrderRefusal.class)
             @OrdersGraph.Definition(
                 initial = NEW,
                 terminals = {SHIPPED, CANCELLED},
                 state = OrderRefs.Status.class,
                 id = OrderRefs.Id.class)
-            @OrdersGraph.StatePolicy(state = NEW, otherwise = "start or cancel the order")
-            @OrdersGraph.StatePolicy(state = PROCESSING, otherwise = "the order is being processed")
-            @OrdersGraph.StatePolicy(state = READY, otherwise = "ship or cancel the order")
+            @OrdersGraph.StatePolicy(state = NEW, otherwise = OrderRefusal.START_OR_CANCEL)
+            @OrdersGraph.StatePolicy(state = PROCESSING, otherwise = OrderRefusal.IN_PROCESS)
+            @OrdersGraph.StatePolicy(state = READY, otherwise = OrderRefusal.SHIP_OR_CANCEL)
             """;
 
     /** The facade after the deferred section's annotation block. */
@@ -871,7 +961,7 @@ class MigrationGuideFragmentsTest {
                             .hasReason(IgnoreReason.NO_CANDIDATE_ADMITTED).rejections().single()
                             .transition(CANCEL_WHEN_READY)
                             .isRejectedByGuardNamed(new GuardName("cancellationRequested"))
-                            .hasReason("no cancellation is pending");
+                            .hasReason(OrderRefusal.NO_CANCELLATION);
                     assertEquals(READY, order.getStatus());
                 }
 

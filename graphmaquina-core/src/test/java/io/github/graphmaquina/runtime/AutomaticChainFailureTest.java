@@ -19,6 +19,7 @@ import static io.github.graphmaquina.fixtures.DocTransition.PUBLISH;
 import static io.github.graphmaquina.fixtures.DocTransition.SUBMIT;
 import static io.github.graphmaquina.fixtures.Keys.ACCOUNTS;
 import static io.github.graphmaquina.fixtures.Keys.DOCS;
+import static io.github.graphmaquina.fixtures.SharedReasons.FAST_LANE_CLOSED;
 import static io.github.graphmaquina.fixtures.StepTexts.described;
 import static io.github.graphmaquina.runtime.GivenReasons.ADDRESS_UNVERIFIABLE;
 import static io.github.graphmaquina.runtime.GivenReasons.VERIFIER_SILENT;
@@ -245,7 +246,7 @@ class AutomaticChainFailureTest {
     void aGuardThatThrowsOnTheSecondCandidateAbortsTheStep() {
         GuardProbe<AdvanceTest.Lane, AdvanceTest.LaneStatus, AdvanceTest.LaneTransition> fast = new GuardProbe<>();
         fast.verdict = (GuardContext<AdvanceTest.Lane, AdvanceTest.LaneStatus, AdvanceTest.LaneTransition> ctx) ->
-                GuardResult.reject(AdvanceTest.FAST_LANE_CLOSED);
+                GuardResult.reject(FAST_LANE_CLOSED);
         GuardProbe<AdvanceTest.Lane, AdvanceTest.LaneStatus, AdvanceTest.LaneTransition> slow = new GuardProbe<>();
         slow.verdict = (GuardContext<AdvanceTest.Lane, AdvanceTest.LaneStatus, AdvanceTest.LaneTransition> ctx) -> {
             throw new IllegalStateException("the slow lane cannot tell");

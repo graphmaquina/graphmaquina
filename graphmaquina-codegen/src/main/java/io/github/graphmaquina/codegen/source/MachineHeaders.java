@@ -37,9 +37,10 @@ import lombok.NonNull;
  * Specializes one machine, the facade marked {@code @GenerateGraphApi}, to the {@code Machine<E, S, T>} it
  * ultimately extends. The supertype chain is walked by declaration identity, substituting each type argument into
  * the parameters the supertype declares, so a generic base contributes its specialization whether it is an original
- * source or a classpath binary. The facade's kind is not checked here, so a class facade is specialized like an
- * interface, and refused like one with {@code SG601} when it does not extend {@code Machine}; the annotation processor
- * is what refuses a class facade that does, with {@code SG502}.
+ * source or a classpath binary. The enum of the machine's rejection reasons is the one the facade's marker names. The
+ * facade's kind is not checked here, so a class facade is specialized like an interface, and refused like one with
+ * {@code SG601} when it does not extend {@code Machine}; the annotation processor is what refuses a class facade that
+ * does, with {@code SG502}.
  */
 public final class MachineHeaders {
 
@@ -72,8 +73,9 @@ public final class MachineHeaders {
     /**
      * Resolves the entity, the state enum, the transition enum, the constants of both and the declared peers
      * of {@code facade}. The vocabulary generated for it is a top-level type of the facade's package that names
-     * the facade and both enums, so a generic facade, or a facade or enum that package cannot access, is refused
-     * with {@code SG601}. A type of that package, or a public type of {@code java.lang}, named like the first segment
+     * the facade, both enums and the enum of its rejection reasons, so a generic facade, or a facade or enum that
+     * package cannot access, is refused with {@code SG601}, and so is a facade whose marker names no enum of rejection
+     * reasons. A type of that package, or a public type of {@code java.lang}, named like the first segment
      * of a qualified name the vocabulary writes would obscure it there, which is refused with {@code SG603}; the
      * types generated in that package are checked by the emitters. {@code facade} names the declaration
      * {@link DeclarationIndex#find(TypeName)} finds by it.
@@ -86,9 +88,10 @@ public final class MachineHeaders {
     /**
      * {@link #resolve(DeclarationIndex, TypeName)} for the declaration {@code header} itself, which a type of the other
      * package of its canonical name, named or unnamed, cannot stand in for. The entity and the enums are the types the
-     * type arguments of {@code Machine} name where they are spelled, as the header spelling each resolves it, and the
-     * peers the types the class literals of {@code @GraphPeers} name; a name no header resolves is unresolved, and
-     * a peer named twice is refused with {@code SG608}.
+     * type arguments of {@code Machine} name where they are spelled, as the header spelling each resolves it, the enum
+     * of its rejection reasons the type the class literal of {@code @GenerateGraphApi} names, and the peers the types
+     * the class literals of {@code @GraphPeers} name; a name no header resolves is unresolved, and a peer named twice is
+     * refused with {@code SG608}.
      */
     static Resolved resolveDeclaration(DeclarationIndex index, TypeHeader header) {
         TypeName facade = header.canonicalName();
@@ -131,15 +134,46 @@ public final class MachineHeaders {
         requireAccessible(index, new Subject.PassedType(MachineParameter.TRANSITION)
                 .describe(RenderedType.of(transitionHeader.canonicalName()), facade), transitionHeader, packageName,
                 origin);
+        TypeHeader reasons = reasons(index, header, origin);
         requireUnobscured(index, packageName,
                 Subject.Type.VOCABULARY.describeGenerated(Subject.Type.MACHINE, facade, packageName),
-                qualifiedNames(index, List.of(header, stateHeader, transitionHeader)), origin);
+                qualifiedNames(index, List.of(header, stateHeader, transitionHeader, reasons)), origin);
         List<TypeHeader> peers = peers(index, header, origin);
         return new Resolved(new GraphDescriptor(header.canonicalName(), header.scope().packageName(), entity.render(),
                 stateHeader.canonicalName(), constants(stateHeader, StateName::new), transitionHeader.canonicalName(),
                 constants(transitionHeader, TransitionName::new),
                 peers.stream().map(TypeHeader::canonicalName).toList(), origin),
-                header, stateHeader, transitionHeader, peers);
+                header, stateHeader, transitionHeader, reasons, peers);
+    }
+
+    /**
+     * The enum that the {@code @GenerateGraphApi} of {@code header} names for the rejection reasons of its machine. That
+     * it implements {@code RejectionReason} is not checked here: javac refuses one that does not, on the bound of the
+     * marker's element.
+     *
+     * @throws CodegenException {@code SG601} at the marker if it names no type, if no header resolves the one it names,
+     *     or if that is no enum or the package of the machine cannot access it
+     */
+    private static TypeHeader reasons(DeclarationIndex index, TypeHeader header, SourceLocation origin) {
+        TypeName facade = header.canonicalName();
+        Optional<TypeHeader.Marker> marker = header.markers().stream()
+                .filter((TypeHeader.Marker written) ->
+                        index.marksInHeader(header, written, Bootstrap.GENERATE_GRAPH_API))
+                .findFirst();
+        SourceLocation markerOrigin = marker.flatMap(TypeHeader.Marker::origin).orElse(origin);
+        SpelledName literal = marker.stream()
+                .flatMap((TypeHeader.Marker written) -> written.classLiterals().stream())
+                .findFirst()
+                .orElseThrow(() -> new CodegenException(DiagnosticCode.SG601, Subject.Type.MACHINE.describe(facade)
+                        + " names no enum of rejection reasons: write @GenerateGraphApi(reasons = ...)",
+                        markerOrigin));
+        TypeHeader reasons = index.resolveInHeader(header, literal).orElseThrow(() ->
+                unresolved(Subject.Type.REASON_ENUM.describeDeclared(literal, facade), markerOrigin));
+        String description =
+                Subject.Type.REASON_ENUM.describeDeclared(SpelledName.of(reasons.canonicalName()), facade);
+        requireEnum(reasons, description, markerOrigin);
+        requireAccessible(index, description, reasons, header.scope().packageName(), markerOrigin);
+        return reasons;
     }
 
     /** The constants of the enum {@code type}, each made what {@code fromText} makes of its text. */
@@ -439,11 +473,15 @@ public final class MachineHeaders {
         Subject.PassedType subject = new Subject.PassedType(parameter);
         TypeHeader type = binding.type(key(parameter))
                 .orElseThrow(() -> unresolved(subject.describe(spelled.render(), facade), origin));
-        if (type.kind() != ElementKind.ENUM) {
-            throw new CodegenException(DiagnosticCode.SG601,
-                    subject.describe(RenderedType.of(type.canonicalName()), facade) + " is not an enum", origin);
-        }
+        requireEnum(type, subject.describe(RenderedType.of(type.canonicalName()), facade), origin);
         return type;
+    }
+
+    /** Refuses {@code type}, which {@code description} names, when it is no enum. */
+    private static void requireEnum(TypeHeader type, String description, SourceLocation origin) {
+        if (type.kind() != ElementKind.ENUM) {
+            throw new CodegenException(DiagnosticCode.SG601, description + " is not an enum", origin);
+        }
     }
 
     /** The refusal of the type {@code description} names, which no header resolves. */
@@ -489,10 +527,11 @@ public final class MachineHeaders {
      * @param facade the facade's own declaration
      * @param state the state enum
      * @param transition the transition enum
+     * @param reasons the enum of its rejection reasons
      * @param peers the types the class literals of its {@code @GraphPeers} name, in declaration order
      */
     record Resolved(@NonNull GraphDescriptor graph, @NonNull TypeHeader facade, @NonNull TypeHeader state,
-            @NonNull TypeHeader transition, List<TypeHeader> peers) {
+            @NonNull TypeHeader transition, @NonNull TypeHeader reasons, List<TypeHeader> peers) {
 
         /** Copies the list, so a resolved machine never reflects a later change of the list it was built from. */
         Resolved {

@@ -13,6 +13,7 @@ import io.github.graphmaquina.codegen.model.MachineParameter;
 import io.github.graphmaquina.codegen.name.PackageName;
 import io.github.graphmaquina.codegen.name.RenderedType;
 import io.github.graphmaquina.codegen.name.SimpleName;
+import io.github.graphmaquina.codegen.name.SpelledName;
 import io.github.graphmaquina.codegen.name.TypeName;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.AutomaticOrder;
 import io.github.graphmaquina.codegen.vocabulary.AnnotationElement.Check;
@@ -40,9 +41,10 @@ import java.util.Set;
  * {@code Recovery}, which is written only inside a {@code Transition}, {@code Check} and {@code Choice}, each
  * written on a method, and {@code AutomaticOrder} with its container, which orders the automatic edges of one state.
  *
- * <p>Every element that names a state is declared with the machine's own state enum and every element that
- * names an edge is declared with its own transition enum, so a constant of another machine, or a state written
- * where an identifier belongs, is a javac error before any processor runs.</p>
+ * <p>Every element that names a state is declared with the machine's own state enum, every element that names an
+ * edge with its own transition enum and every element that gives a reason with the enum of its rejection reasons, so
+ * a constant of another enum, such as a state written where an identifier belongs, is a javac error before any
+ * processor runs.</p>
  *
  * <p>Every annotation and every element it declares carries a documentation comment. An element's says what the
  * element holds: in an inline {@code {@return}} tag, or, for {@code Definition.afterCommit} and
@@ -99,40 +101,43 @@ final class MachineVocabularyEmitter {
     /**
      * The compilation unit carrying the vocabulary of {@code graph}.
      *
+     * @param reasons the enum of the rejection reasons of the machine
      * @param generated the simple names of the top-level types generated in each package
      * @throws CodegenException {@code SG603} if a nested annotation of the vocabulary, or a top-level type generated
      *     in its package, takes over the first segment of the machine or of one of its enums
      */
-    static GeneratedSource emit(GraphDescriptor graph, Map<PackageName, Set<SimpleName>> generated) {
+    static GeneratedSource emit(GraphDescriptor graph, TypeName reasons,
+            Map<PackageName, Set<SimpleName>> generated) {
         TypeName vocabulary = vocabularyName(graph);
         SimpleName simpleName = vocabulary.simpleName();
         TypeName machine = graph.facade();
-        requireMachineTypesNameable(graph, simpleName, generated);
+        requireMachineTypesNameable(graph, reasons, simpleName, generated);
 
         JavaSource source = new JavaSource();
         source.header(graph.packageName(), List.of());
         source.openHolder(simpleName, "Typed graph vocabulary generated for " + JavaSyntax.renderLink(machine) + ".");
         nested(new VocabularyWriter(source, simpleName,
             VocabularyWriter.argumentSource(GeneratedVocabulary.MACHINE, machine)), machine,
-            RenderedType.of(graph.stateType()), RenderedType.of(graph.transitionType()));
+            RenderedType.of(graph.stateType()), RenderedType.of(graph.transitionType()), RenderedType.of(reasons));
         source.closeType();
         return new GeneratedSource(vocabulary, source.toString());
     }
 
     /**
      * Writes the annotations nested in the vocabulary of {@code machine}, whose state and transition types are
-     * {@code state} and {@code transition}, in the order {@link #ANNOTATIONS} names them.
+     * {@code state} and {@code transition} and whose reasons are of the type {@code reason}, in the order
+     * {@link #ANNOTATIONS} names them.
      */
     private static void nested(VocabularyWriter writer, TypeName machine, RenderedType state,
-            RenderedType transition) {
+            RenderedType transition, RenderedType reason) {
         String link = JavaSyntax.renderLink(machine);
         definition(writer, machine, state);
-        statePolicy(writer, machine, state);
+        statePolicy(writer, machine, state, reason);
         writer.container(VocabularyAnnotation.STATE_POLICY, link);
         transition(writer, machine, state, transition);
         writer.container(VocabularyAnnotation.TRANSITION, link);
         recovery(writer, machine, transition);
-        reject(writer, machine, state, transition);
+        reject(writer, machine, state, transition, reason);
         writer.container(VocabularyAnnotation.REJECT, link);
         check(writer, machine, transition);
         choice(writer, machine, transition);
@@ -141,13 +146,15 @@ final class MachineVocabularyEmitter {
     }
 
     /**
-     * Applies {@link ApiEmitter#requireNameable} to the three types the vocabulary {@code simpleName} of
-     * {@code graph} names: the machine, its state enum and its transition enum. It refuses one whose first segment a
-     * nested annotation of the vocabulary, or a top-level type generated in its package, takes over.
+     * Applies {@link ApiEmitter#requireNameable} to the four types the vocabulary {@code simpleName} of
+     * {@code graph} names: the machine, its state enum, its transition enum and the enum of its rejection reasons. It
+     * refuses one whose first segment a nested annotation of the vocabulary, or a top-level type generated in its
+     * package, takes over.
      *
+     * @param reasons the enum of the rejection reasons of the machine
      * @param generated the simple names of the top-level types generated in each package
      */
-    private static void requireMachineTypesNameable(GraphDescriptor graph, SimpleName simpleName,
+    private static void requireMachineTypesNameable(GraphDescriptor graph, TypeName reasons, SimpleName simpleName,
             Map<PackageName, Set<SimpleName>> generated) {
         TypeName machine = graph.facade();
         TypeName state = graph.stateType();
@@ -163,6 +170,8 @@ final class MachineVocabularyEmitter {
         ApiEmitter.requireNameable(unit, simpleName, meaningDescriptions,
             new Subject.PassedType(MachineParameter.TRANSITION).describe(RenderedType.of(transition), machine),
             transition, graph.origin());
+        ApiEmitter.requireNameable(unit, simpleName, meaningDescriptions,
+            Subject.Type.REASON_ENUM.describeDeclared(SpelledName.of(reasons), machine), reasons, graph.origin());
     }
 
     private static void definition(VocabularyWriter writer, TypeName machine, RenderedType state) {
@@ -187,13 +196,14 @@ final class MachineVocabularyEmitter {
         writer.close();
     }
 
-    private static void statePolicy(VocabularyWriter writer, TypeName machine, RenderedType state) {
+    private static void statePolicy(VocabularyWriter writer, TypeName machine, RenderedType state,
+            RenderedType reason) {
         writer.open(VocabularyAnnotation.STATE_POLICY,
             "Gives the states it names of " + JavaSyntax.renderLink(machine) + " the reason every identifier each of",
             "them declares no edge for is refused with. A state named twice, in one policy or in two, is refused.");
         writer.element(state.array(), StatePolicy.STATE,
             "the states whose refusals the policy words; with none, it words nothing");
-        writer.element(RenderedType.of(String.class), StatePolicy.OTHERWISE,
+        writer.element(reason, StatePolicy.OTHERWISE,
             "the reason an identifier with no edge from one of those states is refused with");
         writer.close();
     }
@@ -300,13 +310,13 @@ final class MachineVocabularyEmitter {
     }
 
     private static void reject(VocabularyWriter writer, TypeName machine, RenderedType state,
-            RenderedType transition) {
+            RenderedType transition, RenderedType reason) {
         writer.open(VocabularyAnnotation.REJECT,
             "Refuses one identifier of " + JavaSyntax.renderLink(machine) + " from one state, with an explicit",
             "reason that overrides that state's policy.");
         writer.element(state, Reject.FROM, "the state the identifier is refused from");
         writer.element(transition, Reject.TRANSITION, "the identifier refused");
-        writer.element(RenderedType.of(String.class), Reject.REASON, "the reason the identifier is refused with");
+        writer.element(reason, Reject.REASON, "the reason the identifier is refused with");
         writer.close();
     }
 

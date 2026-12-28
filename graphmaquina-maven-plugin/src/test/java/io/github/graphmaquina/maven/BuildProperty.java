@@ -16,7 +16,7 @@ enum BuildProperty {
     /** The version every StateGraph artifact of the fixture repository is published under. */
     VERSION("graphmaquina.version"),
 
-    /** The directory of the sources of the cross-module scenarios. */
+    /** The directory of the sources of the cross-module builds. */
     CROSS_MODULE("graphmaquina.crossModule");
 
     private final String spelling;

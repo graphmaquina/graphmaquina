@@ -4,6 +4,7 @@ import static io.github.graphmaquina.api.RejectionKind.DETACHED;
 import static io.github.graphmaquina.api.RejectionKind.NO_TRANSITION;
 import static io.github.graphmaquina.api.RejectionKind.RESERVED_EXIT;
 import static io.github.graphmaquina.fixtures.Billing.BOOKINGS;
+import static io.github.graphmaquina.fixtures.Billing.BookingStatus.BALANCE;
 import static io.github.graphmaquina.fixtures.Billing.BookingStatus.DEPOSIT;
 import static io.github.graphmaquina.fixtures.Billing.BookingStatus.REQUESTED;
 import static io.github.graphmaquina.fixtures.Billing.BookingTransition.BOOK;
@@ -31,6 +32,8 @@ import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
+import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.dsl.StateGraph;
 import io.github.graphmaquina.error.AmbiguousIdentityException;
@@ -50,7 +53,10 @@ import io.github.graphmaquina.fixtures.LibraryLog;
 import io.github.graphmaquina.fixtures.LogLines;
 import io.github.graphmaquina.fixtures.LogMark;
 import io.github.graphmaquina.fixtures.Refusal;
+import io.github.graphmaquina.internal.EngineReason;
+import io.github.graphmaquina.name.StateName;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
@@ -62,6 +68,7 @@ import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -76,6 +83,17 @@ import org.junit.jupiter.params.provider.MethodSource;
  * request on an equal one, which must refuse alike.
  */
 class EligibilitySubmachineTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        ESCROW_PLACES_ITS_PAYMENT("an escrow places its payment"),
+        HELD_PAYMENT_IS_RELEASED_OR_FORFEITED("a held payment is released or forfeited"),
+        NOT_SETTLED("not settled");
+
+        private final String text;
+    }
 
     /** What a childOf that throws says. */
     private static final String NO_DEPOSIT = "no deposit";
@@ -110,8 +128,8 @@ class EligibilitySubmachineTest {
     private static GraphDefinition<Escrow, EscrowStatus, EscrowTransition> escrows(Billing billing, Escrow escrow) {
         return StateGraph.define(ESCROWS)
                 .initial(EscrowStatus.OPEN).terminal(EscrowStatus.RELEASED).terminal(EscrowStatus.FORFEITED)
-                .statePolicy(EscrowStatus.OPEN, "an escrow places its payment")
-                .statePolicy(EscrowStatus.HOLDING, "a held payment is released or forfeited")
+                .statePolicy(EscrowStatus.OPEN, Reason.ESCROW_PLACES_ITS_PAYMENT)
+                .statePolicy(EscrowStatus.HOLDING, Reason.HELD_PAYMENT_IS_RELEASED_OR_FORFEITED)
                 .transition(EscrowTransition.PLACE, EscrowStatus.OPEN, EscrowStatus.HOLDING).endTransition()
                 .transition(EscrowTransition.RELEASE, EscrowStatus.HOLDING, EscrowStatus.RELEASED).endTransition()
                 .transition(EscrowTransition.FORFEIT, EscrowStatus.HOLDING, EscrowStatus.FORFEITED).endTransition()
@@ -192,6 +210,25 @@ class EligibilitySubmachineTest {
         }
     }
 
+    /** What the library says of a payment that no booking holds. */
+    private static EngineReason detachedPayment() {
+        return EngineReason.detached(List.of(DEPOSIT, BALANCE));
+    }
+
+    /** What the library says of a payment that ended. */
+    private static EngineReason capturedIsTerminal() {
+        return EngineReason.terminal(StateName.of(CAPTURED));
+    }
+
+    /** What the library says of the exit of the payment bound to DEPOSIT. */
+    private static EngineReason depositExit() {
+        return EngineReason.reservedExit(DEPOSIT_PAID, DEPOSIT);
+    }
+
+    /** What the library says of the refusals of {@link #cases}, one of each kind. */
+    private static final Map<RejectionKind, String> WORDS = Map.of(DETACHED, NOT_HELD_BY_A_BOOKING,
+            NO_TRANSITION, ENDED_REASON, RESERVED_EXIT, DEPOSIT_PAID_RESERVED);
+
     private static Case ofPayment(String name, Supplier<Scene> scene, PaymentTransition id,
                                   Optional<Refusal> expected) {
         return new Case(name, scene,
@@ -214,13 +251,13 @@ class EligibilitySubmachineTest {
                 ofPayment("child no binding finds a parent for", EligibilitySubmachineTest::free, CAPTURE,
                         Optional.empty()),
                 ofPayment("detached child", () -> detached(AUTHORIZING), CAPTURE,
-                        Refusal.of(AUTHORIZING, CAPTURE, DETACHED, NOT_HELD_BY_A_BOOKING)),
+                        Refusal.of(AUTHORIZING, CAPTURE, DETACHED, detachedPayment())),
                 ofPayment("detached child that ended", () -> detached(CAPTURED), CAPTURE,
-                        Refusal.of(CAPTURED, CAPTURE, DETACHED, NOT_HELD_BY_A_BOOKING)),
+                        Refusal.of(CAPTURED, CAPTURE, DETACHED, detachedPayment())),
                 ofPayment("held child that ended", () -> scene(new Billing(), DEPOSIT, CAPTURED), CAPTURE,
-                        Refusal.of(CAPTURED, CAPTURE, NO_TRANSITION, ENDED_REASON)),
+                        Refusal.of(CAPTURED, CAPTURE, NO_TRANSITION, capturedIsTerminal())),
                 ofBooking("exit of the bound state", EligibilitySubmachineTest::held, DEPOSIT_PAID,
-                        Refusal.of(DEPOSIT, DEPOSIT_PAID, RESERVED_EXIT, DEPOSIT_PAID_RESERVED)),
+                        Refusal.of(DEPOSIT, DEPOSIT_PAID, RESERVED_EXIT, depositExit())),
                 ofBooking("entry to a bound state", () -> scene(new Billing(), REQUESTED, HELD), BOOK,
                         Optional.empty()));
     }
@@ -229,8 +266,11 @@ class EligibilitySubmachineTest {
     @MethodSource("cases")
     void checkIsIneligibleExactlyWhereExecuteRejects(Case each) {
         try (Scene asked = each.scene().get(); Scene run = each.scene().get()) {
-            assertEquals(each.expected(), each.check().apply(asked));
+            Optional<Refusal> checked = each.check().apply(asked);
+            assertEquals(each.expected(), checked);
             assertEquals(each.expected(), each.execute().apply(run));
+            assertEquals(checked.map((Refusal refusal) -> WORDS.get(refusal.kind())),
+                    checked.map((Refusal refusal) -> refusal.reason().text()));
         }
     }
 
@@ -274,7 +314,8 @@ class EligibilitySubmachineTest {
     @Test
     void anEligibleCapturePredictsNothingOfTheParentsExit() {
         try (Scene scene = held((Billing billing) -> billing.settled.verdict =
-                (GuardContext<Booking, BookingStatus, BookingTransition> ctx) -> GuardResult.reject("not settled"))) {
+                (GuardContext<Booking, BookingStatus, BookingTransition> ctx) ->
+                        GuardResult.reject(Reason.NOT_SETTLED))) {
             assertEquals(new Eligibility.Eligible<>(scene.payment(), AUTHORIZING, CAPTURE),
                     scene.payments().eligibility(scene.payment(), CAPTURE));
             assertEquals(0, scene.billing().settled.calls);
@@ -314,8 +355,9 @@ class EligibilitySubmachineTest {
         try (Scene scene = detached(AUTHORIZING)) {
             Eligibility<Payment, PaymentStatus, PaymentTransition> answer =
                     scene.payments().eligibility(scene.payment(), CAPTURE);
-            assertEquals(new Eligibility.Ineligible<>(scene.payment(), AUTHORIZING, CAPTURE, NOT_HELD_BY_A_BOOKING,
-                    DETACHED, Optional.empty()), answer);
+            assertEquals(new Eligibility.Ineligible<>(scene.payment(), AUTHORIZING, CAPTURE,
+                    detachedPayment(), Optional.empty(), DETACHED, Optional.empty()), answer);
+            assertEquals(Optional.of(NOT_HELD_BY_A_BOOKING), answer.explanation());
             assertEquals(AUTHORIZING, scene.payment().status());
             assertEquals(List.of(), scene.billing().paymentActions.calls);
         }
@@ -326,8 +368,9 @@ class EligibilitySubmachineTest {
         try (Scene scene = held()) {
             Eligibility<Booking, BookingStatus, BookingTransition> answer =
                     scene.bookings().eligibility(scene.booking(), DEPOSIT_PAID);
-            assertEquals(new Eligibility.Ineligible<>(scene.booking(), DEPOSIT, DEPOSIT_PAID, DEPOSIT_PAID_RESERVED,
-                    RESERVED_EXIT, Optional.empty()), answer);
+            assertEquals(new Eligibility.Ineligible<>(scene.booking(), DEPOSIT, DEPOSIT_PAID,
+                    depositExit(), Optional.empty(), RESERVED_EXIT, Optional.empty()), answer);
+            assertEquals(Optional.of(DEPOSIT_PAID_RESERVED), answer.explanation());
             assertNothingRan(scene);
         }
     }
@@ -359,8 +402,9 @@ class EligibilitySubmachineTest {
         try (Scene scene = scene(new Billing(), DEPOSIT, CAPTURED)) {
             Eligibility<Payment, PaymentStatus, PaymentTransition> answer =
                     scene.payments().eligibility(scene.payment(), CAPTURE);
-            assertEquals(new Eligibility.Ineligible<>(scene.payment(), CAPTURED, CAPTURE, ENDED_REASON,
-                    NO_TRANSITION, Optional.empty()), answer);
+            assertEquals(new Eligibility.Ineligible<>(scene.payment(), CAPTURED, CAPTURE, capturedIsTerminal(),
+                    Optional.empty(), NO_TRANSITION, Optional.empty()), answer);
+            assertEquals(Optional.of(ENDED_REASON), answer.explanation());
             assertEquals(DEPOSIT, scene.booking().status());
             assertEquals(List.of(), scene.billing().hooks);
             assertEquals(0, scene.billing().settled.calls);

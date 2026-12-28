@@ -39,6 +39,7 @@ import io.github.graphmaquina.api.Outcome;
 import io.github.graphmaquina.api.OutcomeCode;
 import io.github.graphmaquina.api.OutcomeStatus;
 import io.github.graphmaquina.api.RejectionKind;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.TransitionBuilder;
@@ -58,6 +59,8 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 import java.util.logging.Level;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -69,12 +72,21 @@ import org.junit.jupiter.api.function.Executable;
  */
 class ChoiceTest {
 
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        DRAFT_NOT_READY("the draft is not ready"),
+        DRAFT_IS_KEPT("the draft is kept");
+
+        private final String text;
+    }
+
     private static final GuardName KEPT = new GuardName("kept");
-    private static final String DRAFT_NOT_READY = "the draft is not ready";
 
     /** A guard named {@code name} that rejects every call with {@code reason}. */
     private static UnaryOperator<TransitionBuilder<Doc, DocStatus, DocTransition>> refusedBy(GuardName name,
-                                                                                              String reason) {
+                                                                                              Reason reason) {
         return (TransitionBuilder<Doc, DocStatus, DocTransition> edge) -> edge.guard(name,
                 (GuardContext<Doc, DocStatus, DocTransition> ctx) -> GuardResult.reject(reason));
     }
@@ -92,7 +104,7 @@ class ChoiceTest {
     @Test
     void theFirstAdmittedCandidateRuns() {
         Doc doc = new Doc(1, DRAFT);
-        Outcome<Doc, DocStatus, DocTransition> outcome = registry(docs(refusedBy(READY_GUARD, DRAFT_NOT_READY)))
+        Outcome<Doc, DocStatus, DocTransition> outcome = registry(docs(refusedBy(READY_GUARD, Reason.DRAFT_NOT_READY)))
                 .of(DOCS).choose(doc, List.of(SUBMIT, DISCARD));
         Outcome.Applied<Doc, DocStatus, DocTransition> applied = outcome.asApplied().orElseThrow();
         assertEquals(List.of(DRAFT, DISCARD, ARCHIVED), List.of(applied.from(), applied.transition(), applied.to()));
@@ -109,7 +121,7 @@ class ChoiceTest {
                 (TransitionBuilder<Doc, DocStatus, DocTransition> submit) -> submit.guard(READY_GUARD,
                         (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
                             seen.add(ctx.transition() + " guard " + ctx.input());
-                            return GuardResult.reject(DRAFT_NOT_READY);
+                            return GuardResult.reject(Reason.DRAFT_NOT_READY);
                         }),
                 (TransitionBuilder<Doc, DocStatus, DocTransition> discard) -> discard
                         .guard(new GuardName("unused"), (GuardContext<Doc, DocStatus, DocTransition> ctx) -> {
@@ -132,15 +144,15 @@ class ChoiceTest {
         AtomicInteger writes = new AtomicInteger();
         Doc doc = new Doc(1, DRAFT);
         Outcome.Ignored<Doc, DocStatus, DocTransition> ignored = counted(docs(
-                refusedBy(READY_GUARD, DRAFT_NOT_READY), refusedBy(KEPT, "the draft is kept")), writes)
+                refusedBy(READY_GUARD, Reason.DRAFT_NOT_READY), refusedBy(KEPT, Reason.DRAFT_IS_KEPT)), writes)
                 .choose(doc, List.of(SUBMIT, DISCARD)).asIgnored().orElseThrow();
         assertEquals(List.of(IgnoreReason.NO_CANDIDATE_ADMITTED, OutcomeCode.NO_CANDIDATE_ADMITTED, DRAFT),
                 List.of(ignored.reason(), ignored.code(), ignored.from()));
         assertEquals(List.of(
-                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, DRAFT_NOT_READY, RejectionKind.GUARD,
-                        Optional.of(READY_GUARD)),
-                new Eligibility.Ineligible<>(doc, DRAFT, DISCARD, "the draft is kept", RejectionKind.GUARD,
-                        Optional.of(KEPT))), ignored.rejections());
+                new Eligibility.Ineligible<>(doc, DRAFT, SUBMIT, Reason.DRAFT_NOT_READY, Optional.empty(),
+                        RejectionKind.GUARD, Optional.of(READY_GUARD)),
+                new Eligibility.Ineligible<>(doc, DRAFT, DISCARD, Reason.DRAFT_IS_KEPT,
+                        Optional.empty(), RejectionKind.GUARD, Optional.of(KEPT))), ignored.rejections());
         assertEquals(Optional.of("no candidate was admitted: SUBMIT (GUARD Ready): the draft is not ready;"
                 + " DISCARD (GUARD kept): the draft is kept"), ignored.explanation());
         assertEquals(List.of(Optional.empty(), List.of(), FlowView.empty()),
@@ -160,9 +172,9 @@ class ChoiceTest {
                 machine.choose(review, List.of(SUBMIT, DISCARD)).asIgnored().orElseThrow();
         assertEquals(List.of(
                 new Eligibility.Ineligible<>(review, REVIEW, SUBMIT, REVIEW_PUBLISHED,
-                        RejectionKind.NO_TRANSITION, Optional.empty()),
+                        Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty()),
                 new Eligibility.Ineligible<>(review, REVIEW, DISCARD, REVIEW_PUBLISHED,
-                        RejectionKind.NO_TRANSITION, Optional.empty())), ignored.rejections());
+                        Optional.empty(), RejectionKind.NO_TRANSITION, Optional.empty())), ignored.rejections());
         Doc draft = new Doc(2, DRAFT);
         assertEquals(Optional.of(SUBMIT), machine.choose(draft, List.of(PUBLISH, SUBMIT)).requestedTransition());
         assertEquals(List.of(REVIEW, REVIEW), List.of(review.status(), draft.status()));

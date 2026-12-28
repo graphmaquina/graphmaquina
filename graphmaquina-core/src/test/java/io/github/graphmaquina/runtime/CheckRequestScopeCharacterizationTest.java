@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocGraphs;
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -27,6 +29,15 @@ import org.junit.jupiter.api.Test;
  * starts, and for a choice check whose first candidate is refused, so its second runs and starts a check too.
  */
 class CheckRequestScopeCharacterizationTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        NOT_THIS_ONE("not this one");
+
+        private final String text;
+    }
 
     /** A clock that moves one second per read and writes each read to the log. */
     @RequiredArgsConstructor
@@ -60,7 +71,7 @@ class CheckRequestScopeCharacterizationTest {
                 discard -> discard.guard(new GuardName("plain"),
                         (GuardContext<Doc, DocStatus, DocTransition> context) -> {
                     log.append("discard:").append(context.now().getEpochSecond()).append(' ');
-                    return context.entity() == refused ? GuardResult.reject("not this one") : GuardResult.pass();
+                    return context.entity() == refused ? GuardResult.reject(Reason.NOT_THIS_ONE) : GuardResult.pass();
                 })))
                 .state(Doc::status, Doc::setStatus).clock(new CountingClock(log)).build();
         self.set(machine);

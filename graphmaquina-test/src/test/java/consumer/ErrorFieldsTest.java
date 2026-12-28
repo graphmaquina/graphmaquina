@@ -54,6 +54,7 @@ class ErrorFieldsTest {
             CYCLES=cycles
             DEFAULT_REASON=default reason
             DEPTH=depth
+            DETAIL=detail
             ENTITY=entity
             ENTITY_AUTOMATIC_STEPS=entity automatic steps
             ENTITY_REACTIONS=entity reactions

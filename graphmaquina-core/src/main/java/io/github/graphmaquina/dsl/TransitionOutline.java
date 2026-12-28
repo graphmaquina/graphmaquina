@@ -1,11 +1,16 @@
 package io.github.graphmaquina.dsl;
 
+import io.github.graphmaquina.api.RecoveryRule;
 import io.github.graphmaquina.api.TransitionKind;
+import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.internal.EdgeTexts;
 import io.github.graphmaquina.name.StateName;
 import io.github.graphmaquina.name.TransitionName;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.NonNull;
 
 /**
@@ -55,6 +60,22 @@ public record TransitionOutline(@NonNull StateName from, @NonNull TransitionName
     public TransitionOutline(StateName from, TransitionName transition, StateName to, TransitionKind kind,
                              Optional<TransitionName> onFailure) {
         this(from, transition, to, kind, onFailure, List.of(), false, false, false, List.of());
+    }
+
+    /** The outline of {@code spec}, with the identifiers its recovery rules name, in declaration order. */
+    static TransitionOutline of(TransitionSpec<?, ?, ?> spec) {
+        List<TransitionName> recoveries = new ArrayList<>();
+        Set<TransitionName> continuing = new LinkedHashSet<>();
+        for (RecoveryRule<?> rule : spec.recoveryRules()) {
+            recoveries.add(TransitionName.of(rule.transition()));
+            if (rule.continueChain()) {
+                continuing.add(TransitionName.of(rule.transition()));
+            }
+        }
+        return new TransitionOutline(StateName.of(spec.from()), TransitionName.of(spec.transition()),
+                StateName.of(spec.to()), spec.kind(), spec.onFailure().map(TransitionName::of), recoveries,
+                !spec.guards().isEmpty(), spec.automatic(), spec.onFailureContinues(), List.copyOf(continuing),
+                spec.gate(), spec.external(), spec.afterCommit().isPresent());
     }
 
     /** The key that must be unique within the machine. */

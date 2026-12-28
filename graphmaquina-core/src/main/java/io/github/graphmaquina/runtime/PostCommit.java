@@ -92,8 +92,9 @@ record PostCommit(List<Reaction> reactions, List<AutomaticStep> steps, List<Enti
             case StepResult.Ignored<S, T> ignored ->
                     new Outcome.Ignored<>(entity, ignored.from(), ignored.reason(), rejectionsOf(ignored));
             case StepResult.Rejected<S, T> rejected ->
-                    new Outcome.Rejected<>(entity, rejected.from(), rejected.transition(), rejected.reason(),
-                            rejected.kind(), rejected.guard(), OutcomeFlows.frozenFlow(tx, rejected));
+                    new Outcome.Rejected<>(entity, rejected.from(), rejected.transition(),
+                            rejected.refusal().reason(), rejected.refusal().detail(), rejected.refusal().kind(),
+                            rejected.refusal().guard(), OutcomeFlows.frozenFlow(tx, rejected));
             case StepResult.Failed<S, T> failed ->
                     new Outcome.Failed<>(entity, failed.from(), failed.transition(), failed.to(),
                             failed.failureTransition(), failed.movedTo(), failed.reason(), failed.cause(),

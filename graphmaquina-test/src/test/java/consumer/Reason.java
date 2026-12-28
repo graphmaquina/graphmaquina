@@ -1,5 +1,6 @@
 package consumer;
 
+import io.github.graphmaquina.api.RejectionReason;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
@@ -9,7 +10,7 @@ import lombok.RequiredArgsConstructor;
  */
 @Getter
 @RequiredArgsConstructor
-enum Reason {
+enum Reason implements RejectionReason {
 
     BOOM("boom"),
     DOWN("down"),

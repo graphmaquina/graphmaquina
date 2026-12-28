@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import io.github.graphmaquina.example.item.Item;
 import io.github.graphmaquina.example.item.ItemActions;
 import io.github.graphmaquina.example.item.ItemActionsRefs;
+import io.github.graphmaquina.example.item.ItemRefusal;
 import io.github.graphmaquina.example.item.ItemStatus;
 import io.github.graphmaquina.example.item.ItemTransition;
 import io.github.graphmaquina.example.item.Items;
@@ -18,6 +19,7 @@ import io.github.graphmaquina.example.item.ItemsRuntime;
 import io.github.graphmaquina.example.order.Order;
 import io.github.graphmaquina.example.order.OrderActions;
 import io.github.graphmaquina.example.order.OrderActionsRefs;
+import io.github.graphmaquina.example.order.OrderRefusal;
 import io.github.graphmaquina.example.order.OrderStatus;
 import io.github.graphmaquina.example.order.OrderTransition;
 import io.github.graphmaquina.example.order.Orders;
@@ -87,7 +89,7 @@ class TestingApiTest {
                 .hasTransitionsExactly(OrderStatus.SHIPPED)
                 .hasNoTransition(OrderStatus.SHIPPED, OrderTransition.CANCEL)
                 .policy(OrderStatus.SHIPPED)
-                .hasDefaultReason("a shipment cannot be undone");
+                .hasDefaultReason(OrderRefusal.ALREADY_SHIPPED);
     }
 
     @Test
@@ -137,7 +139,7 @@ class TestingApiTest {
         assertThat(items.definition())
                 .hasNoTransition(ItemStatus.PENDING, ItemTransition.PACK)
                 .policy(ItemStatus.PENDING)
-                .hasDefaultReason("an item is packed by going through PACKING");
+                .hasDefaultReason(ItemRefusal.PACKING_FIRST);
     }
 
     /** One identifier leaves two different states; the current state, not the destination, disambiguates. */

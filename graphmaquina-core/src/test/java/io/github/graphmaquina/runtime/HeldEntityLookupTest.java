@@ -1,8 +1,8 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.fixtures.DocParts.CASCADES_ACTION;
-import static io.github.graphmaquina.runtime.GivenReasons.CHILD_ONLY_GOES;
-import static io.github.graphmaquina.runtime.GivenReasons.PARENT_ONLY_COMPLETES;
+import static io.github.graphmaquina.fixtures.SharedReasons.CHILD_ONLY_GOES;
+import static io.github.graphmaquina.fixtures.SharedReasons.PARENT_ONLY_COMPLETES;
 import static io.github.graphmaquina.runtime.Role.PARENT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -15,6 +15,7 @@ import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
 import io.github.graphmaquina.api.Outcome;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +38,15 @@ import org.junit.jupiter.api.Test;
  * which that element is no longer held.
  */
 class HeldEntityLookupTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        PEER_ONLY_GOES("a peer only goes");
+
+        private final String text;
+    }
 
     /** States of the child and of the peer machine. */
     enum Status { A, B }
@@ -218,7 +229,7 @@ class HeldEntityLookupTest {
             AtomicReference<MachineRegistry> registry = new AtomicReference<>();
             GraphDefinition<Child, Status, Step> children = childGraph(registry, throwing);
             GraphDefinition<PeerNode, Status, Step> peers = StateGraph.define(PEERS).initial(Status.A)
-                    .terminal(Status.B).statePolicy(Status.A, "a peer only goes")
+                    .terminal(Status.B).statePolicy(Status.A, Reason.PEER_ONLY_GOES)
                     .transition(Step.GO, Status.A, Status.B).endTransition().build();
             GraphDefinition<Parent, ParentStatus, ParentStep> parentGraph = StateGraph.define(PARENTS)
                     .initial(ParentStatus.OPEN).terminal(ParentStatus.DONE)

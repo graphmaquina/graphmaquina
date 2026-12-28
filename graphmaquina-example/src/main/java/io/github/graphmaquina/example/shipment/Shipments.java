@@ -16,12 +16,12 @@ import io.github.graphmaquina.api.Outcome;
  * the report to the choice {@code observe}, which runs the first of RETURN and DELIVER whose guard admits it, so it
  * never decides itself which edge the report means. The processor generates ShipmentsRuntime.
  */
-@GenerateGraphApi
+@GenerateGraphApi(reasons = ShipmentRefusal.class)
 @ShipmentsGraph.Definition(initial = IN_TRANSIT, terminals = {DELIVERED, RETURNED},
         state = ShipmentRefs.Status.class, id = ShipmentRefs.Id.class)
-@ShipmentsGraph.StatePolicy(state = IN_TRANSIT, otherwise = Shipments.IN_TRANSIT_REASON)
-@ShipmentsGraph.StatePolicy(state = DELIVERED, otherwise = Shipments.DELIVERED_REASON)
-@ShipmentsGraph.StatePolicy(state = RETURNED, otherwise = Shipments.RETURNED_REASON)
+@ShipmentsGraph.StatePolicy(state = IN_TRANSIT, otherwise = ShipmentRefusal.IN_TRANSIT)
+@ShipmentsGraph.StatePolicy(state = DELIVERED, otherwise = ShipmentRefusal.DELIVERED)
+@ShipmentsGraph.StatePolicy(state = RETURNED, otherwise = ShipmentRefusal.RETURNED)
 @ShipmentsGraph.Transition(id = DELIVER, from = IN_TRANSIT, to = DELIVERED, guards = ShipmentGuardsRefs.Delivered.class)
 @ShipmentsGraph.Transition(id = RETURN, from = IN_TRANSIT, to = RETURNED, guards = ShipmentGuardsRefs.Returned.class)
 public interface Shipments extends Machine<Shipment, ShipmentStatus, ShipmentTransition> {
@@ -33,8 +33,4 @@ public interface Shipments extends Machine<Shipment, ShipmentStatus, ShipmentTra
     /** Which of RETURN and DELIVER {@code observe} would run for the report now, without running it. */
     @ShipmentsGraph.Choice({RETURN, DELIVER})
     ChoiceEligibility<Shipment, ShipmentStatus, ShipmentTransition> canObserve(Shipment shipment, CarrierReport report);
-
-    String IN_TRANSIT_REASON = "a shipment in transit is delivered or returned";
-    String DELIVERED_REASON = "the shipment was delivered";
-    String RETURNED_REASON = "the shipment went back to its sender";
 }

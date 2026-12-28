@@ -6,6 +6,7 @@ import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.GuardContext;
 import io.github.graphmaquina.api.GuardResult;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.StateMachine;
 import io.github.graphmaquina.api.TransitionContext;
 import io.github.graphmaquina.dsl.StateGraph;
@@ -18,6 +19,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import lombok.AllArgsConstructor;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Flow fixture for this module's own tests, built with the DSL and run by a real standalone machine: a parcel that
@@ -35,6 +37,16 @@ public final class Parcels {
 
     /** Identifiers of the parcel machine. */
     public enum Move { SHIP, DELIVER, HOLD }
+
+    /** The reason the guard {@code signed} gives. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Refusal implements RejectionReason {
+
+        NOBODY_SIGNED("nobody signed");
+
+        private final String text;
+    }
 
     /** A parcel, equal to every parcel with the same id whatever its state. */
     @AllArgsConstructor
@@ -72,8 +84,8 @@ public final class Parcels {
     public static final GraphDefinition<Parcel, Spot, Move> GRAPH = StateGraph.define(PARCELS)
             .initial(Spot.PACKED)
             .terminal(Spot.DELIVERED).terminal(Spot.HELD)
-            .statePolicy(Spot.PACKED, "ship the parcel first")
-            .statePolicy(Spot.SHIPPED, "deliver or hold the parcel")
+            .statePolicy(Spot.PACKED, Policy.SHIP_FIRST)
+            .statePolicy(Spot.SHIPPED, Policy.DELIVER_OR_HOLD)
             .transition(Move.SHIP, Spot.PACKED, Spot.SHIPPED)
                 .action(new ActionName("label"), (TransitionContext<Parcel, Spot, Move> ctx) -> {
                     ctx.flow().put(TRACKING, TRACKING_NUMBER);
@@ -83,7 +95,7 @@ public final class Parcels {
                 .endTransition()
             .transition(Move.DELIVER, Spot.SHIPPED, Spot.DELIVERED)
                 .guard(new GuardName("signed"),
-                        (GuardContext<Parcel, Spot, Move> ctx) -> GuardResult.reject("nobody signed"))
+                        (GuardContext<Parcel, Spot, Move> ctx) -> GuardResult.reject(Refusal.NOBODY_SIGNED))
                 .endTransition()
             .transition(Move.HOLD, Spot.SHIPPED, Spot.HELD)
                 .action(new ActionName("inspect"), (TransitionContext<Parcel, Spot, Move> ctx) -> {

@@ -8,12 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.api.TransitionSpec;
 import io.github.graphmaquina.fixtures.Doc;
 import io.github.graphmaquina.fixtures.DocStatus;
 import io.github.graphmaquina.fixtures.DocTransition;
 import io.github.graphmaquina.fixtures.SharedTexts;
 import java.util.Optional;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -22,6 +25,16 @@ import org.junit.jupiter.api.Test;
  * on a small machine and on one whose initial state has more edges than a short scan would cover.
  */
 class FindTransitionTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        START_ONLY_LEAVES("start only leaves"),
+        X1_ONLY_GOES_BACK("x1 only goes back");
+
+        private final String text;
+    }
 
     /** States of the hub machine: the initial state leaves for each of the eleven others. */
     enum Hub { START, X1, X2, X3, X4, X5, X6, X7, X8, X9, X10, X11 }
@@ -43,7 +56,7 @@ class FindTransitionTest {
     @Test
     void answersTheListedSpecOfEveryPairOfAStateWithManyEdges() {
         GraphBuilder<Box, Hub, HubStep> builder = StateGraph.define(HUBS).initial(Hub.START)
-                .statePolicy(Hub.START, "start only leaves").allowsCycle(Hub.START);
+                .statePolicy(Hub.START, Reason.START_ONLY_LEAVES).allowsCycle(Hub.START);
         HubStep[] steps = HubStep.values();
         for (int target = 1; target < Hub.values().length; target++) {
             builder = builder.transition(steps[target - 1], Hub.START, Hub.values()[target]).endTransition();
@@ -51,7 +64,7 @@ class FindTransitionTest {
         for (int terminal = 2; terminal < Hub.values().length; terminal++) {
             builder = builder.terminal(Hub.values()[terminal]);
         }
-        builder = builder.statePolicy(Hub.X1, "x1 only goes back")
+        builder = builder.statePolicy(Hub.X1, Reason.X1_ONLY_GOES_BACK)
                 .transition(HubStep.BACK, Hub.X1, Hub.START).endTransition();
         GraphDefinition<Box, Hub, HubStep> graph = builder.build();
         assertEquals(12, graph.transitions().size());

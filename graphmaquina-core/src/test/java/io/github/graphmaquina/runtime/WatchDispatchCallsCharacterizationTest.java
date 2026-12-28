@@ -1,15 +1,17 @@
 package io.github.graphmaquina.runtime;
 
 import static io.github.graphmaquina.api.WatchCondition.allIn;
-import static io.github.graphmaquina.runtime.GivenReasons.CHILD_ONLY_GOES;
+import static io.github.graphmaquina.fixtures.SharedReasons.CHILD_ONLY_GOES;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import io.github.graphmaquina.api.GraphDefinition;
 import io.github.graphmaquina.api.MachineKey;
+import io.github.graphmaquina.api.RejectionReason;
 import io.github.graphmaquina.dsl.StateGraph;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 
@@ -19,6 +21,15 @@ import org.junit.jupiter.api.Test;
  * watched move whose owner does not complete yet, and the move that completes it.
  */
 class WatchDispatchCallsCharacterizationTest {
+
+    /** The reasons that the tests of this class give. */
+    @Getter
+    @RequiredArgsConstructor
+    private enum Reason implements RejectionReason {
+        OWNER_ONLY_COMPLETES("an owner only completes");
+
+        private final String text;
+    }
 
     /** States shared by both machines. */
     enum Two { A, B }
@@ -129,7 +140,7 @@ class WatchDispatchCallsCharacterizationTest {
         GraphDefinition<Child, Two, Go> children = StateGraph.define(CHILD).initial(Two.A).terminal(Two.B)
                 .statePolicy(Two.A, CHILD_ONLY_GOES).transition(Go.GO, Two.A, Two.B).endTransition().build();
         GraphDefinition<Owner, Two, Done> owners = StateGraph.define(OWNER).initial(Two.A).terminal(Two.B)
-                .statePolicy(Two.A, "an owner only completes").transition(Done.COMPLETE, Two.A, Two.B)
+                .statePolicy(Two.A, Reason.OWNER_ONLY_COMPLETES).transition(Done.COMPLETE, Two.A, Two.B)
                 .endTransition().watch(Two.A, CHILD, (Owner node) -> node.children, (Child child) -> child.owner)
                 .when(allIn(Two.B)).execute(Done.COMPLETE).endWatch().build();
         return MachineRegistry.builder()

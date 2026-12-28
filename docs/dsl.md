@@ -41,13 +41,13 @@ public final class ProgrammaticTickets {
                 .initial(TicketState.OPEN)
                 .terminal(TicketState.DONE)
                 .terminal(TicketState.FAILED)
-                .allowsCycle(TicketState.OPEN)
-                .statePolicy(TicketState.OPEN, "submit the ticket first")
-                .statePolicy(TicketState.REVIEW, "approve, reject or decline the ticket")
-                .reject(TicketState.OPEN, TicketTransition.APPROVE, "approval requires review")
+                .allowsCycle(TicketState.REVIEW)
+                .statePolicy(TicketState.OPEN, TicketRefusal.SUBMIT_FIRST)
+                .statePolicy(TicketState.REVIEW, TicketRefusal.IN_REVIEW)
+                .reject(TicketState.OPEN, TicketTransition.APPROVE, TicketRefusal.REVIEW_REQUIRED)
                 .transition(TicketTransition.SUBMIT, TicketState.OPEN, TicketState.REVIEW)
                     .guard(new GuardName("hasTitle"), ctx -> ctx.entity().getTitle().isBlank()
-                            ? GuardResult.reject("a ticket needs a title") : GuardResult.pass())
+                            ? GuardResult.reject(TicketRefusal.NO_TITLE) : GuardResult.pass())
                     .endTransition()
                 .transition(TicketTransition.APPROVE, TicketState.REVIEW, TicketState.DONE)
                     .action(new ActionName("approve"), ctx -> ctx.entity().isAccepted()
@@ -56,6 +56,8 @@ public final class ProgrammaticTickets {
                     .onFailure(TicketTransition.DECLINE)
                     .endTransition()
                 .transition(TicketTransition.DECLINE, TicketState.REVIEW, TicketState.FAILED)
+                    .endTransition()
+                .transition(TicketTransition.RETOUCH, TicketState.REVIEW, TicketState.REVIEW)
                     .endTransition()
                 .transition(TicketTransition.REJECT, TicketState.REVIEW, TicketState.OPEN)
                     .endTransition()
@@ -74,8 +76,8 @@ public final class ProgrammaticTickets {
 ```
 
 The definition differs from the quickstart's on purpose: `SUBMIT` has no `register` action, the acceptance check moved to `APPROVE`'s action,
-`DECLINE` leaves `REVIEW` as `APPROVE`'s `onFailure` instead of leaving `OPEN` as `SUBMIT`'s, and there is no
-self-loop, auto-approval or commit hook. Add them through the DSL when that behavior is required.
+`DECLINE` leaves `REVIEW` as `APPROVE`'s `onFailure` instead of leaving `OPEN` as `SUBMIT`'s, `RETOUCH` has no action,
+and there is no auto-approval or commit hook. Add them through the DSL when that behavior is required.
 
 ## Declare a graph
 
@@ -118,7 +120,8 @@ second throws `IllegalStateException` at once. `gate()` marks a self-loop that o
 edge another system takes, as [gates and external edges](edge-kinds.md) explains. `guard(name, guard, types)` and
 `asyncGuard(name, guard, types)` also list the failures the guard propagates to the caller, as
 [guard evidence](guard-evidence.md#when-reading-the-evidence-fails) explains; a forbidden type is `SG302`. `statePolicy`
-and `reject` word the answers a node gives. A state has exactly the edges you declare.
+and `reject` take the reason a node answers with, a constant of an enum that implements `RejectionReason`. A state has
+exactly the edges you declare.
 
 A guard or an action is named by the name given or, without one, by the simple name of its class. A lambda, a method
 reference or an anonymous class has no such name, so it needs the overload that takes one: `build()` reports `SG106`
@@ -146,18 +149,18 @@ checks `build()` runs, such as reachability, cycles or failure routes, so the DS
 validated graph. Such a definition implements `automaticFrom(state)` itself: the runtime asks only it for the automatic
 edges of a state, so it must list exactly the edges leaving that state that are marked `automatic`, and always the same
 ones, since a registry reads it for every state once as it is built to learn whether its calls run automatic chains at
-all. The records' constructors check what they can: an outcome's `Rejected` needs a non-blank reason and a guard name
-only for `GUARD`, a `Failed` a non-blank reason and a valid failure kind, a `CallFailure` a phase that matches its
-`statesWritten`, a `MachineCall` an identifier of its own catalogue, one for an `EXECUTE` and none for any other
-request, a reaction only for a `REEVALUATE` and an automatic step only for an `ADVANCE`, a `TransitionSpec` a positive
-timeout, a `WatchSpec` at least one rule, and the name of a guard, an action, a hook or a watch condition a non-blank
-text. The outcome constructors without `starts`, `failureKind` or `flow` report none and give `FlowView.empty()`. A
-hand-built `TransitionSpec` whose `failsOn` holds an interface type can make the order of its entries change the route,
-which the DSL and the annotations never allow. The `TransitionSpec` constructor without `recoveryRules`, `automatic` and
-`onFailureContinues` declares no rule and neither flag, and a `SubmachineSpec` copies its exits, in order, into an
-unmodifiable map and refuses a null terminal or identifier with `NullPointerException`. The `dsl` package also holds the
-outline records and `MachineOutlineValidator` that the DSL and the annotation processor share to check a graph by its
-`StateName`s, `TransitionName`s and `MachineName`; building a graph does not need them.
+all. The records' constructors check what they can: an outcome's `Rejected` needs a guard name for `GUARD`, and takes
+one, or a detail, only for that kind, a `Failed` a non-blank reason and a valid failure kind, a `CallFailure` a phase
+that matches its `statesWritten`, a `MachineCall` an identifier of its own catalogue, one for an `EXECUTE` and none for
+any other request, a reaction only for a `REEVALUATE` and an automatic step only for an `ADVANCE`, a `TransitionSpec` a
+positive timeout, a `WatchSpec` at least one rule, and the name of a guard, an action, a hook or a watch condition a
+non-blank text. The outcome constructors without `starts`, `failureKind` or `flow` report none and give
+`FlowView.empty()`. A hand-built `TransitionSpec` whose `failsOn` holds an interface type can make the order of its
+entries change the route, which the DSL and the annotations never allow. The `TransitionSpec` constructor without
+`recoveryRules`, `automatic` and `onFailureContinues` declares no rule and neither flag, and a `SubmachineSpec` copies
+its exits, in order, into an unmodifiable map and refuses a null terminal or identifier with `NullPointerException`. The
+`dsl` package also holds the outline records and `MachineOutlineValidator` that the DSL and the annotation processor
+share to check a graph by its `StateName`s, `TransitionName`s and `MachineName`; building a graph does not need them.
 `MachineOutlineValidator.validate(outline)` returns the problems sorted by code, origin state and identifier, and the
 outline records refuse empty or repeated states, repeated identifiers and unknown names with `IllegalArgumentException`.
 
@@ -229,8 +232,8 @@ A `StateMachine` exposes `execute(entity, id)`, `execute(entity, id, input)`, `r
 `eligibility` methods of `StateMachine` are defaults as well, and so are its two `choose` and two `chooseEligibility`
 methods: each throws `UnsupportedOperationException`, and the machines the runtime builds implement them. An
 `eligibility` returns an `Eligibility`, a `choose` an `Outcome` and a `chooseEligibility` a `ChoiceEligibility`. A
-check runs the admission of `execute` without running the edge: `Eligible`, or `Ineligible` with the reason, the
-`RejectionKind` and the guard that `execute` would reject with. It answers for any identifier of the catalogue, as
+check runs the admission of `execute` without running the edge: `Eligible`, or `Ineligible` with the reason, the detail,
+the `RejectionKind` and the guard that `execute` would reject with. It answers for any identifier of the catalogue, as
 `execute` does, writes no state, runs no action, hook or watch reaction, and notifies no observer. A generated
 application facade intentionally presents the domain operations instead. Close the registry when its work is done:
 that closes the default executors it owns. A standalone machine's internal registry cannot be closed, so its default
