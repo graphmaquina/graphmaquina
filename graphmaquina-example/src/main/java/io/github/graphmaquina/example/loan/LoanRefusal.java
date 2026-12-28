@@ -13,6 +13,7 @@ public enum LoanRefusal implements RejectionReason {
     OVERDUE("an overdue book is returned or reported lost"),
     CLOSED("the loan is closed"),
     PAST_DUE("the loan is past due"),
+    /** The guard gives it through {@link DueLater}, which holds the due date: every refusal shares this constant. */
     NOT_DUE("the loan is not due"),
     READER_WAITING("a reader is waiting for the book"),
     HELD_FOR_COURSE("the book is held for a course");

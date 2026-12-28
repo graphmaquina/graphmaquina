@@ -34,7 +34,9 @@ choice is a call that the application makes, now, with an input that the guards 
 The shipment machine of the example module,
 [Shipments](../graphmaquina-example/src/main/java/io/github/graphmaquina/example/shipment/Shipments.java), declares
 `DELIVER` and `RETURN` on the interface, without an operation, and a choice `observe` over them, with its check
-`canObserve`. Its policies and its guards refuse with the constants of `ShipmentRefusal`, the enum that `reasons` names:
+`canObserve`. Its policies and its guards refuse with the constants of `ShipmentRefusal`, the enum that `reasons` names.
+Each constant holds its words, as those of [TicketRefusal.java](quickstart.md#ticketrefusaljava) do, and they are what
+`explanation()` prints for a refusal:
 
 ```java
 @GenerateGraphApi(reasons = ShipmentRefusal.class)

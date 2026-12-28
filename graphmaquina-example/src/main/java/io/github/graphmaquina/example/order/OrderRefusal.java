@@ -7,7 +7,9 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * The reasons the order machine declares for its refusals: first those of its states, then those of its guards. The
- * one for the charge attempts holds how many an order may make, which its text says and its guard reads.
+ * one for the charge attempts holds how many an order may make, which its text says and its guard reads. That limit is
+ * the same for every order, so it fits in the constant, the one object that every refusal shares; what changes from one
+ * refusal to the next never goes in its fields, but in a {@link io.github.graphmaquina.api.RejectionDetail}.
  */
 @Getter
 @RequiredArgsConstructor

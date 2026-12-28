@@ -87,8 +87,7 @@ trail entries would need overloads with the same erasure, so each keeps its own 
 `StartsAssert.assertThat`, `JournalAssert.assertThat` and `TrailAssert.assertThat`; inside a chain they are reached as
 `records()`, `reactions()`, `automaticSteps()`, `starts()`, `journal()` and `trail()`. The overload
 is chosen from the subject's static type, and the chain keeps the entity, state and transition types of that
-subject, so the compiler accepts no state and no identifier of another machine along it. `ORDER_ID` is the `OrderId`
-that the shop's tests give an order, and `OrderRefusal` the enum of the order machine's reasons:
+subject. `ORDER_ID` is the `OrderId` the shop's tests give an order, and `OrderRefusal` the enum of its reasons:
 
 ```java
 @Test
@@ -103,8 +102,12 @@ void anIdentifierWithNoEdgeFromTheCurrentStateIsRejectedByTheNodePolicy() {
 }
 ```
 
-The chain carries three type parameters — the entity, the state enum and the transition enum — so a
-constant of another machine's catalogue does not compile inside it.
+The chain carries three type parameters — the entity, the state enum and the transition enum — so where one of its
+views takes a state or an identifier, one of another machine does not compile. `forEntity(key, entity)`,
+`forChild(key, child)` and the automatic searches given a key go on with the types of that key's machine, and a trail's
+`hasHopsExactly` takes the identifiers of any machine. The compiler does not check whose enum a reason comes from:
+`hasReason` takes any `RejectionReason`, so `ItemRefusal.PACKING_FIRST` compiles in the chain above, and the test fails
+when it runs.
 
 ## What each entry point checks
 
